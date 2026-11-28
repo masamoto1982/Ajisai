@@ -350,7 +350,8 @@ impl Walk<'_> {
                 if record_rule(w, stack)? => {}
             "GET" | "TAKE" | "DROP" => {
                 let index = Self::pop_data(stack, w)?;
-                let many = w == "GET" && matches!(&index, Ty::Vec(i) if numeric(i));
+                let many =
+                    w == "GET" && matches!(&index, Ty::Vec(i) if numeric(i) || **i == Ty::Bool);
                 if !(matches!(index, Ty::Int) || many) {
                     return Err(format!("{w} takes an int position, not {}", index.show()));
                 }

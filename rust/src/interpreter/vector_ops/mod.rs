@@ -4,6 +4,7 @@
 
 pub mod structure;
 
+mod mask_get;
 #[cfg(kani)]
 mod split_proofs;
 #[cfg(test)]
