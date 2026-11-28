@@ -156,13 +156,27 @@ impl Interpreter {
         self.unpack_truth_columns_for(word.id);
         let result = match self.apply_declared_nil_contract(word) {
             Some(decided) => decided,
-            None => match self.apply_declared_lift(word) {
+            None => match self.apply_declared_lift_or_mask(word) {
                 Some(lifted) => lifted,
                 None => self.execute_builtin_by_id(word.id),
             },
         };
         self.note_truth_column_on_top();
         result.map_err(|err| err.attributed_to(word.name))
+    }
+
+    /// The declared lift, except that `GET` of a Vector by a truth mask keeps
+    /// the elements the mask marks TRUE rather than lifting over the mask.
+    fn apply_declared_lift_or_mask(
+        &mut self,
+        word: &'static crate::kernel::generated::GeneratedWord,
+    ) -> Option<Result<()>> {
+        if word.id == WordId::Get {
+            if let Some(masked) = self.get_by_mask() {
+                return Some(masked);
+            }
+        }
+        self.apply_declared_lift(word)
     }
 
     /// Run a Word that evaluates a block (`EXEC`, `MAP`, `FILTER`, `FOLD`,

@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.11
+
+- **breaking** LANG.COLLECTIONS.LIFT — `GET` of a Vector by a Vector of truths as long as it keeps the elements marked TRUE, in order, so a table's rows are kept by a mask: `T [ M GET ] MAP`. `[ 10 20 30 ] [ TRUE FALSE TRUE ] GET` was `error:invalidInteger` and is `[ 10 30 ]`; a NIL in the mask keeps nothing, a mask of another length is `error:shapeMismatch`, and a Vector of NILs alone still lifts. The type check reads `[T] [bool] GET` as `[T]`. (2026-11-28)
+
 ## 1.0.0-beta.10
 
 - **breaking** LANG.COLLECTIONS.LIFT — Two Records combine key by key when they hold the same keys in any order, the answer in the left Record's order. `[ 'x' 'y' ] [ 1 2 ] RECORD [ 'y' 'x' ] [ 10 20 ] RECORD ADD` was `error:shapeMismatch` and is `[ 'x' 'y' ] [ 21 12 ] RECORD`; Records with different keys are still `shapeMismatch`. (2026-11-28)

@@ -316,7 +316,7 @@ A number opened into its reduced numerator and denominator, as a two-element Vec
 
 ## `GET`
 
-Read a container: the element of a Vector at an index, or the value of a Record under a key — `[ 10 20 30 ] 1 GET` is `20`, `R 'x' GET` is what R holds under `'x'`. A negative index counts from the end. The key is a leaf, so a Vector of indices or keys lifts to a Vector of answers in the order they were named: `[ 10 20 30 ] [ 2 0 ] GET` is `[ 30 10 ]`, a permutation or a gather in one call. For the same reason a Record key that is itself a Vector, a Record or NIL is not addressed by GET: it is read through `KEYS` and `VALUES`, comparing each key whole with EQ. What names nothing is a well-formed question with no answer, so it projects where it stands rather than raising: an index past either end is NIL(indexOutOfBounds), a key the Record does not hold is NIL(notFound), and `[ 10 20 30 ] [ 0 9 ] GET` is `[ 10/1 NIL ]`. HAS? asks presence alone, so a stored NIL is told apart from an absent key. PUT is the writing half. A first operand that is neither a Vector nor a Record is an ERROR (`nonContainer`); an index that is not an integer is `invalidInteger`.
+Read a container: the element of a Vector at an index, or the value of a Record under a key — `[ 10 20 30 ] 1 GET` is `20`, `R 'x' GET` is what R holds under `'x'`. A negative index counts from the end. The key is a leaf, so a Vector of indices or keys lifts to a Vector of answers in the order they were named: `[ 10 20 30 ] [ 2 0 ] GET` is `[ 30 10 ]`, a permutation or a gather in one call. A Vector of truths as long as the Vector it reads is a mask instead, keeping the elements it marks TRUE in order, as FILTER keeps what its predicate answers TRUE for: `[ 10 20 30 ] [ TRUE FALSE TRUE ] GET` is `[ 10 30 ]`, a NIL in the mask keeps nothing, a mask of another length is `shapeMismatch`, and `T [ M GET ] MAP` keeps the rows of a table of columns that M marks. A Vector holding no truth, only NILs, still lifts. For the same reason a Record key that is itself a Vector, a Record or NIL is not addressed by GET: it is read through `KEYS` and `VALUES`, comparing each key whole with EQ. What names nothing is a well-formed question with no answer, so it projects where it stands rather than raising: an index past either end is NIL(indexOutOfBounds), a key the Record does not hold is NIL(notFound), and `[ 10 20 30 ] [ 0 9 ] GET` is `[ 10/1 NIL ]`. HAS? asks presence alone, so a stored NIL is told apart from an absent key. PUT is the writing half. A first operand that is neither a Vector nor a Record is an ERROR (`nonContainer`); an index that is not an integer is `invalidInteger`.
 
 - **Vocabulary tier:** Semantic Kernel
 - **Family:** `collection`
@@ -327,7 +327,7 @@ Read a container: the element of a Vector at an index, or the value of a Record 
 - **Effects:** none
 - **Clauses:** `LANG.VALUES.VECTOR`, `LANG.RECORDS.STRUCTURE`, `LANG.COLLECTIONS.LIFT`, `LANG.FAILURE.PROJECT`, `LANG.MACHINE.LIMITS`
 - **Syntax:** `[ 10 20 30 ] 1 GET`
-- **ERROR conditions:** `nonContainer`, `invalidInteger`
+- **ERROR conditions:** `nonContainer`, `invalidInteger`, `shapeMismatch`
 
 ## `LENGTH`
 
