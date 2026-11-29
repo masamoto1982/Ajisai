@@ -152,6 +152,7 @@ fn append_dense_value(value: &Value, data: &mut Vec<Fraction>) -> Option<Vec<usi
             data: tensor,
             shape,
         } => {
+            tensor.numbers()?;
             data.extend(tensor.iter());
             Some((**shape).clone())
         }

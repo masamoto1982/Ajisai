@@ -124,9 +124,11 @@ fn dense_tensor_result_bits(data: &DenseTensor) -> u64 {
     fn width(value: i64) -> u64 {
         u64::from(64 - value.unsigned_abs().leading_zeros())
     }
-    data.numerators
+    let columns = data.columns();
+    columns
+        .numerators
         .iter()
-        .zip(data.denominators.iter())
+        .zip(columns.denominators)
         .map(|(numerator, denominator)| width(*numerator).max(width(*denominator)))
         .max()
         .unwrap_or(0)

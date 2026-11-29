@@ -60,7 +60,7 @@ pub use self::record::{RecordBuildError, RecordData};
 pub use self::stack::Stack;
 pub use self::tensor_storage::{Column, DenseTensor, Dims};
 pub(crate) use self::tensor_storage::{LaneMemo, ScaledLanes};
-use self::value_identity::{dense_flatten, tensor_eq_vector};
+use self::value_identity::{hash_children, tensor_eq_vector};
 use crate::semantic::{AbsenceMetadata, NilAbsence};
 use crate::types::exact::ExactReal;
 use std::collections::HashSet;
@@ -151,17 +151,13 @@ impl PartialEq for ValueData {
     }
 }
 
-/// Discriminant tags for [`ValueData`]'s `Hash`. `DENSE` is shared by
-/// `Vector` and `Tensor` deliberately: it is what makes a rectangular
-/// numeric `Vector` hash the same as the `Tensor` holding the same data,
-/// matching the cross-representation equality `value_identity` grants
-/// them. `STRUCT_VECTOR` is everything else — a `Vector` that is not a
-/// dense-tensor lookalike, hashed structurally instead.
+/// Discriminant tags for [`ValueData`]'s `Hash`. `VECTOR` is shared by
+/// `Vector`, `Tensor` and a truth column deliberately: the three forms of
+/// one value hash alike, child by child (`value_identity`).
 const HASH_TAG_BOOLEAN: u8 = 0;
 const HASH_TAG_SCALAR: u8 = 1;
 const HASH_TAG_EXACT_SCALAR: u8 = 2;
-const HASH_TAG_DENSE: u8 = 3;
-const HASH_TAG_STRUCT_VECTOR: u8 = 4;
+const HASH_TAG_VECTOR: u8 = 3;
 const HASH_TAG_NIL: u8 = 5;
 const HASH_TAG_SYMBOL: u8 = 6;
 const HASH_TAG_TEXT: u8 = 7;
@@ -182,23 +178,21 @@ impl std::hash::Hash for ValueData {
                 state.write_u8(HASH_TAG_EXACT_SCALAR);
                 e.hash(state);
             }
-            ValueData::Vector(v) => match dense_flatten(v) {
-                Some((shape, leaves)) => {
-                    state.write_u8(HASH_TAG_DENSE);
-                    shape.hash(state);
-                    leaves.hash(state);
+            ValueData::Vector(v) => {
+                state.write_u8(HASH_TAG_VECTOR);
+                state.write_usize(v.len());
+                for child in v.iter() {
+                    Some(child).hash(state);
                 }
-                None => {
-                    state.write_u8(HASH_TAG_STRUCT_VECTOR);
-                    v.hash(state);
-                }
-            },
-            ValueData::Truths(t) => ValueData::Vector(Arc::new(t.to_values())).hash(state),
+            }
+            ValueData::Truths(t) => {
+                state.write_u8(HASH_TAG_VECTOR);
+                hash_children(t.len(), |i| Some(t.lane(i)), state);
+            }
             ValueData::Tensor { data, shape } => {
-                state.write_u8(HASH_TAG_DENSE);
-                shape.hash(state);
-                let leaves: Vec<Fraction> = data.to_fractions();
-                leaves.hash(state);
+                state.write_u8(HASH_TAG_VECTOR);
+                let len = shape.first().copied().unwrap_or(0);
+                hash_children(len, |i| value_tensor::tensor_child(data, shape, i), state);
             }
             ValueData::Nil(_) => state.write_u8(HASH_TAG_NIL),
             ValueData::Symbol(name) => {

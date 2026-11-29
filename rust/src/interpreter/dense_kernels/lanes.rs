@@ -30,10 +30,11 @@ impl Lanes<'_> {
     pub(crate) fn of(value: &Value) -> Option<Lanes<'_>> {
         match &value.data {
             ValueData::Tensor { data, shape } if shape.len() == 1 && !data.is_empty() => {
+                let numbers = data.numbers()?;
                 Some(Lanes::Columns {
-                    nums: &data.numerators,
-                    dens: &data.denominators,
-                    integer: data.is_pure_integer,
+                    nums: numbers.numerators,
+                    dens: numbers.denominators,
+                    integer: numbers.is_pure_integer,
                 })
             }
             ValueData::Scalar(f) => {

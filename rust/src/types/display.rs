@@ -142,14 +142,16 @@ fn render_delimited(open: &str, close: &str, elements: &[String]) -> String {
 }
 
 fn format_tensor_recursive(data: &DenseTensor, shape: &[usize]) -> String {
-    if shape.len() == 1 && !data.is_empty() {
-        let inner: Vec<String> = data.iter().map(|f| format_fraction(&f)).collect();
-        return format!("[ {} ]", inner.join(" "));
-    }
-    format_tensor_slice_recursive(&data.to_fractions(), shape)
+    let lanes: Vec<String> = (0..data.len())
+        .map(|lane| match data.absent().get(lane) {
+            Some(nil) => nil.to_string(),
+            None => format_fraction(&data.fraction_at(lane)),
+        })
+        .collect();
+    format_tensor_slice_recursive(&lanes, shape)
 }
 
-fn format_tensor_slice_recursive(data: &[Fraction], shape: &[usize]) -> String {
+fn format_tensor_slice_recursive(data: &[String], shape: &[usize]) -> String {
     if shape.is_empty() {
         return "[ ]".to_string();
     }
@@ -157,8 +159,7 @@ fn format_tensor_slice_recursive(data: &[Fraction], shape: &[usize]) -> String {
         if data.is_empty() {
             return "[ ]".to_string();
         }
-        let inner: Vec<String> = data.iter().map(format_fraction).collect();
-        return format!("[ {} ]", inner.join(" "));
+        return format!("[ {} ]", data.join(" "));
     }
     let outer = shape[0];
     let rest = &shape[1..];

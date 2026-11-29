@@ -178,14 +178,17 @@ fn dense_integer_distinct_with_counts(
     };
     // A rational lane is not identified by its numerator, and rank above 1
     // reports distinct *rows*.
-    if shape.len() != 1 || !data.is_pure_integer {
+    let Some(numbers) = data
+        .numbers()
+        .filter(|n| shape.len() == 1 && n.is_pure_integer)
+    else {
         return Ok(None);
-    }
+    };
 
     let meter = ScanMeter::for_vector(value);
     let mut first_seen: HashMap<i64, usize> = HashMap::with_capacity(data.len());
     let mut distinct: Vec<(i64, usize)> = Vec::new();
-    for (completed, lane) in data.numerators.iter().enumerate() {
+    for (completed, lane) in numbers.numerators.iter().enumerate() {
         meter.charge_scan_of(interp, completed)?;
         match first_seen.entry(*lane) {
             std::collections::hash_map::Entry::Occupied(slot) => distinct[*slot.get()].1 += 1,

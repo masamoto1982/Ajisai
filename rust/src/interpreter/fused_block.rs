@@ -419,7 +419,7 @@ pub(crate) fn one_lane_of(value: &Value) -> Option<Plain> {
     let ValueData::Tensor { data, shape } = &value.data else {
         return None;
     };
-    if shape.as_slice() != [1] || data.len() != 1 {
+    if shape.as_slice() != [1] || data.len() != 1 || data.numbers().is_none() {
         return None;
     }
     Some(Plain::Num(data.fraction_at(0)))

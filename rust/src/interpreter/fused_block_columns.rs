@@ -54,12 +54,15 @@ struct Columns<'a> {
 impl Columns<'_> {
     fn of(target: &Value) -> Option<Columns<'_>> {
         match &target.data {
-            ValueData::Tensor { data, shape } if shape.len() == 1 => Some(Columns {
-                nums: Cow::Borrowed(&data.numerators),
-                dens: Cow::Borrowed(&data.denominators),
-                integer: data.is_pure_integer,
-                ty: Ty::Num,
-            }),
+            ValueData::Tensor { data, shape } if shape.len() == 1 => {
+                let numbers = data.numbers()?;
+                Some(Columns {
+                    nums: Cow::Borrowed(numbers.numerators),
+                    dens: Cow::Borrowed(numbers.denominators),
+                    integer: numbers.is_pure_integer,
+                    ty: Ty::Num,
+                })
+            }
             ValueData::Vector(items) => {
                 let (mut nums, mut dens) = (Vec::new(), Vec::new());
                 let mut ty = None;

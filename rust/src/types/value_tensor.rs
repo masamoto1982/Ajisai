@@ -11,7 +11,7 @@ impl Value {
     /// The lane at `index` of a dense tensor as a `Value`: the number its
     /// columns denote, one of the two points over zero included.
     pub fn from_dense_lane(data: &DenseTensor, index: usize) -> Value {
-        Value::from_fraction(data.fraction_at(index))
+        data.lane_value(index)
     }
 
     /// Wrap a flat `Vec<i64>` as a 1-D pure-integer dense `Tensor` (SoA),

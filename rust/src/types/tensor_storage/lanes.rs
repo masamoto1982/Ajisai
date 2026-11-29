@@ -1,7 +1,7 @@
 //! A run of a dense tensor's lanes as a tensor of its own: a row of a
 //! higher-rank tensor, copied from the columns directly.
 
-use super::{Column, DenseTensor};
+use super::{Absent, Column, DenseTensor};
 
 impl DenseTensor {
     /// Lanes `start..start + len` as a tensor of `shape` of their own — a row
@@ -20,6 +20,7 @@ impl DenseTensor {
             shape,
             is_pure_integer,
         )
+        .with_absent(self.absent.window(start, len))
     }
 
     /// `self`'s lanes followed by `other`'s, as a tensor of `shape` — `CONCAT`
@@ -41,5 +42,19 @@ impl DenseTensor {
             shape,
             self.is_pure_integer && other.is_pure_integer,
         )
+        .with_absent(Absent::new(
+            self.absent
+                .lanes()
+                .iter()
+                .cloned()
+                .chain(
+                    other
+                        .absent
+                        .lanes()
+                        .iter()
+                        .map(|(i, nil)| (i + offset, nil.clone())),
+                )
+                .collect(),
+        ))
     }
 }

@@ -1,9 +1,13 @@
-//! Dense numeric tensor storage.
+//! Column storage: the one representation of a rectangular Vector whose
+//! lanes are machine-word rationals or NILs.
 //!
 //! Invariant: storage validity and shape are representation
-//! concerns; semantic interpretation remains owned by `Value`. A dense tensor
-//! holds numbers and nothing else — a NIL is not a number and never a lane
-//! (`dense_columns`) — so the columns are the whole of what it stores.
+//! concerns; semantic interpretation remains owned by `Value`. A lane is a
+//! number held in the two columns, or absent: a NIL, held beside the columns
+//! with its reason (`Absent`), as Apache Arrow holds a validity bit beside a
+//! value. Code that computes on numbers reads the columns through
+//! `DenseTensor::numbers`, which answers only while no lane is absent, so a
+//! NIL can never be read as the placeholder its columns hold.
 
 mod lanes;
 
@@ -28,10 +32,14 @@ pub type Dims = smallvec::SmallVec<[usize; 1]>;
 /// is why `PartialEq` is derived: reduced pairs compare as pairs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DenseTensor {
-    pub numerators: Column,
-    pub denominators: Column,
+    pub(super) numerators: Column,
+    pub(super) denominators: Column,
     pub shape: Dims,
-    pub is_pure_integer: bool,
+    pub(super) is_pure_integer: bool,
+    /// The lanes that hold no number. Each one's columns hold `0/1`, so the
+    /// derived equality compares lanes, and the absent lanes with their
+    /// reasons, and nothing else.
+    pub(super) absent: Absent,
     /// Whether the lanes ascend, worked out the first time a search asks.
     pub(crate) ascending: Ascending,
     /// The lanes over their common denominator, with the least and greatest,
@@ -60,6 +68,50 @@ impl PartialEq for Ascending {
 }
 
 impl Eq for Ascending {}
+
+/// The absent lanes of a tensor, ascending by lane, each with the NIL it is.
+/// Empty for a tensor of numbers alone, which is most of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Absent(Option<std::sync::Arc<Vec<(usize, super::Value)>>>);
+
+impl Absent {
+    pub(crate) fn new(lanes: Vec<(usize, super::Value)>) -> Self {
+        debug_assert!(lanes.windows(2).all(|w| w[0].0 < w[1].0));
+        debug_assert!(lanes.iter().all(|(_, nil)| nil.is_nil()));
+        Absent((!lanes.is_empty()).then(|| std::sync::Arc::new(lanes)))
+    }
+
+    pub(crate) fn lanes(&self) -> &[(usize, super::Value)] {
+        self.0.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn get(&self, lane: usize) -> Option<&super::Value> {
+        let lanes = self.lanes();
+        lanes
+            .binary_search_by_key(&lane, |(i, _)| *i)
+            .ok()
+            .map(|at| &lanes[at].1)
+    }
+
+    /// The absent lanes among `start..start + len`, counted from `start`.
+    fn window(&self, start: usize, len: usize) -> Self {
+        Absent::new(
+            self.lanes()
+                .iter()
+                .filter(|(i, _)| (start..start + len).contains(i))
+                .map(|(i, nil)| (i - start, nil.clone()))
+                .collect(),
+        )
+    }
+}
+
+/// A tensor's columns when every lane is a number.
+#[derive(Clone, Copy)]
+pub struct Numbers<'a> {
+    pub numerators: &'a [i64],
+    pub denominators: &'a [i64],
+    pub is_pure_integer: bool,
+}
 
 /// A tensor's lanes as numerators over one denominator, and the least and
 /// greatest of them.
@@ -124,6 +176,7 @@ impl DenseTensor {
             denominators,
             shape: shape.into(),
             is_pure_integer,
+            absent: Absent::default(),
             ascending: Ascending::default(),
             lanes: LaneMemo::default(),
         }
@@ -206,12 +259,21 @@ impl DenseTensor {
         numerators.reverse();
         let mut denominators = self.denominators.clone();
         denominators.reverse();
+        let last = self.len().saturating_sub(1);
+        let mut absent: Vec<_> = self
+            .absent
+            .lanes()
+            .iter()
+            .map(|(i, nil)| (last - i, nil.clone()))
+            .collect();
+        absent.reverse();
         Self::from_columns(
             numerators,
             denominators,
             self.shape.clone(),
             self.is_pure_integer,
         )
+        .with_absent(Absent::new(absent))
     }
 
     /// Build a 1-D pure-integer dense tensor directly from `i64` numerators,
@@ -226,6 +288,7 @@ impl DenseTensor {
             denominators,
             shape: smallvec::smallvec![len],
             is_pure_integer: true,
+            absent: Absent::default(),
             ascending: Ascending::default(),
             lanes: LaneMemo::default(),
         }
@@ -247,8 +310,11 @@ impl DenseTensor {
         self.is_pure_integer || !self.denominators.contains(&0)
     }
 
+    /// The numbers the lanes hold, in order, the absent lanes skipped.
     pub fn iter(&self) -> impl Iterator<Item = Fraction> + '_ {
-        (0..self.len()).map(|index| self.fraction_at(index))
+        (0..self.len())
+            .filter(|&index| self.absent.get(index).is_none())
+            .map(|index| self.fraction_at(index))
     }
 
     /// The lane at `index` as the `Fraction` its columns denote.
@@ -265,7 +331,53 @@ impl DenseTensor {
         Fraction::from_normalized_pair(self.numerators[index], self.denominators[index])
     }
 
+    /// [`Self::iter`], collected.
     pub fn to_fractions(&self) -> Vec<Fraction> {
         self.iter().collect()
+    }
+
+    /// This tensor with `absent` as its absent lanes, whose columns are set
+    /// to the placeholder `0/1`.
+    pub(crate) fn with_absent(mut self, absent: Absent) -> Self {
+        for (lane, _) in absent.lanes() {
+            self.numerators[*lane] = 0;
+            self.denominators[*lane] = 1;
+        }
+        if !self.is_pure_integer && !absent.lanes().is_empty() {
+            self.is_pure_integer = self.denominators.iter().all(|&d| d == 1);
+        }
+        self.absent = absent;
+        self
+    }
+
+    /// The columns, when every lane is a number: `None` while any lane is
+    /// absent, so no code that computes on numbers can read a NIL's
+    /// placeholder as one.
+    #[inline]
+    pub fn numbers(&self) -> Option<Numbers<'_>> {
+        self.absent.0.is_none().then(|| self.columns())
+    }
+
+    /// The columns whatever the lanes hold, for a kernel that also reads
+    /// `absent` and answers every absent lane from it.
+    #[inline]
+    pub(crate) fn columns(&self) -> Numbers<'_> {
+        Numbers {
+            numerators: &self.numerators,
+            denominators: &self.denominators,
+            is_pure_integer: self.is_pure_integer,
+        }
+    }
+
+    pub(crate) fn absent(&self) -> &Absent {
+        &self.absent
+    }
+
+    /// The lane at `index` as a value: its number, or the NIL it is.
+    pub fn lane_value(&self, index: usize) -> super::Value {
+        match self.absent.get(index) {
+            Some(nil) => nil.clone(),
+            None => super::Value::from_fraction(self.fraction_at(index)),
+        }
     }
 }

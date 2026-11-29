@@ -341,11 +341,14 @@ pub fn first_misfit(value: &Value, ty: &DeclaredType) -> Option<String> {
             // lanes, brought over 10^S, fit 64 bits.
             match element {
                 DeclaredType::Rat => return None,
-                DeclaredType::Int if data.is_pure_integer => return None,
+                DeclaredType::Int if data.columns().is_pure_integer => return None,
                 DeclaredType::Dec(scale) if dec_column_fits(data, *scale) => return None,
                 _ => {}
             }
             (0..data.len()).find_map(|index| {
+                if data.absent().get(index).is_some() {
+                    return None;
+                }
                 let why = match element {
                     DeclaredType::Int | DeclaredType::Dec(_) | DeclaredType::Rat => {
                         let lane = data.fraction_at(index);

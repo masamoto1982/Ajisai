@@ -265,7 +265,10 @@ fn a_zero_divisor_keeps_the_result_dense() {
                 shape.as_slice(),
                 "`{source}` (kernels {dense})"
             );
-            assert!(!data.is_pure_integer, "`{source}` (kernels {dense})");
+            assert!(
+                !data.columns().is_pure_integer,
+                "`{source}` (kernels {dense})"
+            );
             let read: Vec<String> = (0..data.len())
                 .map(|i| crate::types::Value::from_dense_lane(data, i).to_string())
                 .collect();
