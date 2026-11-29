@@ -44,6 +44,7 @@ mod fused_block_over_zero_tests;
 mod fused_block_tests;
 #[cfg(test)]
 mod fused_block_tier_tests;
+mod fused_block_wide;
 pub mod higher_order;
 pub mod higher_order_fold;
 #[cfg(test)]
