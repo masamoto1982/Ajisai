@@ -114,6 +114,9 @@ pub struct Interpreter {
     /// Whether a block built from data — not written in the code that runs
     /// it — is running now. At most one may be (LANG.DICTIONARY.ACYCLIC).
     pub(crate) data_block_running: bool,
+    /// The outermost walk running now, kept so a step-limit refusal can say
+    /// where the steps went (`execute_builtin::in_block_frame`).
+    pub(crate) outer_walk: Option<super::execute_builtin::OuterWalk>,
     pub(crate) execution_step_count: usize,
     pub(crate) max_execution_steps: usize,
     /// Unified internal-computation-cost ceilings (CS5). The step budget above
@@ -237,6 +240,7 @@ impl Interpreter {
             code_literals: Vec::new(),
             code_literal_bases: Vec::new(),
             data_block_running: false,
+            outer_walk: None,
             execution_step_count: 0,
             max_execution_steps: DEFAULT_MAX_EXECUTION_STEPS,
             runtime_limits: super::runtime_limits::RuntimeLimits::default(),
@@ -280,6 +284,7 @@ impl Interpreter {
         if self.execution_step_count > self.max_execution_steps {
             return Err(crate::error::AjisaiError::ExecutionLimitExceeded {
                 limit: self.max_execution_steps,
+                walk: None,
             });
         }
         Ok(())

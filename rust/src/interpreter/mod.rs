@@ -125,6 +125,8 @@ mod resolve_word;
 mod execution_loop;
 #[cfg(test)]
 mod execution_step_parity_tests;
+#[cfg(test)]
+mod step_limit_walk_tests;
 mod value_as_code;
 
 mod execute_builtin;

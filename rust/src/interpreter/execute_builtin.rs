@@ -197,6 +197,48 @@ impl Interpreter {
     /// can be a copy of the very block running it, and two such runs nested
     /// are how a block would run itself without end. The refusal comes
     /// before the operands are taken, as the depth's does.
+    /// A walk's block frame, which also notes the outermost walk so a
+    /// step-limit refusal from anywhere inside it names that walk
+    /// ([`crate::error::WalkAtLimit`]). `inputs` is how many operands the
+    /// Word takes: the walked Vector is the deepest, the block the top.
+    fn in_walk_frame(
+        &mut self,
+        word: &'static str,
+        inputs: usize,
+        op: fn(&mut Interpreter) -> Result<()>,
+    ) -> Result<()> {
+        if self.outer_walk.is_some() {
+            return self.in_block_frame(op);
+        }
+        let operands = self.stack.len().checked_sub(inputs).map(|base| {
+            (
+                self.stack[base].clone(),
+                self.stack[self.stack.len() - 1].clone(),
+            )
+        });
+        let Some((target, block)) = operands else {
+            return self.in_block_frame(op);
+        };
+        self.outer_walk = Some(OuterWalk {
+            word,
+            inputs,
+            steps_before: self.execution_step_count,
+            target,
+            block,
+        });
+        let result = self.in_block_frame(op);
+        let walk = self.outer_walk.take();
+        match (result, walk) {
+            (Err(AjisaiError::ExecutionLimitExceeded { limit, walk: None }), Some(walk)) => {
+                Err(AjisaiError::ExecutionLimitExceeded {
+                    limit,
+                    walk: Some(Box::new(walk.at_limit(self))),
+                })
+            }
+            (result, _) => result,
+        }
+    }
+
     fn in_block_frame(&mut self, op: fn(&mut Interpreter) -> Result<()>) -> Result<()> {
         self.check_call_depth()?;
         let from_data = !self.block_is_written();
@@ -248,10 +290,10 @@ impl Interpreter {
             WordId::Eq => comparison::op_eq(self),
             WordId::Lt => comparison::op_lt(self),
             WordId::Gt => comparison::op_gt(self),
-            WordId::Map => self.in_block_frame(higher_order::op_map),
-            WordId::Filter => self.in_block_frame(higher_order::op_filter),
-            WordId::Fold => self.in_block_frame(higher_order_fold::op_fold),
-            WordId::Scan => self.in_block_frame(higher_order_fold::op_scan),
+            WordId::Map => self.in_walk_frame("MAP", 2, higher_order::op_map),
+            WordId::Filter => self.in_walk_frame("FILTER", 2, higher_order::op_filter),
+            WordId::Fold => self.in_walk_frame("FOLD", 3, higher_order_fold::op_fold),
+            WordId::Scan => self.in_walk_frame("SCAN", 3, higher_order_fold::op_scan),
             WordId::Get => vector_ops::op_get(self),
             WordId::Length => vector_ops::op_length(self),
             WordId::Concat => vector_ops::op_concat(self),
@@ -382,5 +424,35 @@ impl Interpreter {
             return None;
         }
         def.description.clone()
+    }
+}
+
+/// The outermost walk running, as [`Interpreter::in_walk_frame`] found it.
+pub(crate) struct OuterWalk {
+    word: &'static str,
+    inputs: usize,
+    steps_before: usize,
+    target: crate::types::Value,
+    block: crate::types::Value,
+}
+
+impl OuterWalk {
+    /// What the refusal reports. The cost of one element is the block's Word
+    /// count when the block is straight-line code (what the fused routes
+    /// lower), which is the same on every route since a Word costs one step
+    /// wherever it runs; a block that calls further walks or Words has no
+    /// one cost and reports none.
+    fn at_limit(self, interp: &mut Interpreter) -> crate::error::WalkAtLimit {
+        let arity = if self.inputs == 3 { 2 } else { 1 };
+        let steps_per_element = higher_order::extract_executable_code(interp, &self.block)
+            .ok()
+            .and_then(|code| code.fused(interp, arity))
+            .map(|block| block.steps_per_run as usize);
+        crate::error::WalkAtLimit {
+            word: self.word,
+            elements: self.target.len(),
+            steps_before: self.steps_before,
+            steps_per_element,
+        }
     }
 }
