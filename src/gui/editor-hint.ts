@@ -118,6 +118,7 @@ export const MOBILE_EDITOR_HINT: HintSheet = {
         {
             entries: [
                 { label: 'write a word', touch: 'tap', where: 'in Dictionary' },
+                { label: 'what it does', touch: 'hold', where: 'a word' },
                 { label: 'two letters', gesture: 'suggestions' }
             ]
         },

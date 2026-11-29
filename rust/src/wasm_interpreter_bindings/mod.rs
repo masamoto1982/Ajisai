@@ -137,6 +137,12 @@ impl AjisaiInterpreter {
                 self.interpreter.take_host_effects();
                 set_js_prop(&obj, "output", &(output.into()));
                 set_js_prop(&obj, "userWords", &(self.collect_user_words_for_state()));
+                // The steps the run used against its ceiling, so the host can
+                // say how close a run came before one fails for it.
+                let steps = self.interpreter.resource_usage().execution_steps;
+                set_js_prop(&obj, "executionSteps", &JsValue::from(steps as f64));
+                let limit = self.interpreter.max_execution_steps();
+                set_js_prop(&obj, "stepLimit", &JsValue::from(limit as f64));
             }
             Err(e) => {
                 let error_msg = e.to_string();
