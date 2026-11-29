@@ -453,3 +453,26 @@ mod protocol_property_tests {
         }
     }
 }
+
+#[test]
+fn a_number_wider_than_a_machine_word_is_spelled_in_full() {
+    let wide = Value::from_fraction(Fraction::new(
+        num_bigint::BigInt::from(1u8) << 70,
+        num_bigint::BigInt::from(3u8),
+    ));
+    let node = value_to_protocol(&wide);
+    assert_eq!(node.type_str, "number");
+    assert_eq!(node.value, num("1180591620717411303424", "3"));
+}
+
+#[test]
+fn a_column_with_an_absent_lane_serializes_the_nil_in_place() {
+    let column = Value::from_vector_promoted(vec![scalar(1), Value::nil(), scalar(3)]);
+    assert!(matches!(column.data, ValueData::Tensor { .. }));
+    let node = value_to_protocol(&column);
+    let kids = children_of(&node);
+    assert_eq!(kids.len(), 3);
+    assert_eq!(kids[0].value, num("1", "1"));
+    assert_eq!(kids[1].type_str, "nil");
+    assert_eq!(kids[2].value, num("3", "1"));
+}
