@@ -1,11 +1,13 @@
 //! The WebAssembly encoding of a chain: one module importing the Core's
-//! memory as `core.mem` and exporting `run(ptr: i32, n: i32, seed: i64) ->
-//! i64`, which folds the `n` integers at `ptr` (little-endian `i64`s) through
-//! the map program and then the fold program, from `seed`.
+//! memory as `core.mem` and exporting `run(ptr: i32, n: i32, seed: i64, out:
+//! i32) -> i64`, which folds the `n` integers at `ptr` (little-endian `i64`s)
+//! through the map program and then the fold program, from `seed`, and for a
+//! `SCAN` stores each accumulator at `out`.
 
 use super::range::constant;
+use super::Chain;
 use crate::interpreter::arithmetic::ExactArithmeticSchema;
-use crate::interpreter::fused_block::{FusedBlock, Instr, Op, Prepared, Src};
+use crate::interpreter::fused_block::{Instr, Op, Prepared, Src};
 
 const I32: u8 = 0x7f;
 const I64: u8 = 0x7e;
@@ -23,6 +25,13 @@ const LOCAL_SET: u8 = 0x21;
 const LOCAL_TEE: u8 = 0x22;
 const GLOBAL_SET: u8 = 0x24;
 const I64_LOAD: u8 = 0x29;
+const I64_STORE: u8 = 0x37;
+const I64_NE: u8 = 0x52;
+const I32_AND: u8 = 0x71;
+const I64_DIV_S: u8 = 0x7f;
+const I64_REM_S: u8 = 0x81;
+const I64_XOR: u8 = 0x85;
+const I64_EXTEND_I32_U: u8 = 0xad;
 const I32_CONST: u8 = 0x41;
 const I64_CONST: u8 = 0x42;
 const I32_GE_U: u8 = 0x4f;
@@ -73,12 +82,16 @@ fn name(out: &mut Vec<u8>, text: &str) {
 const PTR: u32 = 0;
 const LEN: u32 = 1;
 const SEED: u32 = 2;
-const INDEX: u32 = 3;
-const ACC: u32 = 4;
-const ELEMENT: u32 = 5;
-const MAPPED: u32 = 6;
+const OUT: u32 = 3;
+const INDEX: u32 = 4;
+const ACC: u32 = 5;
+const ELEMENT: u32 = 6;
+const MAPPED: u32 = 7;
+/// Scratch for `DIV FLOOR`: the quotient and the remainder.
+const QUOTIENT: u32 = 8;
+const REMAINDER: u32 = 9;
 /// The first local holding an instruction's register.
-const FIRST_REG: u32 = 7;
+const FIRST_REG: u32 = 10;
 
 struct Body<'a> {
     code: Vec<u8>,
@@ -118,6 +131,29 @@ impl Body<'_> {
             }
             // `b` where it is strictly before (`MIN`) or after (`MAX`) `a`,
             // else `a`: the left operand on a tie, as the Words answer.
+            // On integers FLOOR and ROUND answer their operand.
+            Op::Floor | Op::Round => self.src(a, local_of)?,
+            // floor(a / b) = q - 1 where the remainder is not zero and has
+            // the other sign from b; the analysis has kept b off zero and
+            // the quotient within 64 bits.
+            Op::FloorDiv => {
+                self.src(a, local_of)?;
+                self.src(b, local_of)?;
+                self.code.push(I64_DIV_S);
+                self.local(LOCAL_SET, QUOTIENT);
+                self.src(a, local_of)?;
+                self.src(b, local_of)?;
+                self.code.push(I64_REM_S);
+                self.local(LOCAL_SET, REMAINDER);
+                self.local(LOCAL_GET, QUOTIENT);
+                self.local(LOCAL_GET, REMAINDER);
+                self.code.extend_from_slice(&[I64_CONST, 0, I64_NE]);
+                self.local(LOCAL_GET, REMAINDER);
+                self.src(b, local_of)?;
+                self.code
+                    .extend_from_slice(&[I64_XOR, I64_CONST, 0, I64_LT_S, I32_AND]);
+                self.code.extend_from_slice(&[I64_EXTEND_I32_U, I64_SUB]);
+            }
             Op::Extremum { max } => {
                 self.src(b, local_of)?;
                 self.src(a, local_of)?;
@@ -134,12 +170,14 @@ impl Body<'_> {
 
 /// The module for `map` feeding `fold`, or `None` for an instruction the
 /// emitter does not know.
-pub(super) fn chain(
-    map: &FusedBlock,
-    mapped: &Prepared,
-    fold: &FusedBlock,
-    folded: &Prepared,
-) -> Option<Vec<u8>> {
+pub(super) fn chain(chain: &Chain) -> Option<Vec<u8>> {
+    let Chain {
+        map,
+        mapped,
+        fold,
+        folded,
+        scan,
+    } = *chain;
     if map.inputs != 1 || fold.inputs != 2 {
         return None;
     }
@@ -184,6 +222,15 @@ pub(super) fn chain(
     }
     body.src(fold.out, &fold_local)?;
     body.local(LOCAL_SET, ACC);
+    if scan {
+        // store(out + index * 8, acc)
+        body.local(LOCAL_GET, OUT);
+        body.local(LOCAL_GET, INDEX);
+        body.code
+            .extend_from_slice(&[I32_CONST, 3, I32_SHL, I32_ADD]);
+        body.local(LOCAL_GET, ACC);
+        body.code.extend_from_slice(&[I64_STORE, 3, 0]);
+    }
     body.local(LOCAL_GET, INDEX);
     body.code.extend_from_slice(&[I32_CONST, 1, I32_ADD]);
     body.local(LOCAL_SET, INDEX);
@@ -192,7 +239,7 @@ pub(super) fn chain(
     body.code.push(END);
 
     // One i32 local (the index), then the i64 locals.
-    let i64_locals = 3 + map_regs + u32::try_from(fold.instrs.len()).ok()?;
+    let i64_locals = 5 + map_regs + u32::try_from(fold.instrs.len()).ok()?;
     let mut function = Vec::new();
     uleb(&mut function, 2);
     function.extend_from_slice(&[1, I32]);
@@ -201,8 +248,8 @@ pub(super) fn chain(
     function.extend_from_slice(&body.code);
 
     let mut module = vec![0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
-    // type 0: (i32, i32, i64) -> i64
-    section(&mut module, 1, &[1, 0x60, 3, I32, I32, I64, 1, I64]);
+    // type 0: (i32, i32, i64, i32) -> i64
+    section(&mut module, 1, &[1, 0x60, 4, I32, I32, I64, I32, 1, I64]);
     // import core.mem: a memory of at least one page
     let mut import = vec![1];
     name(&mut import, "core");

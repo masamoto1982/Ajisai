@@ -1,7 +1,7 @@
 //! The generated functions run on a small evaluator of the instructions the
 //! emitter writes, and are held to the interpreter's own answer.
 
-use super::{kernel_for, scan_bounds};
+use super::{kernel_for, scan_bounds, Chain};
 use crate::interpreter::fused_block::Ty;
 use crate::interpreter::higher_order::extract_executable_code;
 use crate::interpreter::Interpreter;
@@ -61,14 +61,23 @@ fn function_body(module: &[u8]) -> (&[u8], usize) {
     panic!("no code section");
 }
 
-/// Run `run(ptr, n, seed)` over `column`.
-fn evaluate(module: &[u8], column: &[i64], seed: i64) -> i64 {
-    evaluate_with(module, column, &[0, column.len() as i64, seed]).0
+/// Run `run(ptr, n, seed, out)` over `column`: the answer and what it
+/// stored past the column.
+fn evaluate(module: &[u8], column: &[i64], seed: i64) -> (i64, Vec<i64>) {
+    let n = column.len();
+    let mut memory = column.to_vec();
+    memory.resize(2 * n, 0);
+    let answer = evaluate_in(module, &mut memory, &[0, n as i64, seed, 8 * n as i64]).0;
+    (answer, memory.split_off(n))
 }
 
-/// Run the module's function from these parameters over `column`: its answer
-/// and its global.
 fn evaluate_with(module: &[u8], column: &[i64], params: &[i64]) -> (i64, i64) {
+    evaluate_in(module, &mut column.to_vec(), params)
+}
+
+/// Run the module's function from these parameters over `memory`: its answer
+/// and its global.
+fn evaluate_in(module: &[u8], column: &mut [i64], params: &[i64]) -> (i64, i64) {
     let (code, locals) = function_body(module);
     let mut local = params.to_vec();
     local.resize(params.len() + locals, 0);
@@ -93,7 +102,7 @@ fn evaluate_with(module: &[u8], column: &[i64], params: &[i64]) -> (i64, i64) {
                 0x41 | 0x42 => {
                     sleb(code, &mut at);
                 }
-                0x29 => {
+                0x29 | 0x37 => {
                     uleb(code, &mut at);
                     uleb(code, &mut at);
                 }
@@ -156,12 +165,28 @@ fn evaluate_with(module: &[u8], column: &[i64], params: &[i64]) -> (i64, i64) {
                 let address = stack.pop().unwrap() as usize;
                 stack.push(column[address / 8]);
             }
+            0x37 => {
+                uleb(code, &mut at);
+                uleb(code, &mut at);
+                let value = stack.pop().unwrap();
+                let address = stack.pop().unwrap() as usize;
+                column[address / 8] = value;
+            }
             0x41 | 0x42 => stack.push(sleb(code, &mut at)),
+            0xad => {
+                let v = stack.pop().unwrap();
+                stack.push(i64::from(v as u32));
+            }
             _ => {
                 let b = stack.pop().unwrap();
                 let a = stack.pop().unwrap();
                 stack.push(match op {
                     0x4f => i64::from((a as u32) >= (b as u32)),
+                    0x52 => i64::from(a != b),
+                    0x71 => i64::from((a as i32) & (b as i32)),
+                    0x7f => a / b,
+                    0x81 => a % b,
+                    0x85 => a ^ b,
                     0x53 => i64::from(a < b),
                     0x55 => i64::from(a > b),
                     0x6a => i64::from((a as i32).wrapping_add(b as i32)),
@@ -184,6 +209,10 @@ fn block(interp: &mut Interpreter, source: &str) -> Value {
 /// The generated function for `[ map ] MAP seed [ fold ] FOLD` over `column`,
 /// if the analysis allows one.
 fn kernel(map: &str, fold: &str, column: &[i64], seed: i64) -> Option<Vec<u8>> {
+    kernel_of(map, fold, column, seed, false)
+}
+
+fn kernel_of(map: &str, fold: &str, column: &[i64], seed: i64, scan: bool) -> Option<Vec<u8>> {
     let mut interp = Interpreter::new();
     let map_value = block(&mut interp, map);
     let fold_value = block(&mut interp, fold);
@@ -193,20 +222,23 @@ fn kernel(map: &str, fold: &str, column: &[i64], seed: i64) -> Option<Vec<u8>> {
     let fold = fold_code.fused(&interp, 2)?;
     let mapped = map.preparations.get(&map, &[Ty::Num])?;
     let folded = fold.preparations.get(&fold, &[Ty::Num, Ty::Num])?;
-    kernel_for(
-        &map,
-        &mapped,
-        &fold,
-        &folded,
-        scan_bounds(column)?,
-        column.len(),
-        seed,
-    )
+    let chain = Chain {
+        map: &map,
+        mapped: &mapped,
+        fold: &fold,
+        folded: &folded,
+        scan,
+    };
+    kernel_for(&chain, scan_bounds(column)?, column.len(), seed)
 }
 
 fn interpreted(map: &str, fold: &str, column: &[i64], seed: i64) -> String {
+    interpreted_by(map, fold, column, seed, "FOLD")
+}
+
+fn interpreted_by(map: &str, fold: &str, column: &[i64], seed: i64, walk: &str) -> String {
     let items: Vec<String> = column.iter().map(ToString::to_string).collect();
-    let source = format!("[ {} ] {map} MAP {seed} {fold} FOLD", items.join(" "));
+    let source = format!("[ {} ] {map} MAP {seed} {fold} {walk}", items.join(" "));
     let mut interp = Interpreter::new();
     crate::agent::block_on(interp.execute(&source)).unwrap();
     interp.stack.last().unwrap().to_string()
@@ -228,9 +260,13 @@ fn a_generated_chain_answers_as_the_words_do() {
         ("[ 10 MAX -4 MUL ]", "[ MIN ]", 0),
         ("[ 1 ADD ]", "[ 3 MUL ADD ]", 0),
         ("[ 'X' BIND 0 X SUB ]", "[ ADD ]", 0),
+        ("[ 7 DIV FLOOR ]", "[ ADD ]", 0),
+        ("[ -3 DIV FLOOR 2 MUL ]", "[ MIN ]", 0),
+        ("[ 'X' BIND 1000 X 2000 ADD DIV FLOOR ]", "[ ADD ]", 1),
+        ("[ FLOOR 3 ADD ROUND ]", "[ MAX ]", 0),
     ] {
         let bytes = kernel(map, fold, &column, seed).unwrap_or_else(|| panic!("{map} {fold}"));
-        let generated = evaluate(&bytes, &column, seed);
+        let (generated, _) = evaluate(&bytes, &column, seed);
         assert_eq!(
             format!("{generated}/1"),
             interpreted(map, fold, &column, seed),
@@ -270,4 +306,39 @@ fn the_bounds_module_finds_the_least_and_greatest_element() {
         let (lo, hi) = evaluate_with(&module, &column, &[0, column.len() as i64]);
         assert_eq!(Some((lo, hi)), scan_bounds(&column), "{column:?}");
     }
+}
+
+#[test]
+fn a_generated_scan_keeps_every_accumulator() {
+    let column: Vec<i64> = (-50..150).map(|i| i * 37 % 101).collect();
+    for (map, fold, seed) in [
+        ("[ 'X' BIND X X MUL ]", "[ ADD ]", 0),
+        ("[ 5 DIV FLOOR ]", "[ MAX ]", -9),
+        ("[ 2 SUB ]", "[ SUB ]", 100),
+    ] {
+        let bytes = kernel_of(map, fold, &column, seed, true).expect(map);
+        let (last, every) = evaluate(&bytes, &column, seed);
+        assert_eq!(Some(&last), every.last());
+        let shown: Vec<String> = every.iter().map(|v| format!("{v}/1")).collect();
+        assert_eq!(
+            format!("[ {} ]", shown.join(" ")),
+            interpreted_by(map, fold, &column, seed, "SCAN"),
+            "{map} MAP {seed} {fold} SCAN"
+        );
+    }
+}
+
+#[test]
+fn a_division_that_could_reach_zero_gets_no_function() {
+    let column = [-3i64, 4, 9];
+    assert!(kernel("[ 'X' BIND 10 X DIV FLOOR ]", "[ ADD ]", &column, 0).is_none());
+    assert!(
+        kernel("[ 2 DIV ]", "[ ADD ]", &column, 0).is_none(),
+        "a fraction"
+    );
+    let edge = [i64::MIN, 0];
+    assert!(
+        kernel("[ -1 DIV FLOOR ]", "[ MAX ]", &edge, 0).is_none(),
+        "MIN / -1 overflows"
+    );
 }
