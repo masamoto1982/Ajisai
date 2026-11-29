@@ -7,7 +7,7 @@
 //! second way: the truth order F < U < T, with `AND` its meet and `NOT` the
 //! involution that reverses it.
 
-use super::{negate_code, CONJUNCTION};
+use super::{conjoin_code, negate_code};
 use crate::types::{FALSE, TRUE, UNKNOWN};
 
 /// A lane code: one of the three a column holds.
@@ -27,7 +27,7 @@ fn rank(code: u8) -> u8 {
 }
 
 fn and(a: u8, b: u8) -> u8 {
-    CONJUNCTION[usize::from(3 * a + b)]
+    conjoin_code(a, b)
 }
 
 /// `AND` is the meet of the truth order: the lesser operand.

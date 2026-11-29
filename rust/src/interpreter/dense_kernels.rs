@@ -6,9 +6,9 @@
 //!
 //! A dense Tensor stores its lanes as two `i64` columns — numerators and
 //! denominators, each pair already in lowest terms. The general routes for
-//! `DIV`, `FLOOR`/`ROUND` and `LT`/`GT` read those columns back out as a
-//! `Vec<Fraction>` (`FlatTensor`) or as one boxed `Value` per lane
-//! (`lift_lanes`), apply the law, and rebuild: about 200 ns a lane for what is
+//! `DIV`, `FLOOR`/`ROUND` and `LT`/`GT` read those columns back out as one
+//! boxed `Value` per lane (`tensor_lane_ops`, `lift_lanes`), apply the law,
+//! and rebuild: about 200 ns a lane for what is
 //! a handful of machine instructions; `ADD`/`SUB`/`MUL` the same.
 //!
 //! These kernels take the columns as they are, for the shapes whose answer is

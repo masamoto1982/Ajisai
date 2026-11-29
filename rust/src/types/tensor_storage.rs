@@ -264,13 +264,16 @@ impl DenseTensor {
         lanes: impl Iterator<Item = usize> + Clone,
         shape: impl Into<Dims>,
     ) -> Self {
-        let absent = Absent::new(
-            lanes
-                .clone()
-                .enumerate()
-                .filter_map(|(at, lane)| Some((at, self.absent.get(lane)?.clone())))
-                .collect(),
-        );
+        let absent = match self.absent.0 {
+            None => Absent::default(),
+            Some(_) => Absent::new(
+                lanes
+                    .clone()
+                    .enumerate()
+                    .filter_map(|(at, lane)| Some((at, self.absent.get(lane)?.clone())))
+                    .collect(),
+            ),
+        };
         let picked = match &self.truths {
             Some(codes) => Self::from_truth_codes(lanes.map(|i| codes[i]).collect(), shape),
             None => {
@@ -363,6 +366,9 @@ impl DenseTensor {
     /// This tensor with `absent` as its absent lanes, whose columns are set
     /// to the placeholder `0/1`.
     pub(crate) fn with_absent(mut self, absent: Absent) -> Self {
+        if absent.0.is_none() && self.absent.0.is_none() {
+            return self;
+        }
         if let Some(codes) = &mut self.truths {
             for (lane, _) in absent.lanes() {
                 codes[*lane] = UNKNOWN;
@@ -423,7 +429,16 @@ impl DenseTensor {
     }
 
     /// The lane at `index` as a value: its number, or the NIL it is.
+    #[inline]
     pub fn lane_value(&self, index: usize) -> super::Value {
+        if self.absent.0.is_none() && self.truths.is_none() {
+            return super::Value::from_fraction(self.fraction_at(index));
+        }
+        self.marked_lane_value(index)
+    }
+
+    /// [`Self::lane_value`] of a column that holds truths or absences.
+    fn marked_lane_value(&self, index: usize) -> super::Value {
         match (self.absent.get(index), &self.truths) {
             (Some(nil), _) => nil.clone(),
             (None, Some(codes)) => super::Value::from_bool(codes[index] == TRUE),

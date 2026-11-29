@@ -118,3 +118,20 @@ proptest! {
         prop_assert_eq!(run(vec![t, f, mask], op_select), expected);
     }
 }
+
+/// The lane laws over all nine pairs of codes, as the Kani harnesses state
+/// them (`truth_ops_proofs.rs`): `AND` is the meet of F < U < T and `NOT`
+/// reverses that order.
+#[test]
+fn lane_codes_follow_strong_kleene() {
+    use crate::interpreter::truth_ops::{conjoin_code, negate_code};
+    use crate::types::{FALSE, TRUE, UNKNOWN};
+    let rank = |code: u8| [0, 2, 1][usize::from(code)];
+    for a in [FALSE, TRUE, UNKNOWN] {
+        assert_eq!(rank(negate_code(a)), 2 - rank(a));
+        for b in [FALSE, TRUE, UNKNOWN] {
+            let meet = if rank(a) <= rank(b) { a } else { b };
+            assert_eq!(conjoin_code(a, b), meet, "{a} AND {b}");
+        }
+    }
+}

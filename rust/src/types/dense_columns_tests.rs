@@ -2,7 +2,7 @@
 //! an independently written two-step route: every leaf read into a list of
 //! lane values, then packed by `DenseTensor::from_fractions` with the NIL
 //! lanes set aside, with the nested Vector as the answer when either step
-//! declines. The two must agree on every value down to its columns, purity
+//! declines, or when every element is a NIL. The two must agree on every value down to its columns, purity
 //! flag, absent lanes, shape and nesting.
 
 use std::sync::Arc;
@@ -38,6 +38,10 @@ fn leaves(values: &[Value], out: &mut Vec<Value>) -> Option<Vec<usize>> {
 }
 
 fn reference_promoted(values: Vec<Value>) -> Value {
+    // A Vector of NILs alone stays as it is.
+    if values.iter().all(Value::is_nil) {
+        return Value::from_vector(values);
+    }
     let mut lanes = Vec::new();
     if let Some(shape) = leaves(&values, &mut lanes) {
         let absent: Vec<(usize, Value)> = lanes

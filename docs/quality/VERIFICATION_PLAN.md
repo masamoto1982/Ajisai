@@ -63,7 +63,7 @@ Define minimum verification evidence required for Ajisai changes.
 - A change to a kernel a harness proves (`rust/src/types/small_rational.rs`,
   `rust/src/types/small_divisor.rs`, `rust/src/interpreter/value_order.rs`,
   `rust/src/interpreter/tensor_ops.rs`, `rust/src/interpreter/runtime_limits.rs`,
-  `rust/src/interpreter/lane_lift.rs`, `rust/src/types/truth_column.rs`,
+  `rust/src/interpreter/lane_lift.rs`,
   the numeric grammar and string-literal scans of `rust/src/tokenizer.rs`,
   `normalize_index`, the `TAKE`/`DROP` split, `BSEARCH`'s `partition_point`,
   the lane tables of `rust/src/interpreter/truth_ops.rs`) runs its harnesses

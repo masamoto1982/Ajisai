@@ -87,6 +87,25 @@ impl<'a> Truths<'a> {
         }
     }
 
+    /// The codes of `width` lanes: a full column's own, or one code
+    /// written out.
+    fn codes(&self, width: usize) -> Cow<'_, [u8]> {
+        match self {
+            Truths::Column(column) => match column.truths() {
+                Some(codes) if codes.len() == width => Cow::Borrowed(codes),
+                _ => Cow::Owned(vec![self.code(0); width]),
+            },
+            Truths::Lane(code, _) => Cow::Owned(vec![*code; width]),
+        }
+    }
+
+    fn has_unknown(&self) -> bool {
+        match self {
+            Truths::Column(column) => !column.absent().lanes().is_empty(),
+            Truths::Lane(code, _) => *code == UNKNOWN,
+        }
+    }
+
     /// The NIL an UNKNOWN lane is.
     fn nil(&self, index: usize) -> Value {
         match self {
@@ -120,21 +139,20 @@ pub(crate) fn negate(value: &mut Value) -> bool {
     true
 }
 
-#[inline]
-fn negate_code(code: u8) -> u8 {
-    if code < UNKNOWN {
-        code ^ 1
-    } else {
-        code
-    }
+/// TRUE and FALSE swapped, UNKNOWN kept; branch-free so a column's loop
+/// vectorises.
+#[inline(always)]
+pub(crate) fn negate_code(code: u8) -> u8 {
+    code ^ u8::from(code < UNKNOWN)
 }
 
-/// Strong Kleene conjunction over the codes, `CONJUNCTION[3a + b]`.
-const CONJUNCTION: [u8; 9] = [
-    FALSE, FALSE, FALSE, // FALSE ∧ _
-    FALSE, TRUE, UNKNOWN, // TRUE ∧ b = b
-    FALSE, UNKNOWN, UNKNOWN, // UNKNOWN ∧ _
-];
+/// Strong Kleene conjunction over the codes: FALSE when either is FALSE,
+/// else the greater code (TRUE ∧ TRUE = TRUE, and UNKNOWN beside TRUE or
+/// UNKNOWN). Branch-free, so a column's loop vectorises.
+#[inline(always)]
+pub(crate) fn conjoin_code(a: u8, b: u8) -> u8 {
+    u8::from(a.min(b) != FALSE) * a.max(b)
+}
 
 /// `AND` lane by lane when at least one operand is a column or a flat Vector
 /// of truth values and the other is that or one truth value. An UNKNOWN
@@ -147,17 +165,20 @@ pub(crate) fn conjoin(a: &Value, b: &Value) -> Option<Value> {
     }
     let (x, y) = (Truths::of(a)?, Truths::of(b)?);
     let width = common_extent([x.extent(), y.extent()]).ok()?.unwrap_or(1);
-    let mut absent = Vec::new();
-    let codes = (0..width)
-        .map(|i| {
-            let (p, q) = (x.code(i), y.code(i));
-            let code = CONJUNCTION[usize::from(3 * p + q)];
-            if code == UNKNOWN {
-                absent.push((i, if q == UNKNOWN { y.nil(i) } else { x.nil(i) }));
-            }
-            code
-        })
+    let (p, q) = (x.codes(width), y.codes(width));
+    let codes: Vec<u8> = p
+        .iter()
+        .zip(q.iter())
+        .map(|(&p, &q)| conjoin_code(p, q))
         .collect();
+    let mut absent = Vec::new();
+    if x.has_unknown() || y.has_unknown() {
+        for (i, &code) in codes.iter().enumerate() {
+            if code == UNKNOWN {
+                absent.push((i, if q[i] == UNKNOWN { y.nil(i) } else { x.nil(i) }));
+            }
+        }
+    }
     Some(Value::from_truth_codes(codes, Absent::new(absent)))
 }
 
@@ -199,21 +220,32 @@ impl<'a> Candidate<'a> {
         }
     }
 
-    /// The candidate's number at `index` as a pair, or the NIL it is there;
-    /// `None` for a candidate that is not numbers.
-    fn number(&self, index: usize) -> Option<Result<(i64, i64), Value>> {
-        match self {
-            Candidate::Leaf(value) => Some(Ok(value.as_scalar()?.extract_i64_pair()?)),
+    /// The candidate's lanes as numbers; `None` for a candidate that is
+    /// not numbers.
+    fn pairs(&self) -> Option<Pairs<'a>> {
+        Some(match self {
+            Candidate::Leaf(value) => {
+                let (n, d) = value.as_scalar()?.extract_i64_pair()?;
+                Pairs {
+                    nums: Cow::Owned(vec![n]),
+                    dens: Cow::Owned(vec![d]),
+                    step: 0,
+                    integer: d == 1,
+                    absent: Cow::Owned(Absent::default()),
+                }
+            }
             Candidate::Column(column) => {
                 let numbers = column.columns()?;
-                let at = Truths::at(column, index);
-                Some(match column.absent().get(at) {
-                    Some(nil) => Err(nil.clone()),
-                    None => Ok((numbers.numerators[at], numbers.denominators[at])),
-                })
+                Pairs {
+                    nums: Cow::Borrowed(numbers.numerators),
+                    dens: Cow::Borrowed(numbers.denominators),
+                    step: if column.len() == 1 { 0 } else { usize::MAX },
+                    integer: numbers.is_pure_integer,
+                    absent: Cow::Borrowed(column.absent()),
+                }
             }
-            Candidate::Lanes(_) => None,
-        }
+            Candidate::Lanes(_) => return None,
+        })
     }
 }
 
@@ -233,8 +265,10 @@ pub(crate) fn select(when_true: &Value, when_false: &Value, mask: &Value) -> Opt
     if width < 2 || common_extent([Some(width), t.extent(), f.extent()]).ok()? != Some(width) {
         return None;
     }
-    if let Some(numbers) = select_numbers(&t, &f, &mask, width) {
-        return Some(numbers);
+    if let Some(codes) = column.truths().filter(|codes| codes.len() == width) {
+        if let Some(numbers) = select_numbers(&t, &f, codes, column.absent()) {
+            return Some(numbers);
+        }
     }
     let lanes = (0..width)
         .map(|i| match mask.code(i) {
@@ -250,32 +284,65 @@ pub(crate) fn select(when_true: &Value, when_false: &Value, mask: &Value) -> Opt
 /// [`select`] between two candidates that are numbers — a scalar or a
 /// number column each — written straight into a number column: the chosen
 /// lane's pair, or its NIL, and the mask's NIL where it is UNKNOWN.
-fn select_numbers(t: &Candidate, f: &Candidate, mask: &Truths, width: usize) -> Option<Value> {
-    if t.number(0).is_none() || f.number(0).is_none() {
-        return None;
-    }
-    let (mut nums, mut dens, mut absent) = (
-        Vec::with_capacity(width),
-        Vec::with_capacity(width),
-        Vec::new(),
-    );
-    for i in 0..width {
-        let chosen = match mask.code(i) {
-            TRUE => t.number(i)?,
-            FALSE => f.number(i)?,
-            _ => Err(mask.nil(i)),
-        };
-        let (n, d) = chosen.unwrap_or_else(|nil| {
-            absent.push((i, nil));
-            (0, 1)
-        });
-        nums.push(n);
-        dens.push(d);
-    }
-    let pure = dens.iter().all(|&d| d == 1);
+fn select_numbers(t: &Candidate, f: &Candidate, codes: &[u8], mask: &Absent) -> Option<Value> {
+    let (t, f) = (t.pairs()?, f.pairs()?);
+    let width = codes.len();
+    let chosen = |a: &[i64], b: &[i64]| -> Vec<i64> {
+        codes
+            .iter()
+            .enumerate()
+            .map(|(i, &code)| {
+                if code == TRUE {
+                    a[i & t.step]
+                } else {
+                    b[i & f.step]
+                }
+            })
+            .collect()
+    };
+    let nums = chosen(&t.nums, &f.nums);
+    let pure = t.integer && f.integer;
+    let dens = if pure {
+        vec![1; width]
+    } else {
+        chosen(&t.dens, &f.dens)
+    };
+    let mut absent: Vec<(usize, Value)> = mask.lanes().to_vec();
+    t.absent_where(TRUE, codes, &mut absent);
+    f.absent_where(FALSE, codes, &mut absent);
+    absent.sort_unstable_by_key(|(i, _)| *i);
+    let pure = pure || dens.iter().all(|&d| d == 1);
     let data =
         DenseTensor::from_columns(nums, dens, [width], pure).with_absent(Absent::new(absent));
     Some(Value::from_dense_tensor(data, vec![width]))
+}
+
+/// A number candidate's lanes: a column's pairs and absent lanes, or one
+/// lane reused for every lane (`step` 0 masks every index to it).
+struct Pairs<'a> {
+    nums: Cow<'a, [i64]>,
+    dens: Cow<'a, [i64]>,
+    step: usize,
+    integer: bool,
+    absent: Cow<'a, Absent>,
+}
+
+impl Pairs<'_> {
+    /// This candidate's NILs at the lanes whose mask code is `code`.
+    fn absent_where(&self, code: u8, codes: &[u8], into: &mut Vec<(usize, Value)>) {
+        let lanes = self.absent.lanes();
+        if self.step == 0 {
+            if let Some((_, nil)) = lanes.first() {
+                into.extend(
+                    (0..codes.len())
+                        .filter(|&i| codes[i] == code)
+                        .map(|i| (i, nil.clone())),
+                );
+            }
+            return;
+        }
+        into.extend(lanes.iter().filter(|(i, _)| codes[*i] == code).cloned());
+    }
 }
 
 fn is_container(value: &Value) -> bool {

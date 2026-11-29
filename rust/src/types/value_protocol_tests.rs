@@ -341,8 +341,7 @@ fn a_nested_vector_reads_the_same_dense_or_boxed() {
 // `value_to_protocol` arms with no row above: Record.
 // `number_protocol_value`, `if let Small(n, d)`: T (the pair from the words),
 //   F (the pair from the `BigInt`s) — one spelling either way.
-// `tensor_to_protocol`, `shape.is_empty() || shape.len() == 1` (E, O):
-//   (T, *) leaves for every lane;  (F, T) leaves;  (F, F) a row per index.
+// The Tensor arm walks the children as the Vector arm does.
 
 #[test]
 fn a_record_crosses_as_its_two_aligned_sequences() {

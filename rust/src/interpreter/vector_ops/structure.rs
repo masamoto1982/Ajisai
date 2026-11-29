@@ -25,6 +25,15 @@ use num_traits::{One, ToPrimitive};
 /// (LANG.AUTHORITY.FREEDOM).
 fn concat_values(left: &Value, right: &Value) -> Value {
     use crate::types::ValueData;
+    // A column beside a Vector, `[ NIL ] COLUMN CONCAT`: the Vector joins as
+    // a column when its lanes are one.
+    if let (ValueData::Tensor { .. }, ValueData::Vector(_))
+    | (ValueData::Vector(_), ValueData::Tensor { .. }) = (&left.data, &right.data)
+    {
+        if let (Some(left), Some(right)) = (left.as_column(), right.as_column()) {
+            return concat_values(&left, &right);
+        }
+    }
     if let (
         ValueData::Tensor {
             data: left_data,

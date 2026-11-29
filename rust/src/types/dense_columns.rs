@@ -115,6 +115,15 @@ impl ScalarColumns {
 
 /// `values` promoted to a dense Tensor, or `None` for the two-step route.
 pub(super) fn try_promote_columns(values: &[Value]) -> Option<Value> {
+    // NILs alone are kept as they are: a column would store nothing but them.
+    if values.iter().all(Value::is_nil) {
+        return None;
+    }
+    promote_columns(values)
+}
+
+/// [`try_promote_columns`], NILs alone included.
+pub(super) fn promote_columns(values: &[Value]) -> Option<Value> {
     let mut columns = Columns {
         nums: Vec::with_capacity(values.len()),
         dens: Vec::with_capacity(values.len()),
