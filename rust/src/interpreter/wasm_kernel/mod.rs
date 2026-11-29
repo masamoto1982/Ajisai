@@ -3,13 +3,17 @@
 //!
 //! The chain `[ f ] MAP seed [ g ] FOLD` in a typed body is already lowered
 //! to two register programs (`fused_block`) and run a chunk at a time by the
-//! column tier (`typed_chain`). In the WebAssembly build, when the elements
-//! are integers, both programs are emitted as one WebAssembly function — one
-//! loop over the column, every register a machine-word local — and the host
-//! compiles and runs it on the Core's own memory, so nothing is copied.
+//! column tier (`typed_chain`). In the WebAssembly build both programs are
+//! emitted as one WebAssembly function — one loop over the column, every
+//! register a machine-word local — and the host compiles and runs it on the
+//! Core's own memory. The elements may be integers, read in place, or
+//! fractions such as the `decS` types hold: those are read as numerators
+//! over the column's common denominator (made once per tensor), and the two
+//! programs are lowered to integer programs over a power of it (`lower`), so
+//! a `dec2` column walks as fast as an `int` one.
 //!
 //! The function has no overflow checks. It runs only when an interval
-//! analysis (`range`) proves, from the column's least and greatest element
+//! analysis (`range`) proves, from the column's least and greatest numerator
 //! and the constants, that no value the two programs make — no element's
 //! mapped value and no accumulator — can leave 64 bits. Whenever that is not
 //! proved, or the programs use an instruction the emitter does not know, the
@@ -23,6 +27,7 @@
 #![cfg_attr(not(all(feature = "wasm", target_arch = "wasm32")), allow(dead_code))]
 
 mod emit;
+mod lower;
 mod range;
 
 #[cfg(all(feature = "wasm", target_arch = "wasm32"))]
@@ -32,7 +37,10 @@ mod host;
 mod tests;
 
 use crate::interpreter::fused_block::{FusedBlock, Prepared};
-use crate::types::LaneBounds;
+use crate::types::small_rational::Pair;
+use crate::types::{DenseTensor, LaneMemo, ScaledLanes};
+pub(crate) use lower::reduced;
+use std::sync::Arc;
 
 /// The elements a chain must have walked, over all its walks, before its
 /// function is compiled: compiling costs about a millisecond the first time,
@@ -54,24 +62,29 @@ pub(crate) struct Chain<'a> {
     pub(crate) scan: bool,
 }
 
-/// What a generated function answers: the last accumulator, or every one.
+/// What a generated function answers: the last accumulator, or every one,
+/// each a numerator over the denominator `run` answers with it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Answer {
     Folded(i64),
     Scanned(Vec<i64>),
 }
 
-/// The function for this chain over `n` elements between `lo` and `hi`, when
-/// the analysis proves that it cannot overflow on them.
+/// The function for this chain over `n` lanes between `lo` and `hi`, each a
+/// numerator over `column_den`, when the analysis proves that it cannot
+/// overflow on them: its bytes, the seed it starts from and the denominator
+/// of its answers.
 #[cfg(test)]
 pub(crate) fn kernel_for(
     chain: &Chain,
     (lo, hi): (i64, i64),
     n: usize,
-    seed: i64,
-) -> Option<Vec<u8>> {
-    range::proves_no_overflow(chain, (lo, hi), seed, n)?;
-    emit::chain(chain)
+    column_den: i64,
+    seed: Pair,
+) -> Option<(Vec<u8>, i64, i64)> {
+    let program = lower::program(chain, column_den, seed)?;
+    range::proves_no_overflow(&program, (lo, hi), n)?;
+    Some((emit::chain(&program)?, program.seed, program.den))
 }
 
 /// The least and greatest element, eight lanes at a time so the compares
@@ -92,36 +105,76 @@ pub(crate) fn scan_bounds(column: &[i64]) -> Option<(i64, i64)> {
     Some((lo, hi))
 }
 
-/// Run the chain's generated function over an integer column, or `None` to
-/// leave the walk to the column tier. Always `None` outside the WebAssembly
+/// A tensor's lanes over their common denominator, with their bounds,
+/// worked out the first time they are asked for. The `decS` check at a typed
+/// Word's boundary reads them too.
+pub(crate) fn scaled_lanes(data: &DenseTensor) -> Option<Arc<ScaledLanes>> {
+    let integer = data.is_pure_integer;
+    data.lanes
+        .get_or_init(|| scale(&data.numerators, &data.denominators, integer))
+}
+
+/// A column's lanes over their common denominator, with their bounds; an
+/// integer column's own numerators are its lanes.
+fn scale(nums: &[i64], dens: &[i64], integer: bool) -> Option<ScaledLanes> {
+    if !integer {
+        let (den, lanes, bounds) = lower::scaled(nums, dens)?;
+        return Some(ScaledLanes {
+            den,
+            lanes: Some(lanes),
+            bounds,
+        });
+    }
+    #[cfg(all(feature = "wasm", target_arch = "wasm32"))]
+    let bounds = host::bounds(nums).or_else(|| scan_bounds(nums))?;
+    #[cfg(not(all(feature = "wasm", target_arch = "wasm32")))]
+    let bounds = scan_bounds(nums)?;
+    Some(ScaledLanes {
+        den: 1,
+        lanes: None,
+        bounds,
+    })
+}
+
+/// Run the chain's generated function over a column of `nums / dens`, or
+/// `None` to leave the walk to the column tier: the answer and the
+/// denominator of its numerators. Always `None` outside the WebAssembly
 /// build, and whenever the host has switched the route off. `cached` keeps a
-/// tensor's bounds for the next walk over it.
+/// tensor's lanes and bounds for the next walk over it.
 #[allow(unused_variables)]
 pub(crate) fn run(
     chain: &Chain,
-    column: &[i64],
-    cached: Option<&LaneBounds>,
-    seed: i64,
-) -> Option<Answer> {
+    nums: &[i64],
+    dens: &[i64],
+    integer: bool,
+    cached: Option<&LaneMemo>,
+    seed: Pair,
+) -> Option<(Answer, i64)> {
     #[cfg(all(feature = "wasm", target_arch = "wasm32"))]
     {
-        if column.len() < MIN_ELEMENTS || !host::enabled() {
+        let n = nums.len();
+        if n < MIN_ELEMENTS || !host::enabled() {
             return None;
         }
-        // A chain the emitter or the analysis turns down whatever the
-        // elements are is turned down before they are read.
-        range::proves_no_overflow(chain, (0, 0), seed, 1)?;
-        let bytes = emit::chain(chain)?;
-        if !host::ready(&bytes, column.len()) {
+        // A chain the lowering or the analysis turns down whatever the
+        // elements are is turned down before they are read; its integer
+        // form names the chain while its walks are counted.
+        let shape = lower::program(chain, 1, seed)?;
+        range::proves_no_overflow(&shape, (0, 0), 1)?;
+        if !host::ready(&emit::chain(&shape)?, n) {
             return None;
         }
-        let decide = || host::bounds(column).or_else(|| scan_bounds(column));
-        let bounds = match cached {
-            Some(cache) => cache.get_or_init(decide),
-            None => decide(),
-        }?;
-        range::proves_no_overflow(chain, bounds, seed, column.len())?;
-        host::run(&bytes, column, seed, chain.scan)
+        let decide = || scale(nums, dens, integer);
+        let scaled = match cached {
+            Some(memo) => memo.get_or_init(decide)?,
+            None => Arc::new(decide()?),
+        };
+        let program = lower::program(chain, scaled.den, seed)?;
+        range::proves_no_overflow(&program, scaled.bounds, n)?;
+        let bytes = emit::chain(&program)?;
+        let column = scaled.lanes.as_deref().unwrap_or(nums);
+        let answer = host::run(&bytes, column, program.seed, program.scan)?;
+        Some((answer, program.den))
     }
     #[cfg(not(all(feature = "wasm", target_arch = "wasm32")))]
     None

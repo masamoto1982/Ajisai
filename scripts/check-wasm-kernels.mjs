@@ -8,11 +8,12 @@
 // limit high enough for a long walk, the route
 // switched off (`set_generated_kernels(false)`) and on, and the two
 // `agent_compute` envelopes must be identical apart from wall-clock fields.
-// The programs are typed `MAP`/`FOLD` and `MAP`/`SCAN` chains: fixed cases at
-// the edges of 64 bits and of division by zero, where the analysis must turn
-// the function down, short columns walked often enough for the function to
-// be compiled, and random chains over random ranges. The
-// route is then timed on three chains, so a change that stops it running
+// The programs are typed `MAP`/`FOLD` and `MAP`/`SCAN` chains over integers
+// and decimals: fixed cases at the edges of 64 bits and of division by zero,
+// where the analysis must turn the function down, short columns walked often
+// enough for the function to be compiled, and random chains over random
+// ranges. The
+// route is then timed on four chains, so a change that stops it running
 // shows as a lost speed-up.
 
 import { readFileSync } from "node:fs";
@@ -37,8 +38,11 @@ const VOLATILE = /(elapsed|wall|millis|Ms$|duration|timestamp|now)/i;
 const stable = (json) => JSON.stringify(JSON.parse(json), (k, v) => (VOLATILE.test(k) ? undefined : v));
 
 const N = 70000; // past the route's threshold of 65 536 elements
-const word = (map, fold, seed, out = "int", walk = "FOLD") =>
-  `#:contract W [int] -> ${walk === "SCAN" ? `[${out}]` : out}\n[ [ ${map} ] MAP ${seed} [ ${fold} ] ${walk} ] 'W' DEF\n`;
+const word = (map, fold, seed, out = "int", walk = "FOLD", input = "int") =>
+  `#:contract W [${input}] -> ${walk === "SCAN" ? `[${out}]` : out}\n[ [ ${map} ] MAP ${seed} [ ${fold} ] ${walk} ] 'W' DEF\n`;
+// A chain over decimals: the elements are numerators over their common
+// denominator, the programs integer programs over a power of it.
+const dec = (map, fold, seed, walk = "FOLD") => word(map, fold, seed, "rat", walk, "dec2");
 
 const fixed = [
   [word("'X' BIND X X MUL", "ADD", 0), `1 ${N} RANGE W`],
@@ -67,6 +71,22 @@ const fixed = [
   [word("'X' BIND X 5 MUL 1 SUB", "MIN", 0), `1 2000 RANGE 'V' BIND ${" V W".repeat(40)}`],
   [word("'X' BIND X 5 MUL 1 SUB", "MIN", 0), `1 1500 RANGE W`],
   [word("'X' BIND X 5 MUL 1 SUB", "MIN", 0), `1 500 RANGE W`],
+  // Decimals: lanes over the common denominator 100, constants with their
+  // own denominators, FLOOR and ROUND (half away from zero) back to integers.
+  [dec("3 MUL 7 ADD", "ADD", 0), `1 ${N} RANGE 100 DIV W`],
+  [dec("'X' BIND X X MUL", "ADD", 0), `-${N} ${N} RANGE 100 DIV W`],
+  [dec("108 MUL 100 DIV FLOOR", "ADD", 0), `1 ${N} RANGE 100 DIV W`],
+  [dec("1.08 MUL ROUND", "ADD", 0), `-${N} ${N} RANGE 100 DIV W`],
+  [dec("ROUND", "MAX", -9, "SCAN"), `-${N} ${N} RANGE 100 DIV W`],
+  [dec("0.125 SUB", "SUB", 0.25), `1 ${N} RANGE 100 DIV W`],
+  [dec("'X' BIND X 3 MUL X 1000.5 ADD DIV FLOOR", "MIN", 0), `1 ${N} RANGE 100 DIV W`],
+  [word("1.08 MUL FLOOR", "ADD", 0), `1 ${N} RANGE W`],
+  // Decimals past 64 bits once brought over their denominator, and a
+  // denominator that can reach zero.
+  [dec("'X' BIND X X MUL", "MAX", 0), `92233720368547 92233720438547 RANGE 100 DIV W`],
+  [dec("'X' BIND 1 X 3 SUB DIV FLOOR", "ADD", 0), `1 ${N} RANGE 1000 DIV W`],
+  // A bound column walked again reads its lanes over their denominator once.
+  [dec("'X' BIND X 5 MUL 1 SUB", "MIN", 0), `1 2000 RANGE 100 DIV 'V' BIND ${" V W".repeat(40)}`],
   // Under a step limit the walk stops where the written route stops.
   [word("'X' BIND X X MUL", "ADD", 0), `1 ${N} RANGE W`, 100000],
 ];
@@ -96,6 +116,13 @@ function randomCase() {
   if (rand(5) === 0) ops.push(String((rand(2) ? 1 : -1) * (1 + rand(9))), "DIV", "FLOOR");
   const magnitude = [10, 1000, 100000, 1e7, 1e9, 3e9, 4e12][rand(7)];
   const start = rand(2) === 0 ? -Math.floor(magnitude) : Math.floor(magnitude / 2);
+  // One case in three walks decimals, with a decimal constant or two.
+  if (rand(3) === 0) {
+    const decimal = ops.map((op) => (/^-?\d+$/.test(op) && rand(2) === 0 ? `${op}.${rand(4) * 25}` : op));
+    if (rand(4) === 0) decimal.push(["FLOOR", "ROUND"][rand(2)]);
+    const map = `'X' BIND ${decimal.join(" ")}`;
+    return [dec(map, fold, rand(100) - 50, walk), `${start} ${start + N} RANGE 100 DIV W`];
+  }
   return [word(`'X' BIND ${ops.join(" ")}`, fold, rand(100) - 50, "int", walk), `${start} ${start + N} RANGE W`];
 }
 
@@ -141,6 +168,14 @@ if (!args.includes("--no-timing")) {
     }
     console.log(`[wasm-kernels] 1M ${name}: ${ms[0].toFixed(2)} ms off, ${ms[1].toFixed(2)} ms on (x${(ms[0] / ms[1]).toFixed(1)})`);
   }
+  // A dec2 column bound once and walked ten times.
+  const setup = dec("3 MUL 7 ADD", "ADD", 0) + "1 1000000 RANGE 100 DIV 'V' BIND";
+  const ms = [];
+  for (const on of [false, true]) {
+    wasm.set_generated_kernels(on);
+    ms.push((await pairedBodyMs((s) => wasm.bench_execute(s), setup, " V W".repeat(10), 5)).ms / 10);
+  }
+  console.log(`[wasm-kernels] 1M dec2 (3X+7), per walk of ten: ${ms[0].toFixed(2)} ms off, ${ms[1].toFixed(2)} ms on (x${(ms[0] / ms[1]).toFixed(1)})`);
   wasm.set_generated_kernels(true);
 }
 process.exit(mismatches === 0 ? 0 : 1);

@@ -1,13 +1,10 @@
 //! The WebAssembly encoding of a chain: one module importing the Core's
 //! memory as `core.mem` and exporting `run(ptr: i32, n: i32, seed: i64, out:
 //! i32) -> i64`, which folds the `n` integers at `ptr` (little-endian `i64`s)
-//! through the map program and then the fold program, from `seed`, and for a
-//! `SCAN` stores each accumulator at `out`.
+//! through the lowered map program and then the lowered fold program
+//! (`lower`), from `seed`, and for a `SCAN` stores each accumulator at `out`.
 
-use super::range::constant;
-use super::Chain;
-use crate::interpreter::arithmetic::ExactArithmeticSchema;
-use crate::interpreter::fused_block::{Instr, Op, Prepared, Src};
+use super::lower::{Arg, Line, Program, Step};
 
 const I32: u8 = 0x7f;
 const I64: u8 = 0x7e;
@@ -39,6 +36,7 @@ const I64_LT_S: u8 = 0x53;
 const I64_GT_S: u8 = 0x55;
 const I32_ADD: u8 = 0x6a;
 const I32_SHL: u8 = 0x74;
+const I64_SHL: u8 = 0x86;
 const I64_ADD: u8 = 0x7c;
 const I64_SUB: u8 = 0x7d;
 const I64_MUL: u8 = 0x7e;
@@ -93,95 +91,109 @@ const REMAINDER: u32 = 9;
 /// The first local holding an instruction's register.
 const FIRST_REG: u32 = 10;
 
-struct Body<'a> {
+struct Body {
     code: Vec<u8>,
-    prepared: &'a Prepared,
 }
 
-impl Body<'_> {
+impl Body {
     fn local(&mut self, op: u8, index: u32) {
         self.code.push(op);
         uleb(&mut self.code, u64::from(index));
     }
 
-    /// Push `src`, a register given by `local_of` or a constant.
-    fn src(&mut self, src: Src, local_of: &dyn Fn(usize) -> u32) -> Option<()> {
-        match src {
-            Src::Reg(r) => self.local(LOCAL_GET, local_of(r)),
-            Src::Const(c) => {
+    /// Push `arg`, a register given by `local_of` or a constant.
+    fn arg(&mut self, arg: Arg, local_of: &dyn Fn(usize) -> u32) {
+        match arg {
+            Arg::Reg(r) => self.local(LOCAL_GET, local_of(r)),
+            Arg::Const(c) => {
                 self.code.push(I64_CONST);
-                sleb(&mut self.code, constant(self.prepared, c)?);
+                sleb(&mut self.code, c);
             }
         }
-        Some(())
     }
 
-    fn instr(&mut self, instr: &Instr, local_of: &dyn Fn(usize) -> u32) -> Option<()> {
-        let (a, b) = (instr.a, instr.b);
-        match instr.op {
-            Op::Arith(schema) => {
-                self.src(a, local_of)?;
-                self.src(b, local_of)?;
-                self.code.push(match schema {
-                    ExactArithmeticSchema::Add => I64_ADD,
-                    ExactArithmeticSchema::Sub => I64_SUB,
-                    ExactArithmeticSchema::Mul => I64_MUL,
-                    ExactArithmeticSchema::Div => return None,
+    fn line(&mut self, line: &Line, local_of: &dyn Fn(usize) -> u32) {
+        let (a, b) = (line.a, line.b);
+        match line.step {
+            Step::Add | Step::Sub | Step::Mul => {
+                self.arg(a, local_of);
+                self.arg(b, local_of);
+                self.code.push(match line.step {
+                    Step::Add => I64_ADD,
+                    Step::Sub => I64_SUB,
+                    _ => I64_MUL,
                 });
             }
-            // `b` where it is strictly before (`MIN`) or after (`MAX`) `a`,
-            // else `a`: the left operand on a tie, as the Words answer.
-            // On integers FLOOR and ROUND answer their operand.
-            Op::Floor | Op::Round => self.src(a, local_of)?,
             // floor(a / b) = q - 1 where the remainder is not zero and has
             // the other sign from b; the analysis has kept b off zero and
             // the quotient within 64 bits.
-            Op::FloorDiv => {
-                self.src(a, local_of)?;
-                self.src(b, local_of)?;
+            Step::FloorDiv => {
+                self.arg(a, local_of);
+                self.arg(b, local_of);
                 self.code.push(I64_DIV_S);
                 self.local(LOCAL_SET, QUOTIENT);
-                self.src(a, local_of)?;
-                self.src(b, local_of)?;
+                self.arg(a, local_of);
+                self.arg(b, local_of);
                 self.code.push(I64_REM_S);
                 self.local(LOCAL_SET, REMAINDER);
                 self.local(LOCAL_GET, QUOTIENT);
                 self.local(LOCAL_GET, REMAINDER);
                 self.code.extend_from_slice(&[I64_CONST, 0, I64_NE]);
                 self.local(LOCAL_GET, REMAINDER);
-                self.src(b, local_of)?;
+                self.arg(b, local_of);
                 self.code
                     .extend_from_slice(&[I64_XOR, I64_CONST, 0, I64_LT_S, I32_AND]);
                 self.code.extend_from_slice(&[I64_EXTEND_I32_U, I64_SUB]);
             }
-            Op::Extremum { max } => {
-                self.src(b, local_of)?;
-                self.src(a, local_of)?;
-                self.src(b, local_of)?;
-                self.src(a, local_of)?;
-                self.code.push(if max { I64_GT_S } else { I64_LT_S });
+            // m = (2|a| + s) / 2s, then a's sign; the analysis has kept
+            // 2|a| + s within 64 bits.
+            Step::Round(s) => {
+                self.arg(a, local_of);
+                self.local(LOCAL_SET, REMAINDER);
+                self.negated_where_negative(REMAINDER);
+                self.code.extend_from_slice(&[I64_CONST, 1, I64_SHL]);
+                self.code.push(I64_CONST);
+                sleb(&mut self.code, s);
+                self.code.push(I64_ADD);
+                self.code.push(I64_CONST);
+                sleb(&mut self.code, 2 * s);
+                self.code.push(I64_DIV_S);
+                self.local(LOCAL_SET, QUOTIENT);
+                self.negated_where_negative(QUOTIENT);
+            }
+            // `b` where it is strictly before (`MIN`) or after (`MAX`) `a`,
+            // else `a`: the left operand on a tie, as the Words answer.
+            Step::Min | Step::Max => {
+                self.arg(b, local_of);
+                self.arg(a, local_of);
+                self.arg(b, local_of);
+                self.arg(a, local_of);
+                self.code.push(if line.step == Step::Max {
+                    I64_GT_S
+                } else {
+                    I64_LT_S
+                });
                 self.code.push(SELECT);
             }
-            _ => return None,
         }
-        Some(())
+    }
+
+    /// Push the local `value`, negated where `REMAINDER` (the operand of a
+    /// `Round`) is negative.
+    fn negated_where_negative(&mut self, value: u32) {
+        self.code.extend_from_slice(&[I64_CONST, 0]);
+        self.local(LOCAL_GET, value);
+        self.code.push(I64_SUB);
+        self.local(LOCAL_GET, value);
+        self.local(LOCAL_GET, REMAINDER);
+        self.code
+            .extend_from_slice(&[I64_CONST, 0, I64_LT_S, SELECT]);
     }
 }
 
-/// The module for `map` feeding `fold`, or `None` for an instruction the
-/// emitter does not know.
-pub(super) fn chain(chain: &Chain) -> Option<Vec<u8>> {
-    let Chain {
-        map,
-        mapped,
-        fold,
-        folded,
-        scan,
-    } = *chain;
-    if map.inputs != 1 || fold.inputs != 2 {
-        return None;
-    }
-    let map_regs = u32::try_from(map.instrs.len()).ok()?;
+/// The module for a lowered chain.
+pub(super) fn chain(program: &Program) -> Option<Vec<u8>> {
+    let map_regs = u32::try_from(program.map.len()).ok()?;
     let fold_first = FIRST_REG + map_regs;
     let map_local = move |r: usize| match r {
         0 => ELEMENT,
@@ -193,10 +205,7 @@ pub(super) fn chain(chain: &Chain) -> Option<Vec<u8>> {
         r => fold_first + r as u32 - 2,
     };
 
-    let mut body = Body {
-        code: Vec::new(),
-        prepared: mapped,
-    };
+    let mut body = Body { code: Vec::new() };
     body.local(LOCAL_GET, SEED);
     body.local(LOCAL_SET, ACC);
     body.code.extend_from_slice(&[BLOCK, VOID, LOOP, VOID]);
@@ -209,20 +218,19 @@ pub(super) fn chain(chain: &Chain) -> Option<Vec<u8>> {
     body.code
         .extend_from_slice(&[I32_CONST, 3, I32_SHL, I32_ADD, I64_LOAD, 3, 0]);
     body.local(LOCAL_SET, ELEMENT);
-    for (k, instr) in map.instrs.iter().enumerate() {
-        body.instr(instr, &map_local)?;
+    for (k, line) in program.map.iter().enumerate() {
+        body.line(line, &map_local);
         body.local(LOCAL_SET, FIRST_REG + k as u32);
     }
-    body.src(map.out, &map_local)?;
+    body.arg(program.map_out, &map_local);
     body.local(LOCAL_SET, MAPPED);
-    body.prepared = folded;
-    for (k, instr) in fold.instrs.iter().enumerate() {
-        body.instr(instr, &fold_local)?;
+    for (k, line) in program.fold.iter().enumerate() {
+        body.line(line, &fold_local);
         body.local(LOCAL_SET, fold_first + k as u32);
     }
-    body.src(fold.out, &fold_local)?;
+    body.arg(program.fold_out, &fold_local);
     body.local(LOCAL_SET, ACC);
-    if scan {
+    if program.scan {
         // store(out + index * 8, acc)
         body.local(LOCAL_GET, OUT);
         body.local(LOCAL_GET, INDEX);
@@ -239,7 +247,7 @@ pub(super) fn chain(chain: &Chain) -> Option<Vec<u8>> {
     body.code.push(END);
 
     // One i32 local (the index), then the i64 locals.
-    let i64_locals = 5 + map_regs + u32::try_from(fold.instrs.len()).ok()?;
+    let i64_locals = 5 + map_regs + u32::try_from(program.fold.len()).ok()?;
     let mut function = Vec::new();
     uleb(&mut function, 2);
     function.extend_from_slice(&[1, I32]);
@@ -275,10 +283,7 @@ pub(super) fn bounds_module() -> Vec<u8> {
     const LO: u32 = 3;
     const HI: u32 = 4;
     const X: u32 = 5;
-    let mut b = Body {
-        code: Vec::new(),
-        prepared: &EMPTY,
-    };
+    let mut b = Body { code: Vec::new() };
     b.local(LOCAL_GET, PTR);
     b.code.extend_from_slice(&[I64_LOAD, 3, 0]);
     b.local(LOCAL_TEE, LO);
@@ -337,11 +342,3 @@ pub(super) fn bounds_module() -> Vec<u8> {
 
 /// The bounds module's index local: its parameters are `ptr` and `n` only.
 const INDEX_OF_BOUNDS: u32 = 2;
-
-static EMPTY: Prepared = Prepared {
-    work_per_run: 0,
-    out_ty: crate::interpreter::fused_block::Ty::Num,
-    consts: Vec::new(),
-    reads_acc: Vec::new(),
-    single: None,
-};

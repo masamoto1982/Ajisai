@@ -239,6 +239,20 @@ pub fn fits_dec(pair: Option<(i64, i64)>, scale: u8) -> bool {
     matches!(pair, Some((n, d)) if d > 0 && unit % d == 0 && n.checked_mul(unit / d).is_some())
 }
 
+/// Whether every lane of a dense column fits `decS`, decided from its
+/// scaled lanes (`wasm_kernel::scaled_lanes`); `false` sends the caller to
+/// the walk that names the first misfit.
+fn dec_column_fits(data: &crate::types::DenseTensor, scale: u8) -> bool {
+    let unit = 10i64.pow(u32::from(scale));
+    let Some(scaled) = crate::interpreter::wasm_kernel::scaled_lanes(data) else {
+        return false;
+    };
+    let (lo, hi) = scaled.bounds;
+    unit % scaled.den == 0
+        && lo.checked_mul(unit / scaled.den).is_some()
+        && hi.checked_mul(unit / scaled.den).is_some()
+}
+
 /// Where `value` first falls outside `ty`, as a phrase naming the lane, or
 /// `None` when it fits.
 pub fn first_misfit(value: &Value, ty: &DeclaredType) -> Option<String> {
@@ -276,9 +290,14 @@ pub fn first_misfit(value: &Value, ty: &DeclaredType) -> Option<String> {
             // A dense column holds machine-word pairs in lowest terms, so
             // every lane is a `rat`, and one with no denominator but 1 is an
             // `int` throughout: the common case is answered without a walk.
+            // A `decS` column is answered from its lanes over their common
+            // denominator, worked out once per tensor: every lane fits when
+            // that denominator divides 10^S and the least and greatest
+            // lanes, brought over 10^S, fit 64 bits.
             match element {
                 DeclaredType::Rat => return None,
                 DeclaredType::Int if data.is_pure_integer => return None,
+                DeclaredType::Dec(scale) if dec_column_fits(data, *scale) => return None,
                 _ => {}
             }
             let fits = |index: usize| {

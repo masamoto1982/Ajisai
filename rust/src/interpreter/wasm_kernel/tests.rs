@@ -1,10 +1,11 @@
 //! The generated functions run on a small evaluator of the instructions the
 //! emitter writes, and are held to the interpreter's own answer.
 
-use super::{kernel_for, scan_bounds, Chain};
+use super::{kernel_for, reduced, scale, scan_bounds, Chain};
 use crate::interpreter::fused_block::Ty;
 use crate::interpreter::higher_order::extract_executable_code;
 use crate::interpreter::Interpreter;
+use crate::types::small_rational::Pair;
 use crate::types::Value;
 
 fn uleb(code: &[u8], at: &mut usize) -> u64 {
@@ -194,6 +195,7 @@ fn evaluate_in(module: &[u8], column: &mut [i64], params: &[i64]) -> (i64, i64) 
                     0x7c => a.wrapping_add(b),
                     0x7d => a.wrapping_sub(b),
                     0x7e => a.wrapping_mul(b),
+                    0x86 => a.wrapping_shl(b as u32),
                     other => panic!("opcode {other:#x} is not one the emitter writes"),
                 });
             }
@@ -213,6 +215,28 @@ fn kernel(map: &str, fold: &str, column: &[i64], seed: i64) -> Option<Vec<u8>> {
 }
 
 fn kernel_of(map: &str, fold: &str, column: &[i64], seed: i64, scan: bool) -> Option<Vec<u8>> {
+    let ones = vec![1; column.len()];
+    let generated = generated(map, fold, column, &ones, (seed, 1), scan)?;
+    assert_eq!((generated.seed, generated.den), (seed, 1));
+    Some(generated.bytes)
+}
+
+/// A function generated over a column of fractions.
+struct Generated {
+    bytes: Vec<u8>,
+    lanes: Vec<i64>,
+    seed: i64,
+    den: i64,
+}
+
+fn generated(
+    map: &str,
+    fold: &str,
+    nums: &[i64],
+    dens: &[i64],
+    seed: Pair,
+    scan: bool,
+) -> Option<Generated> {
     let mut interp = Interpreter::new();
     let map_value = block(&mut interp, map);
     let fold_value = block(&mut interp, fold);
@@ -229,7 +253,16 @@ fn kernel_of(map: &str, fold: &str, column: &[i64], seed: i64, scan: bool) -> Op
         folded: &folded,
         scan,
     };
-    kernel_for(&chain, scan_bounds(column)?, column.len(), seed)
+    let integer = dens.iter().all(|&d| d == 1);
+    let scaled = scale(nums, dens, integer)?;
+    let lanes = scaled.lanes.as_deref().unwrap_or(nums).to_vec();
+    let (bytes, seed, den) = kernel_for(&chain, scaled.bounds, nums.len(), scaled.den, seed)?;
+    Some(Generated {
+        bytes,
+        lanes,
+        seed,
+        den,
+    })
 }
 
 fn interpreted(map: &str, fold: &str, column: &[i64], seed: i64) -> String {
@@ -341,4 +374,122 @@ fn a_division_that_could_reach_zero_gets_no_function() {
         kernel("[ -1 DIV FLOOR ]", "[ MAX ]", &edge, 0).is_none(),
         "MIN / -1 overflows"
     );
+}
+
+/// `k / 100` for each `k`, in lowest terms.
+fn hundredths(ks: &[i64]) -> (Vec<i64>, Vec<i64>) {
+    ks.iter().map(|&k| reduced(k, 100)).unzip()
+}
+
+fn shown((n, d): Pair) -> String {
+    format!("{n}/{d}")
+}
+
+/// What the Words answer for `[ ks ] 100 DIV [ map ] MAP seed [ fold ] walk`.
+fn interpreted_over(
+    ks: &[i64],
+    over: i64,
+    map: &str,
+    fold: &str,
+    seed: &str,
+    walk: &str,
+) -> String {
+    let items: Vec<String> = ks.iter().map(ToString::to_string).collect();
+    let source = format!(
+        "[ {} ] {over} DIV {map} MAP {seed} {fold} {walk}",
+        items.join(" ")
+    );
+    let mut interp = Interpreter::new();
+    crate::agent::block_on(interp.execute(&source)).unwrap();
+    interp.stack.last().unwrap().to_string()
+}
+
+#[test]
+fn a_generated_chain_over_fractions_answers_as_the_words_do() {
+    let ks: Vec<i64> = (-500..1500).map(|i| i * 37 % 1013).collect();
+    let (nums, dens) = hundredths(&ks);
+    for (map, fold, seed, seed_text) in [
+        ("[ 3 MUL 7 ADD ]", "[ ADD ]", (0, 1), "0"),
+        ("[ 'X' BIND X X MUL ]", "[ ADD ]", (0, 1), "0"),
+        ("[ 108 MUL 100 DIV FLOOR ]", "[ ADD ]", (0, 1), "0"),
+        ("[ FLOOR ]", "[ ADD ]", (5, 1), "5"),
+        ("[ ROUND ]", "[ MAX ]", (-9, 1), "-9"),
+        ("[ 1.08 MUL ROUND ]", "[ ADD ]", (0, 1), "0"),
+        ("[ 10 MIN ]", "[ MAX ]", (-1000, 1), "-1000"),
+        ("[ 0.5 ADD ]", "[ SUB ]", (100, 1), "100"),
+        ("[ 2 MUL ]", "[ ADD ]", (1, 4), "0.25"),
+        ("[ 0.125 SUB 3 MUL ]", "[ ADD ]", (0, 1), "0"),
+        (
+            "[ 'X' BIND X 3 MUL X 20.5 ADD DIV FLOOR ]",
+            "[ MIN ]",
+            (0, 1),
+            "0",
+        ),
+    ] {
+        let g = generated(map, fold, &nums, &dens, seed, false)
+            .unwrap_or_else(|| panic!("{map} {fold}"));
+        let (answer, _) = evaluate(&g.bytes, &g.lanes, g.seed);
+        assert_eq!(
+            shown(reduced(answer, g.den)),
+            interpreted_over(&ks, 100, map, fold, seed_text, "FOLD"),
+            "{map} MAP {seed_text} {fold} FOLD"
+        );
+    }
+}
+
+#[test]
+fn a_generated_scan_over_fractions_keeps_every_accumulator() {
+    let ks: Vec<i64> = (-50..150).map(|i| i * 37 % 101).collect();
+    let (nums, dens) = hundredths(&ks);
+    for (map, fold) in [("[ 3 MUL ]", "[ ADD ]"), ("[ ROUND 0.5 SUB ]", "[ MAX ]")] {
+        let g = generated(map, fold, &nums, &dens, (0, 1), true).expect(map);
+        let (_, every) = evaluate(&g.bytes, &g.lanes, g.seed);
+        let every: Vec<String> = every.iter().map(|&v| shown(reduced(v, g.den))).collect();
+        assert_eq!(
+            format!("[ {} ]", every.join(" ")),
+            interpreted_over(&ks, 100, map, fold, "0", "SCAN"),
+            "{map} MAP 0 {fold} SCAN"
+        );
+    }
+}
+
+#[test]
+fn an_integer_column_takes_fractional_constants() {
+    let column: Vec<i64> = (0..300).map(|i| i * 7 % 211).collect();
+    let ones = vec![1; column.len()];
+    for (map, fold) in [
+        ("[ 1.08 MUL FLOOR ]", "[ ADD ]"),
+        ("[ 0.125 MUL ]", "[ MAX ]"),
+    ] {
+        let g = generated(map, fold, &column, &ones, (0, 1), false).expect(map);
+        let (answer, _) = evaluate(&g.bytes, &g.lanes, g.seed);
+        assert_eq!(
+            shown(reduced(answer, g.den)),
+            interpreted_over(&column, 1, map, fold, "0", "FOLD"),
+            "{map}"
+        );
+    }
+}
+
+#[test]
+fn a_column_that_cannot_share_a_denominator_gets_no_function() {
+    // Denominators whose least common multiple leaves 64 bits.
+    let primes = [1_000_003i64, 1_000_033, 1_000_037, 1_000_039];
+    let nums = vec![1; primes.len()];
+    assert!(generated("[ 1 ADD ]", "[ ADD ]", &nums, &primes, (0, 1), false).is_none());
+    // A product whose power of the denominator leaves 64 bits.
+    let (nums, dens) = (vec![1, 1], vec![1_000_000_007, 3]);
+    let square = "[ 'X' BIND X X MUL X MUL ]";
+    assert!(generated(square, "[ ADD ]", &nums, &dens, (0, 1), false).is_none());
+    // A plain DIV has no fixed denominator.
+    let (nums, dens) = hundredths(&[1, 2, 3]);
+    assert!(generated(
+        "[ 'X' BIND 1 X DIV ]",
+        "[ ADD ]",
+        &nums,
+        &dens,
+        (0, 1),
+        false
+    )
+    .is_none());
 }

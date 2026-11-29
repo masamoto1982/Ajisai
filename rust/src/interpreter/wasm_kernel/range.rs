@@ -1,10 +1,9 @@
 //! The interval analysis that licenses the unchecked function: every
-//! register of both programs, and the accumulator over the whole walk, kept
-//! as a closed interval of exact integers and held to 64 bits.
+//! register of both lowered programs (`lower`), and the accumulator over the
+//! whole walk, kept as a closed interval of exact integers and held to 64
+//! bits.
 
-use super::Chain;
-use crate::interpreter::arithmetic::ExactArithmeticSchema;
-use crate::interpreter::fused_block::{FusedBlock, Instr, Op, Prepared, Src};
+use super::lower::{Arg, Line, Program, Step};
 
 type Interval = (i128, i128);
 
@@ -26,14 +25,22 @@ fn floor_div(a: i128, b: i128) -> i128 {
     }
 }
 
-/// The interval of `op` over `a` and `b`, if the emitter knows `op`.
-fn apply(op: Op, (al, ah): Interval, (bl, bh): Interval) -> Option<Interval> {
-    let out = match op {
-        // On integers FLOOR and ROUND answer their operand.
-        Op::Floor | Op::Round => (al, ah),
-        // `DIV FLOOR` by a divisor that cannot be zero: monotone in each
-        // operand for a divisor of one sign, so the corners bound it.
-        Op::FloorDiv if bl > 0 || bh < 0 => {
+/// `a / s` rounded half away from zero, `s` positive.
+pub(super) fn round_div(a: i128, s: i128) -> i128 {
+    let magnitude = (2 * a.abs() + s) / (2 * s);
+    if a < 0 {
+        -magnitude
+    } else {
+        magnitude
+    }
+}
+
+/// The interval of `step` over `a` and `b`.
+fn apply(step: Step, (al, ah): Interval, (bl, bh): Interval) -> Option<Interval> {
+    let out = match step {
+        // By a divisor that cannot be zero: monotone in each operand for a
+        // divisor of one sign, so the corners bound it.
+        Step::FloorDiv if bl > 0 || bh < 0 => {
             let q = [
                 floor_div(al, bl),
                 floor_div(al, bh),
@@ -42,126 +49,97 @@ fn apply(op: Op, (al, ah): Interval, (bl, bh): Interval) -> Option<Interval> {
             ];
             (*q.iter().min()?, *q.iter().max()?)
         }
-        Op::Arith(ExactArithmeticSchema::Add) => (al + bl, ah + bh),
-        Op::Arith(ExactArithmeticSchema::Sub) => (al - bh, ah - bl),
-        Op::Arith(ExactArithmeticSchema::Mul) => {
+        Step::FloorDiv => return None,
+        // Monotone; the function also forms `2|a| + s`.
+        Step::Round(s) => {
+            let s = i128::from(s);
+            fits((0, 2 * al.abs().max(ah.abs()) + s))?;
+            (round_div(al, s), round_div(ah, s))
+        }
+        Step::Add => (al + bl, ah + bh),
+        Step::Sub => (al - bh, ah - bl),
+        Step::Mul => {
             let p = [al * bl, al * bh, ah * bl, ah * bh];
             (*p.iter().min()?, *p.iter().max()?)
         }
-        Op::Extremum { max: false } => (al.min(bl), ah.min(bh)),
-        Op::Extremum { max: true } => (al.max(bl), ah.max(bh)),
-        _ => return None,
+        Step::Min => (al.min(bl), ah.min(bh)),
+        Step::Max => (al.max(bl), ah.max(bh)),
     };
     fits(out)
 }
 
-/// An integer constant of a preparation.
-pub(super) fn constant(prepared: &Prepared, index: usize) -> Option<i64> {
-    match prepared.consts.get(index)? {
-        &(n, 1) => Some(n),
-        _ => None,
-    }
-}
-
-/// Each register's interval, the inputs given; `None` where an instruction
-/// is unknown or leaves 64 bits.
-fn registers(
-    instrs: &[Instr],
-    prepared: &Prepared,
-    inputs: Vec<Interval>,
-) -> Option<Vec<Interval>> {
+/// Each register's interval, the inputs given; `None` where one leaves 64
+/// bits.
+fn registers(lines: &[Line], inputs: Vec<Interval>) -> Option<Vec<Interval>> {
     let mut regs = inputs;
-    for instr in instrs {
-        let a = interval(instr.a, &regs, prepared)?;
-        let b = match instr.op.arity() {
-            1 => a,
-            2 => interval(instr.b, &regs, prepared)?,
-            _ => return None,
-        };
-        regs.push(apply(instr.op, a, b)?);
+    for line in lines {
+        let a = interval(line.a, &regs)?;
+        let b = interval(line.b, &regs)?;
+        regs.push(apply(line.step, a, b)?);
     }
     Some(regs)
 }
 
-fn interval(src: Src, regs: &[Interval], prepared: &Prepared) -> Option<Interval> {
-    match src {
-        Src::Reg(r) => regs.get(r).copied(),
-        Src::Const(c) => constant(prepared, c).map(|v| (i128::from(v), i128::from(v))),
+fn interval(arg: Arg, regs: &[Interval]) -> Option<Interval> {
+    match arg {
+        Arg::Reg(r) => regs.get(r).copied(),
+        Arg::Const(v) => Some((i128::from(v), i128::from(v))),
     }
 }
 
 /// `Some` when no mapped value and no accumulator can leave 64 bits over a
-/// column of `n` elements between `lo` and `hi` and this seed.
-pub(super) fn proves_no_overflow(
-    chain: &Chain,
-    (lo, hi): (i64, i64),
-    seed: i64,
-    n: usize,
-) -> Option<()> {
-    let Chain {
-        map,
-        mapped,
-        fold,
-        folded,
-        ..
-    } = *chain;
-    if map.inputs != 1 || fold.inputs != 2 {
-        return None;
-    }
-    let map_regs = registers(&map.instrs, mapped, vec![(lo.into(), hi.into())])?;
-    let element = interval(map.out, &map_regs, mapped)?;
-    let seed_i = (i128::from(seed), i128::from(seed));
-    let acc = accumulator_hull(fold, folded, element, seed_i, n)?;
-    let fold_regs = registers(&fold.instrs, folded, vec![acc, element])?;
-    fits(hull(interval(fold.out, &fold_regs, folded)?, acc)).map(|_| ())
+/// column of `n` lanes between `lo` and `hi`.
+pub(super) fn proves_no_overflow(program: &Program, (lo, hi): (i64, i64), n: usize) -> Option<()> {
+    let map_regs = registers(&program.map, vec![(lo.into(), hi.into())])?;
+    let element = interval(program.map_out, &map_regs)?;
+    let seed = (i128::from(program.seed), i128::from(program.seed));
+    let acc = accumulator_hull(program, element, seed, n)?;
+    let fold_regs = registers(&program.fold, vec![acc, element])?;
+    fits(hull(interval(program.fold_out, &fold_regs)?, acc)).map(|_| ())
 }
 
-/// An interval holding every accumulator the walk makes. Only a block whose
-/// one instruction reading the accumulator is its answer, `acc op x` with
+/// An interval holding every accumulator the walk makes. Only a program
+/// whose one line reading the accumulator is its answer, `acc step x` with
 /// `x` free of the accumulator, is bounded: by `ADD`, by `SUB` from the
 /// accumulator, by `MIN` or `MAX`.
 fn accumulator_hull(
-    fold: &FusedBlock,
-    folded: &Prepared,
+    program: &Program,
     element: Interval,
     seed: Interval,
     n: usize,
 ) -> Option<Interval> {
+    let fold = &program.fold;
     let mut depends = vec![true, false];
-    for instr in &fold.instrs {
-        let reads = |s: Src| matches!(s, Src::Reg(r) if depends[r]);
-        let d = reads(instr.a) || reads(instr.b) || reads(instr.c);
+    for line in fold {
+        let reads = |a: Arg| matches!(a, Arg::Reg(r) if depends[r]);
+        let d = reads(line.a) || reads(line.b);
         depends.push(d);
     }
-    let readers: Vec<usize> = (0..fold.instrs.len())
-        .filter(|&k| depends[fold.inputs + k])
-        .collect();
+    let readers: Vec<usize> = (0..fold.len()).filter(|&k| depends[2 + k]).collect();
     let [only] = readers[..] else {
         return None;
     };
-    if fold.out != Src::Reg(fold.inputs + only) {
+    if program.fold_out != Arg::Reg(2 + only) {
         return None;
     }
-    let instr = &fold.instrs[only];
-    let (acc_left, other) = match (instr.a, instr.b) {
-        (Src::Reg(0), other) => (true, other),
-        (other, Src::Reg(0)) => (false, other),
+    let line = &fold[only];
+    let (acc_left, other) = match (line.a, line.b) {
+        (Arg::Reg(0), other) => (true, other),
+        (other, Arg::Reg(0)) => (false, other),
         _ => return None,
     };
-    if matches!(other, Src::Reg(r) if depends[r]) {
+    if matches!(other, Arg::Reg(r) if depends[r]) {
         return None;
     }
     // The registers free of the accumulator, with any interval in its place.
-    let free = registers(&fold.instrs[..only], folded, vec![seed, element])?;
-    let (xl, xh) = interval(other, &free, folded)?;
+    let free = registers(&fold[..only], vec![seed, element])?;
+    let (xl, xh) = interval(other, &free)?;
     let n = i128::try_from(n).ok()?;
     let (sl, sh) = seed;
-    let bound = match instr.op {
-        Op::Arith(ExactArithmeticSchema::Add) => (sl + n * xl.min(0), sh + n * xh.max(0)),
-        Op::Arith(ExactArithmeticSchema::Sub) if acc_left => {
-            (sl - n * xh.max(0), sh - n * xl.min(0))
-        }
-        Op::Extremum { .. } => hull(seed, (xl, xh)),
+    let bound = match line.step {
+        Step::Add => (sl + n * xl.min(0), sh + n * xh.max(0)),
+        Step::Sub if acc_left => (sl - n * xh.max(0), sh - n * xl.min(0)),
+        Step::Min | Step::Max => hull(seed, (xl, xh)),
         _ => return None,
     };
     fits(bound)

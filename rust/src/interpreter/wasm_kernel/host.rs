@@ -24,37 +24,41 @@ pub(super) fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
 }
 
-/// A chain's module: how many elements its walks have had, and once that
-/// passes [`COMPILE_AFTER`], its compiled `run` (or `None` if the host
-/// refused it, which is not asked again).
-#[derive(Default)]
-struct Kept {
-    seen: u64,
-    run: Option<Option<Function>>,
-}
-
 thread_local! {
-    /// Each module, by its bytes.
-    static KEPT: RefCell<HashMap<Vec<u8>, Kept>> = RefCell::new(HashMap::new());
+    /// How many elements each chain's walks have had, by its integer
+    /// module's bytes.
+    static SEEN: RefCell<HashMap<Vec<u8>, u64>> = RefCell::new(HashMap::new());
+    /// Each compiled module's `run`, by its bytes, or `None` where the host
+    /// refused it, which is not asked again.
+    static COMPILED: RefCell<HashMap<Vec<u8>, Option<Function>>> = RefCell::new(HashMap::new());
 }
 
-/// Whether the module `bytes` is compiled, or now compiled because its walks
-/// have passed [`COMPILE_AFTER`] elements with this one of `n`.
-pub(super) fn ready(bytes: &[u8], n: usize) -> bool {
-    KEPT.with(|kept| {
-        let mut kept = kept.borrow_mut();
-        if !kept.contains_key(bytes) {
-            kept.insert(bytes.to_vec(), Kept::default());
+/// Whether the chain named by `key` has walked [`COMPILE_AFTER`] elements,
+/// this walk of `n` counted.
+pub(super) fn ready(key: &[u8], n: usize) -> bool {
+    SEEN.with(|seen| {
+        let mut seen = seen.borrow_mut();
+        if !seen.contains_key(key) {
+            seen.insert(key.to_vec(), 0);
         }
-        let entry = kept.get_mut(bytes).expect("inserted above");
-        if entry.run.is_none() {
-            entry.seen = entry.seen.saturating_add(n as u64);
-            if entry.seen < COMPILE_AFTER {
-                return false;
-            }
-            entry.run = Some(instantiate(bytes));
+        let walked = seen.get_mut(key).expect("inserted above");
+        if *walked < COMPILE_AFTER {
+            *walked = walked.saturating_add(n as u64);
         }
-        matches!(entry.run, Some(Some(_)))
+        *walked >= COMPILE_AFTER
+    })
+}
+
+/// The `run` of the module `bytes`, compiled the first time it is asked for.
+fn compiled(bytes: &[u8]) -> Option<Function> {
+    COMPILED.with(|compiled| {
+        let mut compiled = compiled.borrow_mut();
+        if let Some(run) = compiled.get(bytes) {
+            return run.clone();
+        }
+        let run = instantiate(bytes);
+        compiled.insert(bytes.to_vec(), run.clone());
+        run
     })
 }
 
@@ -101,7 +105,7 @@ pub(super) fn bounds(column: &[i64]) -> Option<(i64, i64)> {
 }
 
 pub(super) fn run(bytes: &[u8], column: &[i64], seed: i64, scan: bool) -> Option<Answer> {
-    let run = KEPT.with(|kept| kept.borrow().get(bytes)?.run.clone().flatten())?;
+    let run = compiled(bytes)?;
     let mut out: Vec<i64> = if scan {
         vec![0; column.len()]
     } else {

@@ -165,11 +165,12 @@ pub(crate) fn run_chain(
     {
         return None;
     }
-    // On integers, a generated function may run the whole chain as one
-    // loop where it provably cannot overflow (`wasm_kernel`).
-    if columns.integer && seed_ty == Ty::Num && seed.1 == 1 {
+    // A generated function may run the whole chain as one loop where it
+    // provably cannot overflow (`wasm_kernel`), over integers or over
+    // fractions brought to one denominator.
+    if seed_ty == Ty::Num {
         let cached = match &target.data {
-            ValueData::Tensor { data, .. } => Some(&data.bounds),
+            ValueData::Tensor { data, .. } => Some(&data.lanes),
             _ => None,
         };
         let chain = wasm_kernel::Chain {
@@ -179,15 +180,16 @@ pub(crate) fn run_chain(
             folded: &folded,
             scan,
         };
-        let integer = |acc: i64| plain(Ty::Num, (acc, 1)).into_value();
-        let value = match wasm_kernel::run(&chain, &columns.nums, cached, seed.0) {
-            Some(wasm_kernel::Answer::Folded(acc)) => Some(integer(acc)),
-            Some(wasm_kernel::Answer::Scanned(every)) => {
-                Some(Value::from_vector(every.into_iter().map(integer).collect()))
-            }
-            None => None,
-        };
-        if let Some(value) = value {
+        let (nums, dens) = (&columns.nums[..], &columns.dens[..]);
+        let found = wasm_kernel::run(&chain, nums, dens, columns.integer, cached, seed);
+        if let Some((answer, den)) = found {
+            let number = |n: i64| plain(Ty::Num, wasm_kernel::reduced(n, den)).into_value();
+            let value = match answer {
+                wasm_kernel::Answer::Folded(acc) => number(acc),
+                wasm_kernel::Answer::Scanned(every) => {
+                    Value::from_vector(every.into_iter().map(number).collect())
+                }
+            };
             return Some((value, Charges { steps, work }));
         }
     }
