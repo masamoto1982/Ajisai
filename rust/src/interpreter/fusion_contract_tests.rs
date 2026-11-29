@@ -8,7 +8,6 @@
 //! route-equality suites (`fused_block_tests`, `quickened_tests`), whose
 //! generators draw the kernel Words too.
 
-use crate::interpreter::fused_block::Op;
 use crate::interpreter::fused_block_lower::word_op;
 use crate::interpreter::fusion_contract::{admits, kernel, kernels};
 use crate::interpreter::quickened::Kind;
@@ -28,6 +27,16 @@ const ADMITTED_WITHOUT_OP: &[(&str, &str)] = &[
         "RECONCILE",
         "two different plain values reconcile to a NIL, which is not plain, \
          so a walk would decline whenever the Word had anything to decide",
+    ),
+    (
+        "NIL?",
+        "on a plain value it is the constant FALSE, lowered as one \
+         (`fused_block_lower`)",
+    ),
+    (
+        "DEPTH",
+        "on a plain value it is the constant 0, lowered as one \
+         (`fused_block_lower`)",
     ),
     (
         "SQRT",
@@ -87,9 +96,11 @@ fn each_kernel_is_its_words_only_route_and_matches_its_arity() {
             "{}: a quickened Kind and a kernel would be two laws for one Word",
             word.name
         );
+        // A kernel is the quickened route's law. The walk has its own op only
+        // for `GCD`, on integer pairs, which the route suites hold equal.
         assert!(
-            matches!(word_op(k.word), Some(Op::Kernel(found)) if std::ptr::eq(found, kernel(k.word).unwrap())),
-            "{}: a hand-written op and a kernel would be two laws for one Word",
+            kernel(k.word).is_some() && (word_op(k.word).is_none() || word.name == "GCD"),
+            "{}: a hand-written op beside a kernel must be the integer GCD",
             word.name
         );
     }

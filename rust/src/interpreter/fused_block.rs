@@ -18,8 +18,8 @@
 //! - `POW` on a plain base and a non-negative integer exponent whose answer
 //!   stays in a machine word, and `[ ... ] LENGTH` on a literal Vector (a
 //!   constant): each one step and nothing else, as `quickened` charges them;
-//! - any other Word whose contract admits it and that has a plain law
-//!   (`fusion_contract`): `GCD`, `NIL?`, `DEPTH`;
+//! - `GCD` on integers, and `NIL?` and `DEPTH`, which on a plain value are
+//!   the constants FALSE and 0;
 //! - in a `MAP` block, one-lane Vector literals (`[ 1 ]`) that meet only
 //!   `ADD` `SUB` `MUL` `DIV` and `BIND`, walked as their lane (`lane_flow`);
 //! - User Words whose bodies are made of these, inlined.
@@ -28,11 +28,11 @@
 //! in register form: every value the block's stack would have held is a
 //! register written once, a literal is a constant, and a `BIND` or a bound
 //! name is nothing at all — the name refers to whichever operand was bound.
-//! Every walk runs that one program, on the first lane representation that
-//! holds the elements: machine-word rationals and truths a chunk of columns
-//! at a time, on the same kernels the element-wise Words use
-//! (`fused_block_columns`, `dense_kernels`), or any plain value
-//! (`fused_block_general`).
+//! Every walk runs that one program on machine-word rationals and truths, a
+//! chunk of columns at a time, on the same kernels the element-wise Words use
+//! (`fused_block_columns`, `dense_kernels`). A block of `ADD` `SUB` `MUL`
+//! `DIV` alone also runs on rationals past a machine word (`wide_walk`), as an
+//! exact sum or compound of many terms grows them.
 //!
 //! The walk is *speculative*. It touches no interpreter state while it runs;
 //! it computes what the interpreted walk would have charged — the same steps
@@ -111,9 +111,9 @@ pub(crate) enum Op {
     /// `POW` on plain operands (`quickened::small_power`): a step and one
     /// unit of work; any power that function declines declines the walk.
     Pow,
-    /// Any other Word the contract admits (`fusion_contract`): its plain law,
-    /// a step, and the work that law reports. Run by the general tier only.
-    Kernel(&'static crate::interpreter::fusion_contract::PlainKernel),
+    /// `GCD` on two integers: a step and one unit of work, as `op_gcd`
+    /// charges two machine words. A rational operand declines the walk.
+    Gcd,
 }
 
 /// An operand: a register (the inputs first, then one per instruction) or a
@@ -193,7 +193,6 @@ impl Op {
         match self {
             Op::Floor | Op::Round | Op::Not => 1,
             Op::Select => 3,
-            Op::Kernel(kernel) => kernel.arity,
             _ => 2,
         }
     }
@@ -270,15 +269,7 @@ impl FusedBlock {
         };
         let (mut value, charges) =
             crate::interpreter::fused_block_columns::run(self, interp, walk, target, seed.as_ref())
-                .or_else(|| {
-                    crate::interpreter::fused_block_general::run(
-                        self,
-                        interp,
-                        walk,
-                        target,
-                        seed.as_ref(),
-                    )
-                })?;
+                .or_else(|| self.wide_walk(interp, walk, target, seed.as_ref()))?;
         if lane_answer {
             value = crate::interpreter::fused_block_lane::rewrap_one_lane(walk, &value)?;
         }
@@ -312,7 +303,7 @@ impl FusedBlock {
             let c = if arity > 2 { ty(ins.c) } else { a };
             use Ty::{Bool, Num};
             let out = match (ins.op, a, b) {
-                (Op::Arith(_) | Op::FloorDiv | Op::Pow, Num, Num) => {
+                (Op::Arith(_) | Op::FloorDiv | Op::Pow | Op::Gcd, Num, Num) => {
                     work += binary_numeric_work(1, 1);
                     Num
                 }
@@ -360,6 +351,93 @@ impl FusedBlock {
             }
         }
         Some(lane(&lanes, self.out))
+    }
+
+    /// The walk on rationals of any width, for a block made only of
+    /// `ADD` `SUB` `MUL` `DIV`, names and number literals: the column tier
+    /// stops where a lane leaves a machine word, and an exact sum, product or
+    /// compound of many terms leaves one quickly (`1 X DIV 0 [ ADD ] FOLD`,
+    /// `[ 'E' BIND 'X' BIND X 1.005 MUL ] FOLD`). Each Word is charged as the
+    /// dispatch charges it on two scalars — `binary_numeric_work` of the
+    /// operands' widths, then the size ceiling on the result — so this
+    /// answers what the ordinary walk answers, or `None` with nothing touched.
+    fn wide_walk(
+        &self,
+        interp: &Interpreter,
+        walk: FusedWalk,
+        target: &Value,
+        seed: Option<&Plain>,
+    ) -> Option<(Value, Charges)> {
+        use crate::interpreter::runtime_limits::{fraction_result_bits, fraction_work_bits};
+        if walk == FusedWalk::Filter || self.instrs.iter().any(|i| !matches!(i.op, Op::Arith(_))) {
+            return None;
+        }
+        let num = |p: &Plain| match p {
+            Plain::Num(f) => Some(f.clone()),
+            Plain::Bool(_) => None,
+        };
+        let consts: Vec<Fraction> = self.consts.iter().map(num).collect::<Option<_>>()?;
+        let n = target.len();
+        let steps = self.steps_within_ceiling(interp, n as u64)?;
+        let budget = interp
+            .runtime_limits
+            .max_numeric_work
+            .checked_sub(interp.numeric_work_used)?;
+        let mut acc = match seed {
+            Some(seed) => Some(num(seed)?),
+            None => None,
+        };
+        let (mut work, mut answers) = (0u64, Vec::new());
+        let mut regs: Vec<Fraction> = Vec::with_capacity(self.inputs + self.instrs.len());
+        for i in 0..n {
+            let ValueData::Scalar(x) = target.child(i)?.data else {
+                return None;
+            };
+            regs.clear();
+            regs.extend(acc.take());
+            regs.push(x);
+            for ins in &self.instrs {
+                let Op::Arith(schema) = ins.op else {
+                    return None;
+                };
+                let read = |s: Src| match s {
+                    Src::Reg(r) => &regs[r],
+                    Src::Const(k) => &consts[k],
+                };
+                let (a, b) = (read(ins.a), read(ins.b));
+                work = work.saturating_add(binary_numeric_work(
+                    fraction_work_bits(a),
+                    fraction_work_bits(b),
+                ));
+                if work > budget {
+                    return None;
+                }
+                let r = schema.fraction(a, b);
+                interp
+                    .runtime_limits
+                    .check_algebraic_size(0, fraction_result_bits(&r))
+                    .ok()?;
+                regs.push(r);
+            }
+            let out = match self.out {
+                Src::Reg(r) => regs.swap_remove(r),
+                Src::Const(k) => consts[k].clone(),
+            };
+            match walk {
+                FusedWalk::Map => answers.push(Value::from_fraction(out)),
+                FusedWalk::Scan => {
+                    answers.push(Value::from_fraction(out.clone()));
+                    acc = Some(out);
+                }
+                _ => acc = Some(out),
+            }
+        }
+        let value = match walk {
+            FusedWalk::Map => Value::from_vector_promoted(answers),
+            FusedWalk::Scan => Value::from_vector(answers),
+            _ => Value::from_fraction(acc?),
+        };
+        Some((value, Charges { steps, work }))
     }
 
     /// The steps `runs` runs take, if the step ceiling lets all of them run.

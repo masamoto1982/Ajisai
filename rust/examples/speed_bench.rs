@@ -12,7 +12,7 @@
 //!
 //! Like `work_meter_calibration`, this is deliberately not a test: absolute
 //! times are a property of one machine. The cases cover each route a program
-//! can take — the column walk over a block, its general tier, the column
+//! can take — the column walk over a block, its wide-rational walk, the column
 //! kernels, the engine at top level and inside unfused blocks, User Word
 //! calls, BigInt arithmetic — so a change to one
 //! route shows up in its own row.
