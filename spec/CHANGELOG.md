@@ -15,6 +15,11 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.12
+
+- **compatible** LANG.CONTRACT.TYPES — A signature may write a decimal type, `dec1` to `dec18`: a number with at most that many digits after the point whose value times that power of ten fits 64 bits, so money is `dec2`. The check joins scales to the larger under `ADD`, adds them under `MUL` and answers `rat` for `DIV`. With `#:contract TAX dec2 -> dec3` written over `[ 1.1 MUL ]`, `19.99 TAX` is `21989/1000` and `19.999 TAX` is `error:typeViolation`. (2026-11-29)
+- **breaking** LANG.CONTRACT.TYPES — The User sheet suggests the fewest digits after the point a number needs: a cell holding `[ 19.99 5 ]` was offered `[rat]` and is offered `[dec2]`. (2026-11-29)
+
 ## 1.0.0-beta.11
 
 - **breaking** LANG.COLLECTIONS.LIFT — `GET` of a Vector by a Vector of truths as long as it keeps the elements marked TRUE, in order, so a table's rows are kept by a mask: `T [ M GET ] MAP`. `[ 10 20 30 ] [ TRUE FALSE TRUE ] GET` was `error:invalidInteger` and is `[ 10 30 ]`; a NIL in the mask keeps nothing, a mask of another length is `error:shapeMismatch`, and a Vector of NILs alone still lifts. The type check reads `[T] [bool] GET` as `[T]`. (2026-11-28)

@@ -78,7 +78,9 @@ fn the_suggested_type_is_the_narrowest_that_fits() {
     assert_eq!(of("18446744073709551616").as_deref(), None);
     assert_eq!(of("TRUE").as_deref(), Some("bool"));
     assert_eq!(of("'a'").as_deref(), Some("str"));
-    assert_eq!(of("[ 1 1/2 ]").as_deref(), Some("[rat]"));
+    assert_eq!(of("[ 1 1/2 ]").as_deref(), Some("[dec1]"));
+    assert_eq!(of("[ 19.99 5 ]").as_deref(), Some("[dec2]"));
+    assert_eq!(of("[ 1/3 0.5 ]").as_deref(), Some("[rat]"));
     assert_eq!(of("[ [ 1 2 ] [ 3 4 ] ]").as_deref(), Some("[[int]]"));
     assert_eq!(of("NIL").as_deref(), None);
 }
@@ -106,7 +108,7 @@ fn a_record_of_columns_is_a_table_and_suggests_a_table_type() {
         block_on(interp.evaluate_sheet_cell("MENU")),
         CellValue::Value {
             display: "[ 'item' 'price' ] [ [ 'tea' 'cake' ] [ 120/1 1/2 ] ] RECORD".to_string(),
-            suggested_type: Some("table{item:str price:rat}".to_string()),
+            suggested_type: Some("table{item:str price:dec1}".to_string()),
             table: Some(SheetTable {
                 columns: vec!["item".into(), "price".into()],
                 cells: vec![

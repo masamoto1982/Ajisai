@@ -3,6 +3,7 @@
 //! types, lifted over Vectors where the Word itself lifts.
 
 use super::{data, join, zip_fields, Outcome, Ty, Walk};
+use crate::interpreter::word_types::{fits_dec, MAX_SCALE};
 use crate::types::Token;
 
 fn str_like(t: &Ty) -> bool {
@@ -133,11 +134,19 @@ pub(super) fn lift1(a: &Ty, word: &str, scalar: impl Fn(&Ty) -> Option<Ty>) -> O
 }
 
 pub(super) fn numeric(t: &Ty) -> bool {
-    matches!(t, Ty::Int | Ty::Rat | Ty::Empty)
+    matches!(t, Ty::Int | Ty::Dec(_) | Ty::Rat | Ty::Empty)
 }
 
 pub(super) fn arith(a: &Ty, b: &Ty) -> Option<Ty> {
     (numeric(a) && numeric(b)).then(|| join(a, b).unwrap_or(Ty::Rat))
+}
+
+/// MUL's number type: scales add, so dec2 times dec2 is dec4.
+pub(super) fn product(a: &Ty, b: &Ty) -> Option<Ty> {
+    match (scale(a), scale(b)) {
+        (Some(s), Some(t)) => Some(decimal(s.saturating_add(t))),
+        _ => arith(a, b),
+    }
 }
 
 pub(super) fn closing(tokens: &[Token], open: usize) -> Outcome<usize> {
@@ -183,5 +192,43 @@ impl Walk<'_> {
         self.locals = saved;
         *stack = left.map_err(|why| format!("{w}, walked with the types it is given: {why}"))?;
         Ok(())
+    }
+}
+
+/// The digits after the point a number type promises, or `None` for `rat`.
+pub(super) fn scale(t: &Ty) -> Option<u8> {
+    match t {
+        Ty::Int => Some(0),
+        Ty::Dec(scale) => Some(*scale),
+        _ => None,
+    }
+}
+
+/// The number type of `scale` digits after the point.
+pub(super) fn decimal(scale: u8) -> Ty {
+    match scale {
+        0 => Ty::Int,
+        s if s <= MAX_SCALE => Ty::Dec(s),
+        _ => Ty::Rat,
+    }
+}
+
+/// A number written in the body: the fewest digits after the point that
+/// hold it exactly, or `rat`.
+pub(super) fn number(literal: &crate::types::NumberLiteral) -> Ty {
+    let pair = literal.value().and_then(|f| f.extract_i64_pair());
+    (0..=MAX_SCALE)
+        .find(|&s| fits_dec(pair, s))
+        .map_or(Ty::Rat, decimal)
+}
+
+/// A `decS` widened to `rat`, through Vectors and Records: where an
+/// accumulator's scale keeps growing, as a product of decimals does.
+pub(super) fn widen(t: &Ty) -> Ty {
+    match t {
+        Ty::Dec(_) => Ty::Rat,
+        Ty::Vec(element) => Ty::Vec(Box::new(widen(element))),
+        Ty::Rec(fields) => Ty::Rec(fields.iter().map(|(n, t)| (n.clone(), widen(t))).collect()),
+        other => other.clone(),
     }
 }

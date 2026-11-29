@@ -19,7 +19,10 @@ mod records;
 use records::{record_rule, zip_fields};
 #[path = "type_check_words.rs"]
 mod words;
-use words::{arith, closing, lift1, lift2, numeric, show_token, word_rule};
+use words::{
+    arith, closing, decimal, lift1, lift2, number, numeric, product, scale, show_token, widen,
+    word_rule,
+};
 
 /// Where the walk finds the body of an untyped User Word a typed body calls.
 pub(crate) type Bodies<'a> = &'a dyn Fn(&str) -> Option<Arc<[Token]>>;
@@ -30,6 +33,8 @@ pub(crate) type Bodies<'a> = &'a dyn Fn(&str) -> Option<Arc<[Token]>>;
 #[derive(Debug, Clone, PartialEq)]
 enum Ty {
     Int,
+    /// `decS`: at most S digits after the point. An `int` is the scale 0.
+    Dec(u8),
     Rat,
     Bool,
     Str(Option<String>),
@@ -47,6 +52,7 @@ impl Ty {
     fn of(declared: &DeclaredType) -> Ty {
         match declared {
             DeclaredType::Int => Ty::Int,
+            DeclaredType::Dec(scale) => Ty::Dec(*scale),
             DeclaredType::Rat => Ty::Rat,
             DeclaredType::Bool => Ty::Bool,
             DeclaredType::Str => Ty::Str(None),
@@ -64,6 +70,7 @@ impl Ty {
     fn show(&self) -> String {
         match self {
             Ty::Int => "int".into(),
+            Ty::Dec(scale) => format!("dec{scale}"),
             Ty::Rat => "rat".into(),
             Ty::Bool => "bool".into(),
             Ty::Str(_) => "str".into(),
@@ -100,12 +107,13 @@ impl Ty {
     }
 }
 
-/// The least type both fit, if there is one: `int` widens to `rat`.
+/// The least type both fit, if there is one: `int` widens to `decS`, a
+/// smaller scale to a larger, and every number type to `rat`.
 fn join(a: &Ty, b: &Ty) -> Option<Ty> {
     Some(match (a, b) {
         (Ty::Empty, other) | (other, Ty::Empty) => other.clone(),
-        (Ty::Int, Ty::Int) => Ty::Int,
-        (Ty::Int | Ty::Rat, Ty::Int | Ty::Rat) => Ty::Rat,
+        (Ty::Int | Ty::Dec(_), Ty::Int | Ty::Dec(_)) => decimal(scale(a)?.max(scale(b)?)),
+        (Ty::Int | Ty::Dec(_) | Ty::Rat, Ty::Int | Ty::Dec(_) | Ty::Rat) => Ty::Rat,
         (Ty::Bool, Ty::Bool) => Ty::Bool,
         (Ty::Str(_), Ty::Str(_)) => Ty::Str(None),
         (Ty::Vec(x), Ty::Vec(y)) => Ty::Vec(Box::new(join(x, y)?)),
@@ -200,13 +208,6 @@ fn data(ty: &Ty) -> Outcome<Ty> {
         at = next;
     }
     Ok(Ty::Vec(Box::new(element)))
-}
-
-fn number(literal: &crate::types::NumberLiteral) -> Ty {
-    match literal.value().and_then(|f| f.extract_i64_pair()) {
-        Some((_, 1)) => Ty::Int,
-        _ => Ty::Rat,
-    }
 }
 
 impl Walk<'_> {
@@ -309,6 +310,7 @@ impl Walk<'_> {
                 let a = Self::pop_data(stack, w)?;
                 let result = match w {
                     "DIV" => lift2(&a, &b, w, |x, y| arith(x, y).map(|_| Ty::Rat))?,
+                    "MUL" => lift2(&a, &b, w, product)?,
                     "EQ" => lift2(&a, &b, w, |x, y| join(x, y).map(|_| Ty::Bool))?,
                     "LT" | "GT" => lift2(&a, &b, w, |x, y| arith(x, y).map(|_| Ty::Bool))?,
                     "AND" => lift2(&a, &b, w, |x, y| {
@@ -415,9 +417,9 @@ impl Walk<'_> {
                 let mut acc = Self::pop_data(stack, w)?;
                 let vector = Self::pop_data(stack, w)?;
                 let element = Self::element_of(&vector, w)?;
-                // Twice at most: a seed of `int` the block widens to `rat`
-                // settles on `rat` the second time round.
-                for _ in 0..2 {
+                // A scale that keeps growing (a product of decimals) settles
+                // on `rat` the third time round.
+                for round in 0..3 {
                     let next = self.block(&block, vec![acc.clone(), element.clone()], w)?;
                     if fits(&next, &acc) {
                         break;
@@ -425,6 +427,9 @@ impl Walk<'_> {
                     acc = join(&acc, &next).ok_or_else(|| {
                         format!("{w}'s block turns {} into {}", acc.show(), next.show())
                     })?;
+                    if round == 1 {
+                        acc = widen(&acc);
+                    }
                 }
                 let settled = self.block(&block, vec![acc.clone(), element], w)?;
                 if !fits(&settled, &acc) {
