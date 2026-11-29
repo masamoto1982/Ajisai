@@ -72,12 +72,12 @@
     },
     "rust/src/types/value_protocol.rs": {
       "branches": {
-        "covered": 11,
-        "count": 12
+        "covered": 7,
+        "count": 8
       },
       "lines": {
-        "covered": 105,
-        "count": 110
+        "covered": 80,
+        "count": 84
       }
     },
     "src/platform/index.ts": {
