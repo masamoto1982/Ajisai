@@ -27,6 +27,10 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeclaredType {
     Int,
+    /// `decS`: a number with at most S digits after the decimal point —
+    /// a rational whose denominator divides 10^S and whose value times 10^S
+    /// fits `i64` (S from 1 to 18). Money is `dec2`.
+    Dec(u8),
     Rat,
     Bool,
     Str,
@@ -55,6 +59,7 @@ impl fmt::Display for DeclaredType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             DeclaredType::Int => f.write_str("int"),
+            DeclaredType::Dec(scale) => write!(f, "dec{scale}"),
             DeclaredType::Rat => f.write_str("rat"),
             DeclaredType::Bool => f.write_str("bool"),
             DeclaredType::Str => f.write_str("str"),
@@ -168,6 +173,12 @@ fn parse_type(lexemes: &[&str], at: usize) -> std::result::Result<(DeclaredType,
         Some("rat") => Ok((DeclaredType::Rat, at + 1)),
         Some("bool") => Ok((DeclaredType::Bool, at + 1)),
         Some("str") => Ok((DeclaredType::Str, at + 1)),
+        Some(dec) if dec.starts_with("dec") && dec.len() > 3 => match dec[3..].parse::<u8>() {
+            Ok(scale @ 1..=MAX_SCALE) => Ok((DeclaredType::Dec(scale), at + 1)),
+            _ => Err(format!(
+                "`{dec}`: a decimal type is `dec1` to `dec{MAX_SCALE}` (`int` has no digits after the point)"
+            )),
+        },
         Some("[") => {
             let (element, next) = parse_type(lexemes, at + 1)?;
             match lexemes.get(next).copied() {
@@ -184,7 +195,7 @@ fn parse_type(lexemes: &[&str], at: usize) -> std::result::Result<(DeclaredType,
             Ok((DeclaredType::Table(fields), next))
         }
         Some(other) => Err(format!(
-            "unknown type `{other}` (expected `int`, `rat`, `bool`, `str`, `[T]`, `{{name:T …}}` or `table{{name:T …}}`)"
+            "unknown type `{other}` (expected `int`, `decS`, `rat`, `bool`, `str`, `[T]`, `{{name:T …}}` or `table{{name:T …}}`)"
         )),
         None => Err("a `[` with no element type".to_string()),
     }
@@ -217,6 +228,17 @@ fn parse_record(
     }
 }
 
+/// The most digits after the point a `decS` type may promise: 10^18 is the
+/// largest power of ten that fits `i64`.
+pub const MAX_SCALE: u8 = 18;
+
+/// Whether the exact number `n/d` (lowest terms) fits `decS`: its
+/// denominator divides 10^S and its value scaled by 10^S fits `i64`.
+pub fn fits_dec(pair: Option<(i64, i64)>, scale: u8) -> bool {
+    let unit = 10i64.pow(u32::from(scale));
+    matches!(pair, Some((n, d)) if d > 0 && unit % d == 0 && n.checked_mul(unit / d).is_some())
+}
+
 /// Where `value` first falls outside `ty`, as a phrase naming the lane, or
 /// `None` when it fits.
 pub fn first_misfit(value: &Value, ty: &DeclaredType) -> Option<String> {
@@ -225,6 +247,9 @@ pub fn first_misfit(value: &Value, ty: &DeclaredType) -> Option<String> {
         (ValueData::Nil(_), _) => None,
         (ValueData::Scalar(f), DeclaredType::Int) => {
             scalar_misfit(matches!(f.extract_i64_pair(), Some((_, 1))))
+        }
+        (ValueData::Scalar(f), DeclaredType::Dec(scale)) => {
+            scalar_misfit(fits_dec(f.extract_i64_pair(), *scale))
         }
         (ValueData::Scalar(f), DeclaredType::Rat) => scalar_misfit(f.extract_i64_pair().is_some()),
         (ValueData::Boolean(_), DeclaredType::Bool) | (ValueData::Text(_), DeclaredType::Str) => {
@@ -257,10 +282,14 @@ pub fn first_misfit(value: &Value, ty: &DeclaredType) -> Option<String> {
                 _ => {}
             }
             let fits = |index: usize| {
-                matches!(
-                    (element, data.fraction_at(index).extract_i64_pair()),
-                    (DeclaredType::Int, Some((_, 1))) | (DeclaredType::Rat, Some(_))
-                )
+                let pair = data.fraction_at(index).extract_i64_pair();
+                match element {
+                    DeclaredType::Dec(scale) => fits_dec(pair, *scale),
+                    _ => matches!(
+                        (element, pair),
+                        (DeclaredType::Int, Some((_, 1))) | (DeclaredType::Rat, Some(_))
+                    ),
+                }
             };
             (0..data.len())
                 .find(|index| !fits(*index))

@@ -15,6 +15,8 @@ mod check_locals_tests;
 pub(crate) mod contract;
 #[cfg(test)]
 mod contract_decl_tests;
+#[cfg(test)]
+mod decimal_type_tests;
 mod error_stack;
 #[cfg(test)]
 mod error_stack_tests;

@@ -8,7 +8,7 @@
 //! no program of the session: its stack, output, meters and dictionary are
 //! as they were.
 
-use super::word_types::{first_misfit, DeclaredType};
+use super::word_types::{first_misfit, DeclaredType, MAX_SCALE};
 use super::Interpreter;
 use crate::types::{Value, ValueData};
 
@@ -132,13 +132,12 @@ fn suggest_record(value: &Value) -> Option<DeclaredType> {
 }
 
 fn suggest_scalar(value: &Value) -> Option<DeclaredType> {
-    let scalars = [
-        DeclaredType::Int,
-        DeclaredType::Rat,
-        DeclaredType::Bool,
-        DeclaredType::Str,
-    ];
-    let mut candidates: Vec<DeclaredType> = scalars.to_vec();
+    // The fewest digits after the point first: 19.99 suggests `dec2`.
+    let scalars: Vec<DeclaredType> = std::iter::once(DeclaredType::Int)
+        .chain((1..=MAX_SCALE).map(DeclaredType::Dec))
+        .chain([DeclaredType::Rat, DeclaredType::Bool, DeclaredType::Str])
+        .collect();
+    let mut candidates: Vec<DeclaredType> = scalars.clone();
     for _ in 0..3 {
         let deeper: Vec<DeclaredType> = candidates[candidates.len() - scalars.len()..]
             .iter()

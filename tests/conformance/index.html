@@ -3501,6 +3501,23 @@ W</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
+<section class="ajisai-case" id="core-typed-decimal" data-category="language">
+  <h3>A dec2 price times 1.1 is a dec3, answered as untyped (LANG.CONTRACT.TYPES)</h3>
+  <pre class="ajisai-source">#:contract TAX dec2 -> dec3
+[ 1.1 MUL ] 'TAX' DEF 19.99 TAX</pre>
+  <pre class="ajisai-expect-result">21989/1000</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-typed-decimal-digits" data-category="language">
+  <h3>A value with more digits after the point than its decS is typeViolation (LANG.CONTRACT.TYPES)</h3>
+  <pre class="ajisai-source">#:contract TAX dec2 -> dec3
+[ 1.1 MUL ] 'TAX' DEF 19.999 TAX</pre>
+  <pre class="ajisai-expect-result">19999/1000</pre>
+  <pre class="ajisai-expect-error">is not dec2</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
 <section class="ajisai-case" id="core-def-empty-body" data-category="dictionary">
   <h3>DEF refuses an empty body (invalidDefinitionBody)</h3>
   <pre class="ajisai-source">[ ] 'W' DEF</pre>
