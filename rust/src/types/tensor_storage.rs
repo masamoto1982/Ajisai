@@ -259,7 +259,7 @@ impl DenseTensor {
 
     /// The lanes at `lanes`, in that order, under `shape`: numbers, truths
     /// and absent lanes alike.
-    pub(super) fn pick(
+    pub(crate) fn pick(
         &self,
         lanes: impl Iterator<Item = usize> + Clone,
         shape: impl Into<Dims>,

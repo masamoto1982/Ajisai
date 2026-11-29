@@ -36,7 +36,7 @@ mod quotients;
 use crate::interpreter::arithmetic::ExactArithmeticSchema;
 use crate::types::small_rational::{self, Pair};
 use crate::types::Value;
-pub(crate) use lanes::{paired, passed_through, word_shape, Lanes, Out};
+pub(crate) use lanes::{passed_through, word_shape, Lanes, Out};
 pub(crate) use lanewise::*;
 #[cfg(test)]
 pub(crate) use quotients::binary_gcd_x4;

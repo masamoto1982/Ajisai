@@ -108,17 +108,6 @@ impl Lanes<'_> {
     }
 }
 
-/// The lane count two operands pair over: a Tensor's length against a
-/// scalar, or the shared length of two Tensors. Anything else — two scalars,
-/// two lengths — is the general route's.
-pub(crate) fn paired(a: Lanes, b: Lanes) -> Option<usize> {
-    match (a.len(), b.len()) {
-        (Some(n), None) | (None, Some(n)) => Some(n),
-        (Some(n), Some(m)) if n == m => Some(n),
-        _ => None,
-    }
-}
-
 /// The shape an element-wise Word's answer has when its operands' lanes pair
 /// one for one: the Tensors' common shape, each scalar reused across it.
 /// `None` for anything else — two scalars, shapes that differ — which is the
