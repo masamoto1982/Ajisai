@@ -69,6 +69,7 @@
     "check:agent-cli-contract": "node scripts/check-agent-cli-contract.mjs",
     "generate:skill": "node scripts/generate-skill-md.mjs",
     "check:skill": "node scripts/generate-skill-md.mjs --check",
+    "check:wasm-kernels": "node scripts/check-wasm-kernels.mjs",
     "semantics:table": "node scripts/generate-semantics-table.mjs",
     "semantics:table:check": "node scripts/generate-semantics-table.mjs --check",
     "outcome-registry:check": "node scripts/check-outcome-registry.mjs",

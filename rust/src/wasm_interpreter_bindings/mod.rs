@@ -276,6 +276,21 @@ pub fn agent_infer_contracts(source: &str) -> String {
     api::infer_contracts(source).to_json().to_string()
 }
 
+/// Switch the generated WebAssembly route of typed chains on or off (on by
+/// default; `interpreter::wasm_kernel`). It never changes an answer or a
+/// meter, which `scripts/check-wasm-kernels.mjs` holds by running programs
+/// both ways.
+#[wasm_bindgen]
+pub fn set_generated_kernels(on: bool) {
+    crate::interpreter::wasm_kernel::set_enabled(on);
+}
+
+/// How many walks the generated route has run since the Core was loaded.
+#[wasm_bindgen]
+pub fn generated_kernel_runs() -> u32 {
+    crate::interpreter::wasm_kernel::runs()
+}
+
 /// Benchmark hook for `scripts/bench/speed-bench-wasm.mjs`: run `source` on a fresh
 /// interpreter with every priced ceiling lifted (`agent::unbounded_interpreter`,
 /// the same one `rust/examples/speed_bench.rs` times natively) and answer the

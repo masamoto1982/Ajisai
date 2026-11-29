@@ -165,6 +165,11 @@ export function agent_infer_contracts(source: string): string;
 export function bench_execute(source: string): Promise<number>;
 
 /**
+ * How many walks the generated route has run since the Core was loaded.
+ */
+export function generated_kernel_runs(): number;
+
+/**
  * Install console_error_panic_hook so any panic on the WASM side
  * surfaces in the browser console with a JS-friendly stack trace
  * instead of an opaque `RuntimeError: unreachable executed` trap.
@@ -172,6 +177,14 @@ export function bench_execute(source: string): Promise<number>;
  * right after wasm-bindgen `init`.
  */
 export function init_panic_hook(): void;
+
+/**
+ * Switch the generated WebAssembly route of typed chains on or off (on by
+ * default; `interpreter::wasm_kernel`). It never changes an answer or a
+ * meter, which `scripts/check-wasm-kernels.mjs` holds by running programs
+ * both ways.
+ */
+export function set_generated_kernels(on: boolean): void;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -201,7 +214,9 @@ export interface InitOutput {
     readonly ajisaiinterpreter_set_max_execution_steps: (a: number, b: number) => void;
     readonly ajisaiinterpreter_snapshot_stack: (a: number) => [number, number];
     readonly bench_execute: (a: number, b: number) => any;
+    readonly generated_kernel_runs: () => number;
     readonly init_panic_hook: () => void;
+    readonly set_generated_kernels: (a: number) => void;
     readonly wasm_bindgen_413a9fa07f7179f1___convert__closures_____invoke___wasm_bindgen_413a9fa07f7179f1___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_413a9fa07f7179f1___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_413a9fa07f7179f1___convert__closures_____invoke___js_sys_402f77b0a9aba5cd___Function_fn_wasm_bindgen_413a9fa07f7179f1___JsValue_____wasm_bindgen_413a9fa07f7179f1___sys__Undefined___js_sys_402f77b0a9aba5cd___Function_fn_wasm_bindgen_413a9fa07f7179f1___JsValue_____wasm_bindgen_413a9fa07f7179f1___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;

@@ -164,6 +164,29 @@ pub(crate) fn run_chain(
     {
         return None;
     }
+    // On integers, a generated function may run the whole chain as one
+    // loop where it provably cannot overflow (`wasm_kernel`).
+    if columns.integer && !scan && seed_ty == Ty::Num && seed.1 == 1 {
+        let cached = match &target.data {
+            ValueData::Tensor { data, .. } => Some(&data.bounds),
+            _ => None,
+        };
+        let generated = super::super::wasm_kernel::run(
+            map,
+            &mapped,
+            fold,
+            &folded,
+            &columns.nums,
+            cached,
+            seed.0,
+        );
+        if let Some(acc) = generated {
+            return Some((
+                plain(Ty::Num, (acc, 1)).into_value(),
+                Charges { steps, work },
+            ));
+        }
+    }
     let consts = &mapped.consts[..];
     let mut regs: Vec<Out> = (0..map.instrs.len()).map(|_| Out::default()).collect();
     let mut accumulator = Accumulator::new(fold, &folded, seed, scan, n);

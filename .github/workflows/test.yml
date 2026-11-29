@@ -317,6 +317,12 @@ jobs:
         # fails here whatever it is named — see scripts/check-runtime-metadata-source.mjs.
         run: npm run check:runtime-metadata
 
+      - name: Generated WebAssembly route answers as the written route
+        # Typed chains may run as WebAssembly generated at run time
+        # (rust/src/interpreter/wasm_kernel). The committed bundle runs each
+        # program with the route off and on, and the envelopes must match.
+        run: npm run check:wasm-kernels -- --no-timing
+
       - name: TypeScript check
         run: npm run check
 
