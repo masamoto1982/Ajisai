@@ -15,6 +15,12 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.13
+
+- **breaking** LANG.MACHINE.LIMITS — An exhausted step limit names the outermost walk it stopped, the elements it walks, the steps used before it began and, for a block of plain Words, the steps one element costs. With a limit of 1500, `1 1000 RANGE [ 3 MUL 7 ADD ] MAP` said `Execution step limit (1500) exceeded` and says `Execution step limit (1500) exceeded in MAP over 1000 elements, which began after 2 steps; its block costs 2 steps per element, 2000 for the walk`. The category and where the run stops are unchanged. (2026-11-29)
+- **breaking** LANG.CONTRACT.TYPES — A number outside `int`, `decS` or `rat` says why: too many digits after the point, a fraction part, or the range the type holds. With `#:contract ID dec18 -> dec18`, `10 ID` said `10/1 is not dec18` and says `10/1 is not dec18; dec18 holds -9.223372036854775808 to 9.223372036854775807`. (2026-11-29)
+- **compatible** Presentation Profile — A typed Word's result is written on the Stack and in the User sheet as its type promises while it stays where the Word left it: `int` without `/1`, `decS` with S digits after the point, so a `dec2` total reads `71.65` rather than `1433/20`. On a touch screen a long press on a word button shows its summary without writing it, and a swipe that starts on something that can still scroll sideways scrolls it. Every text a program or host reads is unchanged. (2026-11-29)
+
 ## 1.0.0-beta.12
 
 - **compatible** LANG.CONTRACT.TYPES — A signature may write a decimal type, `dec1` to `dec18`: a number with at most that many digits after the point whose value times that power of ten fits 64 bits, so money is `dec2`. The check joins scales to the larger under `ADD`, adds them under `MUL` and answers `rat` for `DIV`. With `#:contract TAX dec2 -> dec3` written over `[ 1.1 MUL ]`, `19.99 TAX` is `21989/1000` and `19.999 TAX` is `error:typeViolation`. (2026-11-29)

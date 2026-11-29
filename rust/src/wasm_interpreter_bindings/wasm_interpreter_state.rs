@@ -7,7 +7,47 @@ use wasm_bindgen::prelude::*;
 impl AjisaiInterpreter {
     #[wasm_bindgen]
     pub fn collect_stack(&self) -> JsValue {
-        stack_to_js(self.interpreter.get_stack().as_slice())
+        let scales = self.interpreter.stack_display_scales();
+        if scales.iter().all(Option::is_none) {
+            return stack_to_js(self.interpreter.get_stack().as_slice());
+        }
+        let view = crate::agent::stack_view::stack_view_json_with_scales(
+            self.interpreter.get_stack().as_slice(),
+            &scales,
+        );
+        js_sys::JSON::parse(&view.to_string()).expect("serde_json writes valid JSON")
+    }
+
+    /// The digits after the point each stack slot is written with, bottom
+    /// first, `null` where none: how typed Words' results read on the Stack,
+    /// carried with the stack snapshot between interpreters.
+    #[wasm_bindgen]
+    pub fn stack_display_scales(&self) -> JsValue {
+        let array = js_sys::Array::new();
+        for scale in self.interpreter.stack_display_scales() {
+            array.push(&scale.map_or(JsValue::NULL, |s| JsValue::from(s)));
+        }
+        array.into()
+    }
+
+    /// Restore what [`Self::stack_display_scales`] read, onto the stack as it
+    /// stands now. Anything but an array of small integers and nulls is read
+    /// as no hints.
+    #[wasm_bindgen]
+    pub fn set_stack_display_scales(&mut self, scales: JsValue) {
+        let read: Vec<Option<u8>> = js_sys::Array::try_from(scales)
+            .map(|array| {
+                array
+                    .iter()
+                    .map(|item| {
+                        item.as_f64()
+                            .filter(|n| n.fract() == 0.0 && (0.0..=18.0).contains(n))
+                            .map(|n| n as u8)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        self.interpreter.set_stack_display_scales(&read);
     }
 
     #[wasm_bindgen]

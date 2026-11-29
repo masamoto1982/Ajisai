@@ -122,6 +122,12 @@ export class AjisaiInterpreter {
      */
     set_max_execution_steps(steps: number): void;
     /**
+     * Restore what [`Self::stack_display_scales`] read, onto the stack as it
+     * stands now. Anything but an array of small integers and nulls is read
+     * as no hints.
+     */
+    set_stack_display_scales(scales: any): void;
+    /**
      * The one stack format persistence accepts (LANG.OBSERVATION.FIREWALL). Unlike
      * `collect_stack`, which serializes the *observation* wire format (a
      * CodeBlock shows as `nil`, an ExactScalar as a marked rational
@@ -133,6 +139,12 @@ export class AjisaiInterpreter {
      * `crate::types::value_persist`.
      */
     snapshot_stack(): string;
+    /**
+     * The digits after the point each stack slot is written with, bottom
+     * first, `null` where none: how typed Words' results read on the Stack,
+     * carried with the stack snapshot between interpreters.
+     */
+    stack_display_scales(): any;
 }
 
 /**
@@ -212,7 +224,9 @@ export interface InitOutput {
     readonly ajisaiinterpreter_restore_stack_snapshot: (a: number, b: number, c: number) => [number, number];
     readonly ajisaiinterpreter_restore_user_words: (a: number, b: any) => [number, number, number];
     readonly ajisaiinterpreter_set_max_execution_steps: (a: number, b: number) => void;
+    readonly ajisaiinterpreter_set_stack_display_scales: (a: number, b: any) => void;
     readonly ajisaiinterpreter_snapshot_stack: (a: number) => [number, number];
+    readonly ajisaiinterpreter_stack_display_scales: (a: number) => any;
     readonly bench_execute: (a: number, b: number) => any;
     readonly generated_kernel_runs: () => number;
     readonly init_panic_hook: () => void;

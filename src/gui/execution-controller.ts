@@ -4,6 +4,7 @@ import {
     createExecutionSnapshot,
     collectUserWords,
     describeFailedRunOutput,
+    describeStepUsage,
     detectExecutionSurfaceChanges,
     isFailure,
     renderErrorReport,
@@ -130,6 +131,8 @@ export const createExecutionController = (
             return;
         }
         showExecutionResult(result);
+        const usage = describeStepUsage(result);
+        if (usage !== null) showInfo(usage, true);
     };
 
     // Everything a run's answer does to the page, in one place: the report in

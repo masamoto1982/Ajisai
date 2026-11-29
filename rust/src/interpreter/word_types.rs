@@ -239,6 +239,56 @@ pub fn fits_dec(pair: Option<(i64, i64)>, scale: u8) -> bool {
     matches!(pair, Some((n, d)) if d > 0 && unit % d == 0 && n.checked_mul(unit / d).is_some())
 }
 
+/// Why the number `f` is not `ty` (`int`, `decS` or `rat`), or `None` when it
+/// fits. The reason tells a value with too fine a fraction from one too large
+/// for 64 bits, and gives the range the type holds, since both read alike as
+/// "is not dec18" and only one is repaired by rounding.
+fn number_misfit(
+    f: &crate::types::fraction::Fraction,
+    shown: &dyn std::fmt::Display,
+    ty: &DeclaredType,
+) -> Option<String> {
+    let pair = f.extract_i64_pair();
+    let why = match ty {
+        DeclaredType::Int => match pair {
+            Some((_, 1)) => return None,
+            _ if !f.is_integer() => "it has a fraction part".to_string(),
+            _ => format!("int holds {} to {}", i64::MIN, i64::MAX),
+        },
+        DeclaredType::Dec(scale) => {
+            if fits_dec(pair, *scale) {
+                return None;
+            }
+            let unit = num_bigint::BigInt::from(10i64.pow(u32::from(*scale)));
+            if (unit % f.denominator()) != num_bigint::BigInt::from(0) {
+                format!("it needs more than {scale} digits after the point")
+            } else {
+                format!(
+                    "{ty} holds {} to {}",
+                    scaled_decimal(i64::MIN, *scale),
+                    scaled_decimal(i64::MAX, *scale)
+                )
+            }
+        }
+        DeclaredType::Rat => match pair {
+            Some(_) => return None,
+            None => "rat holds a numerator and a denominator of at most 64 bits".to_string(),
+        },
+        _ => return Some(format!("{shown} is not {ty}")),
+    };
+    Some(format!("{shown} is not {ty}; {why}"))
+}
+
+/// `n / 10^scale` written with `scale` digits after the point.
+fn scaled_decimal(n: i64, scale: u8) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let scale = usize::from(scale);
+    let padded = format!("{digits:0>width$}", width = scale + 1);
+    let (whole, fraction) = padded.split_at(padded.len() - scale);
+    let sign = if n < 0 { "-" } else { "" };
+    format!("{sign}{whole}.{fraction}")
+}
+
 /// Whether every lane of a dense column fits `decS`, decided from its
 /// scaled lanes (`wasm_kernel::scaled_lanes`); `false` sends the caller to
 /// the walk that names the first misfit.
@@ -256,16 +306,11 @@ fn dec_column_fits(data: &crate::types::DenseTensor, scale: u8) -> bool {
 /// Where `value` first falls outside `ty`, as a phrase naming the lane, or
 /// `None` when it fits.
 pub fn first_misfit(value: &Value, ty: &DeclaredType) -> Option<String> {
-    let scalar_misfit = |fits: bool| (!fits).then(|| format!("{value} is not {ty}"));
     match (&value.data, ty) {
         (ValueData::Nil(_), _) => None,
-        (ValueData::Scalar(f), DeclaredType::Int) => {
-            scalar_misfit(matches!(f.extract_i64_pair(), Some((_, 1))))
+        (ValueData::Scalar(f), DeclaredType::Int | DeclaredType::Dec(_) | DeclaredType::Rat) => {
+            number_misfit(f, value, ty)
         }
-        (ValueData::Scalar(f), DeclaredType::Dec(scale)) => {
-            scalar_misfit(fits_dec(f.extract_i64_pair(), *scale))
-        }
-        (ValueData::Scalar(f), DeclaredType::Rat) => scalar_misfit(f.extract_i64_pair().is_some()),
         (ValueData::Boolean(_), DeclaredType::Bool) | (ValueData::Text(_), DeclaredType::Str) => {
             None
         }
@@ -300,19 +345,16 @@ pub fn first_misfit(value: &Value, ty: &DeclaredType) -> Option<String> {
                 DeclaredType::Dec(scale) if dec_column_fits(data, *scale) => return None,
                 _ => {}
             }
-            let fits = |index: usize| {
-                let pair = data.fraction_at(index).extract_i64_pair();
-                match element {
-                    DeclaredType::Dec(scale) => fits_dec(pair, *scale),
-                    _ => matches!(
-                        (element, pair),
-                        (DeclaredType::Int, Some((_, 1))) | (DeclaredType::Rat, Some(_))
-                    ),
-                }
-            };
-            (0..data.len())
-                .find(|index| !fits(*index))
-                .map(|index| format!("lane {index}: {} is not {element}", data.fraction_at(index)))
+            (0..data.len()).find_map(|index| {
+                let why = match element {
+                    DeclaredType::Int | DeclaredType::Dec(_) | DeclaredType::Rat => {
+                        let lane = data.fraction_at(index);
+                        number_misfit(&lane, &lane, element)
+                    }
+                    _ => Some(format!("{} is not {element}", data.fraction_at(index))),
+                };
+                why.map(|why| format!("lane {index}: {why}"))
+            })
         }
         (ValueData::Record(record), DeclaredType::Record(fields)) => {
             // The keys are a set: each named once, in any order.

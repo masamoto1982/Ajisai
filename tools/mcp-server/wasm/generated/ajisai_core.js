@@ -92,7 +92,8 @@ class AjisaiInterpreter {
     }
     /**
      * What the User Word `name` leaves on an empty stack, run apart from the
-     * session: `{ value, suggestedType }` or `{ error }`.
+     * session: `{ value, suggestedType, table? }` or `{ error }`, `table`
+     * being `{ columns, cells, rows }` when the value is a Record of columns.
      * @param {string} name
      * @returns {Promise<any>}
      */
@@ -252,6 +253,15 @@ class AjisaiInterpreter {
         wasm.ajisaiinterpreter_set_max_execution_steps(this.__wbg_ptr, steps);
     }
     /**
+     * Restore what [`Self::stack_display_scales`] read, onto the stack as it
+     * stands now. Anything but an array of small integers and nulls is read
+     * as no hints.
+     * @param {any} scales
+     */
+    set_stack_display_scales(scales) {
+        wasm.ajisaiinterpreter_set_stack_display_scales(this.__wbg_ptr, scales);
+    }
+    /**
      * The one stack format persistence accepts (LANG.OBSERVATION.FIREWALL). Unlike
      * `collect_stack`, which serializes the *observation* wire format (a
      * CodeBlock shows as `nil`, an ExactScalar as a marked rational
@@ -274,6 +284,16 @@ class AjisaiInterpreter {
         } finally {
             wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
         }
+    }
+    /**
+     * The digits after the point each stack slot is written with, bottom
+     * first, `null` where none: how typed Words' results read on the Stack,
+     * carried with the stack snapshot between interpreters.
+     * @returns {any}
+     */
+    stack_display_scales() {
+        const ret = wasm.ajisaiinterpreter_stack_display_scales(this.__wbg_ptr);
+        return ret;
     }
 }
 if (Symbol.dispose) AjisaiInterpreter.prototype[Symbol.dispose] = AjisaiInterpreter.prototype.free;
@@ -358,6 +378,16 @@ function bench_execute(source) {
 exports.bench_execute = bench_execute;
 
 /**
+ * How many walks the generated route has run since the Core was loaded.
+ * @returns {number}
+ */
+function generated_kernel_runs() {
+    const ret = wasm.generated_kernel_runs();
+    return ret >>> 0;
+}
+exports.generated_kernel_runs = generated_kernel_runs;
+
+/**
  * Install console_error_panic_hook so any panic on the WASM side
  * surfaces in the browser console with a JS-friendly stack trace
  * instead of an opaque `RuntimeError: unreachable executed` trap.
@@ -368,6 +398,18 @@ function init_panic_hook() {
     wasm.init_panic_hook();
 }
 exports.init_panic_hook = init_panic_hook;
+
+/**
+ * Switch the generated WebAssembly route of typed chains on or off (on by
+ * default; `interpreter::wasm_kernel`). It never changes an answer or a
+ * meter, which `scripts/check-wasm-kernels.mjs` holds by running programs
+ * both ways.
+ * @param {boolean} on
+ */
+function set_generated_kernels(on) {
+    wasm.set_generated_kernels(on);
+}
+exports.set_generated_kernels = set_generated_kernels;
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -381,6 +423,12 @@ function __wbg_get_imports() {
             const len1 = WASM_VECTOR_LEN;
             getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
             getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
+        },
+        __wbg___wbindgen_bigint_get_as_i64_d968e41184ae354f: function(arg0, arg1) {
+            const v = arg1;
+            const ret = typeof(v) === 'bigint' ? v : undefined;
+            getDataViewMemory0().setBigInt64(arg0 + 8 * 1, isLikeNone(ret) ? BigInt(0) : ret, true);
+            getDataViewMemory0().setInt32(arg0 + 4 * 0, !isLikeNone(ret), true);
         },
         __wbg___wbindgen_boolean_get_fa956cfa2d1bd751: function(arg0) {
             const v = arg0;
@@ -415,8 +463,16 @@ function __wbg_get_imports() {
             const ret = arg0 === undefined;
             return ret;
         },
+        __wbg___wbindgen_jsval_eq_e659fcf7b0e32763: function(arg0, arg1) {
+            const ret = arg0 === arg1;
+            return ret;
+        },
         __wbg___wbindgen_jsval_loose_eq_db4c3b15f63fc170: function(arg0, arg1) {
             const ret = arg0 == arg1;
+            return ret;
+        },
+        __wbg___wbindgen_memory_de265df8aadd6273: function() {
+            const ret = wasm.memory;
             return ret;
         },
         __wbg___wbindgen_number_get_394265ed1e1b84ee: function(arg0, arg1) {
@@ -439,12 +495,20 @@ function __wbg_get_imports() {
         __wbg__wbg_cb_unref_fffb441def202758: function(arg0) {
             arg0._wbg_cb_unref();
         },
+        __wbg_apply_3ac86a26fdb56c05: function() { return handleError(function (arg0, arg1, arg2) {
+            const ret = arg0.apply(arg1, arg2);
+            return ret;
+        }, arguments); },
         __wbg_call_8a2dd23819f8a60a: function() { return handleError(function (arg0, arg1) {
             const ret = arg0.call(arg1);
             return ret;
         }, arguments); },
         __wbg_call_a6e5c5dce5018821: function() { return handleError(function (arg0, arg1, arg2) {
             const ret = arg0.call(arg1, arg2);
+            return ret;
+        }, arguments); },
+        __wbg_call_e3b662382210db98: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+            const ret = arg0.call(arg1, arg2, arg3);
             return ret;
         }, arguments); },
         __wbg_done_89b2b13e91a60321: function(arg0) {
@@ -462,6 +526,14 @@ function __wbg_get_imports() {
                 wasm.__wbindgen_free(deferred0_0, deferred0_1, 1);
             }
         },
+        __wbg_exports_085d8a69333b42bc: function(arg0) {
+            const ret = arg0.exports;
+            return ret;
+        },
+        __wbg_get_78f252d074a84d0b: function() { return handleError(function (arg0, arg1) {
+            const ret = Reflect.get(arg0, arg1);
+            return ret;
+        }, arguments); },
         __wbg_get_c7eb1f358a7654df: function() { return handleError(function (arg0, arg1) {
             const ret = Reflect.get(arg0, arg1);
             return ret;
@@ -478,6 +550,16 @@ function __wbg_get_imports() {
             let result;
             try {
                 result = arg0 instanceof ArrayBuffer;
+            } catch (_) {
+                result = false;
+            }
+            const ret = result;
+            return ret;
+        },
+        __wbg_instanceof_Global_2c2df7a99c3b121b: function(arg0) {
+            let result;
+            try {
+                result = arg0 instanceof WebAssembly.Global;
             } catch (_) {
                 result = false;
             }
@@ -518,16 +600,28 @@ function __wbg_get_imports() {
             const ret = new Array();
             return ret;
         },
+        __wbg_new_711fb31c64c1c363: function() { return handleError(function (arg0) {
+            const ret = new WebAssembly.Module(arg0);
+            return ret;
+        }, arguments); },
         __wbg_new_7796ffc7ed656783: function() {
             const ret = new Map();
             return ret;
         },
+        __wbg_new_944c2b5ed6653041: function() { return handleError(function (arg0, arg1) {
+            const ret = new WebAssembly.Instance(arg0, arg1);
+            return ret;
+        }, arguments); },
         __wbg_new_cd45aabdf6073e84: function(arg0) {
             const ret = new Uint8Array(arg0);
             return ret;
         },
         __wbg_new_da52cf8fe3429cb2: function() {
             const ret = new Object();
+            return ret;
+        },
+        __wbg_new_from_slice_77cdfb7977362f3c: function(arg0, arg1) {
+            const ret = new Uint8Array(getArrayU8FromWasm0(arg0, arg1));
             return ret;
         },
         __wbg_new_typed_1824d93f294193e5: function(arg0, arg1) {
@@ -556,6 +650,10 @@ function __wbg_get_imports() {
             const ret = arg0.next();
             return ret;
         }, arguments); },
+        __wbg_of_2bf3ed8a776ff19a: function(arg0, arg1, arg2, arg3) {
+            const ret = Array.of(arg0, arg1, arg2, arg3);
+            return ret;
+        },
         __wbg_parse_1c0d8a8656d7e016: function() { return handleError(function (arg0, arg1) {
             const ret = JSON.parse(getStringFromWasm0(arg0, arg1));
             return ret;
@@ -619,12 +717,16 @@ function __wbg_get_imports() {
             const ret = arg0.then(arg1);
             return ret;
         },
+        __wbg_value_5bf3641a3c74fb47: function(arg0) {
+            const ret = arg0.value;
+            return ret;
+        },
         __wbg_value_a5d5488a9589444a: function(arg0) {
             const ret = arg0.value;
             return ret;
         },
         __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 224, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 275, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_413a9fa07f7179f1___convert__closures_____invoke___wasm_bindgen_413a9fa07f7179f1___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_413a9fa07f7179f1___JsError___true_);
             return ret;
         },

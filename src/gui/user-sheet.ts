@@ -343,7 +343,7 @@ export const createUserSheet = (
             details.append(element('span', 'sheet-address', selected));
             return;
         }
-        const insert = element('button', 'sheet-insert', `${name} → Input`);
+        const insert = element('button', 'sheet-insert', `Insert ${name}`);
         insert.type = 'button';
         insert.title = 'Write this word into the Input';
         insert.addEventListener('click', () => onWordClick(name));

@@ -128,7 +128,7 @@ fn lowered_budget_raises_execution_limit_exceeded() {
     let err = crate::agent::block_on(interp.execute(SIMPLE_PROGRAM))
         .expect_err("a 10-step budget must stop this program");
     assert!(
-        matches!(err, AjisaiError::ExecutionLimitExceeded { limit: 10 }),
+        matches!(err, AjisaiError::ExecutionLimitExceeded { limit: 10, .. }),
         "expected ExecutionLimitExceeded {{ limit: 10 }}, got: {err}"
     );
 }

@@ -57,7 +57,7 @@
         "expect": {
           "/status": "error",
           "/error/category": "executionLimitExceeded",
-          "/message": "Execution step limit (100000) exceeded"
+          "/message": "Execution step limit (100000) exceeded in FOLD over 200 elements, which began after 2 steps"
         }
       }
     },

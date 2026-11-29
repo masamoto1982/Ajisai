@@ -103,6 +103,11 @@ export interface AjisaiInterpreter {
     // `restore_stack_snapshot` reinstates them. The payload is an opaque string.
     snapshot_stack(): string;
     restore_stack_snapshot(snapshot_json: string): void;
+    // How typed Words' results read on the Stack (`71.65` for a `dec2`): the
+    // digits after the point per slot, bottom first, `null` where none. It
+    // travels beside the stack snapshot, which carries values only.
+    stack_display_scales(): (number | null)[];
+    set_stack_display_scales(scales: unknown): void;
     // Discard every value on the stack, leaving the dictionary and the rest of
     // the session untouched. Clearing values is a host action, not a language
     // one — no Word does it — so it lives here rather than in the vocabulary.
@@ -240,6 +245,11 @@ export interface ExecuteResult {
     // ExactScalar) survive the round-trip instead of being flattened to nil or
     // a rational approximation. See LANG.OBSERVATION.FIREWALL.
     stackSnapshot?: string;
+    /** On an OK result, the execution steps the run used and its ceiling. */
+    executionSteps?: number;
+    stepLimit?: number;
+    // Beside it, how typed Words' results read (`stack_display_scales`).
+    stackDisplayScales?: (number | null)[];
     userWords?: UserWord[];
     /**
      * On an ERROR result, the Words the failed run defined or deleted before it
@@ -273,6 +283,12 @@ export interface Value {
      * `value` then holds only the leading elements.
      */
     truncated?: TruncatedVector;
+    /**
+     * On a number in `collect_stack`'s view that a typed Word left: the digits
+     * after the point its type writes it with (`int` 0, `decS` S).
+     * Presentation only.
+     */
+    displayScale?: number;
 }
 
 export interface TruncatedVector {

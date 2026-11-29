@@ -1308,6 +1308,15 @@ footer {
     font: inherit;
 }
 
+.sheet-name-box,
+.sheet-formula,
+.vocabulary-search-input {
+    /* iOS Safari zooms into a field under 16px and does not zoom back. */
+    @media (width <= 768px) {
+        font-size: 1rem;
+    }
+}
+
 .sheet-name-box {
     font-weight: bold;
     text-transform: uppercase;
@@ -1594,6 +1603,9 @@ footer {
         margin: 1px;
         contain-intrinsic-height: auto 1.25rem;
         touch-action: manipulation;
+        /* A long press shows the word's summary, not the OS text callout. */
+        -webkit-touch-callout: none;
+        user-select: none;
     }
 
     /* 320px-class phones: the one place the type itself steps down. */
@@ -1614,6 +1626,27 @@ footer {
     background: var(--color-white);
     box-shadow: var(--shadow-popover);
 
+    /* A word's summary, shown on a long press: its name, then what it does
+       and an example, as the desktop tooltip reads. */
+    & .context-menu-summary {
+        max-width: min(20rem, calc(100vw - 2rem));
+        margin: 0;
+        padding: 0.375rem var(--space-sm);
+        color: var(--color-text);
+        font-family: var(--font-stack-mono);
+        font-size: 0.85rem;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+
+        &::first-line {
+            font-weight: bold;
+        }
+
+        &[hidden] {
+            display: none;
+        }
+    }
+
     & button {
         display: block;
         width: 100%;
@@ -1626,6 +1659,10 @@ footer {
 
         &:hover {
             background: var(--color-light);
+        }
+
+        &[hidden] {
+            display: none;
         }
     }
 }

@@ -121,12 +121,52 @@ export const detectSwipeDirection = (
     return deltaX > 0 ? 'right' : 'left';
 };
 
-// There is deliberately no swipe exemption list: a horizontal drag that starts
-// on a textarea, an input or the suggestion panel is still the layout's swipe.
-// On a touch screen, dragging sideways across an editor is not a text
+// There is no swipe exemption list by kind of element: a horizontal drag that
+// starts on a textarea, an input or the suggestion panel is still the layout's
+// swipe. On a touch screen, dragging sideways across an editor is not a text
 // selection — that takes a long-press and then the selection handles, a
 // separate gesture entirely — and the editor is most of the Input surface,
-// the one the app opens on. The swipe belongs to the layout everywhere.
+// the one the app opens on.
+//
+// The one thing that keeps a drag is an element that can still scroll
+// sideways in the drag's direction: the User sheet's grid, a table value, a
+// wide rendering on the Stack. There a sideways drag is how the rest is
+// reached, so the layout yields; once the element is at its edge, the same
+// drag is the layout's swipe again. The editor wraps its lines, so it never
+// has sideways room and keeps the swipe.
+
+/** The scroll position of an element, as read when the drag began. */
+export interface HorizontalScroll {
+    readonly scrollLeft: number;
+    readonly scrollWidth: number;
+    readonly clientWidth: number;
+}
+
+/**
+ * Whether content at `scroll` can still move under a finger travelling
+ * `direction`: a finger moving left brings the content's right side in.
+ */
+export const canScrollToward = (scroll: HorizontalScroll, direction: 'left' | 'right'): boolean => {
+    // A pixel of slack: zoomed layouts leave fractional positions.
+    return direction === 'left'
+        ? scroll.scrollLeft + scroll.clientWidth < scroll.scrollWidth - 1
+        : scroll.scrollLeft > 1;
+};
+
+/**
+ * The nearest element from `target` up that scrolls sideways and has more
+ * content than it shows, with its position now, or `null`.
+ */
+export const findHorizontalScroll = (target: EventTarget | null): HorizontalScroll | null => {
+    for (let el = target instanceof Element ? target : null; el && el !== document.body; el = el.parentElement) {
+        if (el.scrollWidth <= el.clientWidth + 1) continue;
+        const overflow = getComputedStyle(el).overflowX;
+        if (overflow === 'auto' || overflow === 'scroll') {
+            return { scrollLeft: el.scrollLeft, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+        }
+    }
+    return null;
+};
 
 // ── The page's elements ─────────────────────────────────────────────────────
 
@@ -214,10 +254,13 @@ export const createMobileHandler = (
     // second finger (a pinch ends two touches, each with a delta of its own).
     // Where it started is not a disqualifier — see the swipe note above.
     let swipeOrigin: GesturePoint | null = null;
+    // The sideways scroller under the finger when the drag began, if any.
+    let scrollAtOrigin: HorizontalScroll | null = null;
 
     const resolveSwipeGesture = (origin: GesturePoint, end: GesturePoint): void => {
         const direction = detectSwipeDirection(origin, end, { thresholdPx: SWIPE_THRESHOLD });
         if (direction === null) return;
+        if (scrollAtOrigin && canScrollToward(scrollAtOrigin, direction)) return;
         options.onModeChange?.(resolveNextViewMode(options.currentMode(), direction));
     };
 
@@ -226,6 +269,7 @@ export const createMobileHandler = (
         swipeOrigin = e.touches.length > 1 || !touch
             ? null
             : { x: touch.screenX, y: touch.screenY };
+        scrollAtOrigin = swipeOrigin ? findHorizontalScroll(e.target) : null;
     }, { passive: true });
 
     document.body.addEventListener('touchend', (e: TouchEvent) => {

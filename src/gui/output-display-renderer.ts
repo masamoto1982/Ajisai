@@ -356,6 +356,33 @@ const annotatePointNode = (node: HTMLElement, item: Value): void => {
     node.title = label;
 };
 
+// A number a typed Word left, written as its type promises: `dec2` with two
+// digits after the point (`71.65`), `int` with none (`3`). `null` when the
+// number carries no such promise or does not fit it, so the uniform display
+// applies (`rust/src/interpreter/display_hints.rs`).
+export const formatScaledNumber = (item: Value): string | null => {
+    const scale = item.displayScale;
+    if (typeof scale !== 'number' || !Number.isInteger(scale) || scale < 0 || scale > 18) return null;
+    const fraction = checkFractionObject(item.value);
+    if (!fraction) return null;
+    let numerator: bigint;
+    let denominator: bigint;
+    try {
+        numerator = BigInt(String(fraction.numerator));
+        denominator = BigInt(String(fraction.denominator));
+    } catch {
+        return null;
+    }
+    const unit = 10n ** BigInt(scale);
+    if (denominator <= 0n || unit % denominator !== 0n) return null;
+    const scaled = numerator * (unit / denominator);
+    const sign = scaled < 0n ? '-' : '';
+    const digits = (scaled < 0n ? -scaled : scaled).toString();
+    if (scale === 0) return `${sign}${digits}`;
+    const padded = digits.padStart(scale + 1, '0');
+    return `${sign}${padded.slice(0, -scale)}.${padded.slice(-scale)}`;
+};
+
 // A number as the engine displays it. An irrational's `n/d` is only an
 // approximation, so its normal form (`semantics.exactTerms`) is written
 // instead; a host that sends none gets the approximation marked `≈`, never a
@@ -364,6 +391,8 @@ const formatNumberNode = (item: Value): string => {
     const semantics = item?.semantics;
     const exact = formatNormalForm(semantics?.exactTerms);
     if (exact) return exact;
+    const scaled = formatScaledNumber(item);
+    if (scaled !== null) return scaled;
     const text = formatNumber(item.value);
     return semantics?.approximate === true ? `≈ ${text}` : text;
 };
@@ -556,6 +585,8 @@ const rowsToMatrixLatex = (rows: string[][]): string => {
 
 const numberElementToLatex = (item: Value): string | null => {
     if (item.type !== 'number') return null;
+    const scaled = formatScaledNumber(item);
+    if (scaled !== null) return scaled;
     const frac = checkFractionShape(item.value);
     return frac === null ? null : fractionToLatex(frac);
 };
@@ -621,6 +652,8 @@ export const valueToLatex = (item: Value): string | null => {
             // value, where the approximation below can only gesture at it.
             const exact = normalFormToLatex(semantics?.exactTerms);
             if (exact !== null) return exact;
+            const scaled = formatScaledNumber(item);
+            if (scaled !== null) return scaled;
             const frac = checkFractionShape(item.value);
             if (frac === null) return null;
             const tex = fractionToLatex(frac);

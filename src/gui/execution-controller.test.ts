@@ -49,6 +49,8 @@ const createFakeInterpreter = () => {
         lookup_word_description: () => null,
         snapshot_stack: () => JSON.stringify(stack),
         restore_stack_snapshot: (snapshot: string) => { stack = JSON.parse(snapshot) as Value[]; },
+        stack_display_scales: () => stack.map(() => null),
+        set_stack_display_scales: () => {},
         restore_user_words: (restored: UserWord[]) => {
             for (const word of restored) if (word.definition) words.set(word.name, word.definition);
             return [] as Array<[string, string]>;

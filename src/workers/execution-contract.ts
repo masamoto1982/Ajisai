@@ -57,6 +57,9 @@ export interface InterpreterSnapshot {
     // comparison, so the copy only cost a structured clone of every value on
     // the stack per run.
     readonly stackSnapshot?: string;
+    // How typed Words' results read on the Stack, per slot; it rides with the
+    // snapshot because the snapshot carries values only.
+    readonly stackDisplayScales?: (number | null)[];
     readonly userWords: UserWord[];
     /**
      * Host override for the execution step budget (water level, LANG.MACHINE.LIMITS).
@@ -84,6 +87,9 @@ export const applyInterpreterSnapshot = (
     // downgrading through the observation format.
     if (typeof snapshot.stackSnapshot === 'string') {
         interpreter.restore_stack_snapshot(snapshot.stackSnapshot);
+        if (Array.isArray(snapshot.stackDisplayScales)) {
+            interpreter.set_stack_display_scales(snapshot.stackDisplayScales);
+        }
     }
     if (snapshot.userWords) {
         interpreter.restore_user_words(snapshot.userWords);

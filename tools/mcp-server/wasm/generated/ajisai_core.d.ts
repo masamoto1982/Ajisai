@@ -42,7 +42,8 @@ export class AjisaiInterpreter {
     describe_sheet_cell(name: string): any;
     /**
      * What the User Word `name` leaves on an empty stack, run apart from the
-     * session: `{ value, suggestedType }` or `{ error }`.
+     * session: `{ value, suggestedType, table? }` or `{ error }`, `table`
+     * being `{ columns, cells, rows }` when the value is a Record of columns.
      */
     evaluate_sheet_cell(name: string): Promise<any>;
     execute(code: string): Promise<any>;
@@ -121,6 +122,12 @@ export class AjisaiInterpreter {
      */
     set_max_execution_steps(steps: number): void;
     /**
+     * Restore what [`Self::stack_display_scales`] read, onto the stack as it
+     * stands now. Anything but an array of small integers and nulls is read
+     * as no hints.
+     */
+    set_stack_display_scales(scales: any): void;
+    /**
      * The one stack format persistence accepts (LANG.OBSERVATION.FIREWALL). Unlike
      * `collect_stack`, which serializes the *observation* wire format (a
      * CodeBlock shows as `nil`, an ExactScalar as a marked rational
@@ -132,6 +139,12 @@ export class AjisaiInterpreter {
      * `crate::types::value_persist`.
      */
     snapshot_stack(): string;
+    /**
+     * The digits after the point each stack slot is written with, bottom
+     * first, `null` where none: how typed Words' results read on the Stack,
+     * carried with the stack snapshot between interpreters.
+     */
+    stack_display_scales(): any;
 }
 
 /**
@@ -164,6 +177,11 @@ export function agent_infer_contracts(source: string): string;
 export function bench_execute(source: string): Promise<number>;
 
 /**
+ * How many walks the generated route has run since the Core was loaded.
+ */
+export function generated_kernel_runs(): number;
+
+/**
  * Install console_error_panic_hook so any panic on the WASM side
  * surfaces in the browser console with a JS-friendly stack trace
  * instead of an opaque `RuntimeError: unreachable executed` trap.
@@ -171,3 +189,11 @@ export function bench_execute(source: string): Promise<number>;
  * right after wasm-bindgen `init`.
  */
 export function init_panic_hook(): void;
+
+/**
+ * Switch the generated WebAssembly route of typed chains on or off (on by
+ * default; `interpreter::wasm_kernel`). It never changes an answer or a
+ * meter, which `scripts/check-wasm-kernels.mjs` holds by running programs
+ * both ways.
+ */
+export function set_generated_kernels(on: boolean): void;

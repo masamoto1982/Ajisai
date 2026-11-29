@@ -130,6 +130,21 @@ pub struct ResourceProgress {
     pub unit: &'static str,
 }
 
+/// The outermost walk an exhausted step ceiling stopped (LANG.MACHINE.LIMITS).
+///
+/// The step count alone reads as "the program ran too long"; a walk over a
+/// long column is the usual reason, and the repair is in its numbers: how
+/// many steps the run had used before the walk began, how many elements it
+/// walks and, when the block is straight-line code, what one element costs
+/// (one step per Word, on every route).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WalkAtLimit {
+    pub word: &'static str,
+    pub elements: usize,
+    pub steps_before: usize,
+    pub steps_per_element: Option<usize>,
+}
+
 /// The unit the collection scans count in.
 pub const PROGRESS_UNIT_ELEMENTS: &str = "elements";
 
@@ -261,6 +276,9 @@ pub enum AjisaiError {
     MalformedSource(String),
     ExecutionLimitExceeded {
         limit: usize,
+        /// The outermost walk (`MAP`, `FILTER`, `FOLD`, `SCAN`) running when
+        /// the ceiling was crossed, so the refusal says where the steps went.
+        walk: Option<Box<WalkAtLimit>>,
     },
     /// A named internal-computation ceiling was crossed: one value grew past
     /// `max_bigint_bits` / `max_algebraic_terms`, a literal past
@@ -400,8 +418,25 @@ impl fmt::Display for AjisaiError {
             }
             AjisaiError::MalformedSource(msg) => write!(f, "{}", msg),
             AjisaiError::TypeViolation { word, message } => write!(f, "{}: {}", word, message),
-            AjisaiError::ExecutionLimitExceeded { limit } => {
-                write!(f, "Execution step limit ({}) exceeded", limit)
+            AjisaiError::ExecutionLimitExceeded { limit, walk } => {
+                write!(f, "Execution step limit ({}) exceeded", limit)?;
+                let Some(walk) = walk else {
+                    return Ok(());
+                };
+                write!(
+                    f,
+                    " in {} over {} elements, which began after {} steps",
+                    walk.word, walk.elements, walk.steps_before
+                )?;
+                match walk.steps_per_element {
+                    Some(each) => write!(
+                        f,
+                        "; its block costs {} steps per element, {} for the walk",
+                        each,
+                        each.saturating_mul(walk.elements)
+                    ),
+                    None => Ok(()),
+                }
             }
             AjisaiError::ResourceLimitExceeded {
                 resource,
