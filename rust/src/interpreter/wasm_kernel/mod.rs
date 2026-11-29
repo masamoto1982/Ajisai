@@ -59,14 +59,14 @@ pub(crate) fn kernel_for(
 pub(crate) fn scan_bounds(column: &[i64]) -> Option<(i64, i64)> {
     let first = *column.first()?;
     let (mut lo, mut hi) = ([first; 8], [first; 8]);
-    let mut chunks = column.chunks_exact(8);
-    for chunk in &mut chunks {
+    let (chunks, rest) = column.as_chunks::<8>();
+    for chunk in chunks {
         for k in 0..8 {
             lo[k] = lo[k].min(chunk[k]);
             hi[k] = hi[k].max(chunk[k]);
         }
     }
-    let rest = chunks.remainder().iter();
+    let rest = rest.iter();
     let lo = lo.iter().chain(rest.clone()).copied().min()?;
     let hi = hi.iter().chain(rest).copied().max()?;
     Some((lo, hi))
