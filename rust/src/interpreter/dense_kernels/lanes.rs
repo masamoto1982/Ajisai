@@ -3,7 +3,7 @@
 //! splatted from a scalar, and the result columns. A child module of
 //! `dense_kernels` so the kernels themselves read as the laws they compute.
 
-use crate::types::{DenseTensor, Value, ValueData};
+use crate::types::{Absent, DenseTensor, Value, ValueData};
 use std::sync::Arc;
 
 /// An operand's lanes: columns, or one rational for every lane.
@@ -42,6 +42,24 @@ impl Lanes<'_> {
                 Some(Lanes::Splat(n, d))
             }
             _ => None,
+        }
+    }
+
+    /// [`Lanes::of`] for a Word's operand: a Tensor of any rank, whose lanes
+    /// may be absent, their placeholders read as numbers. The caller pairs
+    /// shapes ([`word_shape`]) and answers every absent lane itself
+    /// ([`passed_through`]).
+    pub(crate) fn of_any(value: &Value) -> Option<Lanes<'_>> {
+        match &value.data {
+            ValueData::Tensor { data, .. } if !data.is_empty() => {
+                let numbers = data.columns();
+                Some(Lanes::Columns {
+                    nums: numbers.numerators,
+                    dens: numbers.denominators,
+                    integer: numbers.is_pure_integer,
+                })
+            }
+            _ => Lanes::of(value),
         }
     }
 
@@ -99,6 +117,43 @@ pub(crate) fn paired(a: Lanes, b: Lanes) -> Option<usize> {
         (Some(n), Some(m)) if n == m => Some(n),
         _ => None,
     }
+}
+
+/// The shape an element-wise Word's answer has when its operands' lanes pair
+/// one for one: the Tensors' common shape, each scalar reused across it.
+/// `None` for anything else — two scalars, shapes that differ — which is the
+/// general route's.
+pub(crate) fn word_shape(operands: &[&Value]) -> Option<Vec<usize>> {
+    let mut common: Option<&[usize]> = None;
+    for operand in operands {
+        if let ValueData::Tensor { shape, .. } = &operand.data {
+            match common {
+                None => common = Some(shape),
+                Some(seen) if seen == shape.as_slice() => {}
+                Some(_) => return None,
+            }
+        }
+    }
+    common.map(<[usize]>::to_vec)
+}
+
+/// The absent lanes of an element-wise answer over `operands`: each NIL lane
+/// passed through, the leftmost operand's where two meet
+/// (LANG.FAILURE.PASSTHROUGH, as `tensor_lane_ops::lane_nil_passthrough`).
+pub(crate) fn passed_through(operands: &[&Value]) -> Absent {
+    let mut lanes: Vec<(usize, Value)> = Vec::new();
+    for operand in operands.iter().rev() {
+        let ValueData::Tensor { data, .. } = &operand.data else {
+            continue;
+        };
+        for (i, nil) in data.absent().lanes() {
+            match lanes.binary_search_by_key(i, |(j, _)| *j) {
+                Ok(at) => lanes[at].1 = Value::nil_inheriting_absence_from(nil),
+                Err(at) => lanes.insert(at, (*i, Value::nil_inheriting_absence_from(nil))),
+            }
+        }
+    }
+    Absent::new(lanes)
 }
 
 /// A kernel's result columns, built as plain `Vec`s (a push into a
@@ -224,13 +279,19 @@ impl Out {
         }
     }
 
-    pub(crate) fn into_value(mut self) -> Value {
+    pub(crate) fn into_value(self) -> Value {
+        let shape = vec![self.nums.len()];
+        self.into_tensor(shape, Absent::default())
+    }
+
+    /// The Tensor of these lanes under `shape`, `absent` holding no number.
+    pub(crate) fn into_tensor(mut self, shape: Vec<usize>, absent: Absent) -> Value {
         if self.integer {
             self.dens.clear();
             self.dens.resize(self.nums.len(), 1);
         }
-        let shape = vec![self.nums.len()];
-        let tensor = DenseTensor::from_columns(self.nums, self.dens, shape.clone(), self.integer);
+        let tensor = DenseTensor::from_columns(self.nums, self.dens, shape.clone(), self.integer)
+            .with_absent(absent);
         Value::new(
             ValueData::Tensor {
                 data: Arc::new(tensor),

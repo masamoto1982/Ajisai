@@ -172,6 +172,14 @@ fn hand_picked_programs_agree() {
         "-20 20 RANGE 7 DIV ROUND",
         "1 1000 RANGE FLOOR",
         "[ 1/2 NIL ] FLOOR",
+        "[ 1 NIL 3 ] FLOOR",
+        // Absent lanes pass through, the leftmost NIL where two meet.
+        "[ 1 NIL 3 ] 2 MUL",
+        "[ 1 NIL 3 ] [ NIL 'x' ABSENT 1 ] ADD",
+        "[ 1 NIL 3 ] [ NIL 'x' ABSENT 1 ] ADD 1 GET NIL-REASON",
+        "[ NIL 'x' ABSENT 1 ] [ 1 NIL 3 ] SUB 1 GET NIL-REASON",
+        "[ 1 2 3 ] [ 'a' 'b' ] 'c' 2 COLLECT NIL SWAP 0 GET 2 COLLECT DIV",
+        "[ 1/2 NIL 5/2 ] 2 DIV FLOOR",
         "[ [ 1/2 3/2 ] [ 5/2 7/2 ] ] FLOOR",
     ] {
         assert_same(source, None);
@@ -209,14 +217,14 @@ fn the_kernels_answer_where_they_apply() {
     assert_eq!(kernel_hits("[ 1/0 2 ] 1 LT"), 1);
     assert_eq!(kernel_hits("[ 0/0 2 ] 1 LT"), 1);
     assert_eq!(kernel_hits("1 [ 0/0 2 ] GT"), 1);
-    // A quotient by zero is a *number* and stays a lane; a written NIL is
-    // not a number and keeps a Vector nested, off the kernels.
+    // A quotient by zero is a *number* and stays a lane; a NIL is an absent
+    // lane, which the kernels pass through.
     assert_eq!(kernel_hits("[ 1 2 3 ] [ 1 0 1 ] DIV 2 MUL"), 2);
     assert_eq!(kernel_hits("[ 1 2 3 ] [ 1 0 1 ] DIV [ 1 0 2 ] DIV"), 2);
     assert_eq!(kernel_hits("[ 1 2 3 ] [ 1 0 1 ] DIV FLOOR"), 2);
     assert_eq!(kernel_hits("[ 1 2 3 ] [ 1 0 1 ] DIV 2 GT"), 2);
-    assert_eq!(kernel_hits("[ 1 NIL 3 ] 2 MUL"), 0);
-    assert_eq!(kernel_hits("[ 1 NIL 3 ] FLOOR"), 0);
+    assert_eq!(kernel_hits("[ 1 NIL 3 ] 2 MUL"), 1);
+    assert_eq!(kernel_hits("[ 1 NIL 3 ] FLOOR"), 1);
     assert_eq!(kernel_hits("[ 9223372036854775807 1 ] 1 ADD"), 0);
     assert_eq!(kernel_hits("[ 1 2 3 ] [ 2 ] ADD"), 0);
     assert_eq!(kernel_hits("2 3 ADD"), 0);

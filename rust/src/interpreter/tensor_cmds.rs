@@ -28,9 +28,7 @@ pub(super) fn checked_materialized_count(shape: &[usize]) -> Option<usize> {
     }
 }
 
-use super::arithmetic::value_contains_exact_scalar;
-use crate::types::group_key::holds_nil;
-use super::tensor_ops::{apply_unary_flat, build_nested_value};
+use super::tensor_ops::build_nested_value;
 
 fn apply_unary_math<F, G>(interp: &mut Interpreter, op: F, exact_op: G) -> Result<()>
 where
@@ -42,83 +40,36 @@ where
     }
 
     let val: Value = interp.stack.pop().ok_or(AjisaiError::stack_underflow())?;
-
-    if val.is_nil() {
-        let got = val.domain_name();
-        interp.stack.push(val);
-        return Err(AjisaiError::declared(
+    // Lane by lane, a NIL lane passing through with its reason
+    // (LANG.FAILURE.PASSTHROUGH) and an irrational one by its exact law
+    // (LANG.VALUES.EXACT).
+    let scalar_op = |lane: &Value| -> Result<Value> {
+        if let Some(f) = lane.as_scalar() {
+            return Ok(Value::from_fraction(op(f)));
+        }
+        if let ValueData::ExactScalar(er) = &lane.data {
+            return Ok(Value::from_exact_real(exact_op(er)));
+        }
+        Err(AjisaiError::declared(
             "nonNumeric",
-            format!("expected a Scalar or a Vector, got {got}"),
-        ));
-    }
-
-    if val.is_scalar() {
-        if let Some(f) = val.as_scalar() {
-            let result: Fraction = op(f);
-            interp.stack.push(Value::from_fraction(result));
-            return Ok(());
+            format!("expected a Scalar or a Vector, got {}", lane.domain_name()),
+        ))
+    };
+    let result = if val.is_vector() {
+        crate::interpreter::math_ops::lift_unary_numeric(&val, &scalar_op)
+    } else {
+        scalar_op(&val)
+    };
+    match result {
+        Ok(result) => {
+            interp.stack.push(result);
+            Ok(())
+        }
+        Err(e) => {
+            interp.stack.push(val);
+            Err(e)
         }
     }
-
-    // ExactScalar path: an algebraic irrational, whose floor and rounding
-    // are decidable (LANG.VALUES.EXACT).
-    if let ValueData::ExactScalar(er) = &val.data {
-        interp.stack.push(Value::from_exact_real(exact_op(er)));
-        return Ok(());
-    }
-
-    // A NIL lane passes through carrying its reason (LANG.FAILURE.PASSTHROUGH).
-    // The flat route below works on bare fractions and would keep the lane
-    // absent but drop why, so a vector holding one takes the lane-wise route.
-    // An irrational lane has no `Fraction` at all, so it takes the same route:
-    // the flat route would drop it and answer a shorter vector than the shape.
-    if val.is_vector() && (holds_nil(&val) || value_contains_exact_scalar(&val)) {
-        let scalar_op = |lane: &Value| -> Result<Value> {
-            if let Some(f) = lane.as_scalar() {
-                return Ok(Value::from_fraction(op(f)));
-            }
-            if let ValueData::ExactScalar(er) = &lane.data {
-                return Ok(Value::from_exact_real(exact_op(er)));
-            }
-            Err(AjisaiError::declared(
-                "nonNumeric",
-                format!("expected a Scalar or a Vector, got {}", lane.domain_name()),
-            ))
-        };
-        return match crate::interpreter::math_ops::lift_unary_numeric(&val, &scalar_op) {
-            Ok(result) => {
-                interp.stack.push(result);
-                Ok(())
-            }
-            Err(e) => {
-                interp.stack.push(val);
-                Err(e)
-            }
-        };
-    }
-
-    if val.is_vector() {
-        match apply_unary_flat(&val, op) {
-            Ok(result) => {
-                interp.stack.push(result);
-                return Ok(());
-            }
-            Err(_) => {
-                interp.stack.push(val);
-                return Err(AjisaiError::declared(
-                    "nonNumeric",
-                    "expected a Scalar or a Vector of Scalars",
-                ));
-            }
-        }
-    }
-
-    let got = val.domain_name();
-    interp.stack.push(val);
-    Err(AjisaiError::declared(
-        "nonNumeric",
-        format!("expected a Scalar or a Vector, got {got}"),
-    ))
 }
 
 /// `dense_kernels::rounded` on the operand, when it answers.

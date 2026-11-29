@@ -3,7 +3,8 @@
 //! two Words' wrappers over a Tensor. A child module of `dense_kernels`.
 
 use super::{
-    floor_divmod, floor_pair, hit, integer_lanes, pair_lanes, paired, zip_nums, Lanes, Out,
+    floor_divmod, floor_pair, hit, integer_lanes, pair_lanes, paired, passed_through, word_shape,
+    zip_nums, Lanes, Out,
 };
 use crate::interpreter::comparison::OrderingKind;
 use crate::types::small_rational;
@@ -254,14 +255,16 @@ pub(crate) enum Rounding {
 /// `FLOOR`/`ROUND` of every lane, or `None` for the general route. For a
 /// Tensor that already was pure-integer, that is the operand itself.
 pub(crate) fn rounded(rounding: Rounding, value: &Value) -> Option<Value> {
-    let lanes = Lanes::of(value)?;
+    let shape = word_shape(&[value])?;
+    let lanes = Lanes::of_any(value)?;
     let Lanes::Columns { nums, integer, .. } = lanes else {
         return None;
     };
-    if integer {
+    let absent = passed_through(&[value]);
+    if integer && absent.lanes().is_empty() {
         return hit(Some(value.clone()));
     }
     let mut out = Out::with_capacity(nums.len());
     rounded_into(rounding, lanes, nums.len(), &mut out)?;
-    hit(Some(out.into_value()))
+    hit(Some(out.into_tensor(shape, absent)))
 }

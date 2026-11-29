@@ -166,7 +166,9 @@ fn append_value(value: &Value, columns: &mut Columns) -> Option<Shape> {
         } => {
             let offset = columns.nums.len();
             let absent = tensor.absent.lanes().iter();
-            columns.absent.extend(absent.map(|(i, nil)| (offset + i, nil.clone())));
+            columns
+                .absent
+                .extend(absent.map(|(i, nil)| (offset + i, nil.clone())));
             columns.nums.extend_from_slice(&tensor.numerators);
             columns.dens.extend_from_slice(&tensor.denominators);
             Some(Shape::from_slice(shape))

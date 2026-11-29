@@ -42,7 +42,11 @@ fn reference_promoted(values: Vec<Value>) -> Value {
     if let Some(shape) = leaves(&values, &mut lanes) {
         let numbers = lanes
             .iter()
-            .map(|lane| lane.as_scalar().cloned().unwrap_or_else(|| Fraction::from(0)))
+            .map(|lane| {
+                lane.as_scalar()
+                    .cloned()
+                    .unwrap_or_else(|| Fraction::from(0))
+            })
             .collect();
         let absent = lanes
             .iter()
