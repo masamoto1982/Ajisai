@@ -94,3 +94,42 @@ async fn the_boundary_holds_a_decimal_to_its_digits_and_range() {
         "{out_of_digits}"
     );
 }
+
+/// A misfit says whether the number has too many digits after the point or
+/// is too large for 64 bits, and gives the range the type holds.
+#[tokio::test]
+async fn a_misfit_says_whether_digits_or_range() {
+    let word = "#:contract ID dec18 -> dec18\n[ 0 ADD ] 'ID' DEF\n";
+    let message = |out: &Json| out["message"].as_str().unwrap_or("").to_string();
+    let range = message(&run(&format!("{word}10 ID")).await);
+    assert!(
+        range.contains(
+            "10/1 is not dec18; dec18 holds -9.223372036854775808 to 9.223372036854775807"
+        ),
+        "{range}"
+    );
+    let digits = message(&run(&format!("{word}1/3 ID")).await);
+    assert!(
+        digits.contains("1/3 is not dec18; it needs more than 18 digits after the point"),
+        "{digits}"
+    );
+    let money = "#:contract M dec2 -> dec2\n[ 0 ADD ] 'M' DEF\n";
+    let lane = message(&run(&format!("{money}[ 1.25 0.125 ] [ M ] MAP")).await);
+    assert!(
+        lane.contains("it needs more than 2 digits after the point"),
+        "{lane}"
+    );
+    let whole = "#:contract W int -> int\n[ 0 ADD ] 'W' DEF\n";
+    let half = message(&run(&format!("{whole}1/2 W")).await);
+    assert!(
+        half.contains("1/2 is not int; it has a fraction part"),
+        "{half}"
+    );
+    let column = "#:contract S [dec2] -> dec2\n[ 0 [ ADD ] FOLD ] 'S' DEF\n";
+    let lane = message(&run(&format!("{column}[ 1.25 92233720368547758.08 ] S")).await);
+    assert!(
+        lane.contains("lane 1:")
+            && lane.contains("dec2 holds -92233720368547758.08 to 92233720368547758.07"),
+        "{lane}"
+    );
+}
