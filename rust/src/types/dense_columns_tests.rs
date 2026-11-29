@@ -19,7 +19,7 @@ fn leaves(values: &[Value], out: &mut Vec<Value>) -> Option<Vec<usize>> {
     let mut inner: Option<Vec<usize>> = None;
     for value in values {
         let shape = match &value.data {
-            ValueData::Scalar(_) | ValueData::Nil(_) => {
+            ValueData::Scalar(_) | ValueData::Boolean(_) | ValueData::Nil(_) => {
                 out.push(value.clone());
                 Vec::new()
             }
@@ -40,6 +40,33 @@ fn leaves(values: &[Value], out: &mut Vec<Value>) -> Option<Vec<usize>> {
 fn reference_promoted(values: Vec<Value>) -> Value {
     let mut lanes = Vec::new();
     if let Some(shape) = leaves(&values, &mut lanes) {
+        let absent: Vec<(usize, Value)> = lanes
+            .iter()
+            .enumerate()
+            .filter(|(_, lane)| lane.is_nil())
+            .map(|(i, lane)| (i, lane.clone()))
+            .collect();
+        let truths = lanes
+            .iter()
+            .any(|lane| matches!(lane.data, ValueData::Boolean(_)));
+        let numbers = lanes.iter().any(|lane| lane.as_scalar().is_some());
+        if truths && numbers {
+            return Value::from_vector(values);
+        }
+        if truths {
+            let codes = lanes
+                .iter()
+                .map(|lane| u8::from(matches!(lane.data, ValueData::Boolean(true))))
+                .collect();
+            let tensor = DenseTensor::from_truth_codes(codes, shape.clone());
+            return Value::new(
+                ValueData::Tensor {
+                    data: Arc::new(tensor.with_absent(Absent::new(absent))),
+                    shape: Arc::new(shape),
+                },
+                None,
+            );
+        }
         let numbers = lanes
             .iter()
             .map(|lane| {
@@ -47,12 +74,6 @@ fn reference_promoted(values: Vec<Value>) -> Value {
                     .cloned()
                     .unwrap_or_else(|| Fraction::from(0))
             })
-            .collect();
-        let absent = lanes
-            .iter()
-            .enumerate()
-            .filter(|(_, lane)| lane.is_nil())
-            .map(|(i, lane)| (i, lane.clone()))
             .collect();
         if let Some(tensor) = DenseTensor::from_fractions(numbers, shape.clone()) {
             return Value::new(

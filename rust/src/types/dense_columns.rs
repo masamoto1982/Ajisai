@@ -1,5 +1,5 @@
-//! Promoting a Vector of numeric values to a dense Tensor straight into the
-//! tensor's two columns.
+//! Promoting a rectangular Vector of numbers, or of truth values, to a
+//! column straight into its storage; a NIL among them is an absent lane.
 //!
 //! `Value::from_vector_promoted` used to read every lane into a
 //! `Vec<Fraction>` and then split that
@@ -14,11 +14,10 @@
 //! scalar's pair as it is held, a point over zero as its reduced pair like
 //! any other, the shape from the same rectangular walk, and purity
 //! recomputed over every lane. Whatever that route would not have stored
-//! densely — a lane wider than a machine word, a NIL (which is not a
-//! number), a Boolean, a String, an irrational, a Record, a ragged or empty
-//! Vector — answers `None` here, and the caller keeps the nested form; the
-//! two-step route would have declined it too, which is why the caller no
-//! longer retries through it. `dense_columns_tests` holds the two equal.
+//! densely — a lane wider than a machine word, numbers beside truth values,
+//! a String, an irrational, a Record, a ragged or empty Vector — answers
+//! `None` here, and the caller keeps the nested form. `dense_columns_tests`
+//! holds this equal to an independently written route.
 
 use std::sync::Arc;
 
@@ -37,6 +36,16 @@ struct Columns {
     dens: Vec<i64>,
     /// The NIL lanes met, by lane.
     absent: Vec<(usize, Value)>,
+    /// Whether the lanes are truth values, `nums` holding each one's byte;
+    /// `None` until a lane other than a NIL says.
+    truths: Option<bool>,
+}
+
+impl Columns {
+    /// Take lanes of the kind `truths` names, or `None` for the other kind.
+    fn kind(&mut self, truths: bool) -> Option<()> {
+        (*self.truths.get_or_insert(truths) == truths).then_some(())
+    }
 }
 
 /// The plain scalars a per-element walk answers, written into the two columns
@@ -110,18 +119,24 @@ pub(super) fn try_promote_columns(values: &[Value]) -> Option<Value> {
         nums: Vec::with_capacity(values.len()),
         dens: Vec::with_capacity(values.len()),
         absent: Vec::new(),
+        truths: None,
     };
     let shape = append_values(values, &mut columns)?.into_vec();
     if shape.iter().product::<usize>() != columns.nums.len() {
         return None;
     }
-    let is_pure_integer = columns.dens.iter().all(|&d| d == 1);
-    let tensor = DenseTensor::from_columns(
-        Column::from_vec(columns.nums),
-        Column::from_vec(columns.dens),
-        shape.clone(),
-        is_pure_integer,
-    )
+    let tensor = if columns.truths == Some(true) {
+        let codes = columns.nums.iter().map(|&code| code as u8).collect();
+        DenseTensor::from_truth_codes(codes, shape.as_slice())
+    } else {
+        let is_pure_integer = columns.dens.iter().all(|&d| d == 1);
+        DenseTensor::from_columns(
+            Column::from_vec(columns.nums),
+            Column::from_vec(columns.dens),
+            shape.as_slice(),
+            is_pure_integer,
+        )
+    }
     .with_absent(Absent::new(columns.absent));
     Some(Value::new(
         ValueData::Tensor {
@@ -153,8 +168,14 @@ fn append_values(values: &[Value], columns: &mut Columns) -> Option<Shape> {
 
 fn append_value(value: &Value, columns: &mut Columns) -> Option<Shape> {
     match &value.data {
-        ValueData::Truths(t) => append_value(&t.to_vector(), columns),
+        ValueData::Boolean(truth) => {
+            columns.kind(true)?;
+            columns.nums.push(i64::from(*truth));
+            columns.dens.push(1);
+            Some(Shape::new())
+        }
         ValueData::Scalar(fraction) => {
+            columns.kind(false)?;
             let (n, d) = fraction.extract_i64_pair()?;
             columns.nums.push(n);
             columns.dens.push(d);
@@ -165,16 +186,33 @@ fn append_value(value: &Value, columns: &mut Columns) -> Option<Shape> {
             shape,
         } => {
             let offset = columns.nums.len();
+            match &tensor.truths {
+                Some(codes) => {
+                    columns.kind(true)?;
+                    columns
+                        .nums
+                        .extend(codes.iter().map(|&code| i64::from(code)));
+                    columns.dens.resize(columns.nums.len(), 1);
+                }
+                // Lanes that are all NIL say nothing of the kind.
+                None if tensor.absent.lanes().len() == tensor.len() => {
+                    columns.nums.resize(offset + tensor.len(), 0);
+                    columns.dens.resize(offset + tensor.len(), 1);
+                }
+                None => {
+                    columns.kind(false)?;
+                    columns.nums.extend_from_slice(&tensor.numerators);
+                    columns.dens.extend_from_slice(&tensor.denominators);
+                }
+            }
             let absent = tensor.absent.lanes().iter();
             columns
                 .absent
                 .extend(absent.map(|(i, nil)| (offset + i, nil.clone())));
-            columns.nums.extend_from_slice(&tensor.numerators);
-            columns.dens.extend_from_slice(&tensor.denominators);
             Some(Shape::from_slice(shape))
         }
         ValueData::Vector(children) => append_values(children, columns),
-        // A NIL is a lane that holds no number (`Absent`).
+        // A NIL is an absent lane of either kind (`Absent`).
         ValueData::Nil(_) => {
             columns.absent.push((columns.nums.len(), value.clone()));
             columns.nums.push(0);
@@ -183,7 +221,6 @@ fn append_value(value: &Value, columns: &mut Columns) -> Option<Shape> {
         }
         ValueData::ExactScalar(_)
         | ValueData::Record(_)
-        | ValueData::Boolean(_)
         | ValueData::Text(_)
         | ValueData::Symbol(_) => None,
     }

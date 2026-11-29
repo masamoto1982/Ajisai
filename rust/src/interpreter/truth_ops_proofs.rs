@@ -8,7 +8,7 @@
 //! involution that reverses it.
 
 use super::{negate_code, CONJUNCTION};
-use crate::types::truth_column::{FALSE, TRUE, UNKNOWN};
+use crate::types::{FALSE, TRUE, UNKNOWN};
 
 /// A lane code: one of the three a column holds.
 fn any_code() -> u8 {

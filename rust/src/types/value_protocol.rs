@@ -132,7 +132,6 @@ fn number_protocol_value(f: &Fraction) -> ProtocolValue {
 pub(crate) fn value_to_protocol(value: &Value) -> ProtocolNode {
     let (type_str, protocol_value) = match &value.data {
         // A representation, not a domain: the wire sees the Vector it is.
-        ValueData::Truths(t) => return value_to_protocol(&t.to_vector()),
         ValueData::Nil(_) => ("nil", ProtocolValue::Null),
         ValueData::Boolean(b) => ("boolean", ProtocolValue::Bool(*b)),
         ValueData::ExactScalar(er) => {

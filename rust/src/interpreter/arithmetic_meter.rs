@@ -34,7 +34,6 @@ use crate::types::{DenseTensor, Value, ValueData};
 /// value stores its lanes.
 pub(crate) fn measure_operand(value: &Value) -> OperandWork {
     match &value.data {
-        ValueData::Truths(t) => measure_operand(&t.to_vector()),
         ValueData::Scalar(f) => OperandWork::leaf(fraction_work_bits(f)),
         ValueData::ExactScalar(er) => OperandWork {
             lanes: 1,
@@ -124,7 +123,10 @@ fn dense_tensor_result_bits(data: &DenseTensor) -> u64 {
     fn width(value: i64) -> u64 {
         u64::from(64 - value.unsigned_abs().leading_zeros())
     }
-    let columns = data.columns();
+    // A truth lane, like a Boolean, is no number to size.
+    let Some(columns) = data.columns() else {
+        return 0;
+    };
     columns
         .numerators
         .iter()
@@ -137,7 +139,6 @@ fn dense_tensor_result_bits(data: &DenseTensor) -> u64 {
 /// The widest lane and largest algebraic term count a result carries.
 fn measure_result(value: &Value) -> (u64, usize) {
     match &value.data {
-        ValueData::Truths(t) => measure_result(&t.to_vector()),
         ValueData::Scalar(f) => (fraction_result_bits(f), 0),
         ValueData::ExactScalar(er) => (er.max_coefficient_bits(), er.algebraic_term_count()),
         ValueData::Tensor { data, .. } => (dense_tensor_result_bits(data), 0),

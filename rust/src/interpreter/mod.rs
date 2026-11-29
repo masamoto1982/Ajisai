@@ -55,7 +55,6 @@ mod quickened;
 mod quickened_tests;
 #[cfg(test)]
 mod route_observation;
-mod truth_columns;
 mod truth_ops;
 mod typed_chain;
 #[cfg(test)]

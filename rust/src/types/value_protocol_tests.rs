@@ -107,18 +107,19 @@ fn exact_scalar_carries_exact_source_in_semantics() {
 #[test]
 fn a_truth_column_serializes_as_its_vector() {
     use crate::error::NilReason;
-    use crate::types::TruthColumn;
     let lanes = vec![
         Value::from_bool(true),
         Value::from_bool(false),
         Value::nil_with_reason(NilReason::DomainMiss),
     ];
-    let column = Value::from_truth_column(TruthColumn::pack(&lanes).unwrap());
-    let vector = Value::from_vector(lanes);
-    assert_eq!(
-        format!("{:?}", value_to_protocol(&column)),
-        format!("{:?}", value_to_protocol(&vector))
+    let column = Value::from_vector_promoted(lanes.clone());
+    assert!(
+        matches!(&column.data, crate::types::ValueData::Tensor { data, .. } if data.truths().is_some())
     );
+    let vector = Value::from_vector(lanes);
+    let (column, vector) = (value_to_protocol(&column), value_to_protocol(&vector));
+    assert_eq!(format!("{:?}", column.value), format!("{:?}", vector.value));
+    assert_eq!(column.semantics, vector.semantics);
 }
 
 /// Only an irrational has a normal form to send. A restored session can hold

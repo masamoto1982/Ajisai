@@ -71,7 +71,6 @@ pub(crate) fn holds_nil(value: &Value) -> bool {
     match &value.data {
         ValueData::Nil(_) => true,
         ValueData::Vector(children) => children.iter().any(holds_nil),
-        ValueData::Truths(column) => column.unknown().is_some(),
         ValueData::Tensor { data, .. } => !data.absent().lanes().is_empty(),
         ValueData::Record(record) => {
             record.keys().iter().any(holds_nil) || record.values().iter().any(holds_nil)

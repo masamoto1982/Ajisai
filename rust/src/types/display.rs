@@ -44,7 +44,6 @@ impl fmt::Display for Value {
 /// `COLLECT` phrase it is written as `[ NAME ] 0 GET`, which does.
 fn format_value_recursive(data: &ValueData) -> String {
     match data {
-        ValueData::Truths(t) => format_value_recursive(&t.to_vector().data),
         ValueData::Nil(_) => "NIL".to_string(),
         // A String renders quoted at every depth, from its domain alone, or
         // as the phrase that joins its pieces when no literal spells it.
@@ -143,9 +142,12 @@ fn render_delimited(open: &str, close: &str, elements: &[String]) -> String {
 
 fn format_tensor_recursive(data: &DenseTensor, shape: &[usize]) -> String {
     let lanes: Vec<String> = (0..data.len())
-        .map(|lane| match data.absent().get(lane) {
-            Some(nil) => nil.to_string(),
-            None => format_fraction(&data.fraction_at(lane)),
+        .map(|lane| match data.lane_value(lane) {
+            Value {
+                data: ValueData::Scalar(f),
+                ..
+            } => format_fraction(&f),
+            other => other.to_string(),
         })
         .collect();
     format_tensor_slice_recursive(&lanes, shape)

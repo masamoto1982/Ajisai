@@ -52,13 +52,11 @@ mod value_protocol_tests;
 
 mod token_text;
 pub use self::token_text::{Name, NumberLiteral};
-pub(crate) mod truth_column;
-pub use self::truth_column::TruthColumn;
 
 use self::fraction::Fraction;
 pub use self::record::{RecordBuildError, RecordData};
 pub use self::stack::Stack;
-pub(crate) use self::tensor_storage::{Absent, LaneMemo, ScaledLanes};
+pub(crate) use self::tensor_storage::{Absent, LaneMemo, ScaledLanes, FALSE, TRUE, UNKNOWN};
 pub use self::tensor_storage::{Column, DenseTensor, Dims};
 use self::value_identity::{hash_children, tensor_eq_vector};
 use crate::semantic::{AbsenceMetadata, NilAbsence};
@@ -101,10 +99,6 @@ pub enum ValueData {
     /// Vector Word accepts it and no Record Word accepts a Vector — and it
     /// has no literal: `RECORD` is its only constructor.
     Record(Arc<RecordData>),
-    /// A flat Vector of truth values held a byte a lane (`truth_column`): a
-    /// representation of the Vector it stands for, equal to it and read as
-    /// it by everything that does not read the bytes directly.
-    Truths(Arc<TruthColumn>),
 }
 
 impl PartialEq for ValueData {
@@ -142,10 +136,6 @@ impl PartialEq for ValueData {
             // A Record equals a Record with the same key sequence and the
             // same value sequence (LANG.VALUES.DENOTATION), and nothing else.
             (ValueData::Record(a), ValueData::Record(b)) => a == b,
-            (ValueData::Truths(a), ValueData::Truths(b)) => a == b,
-            (ValueData::Truths(t), other) | (other, ValueData::Truths(t)) => {
-                ValueData::Vector(Arc::new(t.to_values())) == *other
-            }
             _ => false,
         }
     }
@@ -184,10 +174,6 @@ impl std::hash::Hash for ValueData {
                 for child in v.iter() {
                     Some(child).hash(state);
                 }
-            }
-            ValueData::Truths(t) => {
-                state.write_u8(HASH_TAG_VECTOR);
-                hash_children(t.len(), |i| Some(t.lane(i)), state);
             }
             ValueData::Tensor { data, shape } => {
                 state.write_u8(HASH_TAG_VECTOR);
@@ -252,13 +238,21 @@ impl Value {
         self.nesting
     }
 
-    /// A Vector of Booleans, one per truth, held as a truth column
-    /// (`truth_column`): a byte a lane rather than a `Value`. Built for
-    /// comparisons over a whole Tensor (`dense_kernels`), whose answers run
-    /// to millions of lanes.
+    /// A Vector of Booleans, one per truth, held as a column of truth values
+    /// a byte a lane rather than a `Value` each. Built for comparisons over a
+    /// whole Tensor (`dense_kernels`), whose answers run to millions of lanes.
     pub(crate) fn from_truths(truths: impl Iterator<Item = bool>) -> Self {
-        let codes = truths.map(u8::from).collect();
-        Self::from_truth_column(TruthColumn::known(codes))
+        Self::from_truth_codes(truths.map(u8::from).collect(), Absent::default())
+    }
+
+    /// A flat column of truth values: `codes` a byte a lane, each `UNKNOWN`
+    /// byte the NIL `absent` gives it.
+    pub(crate) fn from_truth_codes(codes: Vec<u8>, absent: Absent) -> Self {
+        let len = codes.len();
+        Self::from_dense_tensor(
+            DenseTensor::from_truth_codes(codes, [len]).with_absent(absent),
+            vec![len],
+        )
     }
 
     /// Raise the kept nesting to at least `nesting`, after a child was added
@@ -286,7 +280,6 @@ impl ValueData {
                 deepest(&mut record.keys().iter().chain(record.values().iter())).saturating_add(1)
             }
             ValueData::Tensor { shape, .. } => u32::try_from(shape.len()).unwrap_or(u32::MAX),
-            ValueData::Truths(_) => 1,
             ValueData::Boolean(_)
             | ValueData::Scalar(_)
             | ValueData::ExactScalar(_)

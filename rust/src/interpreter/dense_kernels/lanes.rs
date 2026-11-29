@@ -52,7 +52,7 @@ impl Lanes<'_> {
     pub(crate) fn of_any(value: &Value) -> Option<Lanes<'_>> {
         match &value.data {
             ValueData::Tensor { data, .. } if !data.is_empty() => {
-                let numbers = data.columns();
+                let numbers = data.columns()?;
                 Some(Lanes::Columns {
                     nums: numbers.numerators,
                     dens: numbers.denominators,

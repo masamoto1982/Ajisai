@@ -40,10 +40,9 @@ fn concat_values(left: &Value, right: &Value) -> Value {
         {
             let mut shape = left_shape.to_vec();
             shape[0] += right_shape[0];
-            return Value::from_dense_tensor(
-                left_data.concatenated(right_data, shape.clone()),
-                shape,
-            );
+            if let Some(joined) = left_data.concatenated(right_data, shape.clone()) {
+                return Value::from_dense_tensor(joined, shape);
+            }
         }
     }
     let left = left.as_vector_view().unwrap_or_default();

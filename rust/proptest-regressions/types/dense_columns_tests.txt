@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc e21dd5d7435b258c0c01614d153a3231802a677a1ac6e8d0b6ba638557dcacc2 # shrinks to values = [Value { data: Tensor { data: DenseTensor { numerators: [0], denominators: [1], shape: [1], is_pure_integer: true, absent: Absent(Some([(0, Value { data: Nil(Reason(Some(DomainMiss))), nesting: 0 })])), ascending: Ascending(OnceLock(<uninit>)), lanes: LaneMemo(OnceLock(<uninit>)) }, shape: [1] }, nesting: 1 }], uniform = false
+cc 496e587c2da701af705309995319201665fbf8dae80ad52b756666aecb8c4e58 # shrinks to values = [Value { data: Boolean(true), nesting: 0 }], uniform = false

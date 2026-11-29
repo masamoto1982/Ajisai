@@ -1,5 +1,5 @@
 //! Column storage: the one representation of a rectangular Vector whose
-//! lanes are machine-word rationals or NILs.
+//! lanes are machine-word rationals, or truth values, or NILs.
 //!
 //! Invariant: storage validity and shape are representation
 //! concerns; semantic interpretation remains owned by `Value`. A lane is a
@@ -36,6 +36,9 @@ pub struct DenseTensor {
     pub(super) denominators: Column,
     pub shape: Dims,
     pub(super) is_pure_integer: bool,
+    /// For a column of truth values, a byte a lane — `FALSE`, `TRUE`, or
+    /// `UNKNOWN` at an absent lane — and the number columns are empty.
+    pub(super) truths: Option<Vec<u8>>,
     /// The lanes that hold no number. Each one's columns hold `0/1`, so the
     /// derived equality compares lanes, and the absent lanes with their
     /// reasons, and nothing else.
@@ -69,6 +72,12 @@ impl PartialEq for Ascending {
 
 impl Eq for Ascending {}
 
+/// The byte a truth lane holds.
+pub(crate) const FALSE: u8 = 0;
+pub(crate) const TRUE: u8 = 1;
+/// An absent truth lane: UNKNOWN, a NIL in a truth position.
+pub(crate) const UNKNOWN: u8 = 2;
+
 /// The absent lanes of a tensor, ascending by lane, each with the NIL it is.
 /// Empty for a tensor of numbers alone, which is most of them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -91,17 +100,6 @@ impl Absent {
             .binary_search_by_key(&lane, |(i, _)| *i)
             .ok()
             .map(|at| &lanes[at].1)
-    }
-
-    /// The absent lanes among `start..start + len`, counted from `start`.
-    fn window(&self, start: usize, len: usize) -> Self {
-        Absent::new(
-            self.lanes()
-                .iter()
-                .filter(|(i, _)| (start..start + len).contains(i))
-                .map(|(i, nil)| (i - start, nil.clone()))
-                .collect(),
-        )
     }
 }
 
@@ -176,6 +174,7 @@ impl DenseTensor {
             denominators,
             shape: shape.into(),
             is_pure_integer,
+            truths: None,
             absent: Absent::default(),
             ascending: Ascending::default(),
             lanes: LaneMemo::default(),
@@ -255,25 +254,48 @@ impl DenseTensor {
     /// Flat buffers only: the caller checks rank, because reversing a rank-2
     /// tensor reverses its *rows*, and a row is a stride rather than a lane.
     pub fn reversed_lanes(&self) -> Self {
-        let mut numerators = self.numerators.clone();
-        numerators.reverse();
-        let mut denominators = self.denominators.clone();
-        denominators.reverse();
-        let last = self.len().saturating_sub(1);
-        let mut absent: Vec<_> = self
-            .absent
-            .lanes()
-            .iter()
-            .map(|(i, nil)| (last - i, nil.clone()))
-            .collect();
-        absent.reverse();
-        Self::from_columns(
-            numerators,
-            denominators,
-            self.shape.clone(),
-            self.is_pure_integer,
-        )
-        .with_absent(Absent::new(absent))
+        self.pick((0..self.len()).rev(), self.shape.clone())
+    }
+
+    /// The lanes at `lanes`, in that order, under `shape`: numbers, truths
+    /// and absent lanes alike.
+    pub(super) fn pick(
+        &self,
+        lanes: impl Iterator<Item = usize> + Clone,
+        shape: impl Into<Dims>,
+    ) -> Self {
+        let absent = Absent::new(
+            lanes
+                .clone()
+                .enumerate()
+                .filter_map(|(at, lane)| Some((at, self.absent.get(lane)?.clone())))
+                .collect(),
+        );
+        let picked = match &self.truths {
+            Some(codes) => Self::from_truth_codes(lanes.map(|i| codes[i]).collect(), shape),
+            None => {
+                let numerators: Column = lanes.clone().map(|i| self.numerators[i]).collect();
+                let denominators: Column = lanes.map(|i| self.denominators[i]).collect();
+                let integer = self.is_pure_integer || denominators.iter().all(|&d| d == 1);
+                Self::from_columns(numerators, denominators, shape, integer)
+            }
+        };
+        picked.with_absent(absent)
+    }
+
+    /// A column of truth values, `codes` a byte a lane; an `UNKNOWN` byte
+    /// must be given its NIL by `with_absent`.
+    pub(crate) fn from_truth_codes(codes: Vec<u8>, shape: impl Into<Dims>) -> Self {
+        Self {
+            numerators: Column::new(),
+            denominators: Column::new(),
+            shape: shape.into(),
+            is_pure_integer: false,
+            truths: Some(codes),
+            absent: Absent::default(),
+            ascending: Ascending::default(),
+            lanes: LaneMemo::default(),
+        }
     }
 
     /// Build a 1-D pure-integer dense tensor directly from `i64` numerators,
@@ -288,6 +310,7 @@ impl DenseTensor {
             denominators,
             shape: smallvec::smallvec![len],
             is_pure_integer: true,
+            truths: None,
             absent: Absent::default(),
             ascending: Ascending::default(),
             lanes: LaneMemo::default(),
@@ -295,11 +318,11 @@ impl DenseTensor {
     }
 
     pub fn len(&self) -> usize {
-        self.numerators.len()
+        self.truths.as_ref().map_or(self.numerators.len(), Vec::len)
     }
 
     pub fn is_empty(&self) -> bool {
-        self.numerators.is_empty()
+        self.len() == 0
     }
 
     /// `true` when every lane is a rational — no lane is one of the two
@@ -307,12 +330,13 @@ impl DenseTensor {
     /// with a positive denominator ask this before borrowing the columns; a
     /// pure-integer tensor answers it without a scan.
     pub fn all_finite(&self) -> bool {
-        self.is_pure_integer || !self.denominators.contains(&0)
+        self.is_pure_integer || self.truths.is_some() || !self.denominators.contains(&0)
     }
 
     /// The numbers the lanes hold, in order, the absent lanes skipped.
     pub fn iter(&self) -> impl Iterator<Item = Fraction> + '_ {
-        (0..self.len())
+        let numbers = if self.truths.is_some() { 0 } else { self.len() };
+        (0..numbers)
             .filter(|&index| self.absent.get(index).is_none())
             .map(|index| self.fraction_at(index))
     }
@@ -339,6 +363,18 @@ impl DenseTensor {
     /// This tensor with `absent` as its absent lanes, whose columns are set
     /// to the placeholder `0/1`.
     pub(crate) fn with_absent(mut self, absent: Absent) -> Self {
+        if let Some(codes) = &mut self.truths {
+            for (lane, _) in absent.lanes() {
+                codes[*lane] = UNKNOWN;
+            }
+            debug_assert_eq!(
+                codes.iter().filter(|&&c| c == UNKNOWN).count(),
+                absent.lanes().len(),
+                "an UNKNOWN truth lane is exactly an absent one"
+            );
+            self.absent = absent;
+            return self;
+        }
         for (lane, _) in absent.lanes() {
             self.numerators[*lane] = 0;
             self.denominators[*lane] = 1;
@@ -355,18 +391,31 @@ impl DenseTensor {
     /// placeholder as one.
     #[inline]
     pub fn numbers(&self) -> Option<Numbers<'_>> {
-        self.absent.0.is_none().then(|| self.columns())
+        self.columns().filter(|_| self.absent.0.is_none())
     }
 
-    /// The columns whatever the lanes hold, for a kernel that also reads
-    /// `absent` and answers every absent lane from it.
+    /// The number columns, absent lanes' placeholders included, for a kernel
+    /// that also reads `absent` and answers every absent lane from it. `None`
+    /// for a column of truth values.
     #[inline]
-    pub(crate) fn columns(&self) -> Numbers<'_> {
-        Numbers {
+    pub(crate) fn columns(&self) -> Option<Numbers<'_>> {
+        self.truths.is_none().then_some(Numbers {
             numerators: &self.numerators,
             denominators: &self.denominators,
             is_pure_integer: self.is_pure_integer,
-        }
+        })
+    }
+
+    /// The bytes of a column of truth values, `UNKNOWN` at each absent lane.
+    #[inline]
+    pub(crate) fn truths(&self) -> Option<&[u8]> {
+        self.truths.as_deref()
+    }
+
+    /// [`Self::truths`], to change in place: a byte may change between
+    /// `FALSE` and `TRUE` only, so the absent lanes stay as they are.
+    pub(crate) fn truths_mut(&mut self) -> Option<&mut [u8]> {
+        self.truths.as_deref_mut()
     }
 
     pub(crate) fn absent(&self) -> &Absent {
@@ -375,9 +424,10 @@ impl DenseTensor {
 
     /// The lane at `index` as a value: its number, or the NIL it is.
     pub fn lane_value(&self, index: usize) -> super::Value {
-        match self.absent.get(index) {
-            Some(nil) => nil.clone(),
-            None => super::Value::from_fraction(self.fraction_at(index)),
+        match (self.absent.get(index), &self.truths) {
+            (Some(nil), _) => nil.clone(),
+            (None, Some(codes)) => super::Value::from_bool(codes[index] == TRUE),
+            (None, None) => super::Value::from_fraction(self.fraction_at(index)),
         }
     }
 }

@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 52edc1a0dc11ba4c64c2a9b1578c22406930e44bf45651410b8033f31f0b4ed2 # shrinks to v = "[ 0 ]", w = "[ 0 ]", shape = "V V ADD"
+cc a04690ae5abef54d1db35a910b3d5b5438c18d5ef9d8e17f59ad1c80b304febc # shrinks to v = "[ 0 ]", w = "[ 0 ]", shape = "V 1/2 LT"

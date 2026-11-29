@@ -274,7 +274,7 @@ fn a_zero_divisor_keeps_the_result_dense() {
                 "`{source}` (kernels {dense})"
             );
             assert!(
-                !data.columns().is_pure_integer,
+                !data.columns().is_some_and(|c| c.is_pure_integer),
                 "`{source}` (kernels {dense})"
             );
             let read: Vec<String> = (0..data.len())
@@ -472,7 +472,9 @@ fn a_vector_of_truths_is_the_vector_of_its_booleans() {
     for truths in [vec![], vec![true], vec![false, true, true, false]] {
         let built = Value::from_truths(truths.iter().copied());
         let boxed = Value::from_vector(truths.iter().map(|&t| Value::from_bool(t)).collect());
-        assert!(matches!(built.data, crate::types::ValueData::Truths(_)));
+        assert!(
+            matches!(&built.data, crate::types::ValueData::Tensor { data, .. } if data.truths().is_some())
+        );
         assert_eq!(built, boxed);
         assert_eq!(
             crate::test_support::representation(std::slice::from_ref(&built)),
