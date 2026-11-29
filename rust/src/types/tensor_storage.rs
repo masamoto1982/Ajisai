@@ -34,10 +34,10 @@ pub struct DenseTensor {
     pub is_pure_integer: bool,
     /// Whether the lanes ascend, worked out the first time a search asks.
     pub(crate) ascending: Ascending,
-    /// The least and greatest numerator, worked out the first time a
-    /// generated walk asks (`wasm_kernel`); like `ascending`, part of no
-    /// value.
-    pub(crate) bounds: LaneBounds,
+    /// The lanes over their common denominator, with the least and greatest,
+    /// worked out the first time a generated walk asks (`wasm_kernel`); like
+    /// `ascending`, part of no value.
+    pub(crate) lanes: LaneMemo,
 }
 
 /// A tensor's lanes never change once built, so whether they ascend is
@@ -61,28 +61,48 @@ impl PartialEq for Ascending {
 
 impl Eq for Ascending {}
 
-/// A tensor's least and greatest numerator, decided once.
-#[derive(Debug, Clone, Default)]
-#[cfg_attr(not(all(feature = "wasm", target_arch = "wasm32")), allow(dead_code))]
-pub(crate) struct LaneBounds(std::sync::OnceLock<Option<(i64, i64)>>);
-
-impl LaneBounds {
+/// A tensor's lanes as numerators over one denominator, and the least and
+/// greatest of them.
+pub(crate) struct ScaledLanes {
+    pub(crate) den: i64,
+    /// The numerators, or `None` where they are the tensor's own (an
+    /// integer tensor, `den` 1). Only a generated walk reads them.
     #[cfg_attr(not(all(feature = "wasm", target_arch = "wasm32")), allow(dead_code))]
-    pub(crate) fn get_or_init(
-        &self,
-        decide: impl FnOnce() -> Option<(i64, i64)>,
-    ) -> Option<(i64, i64)> {
-        *self.0.get_or_init(decide)
+    pub(crate) lanes: Option<Vec<i64>>,
+    pub(crate) bounds: (i64, i64),
+}
+
+impl std::fmt::Debug for ScaledLanes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScaledLanes")
+            .field("den", &self.den)
+            .field("bounds", &self.bounds)
+            .finish_non_exhaustive()
     }
 }
 
-impl PartialEq for LaneBounds {
+/// A tensor's [`ScaledLanes`], decided once.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct LaneMemo(std::sync::OnceLock<Option<std::sync::Arc<ScaledLanes>>>);
+
+impl LaneMemo {
+    pub(crate) fn get_or_init(
+        &self,
+        decide: impl FnOnce() -> Option<ScaledLanes>,
+    ) -> Option<std::sync::Arc<ScaledLanes>> {
+        self.0
+            .get_or_init(|| decide().map(std::sync::Arc::new))
+            .clone()
+    }
+}
+
+impl PartialEq for LaneMemo {
     fn eq(&self, _: &Self) -> bool {
         true
     }
 }
 
-impl Eq for LaneBounds {}
+impl Eq for LaneMemo {}
 
 impl DenseTensor {
     /// Assemble a tensor from already-separated columns, each lane a reduced
@@ -105,7 +125,7 @@ impl DenseTensor {
             shape: shape.into(),
             is_pure_integer,
             ascending: Ascending::default(),
-            bounds: LaneBounds::default(),
+            lanes: LaneMemo::default(),
         }
     }
 
@@ -207,7 +227,7 @@ impl DenseTensor {
             shape: smallvec::smallvec![len],
             is_pure_integer: true,
             ascending: Ascending::default(),
-            bounds: LaneBounds::default(),
+            lanes: LaneMemo::default(),
         }
     }
 
