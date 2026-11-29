@@ -91,6 +91,19 @@ impl Interpreter {
         });
     }
 
+    /// Keep the attribution of `old` for `new`, the same failure written with
+    /// more said about it (`WalkAtLimit`): the Word that raised it stays the
+    /// Word it names.
+    #[cold]
+    pub(crate) fn carry_failure_attribution(&mut self, old: &AjisaiError, new: &AjisaiError) {
+        let old_text = old.to_string();
+        if let Some(failed) = self.failed_word.as_mut() {
+            if failed.error_text == old_text {
+                failed.error_text = new.to_string();
+            }
+        }
+    }
+
     /// The Word `err` is attributed to, if this run recorded one for it.
     pub(crate) fn failed_word_for(&self, err: &AjisaiError) -> Option<&str> {
         let failed = self.failed_word.as_ref()?;

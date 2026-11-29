@@ -121,6 +121,10 @@ impl Interpreter {
 
         if let (Ok(()), Some(sig)) = (&result, &typed) {
             result = self.check_typed_outputs(name.as_str(), sig, depth_before);
+            if result.is_ok() {
+                let base = depth_before.saturating_sub(sig.inputs.len());
+                self.note_display_hints(base, &sig.outputs);
+            }
         }
 
         self.call_depth -= 1;
@@ -230,10 +234,13 @@ impl Interpreter {
         let walk = self.outer_walk.take();
         match (result, walk) {
             (Err(AjisaiError::ExecutionLimitExceeded { limit, walk: None }), Some(walk)) => {
-                Err(AjisaiError::ExecutionLimitExceeded {
+                let bare = AjisaiError::ExecutionLimitExceeded { limit, walk: None };
+                let named = AjisaiError::ExecutionLimitExceeded {
                     limit,
                     walk: Some(Box::new(walk.at_limit(self))),
-                })
+                };
+                self.carry_failure_attribution(&bare, &named);
+                Err(named)
             }
             (result, _) => result,
         }

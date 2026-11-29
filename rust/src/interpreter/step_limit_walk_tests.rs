@@ -64,3 +64,21 @@ async fn a_limit_outside_any_walk_says_only_the_limit() {
         "Execution step limit (10) exceeded"
     );
 }
+
+/// The refusal is still attributed to the Word that ran out of steps, inside
+/// the walk, as before the walk was named.
+#[tokio::test]
+async fn the_refusal_keeps_its_attribution() {
+    let mut interp = Interpreter::new();
+    interp.set_max_execution_steps(1500);
+    let err = interp
+        .execute("1 1000 RANGE [ 3 MUL 7 ADD ] MAP")
+        .await
+        .expect_err("over the limit");
+    assert!(
+        err.to_string().contains("in MAP over 1000 elements"),
+        "{err}"
+    );
+    let word = interp.failed_word_for(&err);
+    assert!(matches!(word, Some("MUL" | "ADD")), "{word:?}");
+}

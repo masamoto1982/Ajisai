@@ -153,7 +153,7 @@
         "/outcome": "error:executionLimitExceeded",
         "/error/category": "executionLimitExceeded",
         "/error/word": "ADD",
-        "/message": "Execution step limit (100000) exceeded"
+        "/message": "Execution step limit (100000) exceeded in FOLD over 200 elements, which began after 2 steps"
       }
     },
     {
