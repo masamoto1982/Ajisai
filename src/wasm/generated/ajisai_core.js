@@ -253,6 +253,15 @@ export class AjisaiInterpreter {
         wasm.ajisaiinterpreter_set_max_execution_steps(this.__wbg_ptr, steps);
     }
     /**
+     * Restore what [`Self::stack_display_scales`] read, onto the stack as it
+     * stands now. Anything but an array of small integers and nulls is read
+     * as no hints.
+     * @param {any} scales
+     */
+    set_stack_display_scales(scales) {
+        wasm.ajisaiinterpreter_set_stack_display_scales(this.__wbg_ptr, scales);
+    }
+    /**
      * The one stack format persistence accepts (LANG.OBSERVATION.FIREWALL). Unlike
      * `collect_stack`, which serializes the *observation* wire format (a
      * CodeBlock shows as `nil`, an ExactScalar as a marked rational
@@ -275,6 +284,16 @@ export class AjisaiInterpreter {
         } finally {
             wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
         }
+    }
+    /**
+     * The digits after the point each stack slot is written with, bottom
+     * first, `null` where none: how typed Words' results read on the Stack,
+     * carried with the stack snapshot between interpreters.
+     * @returns {any}
+     */
+    stack_display_scales() {
+        const ret = wasm.ajisaiinterpreter_stack_display_scales(this.__wbg_ptr);
+        return ret;
     }
 }
 if (Symbol.dispose) AjisaiInterpreter.prototype[Symbol.dispose] = AjisaiInterpreter.prototype.free;
@@ -699,7 +718,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 268, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 275, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_413a9fa07f7179f1___convert__closures_____invoke___wasm_bindgen_413a9fa07f7179f1___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_413a9fa07f7179f1___JsError___true_);
             return ret;
         },
