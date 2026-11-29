@@ -88,6 +88,61 @@ const registerBackgroundClickListeners = (
     }
 };
 
+// How long a finger rests on a word before it reads as a long press, and how
+// far it may wander meanwhile. Device tuning, not semantics.
+const LONG_PRESS_MS = 500;
+const LONG_PRESS_SLOP_PX = 10;
+
+/** Where a long press landed, in viewport coordinates. */
+export interface PressPoint {
+    readonly x: number;
+    readonly y: number;
+}
+
+/**
+ * Report a finger resting on `button` for a long press, and swallow the click
+ * that follows it, so a press that showed the word's summary does not also
+ * insert the word. Touch only: a mouse has its hover tooltip and its right
+ * click. A finger that moves (a scroll, a drag to another chip) cancels.
+ * Answers whether the next click belongs to a long press.
+ */
+export const attachLongPress = (
+    button: HTMLElement,
+    onLongPress: (point: PressPoint) => void
+): (() => boolean) => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let start: PressPoint = { x: 0, y: 0 };
+    let pressed = false;
+    const cancel = (): void => {
+        if (timer !== null) clearTimeout(timer);
+        timer = null;
+    };
+    button.addEventListener('pointerdown', (e: PointerEvent) => {
+        pressed = false;
+        cancel();
+        if (e.pointerType !== 'touch') return;
+        start = { x: e.clientX, y: e.clientY };
+        timer = setTimeout(() => {
+            timer = null;
+            pressed = true;
+            onLongPress(start);
+        }, LONG_PRESS_MS);
+    });
+    button.addEventListener('pointermove', (e: PointerEvent) => {
+        if (timer !== null && Math.hypot(e.clientX - start.x, e.clientY - start.y) > LONG_PRESS_SLOP_PX) {
+            cancel();
+        }
+    });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) {
+        button.addEventListener(type, cancel);
+    }
+    return () => {
+        const was = pressed;
+        pressed = false;
+        return was;
+    };
+};
+
 const createWordButtonElement = (
     text: string,
     className: string,
@@ -96,10 +151,12 @@ const createWordButtonElement = (
      * What the word does and an example of using it, shown as the browser's
      * own tooltip: the browser owns the timing, the placement and the
      * dismissal, and the surface reserves no row of its own for a hover
-     * display.
+     * display. A touch screen has no hover, so a long press shows the same
+     * text in the word menu (`onLongPress`).
      */
     title?: string,
-    onContextMenu?: (event: MouseEvent) => void
+    onContextMenu?: (event: MouseEvent) => void,
+    onLongPress?: (point: PressPoint) => void
 ): HTMLButtonElement => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -109,14 +166,27 @@ const createWordButtonElement = (
     // background's hint, which describes the gap between buttons, not a word.
     button.title = title ?? '';
 
-    button.addEventListener('click', onClick);
+    const tookLongPress = onLongPress ? attachLongPress(button, onLongPress) : () => false;
+    button.addEventListener('click', () => {
+        if (tookLongPress()) return;
+        onClick();
+    });
 
-    if (onContextMenu) {
-        button.addEventListener('contextmenu', (e) => {
+    let lastPointer = '';
+    button.addEventListener('pointerdown', (e) => {
+        lastPointer = e.pointerType;
+    });
+    button.addEventListener('contextmenu', (e) => {
+        // A long press on a touch screen arrives as a context menu too
+        // (Android); the long press already opened the word menu.
+        if (lastPointer === 'touch' && onLongPress) {
             e.preventDefault();
-            onContextMenu(e);
-        });
-    }
+            return;
+        }
+        if (!onContextMenu) return;
+        e.preventDefault();
+        onContextMenu(e);
+    });
 
     return button;
 };
@@ -175,11 +245,21 @@ export const deleteUserWord = async (
 };
 
 // A native popover (top-layer placement, light-dismiss on outside click or
-// Escape), positioned at the cursor by `renderDeleteContextMenu`.
-const createDeleteContextMenuElement = (onDelete: () => void): HTMLDivElement => {
+// Escape), positioned at the cursor by `renderWordMenu`: a word's summary,
+// shown on a long press, and Delete, for a User Word.
+interface WordMenuElement {
+    readonly menu: HTMLDivElement;
+    readonly summary: HTMLParagraphElement;
+    readonly deleteButton: HTMLButtonElement;
+}
+
+const createWordMenuElement = (onDelete: () => void): WordMenuElement => {
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.popover = 'auto';
+
+    const summary = document.createElement('p');
+    summary.className = 'context-menu-summary';
 
     const deleteButton = document.createElement('button');
     deleteButton.type = 'button';
@@ -189,9 +269,9 @@ const createDeleteContextMenuElement = (onDelete: () => void): HTMLDivElement =>
         onDelete();
     });
 
-    menu.appendChild(deleteButton);
+    menu.append(summary, deleteButton);
     document.body.appendChild(menu);
-    return menu;
+    return { menu, summary, deleteButton };
 };
 
 export const createVocabularyManager = (
@@ -203,24 +283,45 @@ export const createVocabularyManager = (
     const runExclusive = callbacks.runExclusive ?? (<T>(task: () => Promise<T>) => task());
     let activeContextWordName: string | null = null;
 
-    const deleteContextMenu = createDeleteContextMenuElement(() => {
+    const wordMenu = createWordMenuElement(() => {
         if (!activeContextWordName) return;
         const selectedWordName = activeContextWordName;
-        hideDeleteContextMenu();
+        hideWordMenu();
         void runExclusive(() => deleteWord(selectedWordName));
     });
+    const deleteContextMenu = wordMenu.menu;
 
-    const hideDeleteContextMenu = (): void => {
+    const hideWordMenu = (): void => {
         if (deleteContextMenu.matches(':popover-open')) deleteContextMenu.hidePopover();
         activeContextWordName = null;
     };
 
-    const renderDeleteContextMenu = (event: MouseEvent, wordName: string): void => {
-        activeContextWordName = wordName;
-        deleteContextMenu.style.left = `${event.clientX}px`;
-        deleteContextMenu.style.top = `${event.clientY}px`;
+    // `summary` is shown on a long press; `deletable` offers Delete, for a
+    // User Word. The menu is kept inside the viewport.
+    const renderWordMenu = (
+        point: PressPoint,
+        wordName: string,
+        summary: string | null,
+        deletable: boolean
+    ): void => {
+        activeContextWordName = deletable ? wordName : null;
+        wordMenu.summary.hidden = summary === null;
+        wordMenu.summary.textContent = summary === null ? '' : `${wordName}\n${summary || 'No description.'}`;
+        wordMenu.deleteButton.hidden = !deletable;
         if (deleteContextMenu.matches(':popover-open')) deleteContextMenu.hidePopover();
+        deleteContextMenu.style.left = '0px';
+        deleteContextMenu.style.top = '0px';
         deleteContextMenu.showPopover();
+        const { width, height } = deleteContextMenu.getBoundingClientRect();
+        const left = Math.max(4, Math.min(point.x, window.innerWidth - width - 4));
+        const below = point.y + 12;
+        const top = below + height <= window.innerHeight - 4 ? below : Math.max(4, point.y - height - 12);
+        deleteContextMenu.style.left = `${left}px`;
+        deleteContextMenu.style.top = `${top}px`;
+    };
+
+    const renderDeleteContextMenu = (event: MouseEvent, wordName: string): void => {
+        renderWordMenu({ x: event.clientX, y: event.clientY }, wordName, null, true);
     };
 
     // Reset the tracked word when the popover is light-dismissed (outside click /
@@ -292,7 +393,9 @@ export const createVocabularyManager = (
                     name,
                     'word-button core',
                     () => onWordClick(name),
-                    hoverText
+                    hoverText,
+                    undefined,
+                    (point) => renderWordMenu(point, name, hoverText, false)
                 ));
             }
             container.appendChild(fragment);
@@ -325,14 +428,16 @@ export const createVocabularyManager = (
             const className = hasDependents
                 ? 'word-button dependency'
                 : 'word-button non-dependency';
+            // Read at render rather than on hover: a tooltip has to carry
+            // its text before the pointer arrives.
+            const tooltip = lookupUserWordTooltip(interpreter, name);
             fragment.appendChild(createWordButtonElement(
                 name,
                 className,
                 () => onWordClick(name),
-                // Read at render rather than on hover: a tooltip has to carry
-                // its text before the pointer arrives.
-                lookupUserWordTooltip(interpreter, name),
-                (event) => renderDeleteContextMenu(event, name)
+                tooltip,
+                (event) => renderDeleteContextMenu(event, name),
+                (point) => renderWordMenu(point, name, tooltip, true)
             ));
         }
         container.appendChild(fragment);

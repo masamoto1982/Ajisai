@@ -17,6 +17,7 @@ import {
     checkIsStationary,
     createMultiTapRecognizer,
     detectSwipeDirection,
+    canScrollToward,
     measureDistance
 } from './gui-layout-state';
 
@@ -510,6 +511,26 @@ describe('createMultiTapRecognizer', () => {
         recognizer.registerTap(here, 1100);
         recognizer.registerTap(here, 1200);
         expect(recognizer.registerTap(here, 1300)).toBe(4);
+    });
+});
+
+describe('canScrollToward', () => {
+    // A grid 755px wide in a 578px frame, as the User sheet is on a phone.
+    const at = (scrollLeft: number) => ({ scrollLeft, scrollWidth: 755, clientWidth: 578 });
+
+    it('keeps a leftward drag while the right side is still out of view', () => {
+        expect(canScrollToward(at(0), 'left')).toBe(true);
+        expect(canScrollToward(at(100), 'left')).toBe(true);
+    });
+
+    it('gives a leftward drag back to the layout at the right edge', () => {
+        expect(canScrollToward(at(177), 'left')).toBe(false);
+        expect(canScrollToward(at(176.5), 'left')).toBe(false);
+    });
+
+    it('keeps a rightward drag only once scrolled away from the left edge', () => {
+        expect(canScrollToward(at(0), 'right')).toBe(false);
+        expect(canScrollToward(at(40), 'right')).toBe(true);
     });
 });
 
