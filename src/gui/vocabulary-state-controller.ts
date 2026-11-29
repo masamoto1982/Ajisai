@@ -244,7 +244,7 @@ export const deleteUserWord = async (
     return result;
 };
 
-// A native popover (top-layer placement, light-dismiss on outside click or
+// A native popover (top-layer placement, dismissed by a press outside it or
 // Escape), positioned at the cursor by `renderWordMenu`: a word's summary,
 // shown on a long press, and Delete, for a User Word.
 interface WordMenuElement {
@@ -256,7 +256,16 @@ interface WordMenuElement {
 const createWordMenuElement = (onDelete: () => void): WordMenuElement => {
     const menu = document.createElement('div');
     menu.className = 'context-menu';
-    menu.popover = 'auto';
+    // Manual, with its own dismissal below: an `auto` popover is light-
+    // dismissed when the finger that long-pressed lifts, since that release
+    // lands outside it, and the menu would close the moment it opened.
+    menu.popover = 'manual';
+    document.addEventListener('pointerdown', (event) => {
+        if (menu.matches(':popover-open') && !menu.contains(event.target as Node)) menu.hidePopover();
+    }, { capture: true });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && menu.matches(':popover-open')) menu.hidePopover();
+    });
 
     const summary = document.createElement('p');
     summary.className = 'context-menu-summary';
@@ -306,7 +315,11 @@ export const createVocabularyManager = (
     ): void => {
         activeContextWordName = deletable ? wordName : null;
         wordMenu.summary.hidden = summary === null;
-        wordMenu.summary.textContent = summary === null ? '' : `${wordName}\n${summary || 'No description.'}`;
+        // A Core Word's summary already opens with its name.
+        const text = summary || 'No description.';
+        wordMenu.summary.textContent = summary === null
+            ? ''
+            : text.startsWith(wordName) ? text : `${wordName}\n${text}`;
         wordMenu.deleteButton.hidden = !deletable;
         if (deleteContextMenu.matches(':popover-open')) deleteContextMenu.hidePopover();
         deleteContextMenu.style.left = '0px';
@@ -324,7 +337,7 @@ export const createVocabularyManager = (
         renderWordMenu({ x: event.clientX, y: event.clientY }, wordName, null, true);
     };
 
-    // Reset the tracked word when the popover is light-dismissed (outside click /
+    // Reset the tracked word when the popover is dismissed (a press outside /
     // Escape) so a later Delete can't act on a stale selection.
     deleteContextMenu.addEventListener('toggle', (event) => {
         if ((event as ToggleEvent).newState === 'closed') {
