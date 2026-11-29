@@ -26,30 +26,6 @@ use crate::interpreter::tensor_ops::{
 use crate::types::fraction::Fraction;
 use crate::types::{Value, ValueData};
 
-/// Whether a NIL sits anywhere inside `value`.
-///
-/// A NIL lives only as a `Value`, carrying its `AbsenceMetadata` and
-/// therefore its reason; a dense tensor holds numbers alone. This predicate
-/// exists to steer a broadcast away from the flat `Fraction` kernels, which
-/// cannot carry a reason through a lane.
-///
-/// Reached only when a broadcast is about to choose a route, so the cost is
-/// one linear scan against a value the flat path would have walked anyway.
-pub(crate) fn contains_absent_lane(value: &Value) -> bool {
-    match &value.data {
-        ValueData::Truths(t) => contains_absent_lane(&t.to_vector()),
-        ValueData::Nil(_) => true,
-        ValueData::Vector(items) => items.iter().any(contains_absent_lane),
-        ValueData::Record(record) => record.values().iter().any(contains_absent_lane),
-        ValueData::Tensor { .. }
-        | ValueData::Scalar(_)
-        | ValueData::Boolean(_)
-        | ValueData::ExactScalar(_)
-        | ValueData::Symbol(_)
-        | ValueData::Text(_) => false,
-    }
-}
-
 /// The per-lane lift of the scalar NIL passthrough law, or `None` when this
 /// lane has two present operands and the numeric law decides it.
 ///

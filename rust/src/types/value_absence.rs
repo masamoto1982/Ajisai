@@ -1,12 +1,5 @@
 //! Operational absence and the truth observation for [`Value`].
-//!
-//! `try_collect_dense` is test-only: `dense_columns::try_promote_columns`
-//! writes the same lanes straight into the tensor's columns and is the one
-//! promotion route the runtime takes, while this walk remains as the
-//! independently written oracle `dense_columns_tests` checks it against.
 
-#[cfg(test)]
-use super::fraction::Fraction;
 use super::{Value, ValueData};
 use crate::error::NilReason;
 use crate::semantic::AbsenceMetadata;
@@ -96,73 +89,5 @@ impl Value {
     pub fn nil_reason(&self) -> Option<&NilReason> {
         self.absence_metadata()
             .and_then(|absence| absence.reason.as_ref())
-    }
-}
-
-/// A rectangular numeric value flattened into the two things a dense tensor
-/// stores: the lanes and their shape.
-#[cfg(test)]
-pub(super) struct DenseCollect {
-    pub(super) data: Vec<Fraction>,
-    pub(super) shape: Vec<usize>,
-}
-
-/// Walk a list of `Value`s into a [`DenseCollect`] if every leaf is a numeric
-/// lane — a Fraction scalar or a child Tensor — and the shape is rectangular.
-/// `None` if any leaf is outside that (NIL, Boolean, Text, Symbol,
-/// ExactScalar, Record) or if shapes disagree.
-#[cfg(test)]
-pub(super) fn try_collect_dense(values: &[Value]) -> Option<DenseCollect> {
-    let mut data = Vec::with_capacity(values.len());
-    let shape = append_dense_values(values, &mut data)?;
-    Some(DenseCollect { data, shape })
-}
-
-/// Append every value's lanes to `data`, and answer with the shape the whole
-/// run forms.
-#[cfg(test)]
-fn append_dense_values(values: &[Value], data: &mut Vec<Fraction>) -> Option<Vec<usize>> {
-    if values.is_empty() {
-        return None;
-    }
-    let mut inner_shape: Option<Vec<usize>> = None;
-    for value in values {
-        let child_shape = append_dense_value(value, data)?;
-        match &inner_shape {
-            None => inner_shape = Some(child_shape),
-            Some(expected) if *expected == child_shape => {}
-            Some(_) => return None,
-        }
-    }
-    let mut shape = vec![values.len()];
-    shape.extend(inner_shape.expect("values is non-empty, so a shape was set"));
-    Some(shape)
-}
-
-/// Append one value's lanes, answering with its own shape (empty for a leaf).
-#[cfg(test)]
-fn append_dense_value(value: &Value, data: &mut Vec<Fraction>) -> Option<Vec<usize>> {
-    match &value.data {
-        ValueData::Truths(t) => append_dense_value(&t.to_vector(), data),
-        ValueData::Scalar(fraction) => {
-            data.push(fraction.clone());
-            Some(Vec::new())
-        }
-        ValueData::Tensor {
-            data: tensor,
-            shape,
-        } => {
-            tensor.numbers()?;
-            data.extend(tensor.iter());
-            Some((**shape).clone())
-        }
-        ValueData::Vector(children) => append_dense_values(children, data),
-        // A NIL is not a numeric lane, and nor is anything below.
-        ValueData::Nil(_)
-        | ValueData::ExactScalar(_)
-        | ValueData::Record(_)
-        | ValueData::Boolean(_)
-        | ValueData::Text(_)
-        | ValueData::Symbol(_) => None,
     }
 }

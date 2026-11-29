@@ -9,7 +9,7 @@
 //! / property tested natively (AQ-REQ-003, see `value_protocol_tests.rs`).
 
 use crate::types::fraction::Fraction;
-use crate::types::{DenseTensor, Value, ValueData};
+use crate::types::{Value, ValueData};
 use num_bigint::BigInt;
 
 /// Pure, side-effect-free description of the protocol object consumers
@@ -125,43 +125,6 @@ fn number_protocol_value(f: &Fraction) -> ProtocolValue {
     }
 }
 
-/// Flatten a dense tensor into protocol leaves. A dense tensor holds numbers
-/// only (neither a Boolean nor a NIL densifies), so every lane is a `number`,
-/// one of the two points over zero included. An interior node of rank >= 2
-/// is a Vector of Vectors, whose `semantics` is empty like any Vector's.
-fn tensor_to_protocol(data: &DenseTensor, offset: usize, shape: &[usize]) -> Vec<ProtocolNode> {
-    if shape.is_empty() || shape.len() == 1 {
-        let len = shape.first().copied().unwrap_or_else(|| data.len());
-        (offset..offset + len)
-            .map(|lane| {
-                let leaf = Value::from_dense_lane(data, lane);
-                let value = match &leaf.data {
-                    ValueData::Scalar(f) => number_protocol_value(f),
-                    _ => unreachable!("a dense lane is a Scalar"),
-                };
-                ProtocolNode {
-                    type_str: "number",
-                    value,
-                    semantics: leaf,
-                }
-            })
-            .collect()
-    } else {
-        let outer = shape[0];
-        let rest = &shape[1..];
-        let stride: usize = rest.iter().product();
-        (0..outer)
-            .map(|i| ProtocolNode {
-                type_str: "vector",
-                value: ProtocolValue::Children(tensor_to_protocol(data, offset + i * stride, rest)),
-                // A Vector's semantics block is empty whatever it holds, so
-                // the row need not be materialized to derive it.
-                semantics: Value::from_vector(Vec::new()),
-            })
-            .collect()
-    }
-}
-
 /// The complete, pure Value -> protocol mapping. This is the single source of
 /// truth for the value wire format (WASM and CLI) and the unit of native
 /// verification for the serialization boundary. `type` is the value's domain
@@ -190,9 +153,14 @@ pub(crate) fn value_to_protocol(value: &Value) -> ProtocolNode {
             "vector",
             ProtocolValue::Children(children.iter().map(value_to_protocol).collect()),
         ),
-        ValueData::Tensor { data, shape } => (
+        ValueData::Tensor { .. } => (
             "vector",
-            ProtocolValue::Children(tensor_to_protocol(data, 0, shape)),
+            ProtocolValue::Children(
+                (0..value.len())
+                    .filter_map(|i| value.child(i))
+                    .map(|child| value_to_protocol(&child))
+                    .collect(),
+            ),
         ),
         // A Symbol is a value of its own domain (LANG.VALUES.DISJOINT); it
         // crosses this boundary as its own bare name, the only thing there

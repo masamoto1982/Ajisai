@@ -1,24 +1,60 @@
 //! `Value::from_vector_promoted` (which tries `dense_columns` first) against
-//! the two-step route it replaces on the dense path: every lane read into a
-//! `Vec<Fraction>`, then packed by `DenseTensor::from_fractions`, with the
-//! nested Vector as the answer when either step declines. The two must agree
-//! on every value down to its columns, purity flag, shape and nesting.
+//! an independently written two-step route: every leaf read into a list of
+//! lane values, then packed by `DenseTensor::from_fractions` with the NIL
+//! lanes set aside, with the nested Vector as the answer when either step
+//! declines. The two must agree on every value down to its columns, purity
+//! flag, absent lanes, shape and nesting.
 
 use std::sync::Arc;
 
 use proptest::prelude::*;
 
-use super::value_absence::try_collect_dense;
+use super::fraction::Fraction;
+use super::tensor_storage::Absent;
 use super::{DenseTensor, Value, ValueData};
 use crate::error::NilReason;
 
+/// The leaves of a rectangular Vector of numbers and NILs, and its shape.
+fn leaves(values: &[Value], out: &mut Vec<Value>) -> Option<Vec<usize>> {
+    let mut inner: Option<Vec<usize>> = None;
+    for value in values {
+        let shape = match &value.data {
+            ValueData::Scalar(_) | ValueData::Nil(_) => {
+                out.push(value.clone());
+                Vec::new()
+            }
+            ValueData::Vector(_) | ValueData::Tensor { .. } => {
+                leaves(&value.as_vector_view()?, out)?
+            }
+            _ => return None,
+        };
+        if *inner.get_or_insert_with(|| shape.clone()) != shape {
+            return None;
+        }
+    }
+    let mut shape = vec![values.len()];
+    shape.extend(inner?);
+    Some(shape)
+}
+
 fn reference_promoted(values: Vec<Value>) -> Value {
-    if let Some(collected) = try_collect_dense(&values) {
-        if let Some(tensor) = DenseTensor::from_fractions(collected.data, collected.shape.clone()) {
+    let mut lanes = Vec::new();
+    if let Some(shape) = leaves(&values, &mut lanes) {
+        let numbers = lanes
+            .iter()
+            .map(|lane| lane.as_scalar().cloned().unwrap_or_else(|| Fraction::from(0)))
+            .collect();
+        let absent = lanes
+            .iter()
+            .enumerate()
+            .filter(|(_, lane)| lane.is_nil())
+            .map(|(i, lane)| (i, lane.clone()))
+            .collect();
+        if let Some(tensor) = DenseTensor::from_fractions(numbers, shape.clone()) {
             return Value::new(
                 ValueData::Tensor {
-                    data: Arc::new(tensor),
-                    shape: Arc::new(collected.shape),
+                    data: Arc::new(tensor.with_absent(Absent::new(absent))),
+                    shape: Arc::new(shape),
                 },
                 None,
             );

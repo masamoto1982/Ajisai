@@ -2,7 +2,7 @@
 //! tensor's two columns.
 //!
 //! `Value::from_vector_promoted` used to read every lane into a
-//! `Vec<Fraction>` (`value_absence::try_collect_dense`) and then split that
+//! `Vec<Fraction>` and then split that
 //! list into numerator and denominator columns again
 //! (`DenseTensor::from_fractions_with_absences`). A `MAP` whose block
 //! answers a Vector promotes its whole result that way, so each lane of
@@ -22,7 +22,7 @@
 
 use std::sync::Arc;
 
-use super::tensor_storage::{Column, DenseTensor};
+use super::tensor_storage::{Absent, Column, DenseTensor};
 use super::{Value, ValueData};
 use crate::types::fraction::{Fraction, FractionRepr};
 
@@ -35,6 +35,8 @@ type Shape = smallvec::SmallVec<[usize; 4]>;
 struct Columns {
     nums: Vec<i64>,
     dens: Vec<i64>,
+    /// The NIL lanes met, by lane.
+    absent: Vec<(usize, Value)>,
 }
 
 /// The plain scalars a per-element walk answers, written into the two columns
@@ -107,6 +109,7 @@ pub(super) fn try_promote_columns(values: &[Value]) -> Option<Value> {
     let mut columns = Columns {
         nums: Vec::with_capacity(values.len()),
         dens: Vec::with_capacity(values.len()),
+        absent: Vec::new(),
     };
     let shape = append_values(values, &mut columns)?.into_vec();
     if shape.iter().product::<usize>() != columns.nums.len() {
@@ -118,7 +121,8 @@ pub(super) fn try_promote_columns(values: &[Value]) -> Option<Value> {
         Column::from_vec(columns.dens),
         shape.clone(),
         is_pure_integer,
-    );
+    )
+    .with_absent(Absent::new(columns.absent));
     Some(Value::new(
         ValueData::Tensor {
             data: Arc::new(tensor),
@@ -160,15 +164,22 @@ fn append_value(value: &Value, columns: &mut Columns) -> Option<Shape> {
             data: tensor,
             shape,
         } => {
+            let offset = columns.nums.len();
+            let absent = tensor.absent.lanes().iter();
+            columns.absent.extend(absent.map(|(i, nil)| (offset + i, nil.clone())));
             columns.nums.extend_from_slice(&tensor.numerators);
             columns.dens.extend_from_slice(&tensor.denominators);
             Some(Shape::from_slice(shape))
         }
         ValueData::Vector(children) => append_values(children, columns),
-        // A NIL is not a number, so a Vector holding one keeps its nested
-        // form, as it does for a String or a Boolean.
-        ValueData::Nil(_)
-        | ValueData::ExactScalar(_)
+        // A NIL is a lane that holds no number (`Absent`).
+        ValueData::Nil(_) => {
+            columns.absent.push((columns.nums.len(), value.clone()));
+            columns.nums.push(0);
+            columns.dens.push(1);
+            Some(Shape::new())
+        }
+        ValueData::ExactScalar(_)
         | ValueData::Record(_)
         | ValueData::Boolean(_)
         | ValueData::Text(_)

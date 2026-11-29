@@ -29,7 +29,7 @@ pub(super) fn checked_materialized_count(shape: &[usize]) -> Option<usize> {
 }
 
 use super::arithmetic::value_contains_exact_scalar;
-use super::tensor_lane_ops::contains_absent_lane;
+use crate::types::group_key::holds_nil;
 use super::tensor_ops::{apply_unary_flat, build_nested_value};
 
 fn apply_unary_math<F, G>(interp: &mut Interpreter, op: F, exact_op: G) -> Result<()>
@@ -72,7 +72,7 @@ where
     // absent but drop why, so a vector holding one takes the lane-wise route.
     // An irrational lane has no `Fraction` at all, so it takes the same route:
     // the flat route would drop it and answer a shorter vector than the shape.
-    if val.is_vector() && (contains_absent_lane(&val) || value_contains_exact_scalar(&val)) {
+    if val.is_vector() && (holds_nil(&val) || value_contains_exact_scalar(&val)) {
         let scalar_op = |lane: &Value| -> Result<Value> {
             if let Some(f) = lane.as_scalar() {
                 return Ok(Value::from_fraction(op(f)));

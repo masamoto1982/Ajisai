@@ -1,5 +1,6 @@
 use crate::error::{AjisaiError, Result};
-use crate::interpreter::tensor_lane_ops::{apply_lane_wise_broadcast, contains_absent_lane};
+use crate::interpreter::tensor_lane_ops::apply_lane_wise_broadcast;
+use crate::types::group_key::holds_nil;
 use crate::types::fraction::Fraction;
 use crate::types::{Value, ValueData};
 use std::sync::Arc;
@@ -364,8 +365,8 @@ where
     // (`tensor_lane_ops::lane_nil_passthrough`).
     if rectangular_shape(a).is_none()
         || rectangular_shape(b).is_none()
-        || contains_absent_lane(a)
-        || contains_absent_lane(b)
+        || holds_nil(a)
+        || holds_nil(b)
     {
         return apply_recursive_broadcast(a, b, op);
     }

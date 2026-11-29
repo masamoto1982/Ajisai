@@ -204,7 +204,7 @@ impl Value {
     pub fn collect_fractions_flat_into(&self, buf: &mut Vec<Fraction>) {
         match &self.data {
             // A NIL is not a number and has no lane; the flat route — which
-            // never meets one, being steered off by `contains_absent_lane` —
+            // never meets one, being steered off by `holds_nil` —
             // sees a short buffer.
             ValueData::Nil(_) => {}
             ValueData::Scalar(f) => buf.push(f.clone()),

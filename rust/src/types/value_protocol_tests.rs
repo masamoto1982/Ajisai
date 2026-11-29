@@ -302,8 +302,8 @@ fn tensor_2d_numbers_nest() {
     assert_eq!(rows[0].type_str, "vector");
     assert_eq!(
         rows[0].semantics,
-        Value::from_vector(Vec::new()),
-        "an interior tensor row derives its semantics as any Vector does"
+        Value::from_vector(vec![scalar(1), scalar(2)]),
+        "an interior tensor row carries itself, as any Vector does"
     );
     let leaves = children_of(&rows[0]);
     assert_eq!(leaves[0].value, num("1", "1"));
