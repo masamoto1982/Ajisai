@@ -2,6 +2,7 @@
 //! register of both programs, and the accumulator over the whole walk, kept
 //! as a closed interval of exact integers and held to 64 bits.
 
+use super::Chain;
 use crate::interpreter::arithmetic::ExactArithmeticSchema;
 use crate::interpreter::fused_block::{FusedBlock, Instr, Op, Prepared, Src};
 
@@ -15,9 +16,32 @@ fn hull((a, b): Interval, (c, d): Interval) -> Interval {
     (a.min(c), b.max(d))
 }
 
+/// `floor(a / b)` of exact integers, `b` not zero.
+fn floor_div(a: i128, b: i128) -> i128 {
+    let q = a / b;
+    if a % b != 0 && (a < 0) != (b < 0) {
+        q - 1
+    } else {
+        q
+    }
+}
+
 /// The interval of `op` over `a` and `b`, if the emitter knows `op`.
 fn apply(op: Op, (al, ah): Interval, (bl, bh): Interval) -> Option<Interval> {
     let out = match op {
+        // On integers FLOOR and ROUND answer their operand.
+        Op::Floor | Op::Round => (al, ah),
+        // `DIV FLOOR` by a divisor that cannot be zero: monotone in each
+        // operand for a divisor of one sign, so the corners bound it.
+        Op::FloorDiv if bl > 0 || bh < 0 => {
+            let q = [
+                floor_div(al, bl),
+                floor_div(al, bh),
+                floor_div(ah, bl),
+                floor_div(ah, bh),
+            ];
+            (*q.iter().min()?, *q.iter().max()?)
+        }
         Op::Arith(ExactArithmeticSchema::Add) => (al + bl, ah + bh),
         Op::Arith(ExactArithmeticSchema::Sub) => (al - bh, ah - bl),
         Op::Arith(ExactArithmeticSchema::Mul) => {
@@ -48,11 +72,12 @@ fn registers(
 ) -> Option<Vec<Interval>> {
     let mut regs = inputs;
     for instr in instrs {
-        if instr.op.arity() != 2 {
-            return None;
-        }
         let a = interval(instr.a, &regs, prepared)?;
-        let b = interval(instr.b, &regs, prepared)?;
+        let b = match instr.op.arity() {
+            1 => a,
+            2 => interval(instr.b, &regs, prepared)?,
+            _ => return None,
+        };
         regs.push(apply(instr.op, a, b)?);
     }
     Some(regs)
@@ -68,14 +93,18 @@ fn interval(src: Src, regs: &[Interval], prepared: &Prepared) -> Option<Interval
 /// `Some` when no mapped value and no accumulator can leave 64 bits over a
 /// column of `n` elements between `lo` and `hi` and this seed.
 pub(super) fn proves_no_overflow(
-    map: &FusedBlock,
-    mapped: &Prepared,
-    fold: &FusedBlock,
-    folded: &Prepared,
+    chain: &Chain,
     (lo, hi): (i64, i64),
     seed: i64,
     n: usize,
 ) -> Option<()> {
+    let Chain {
+        map,
+        mapped,
+        fold,
+        folded,
+        ..
+    } = *chain;
     if map.inputs != 1 || fold.inputs != 2 {
         return None;
     }

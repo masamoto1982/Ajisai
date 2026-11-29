@@ -34,24 +34,44 @@ mod tests;
 use crate::interpreter::fused_block::{FusedBlock, Prepared};
 use crate::types::LaneBounds;
 
-/// The fewest elements a column holds before the generated route is tried:
-/// compiling a function costs about a millisecond the first time, which a
-/// shorter walk does not win back.
-pub(crate) const MIN_ELEMENTS: usize = 1 << 16;
+/// The elements a chain must have walked, over all its walks, before its
+/// function is compiled: compiling costs about a millisecond the first time,
+/// which shorter walks do not win back. Once compiled, it runs on any walk
+/// of at least [`MIN_ELEMENTS`].
+pub(crate) const COMPILE_AFTER: u64 = 1 << 16;
+
+/// The fewest elements a walk must have to take a compiled function: below
+/// it, the column tier is as quick as crossing to the host and back.
+pub(crate) const MIN_ELEMENTS: usize = 1 << 10;
+
+/// The chain a function is generated for: `[ f ] MAP seed [ g ] FOLD`, or
+/// `SCAN`, its two programs prepared for integers.
+pub(crate) struct Chain<'a> {
+    pub(crate) map: &'a FusedBlock,
+    pub(crate) mapped: &'a Prepared,
+    pub(crate) fold: &'a FusedBlock,
+    pub(crate) folded: &'a Prepared,
+    pub(crate) scan: bool,
+}
+
+/// What a generated function answers: the last accumulator, or every one.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Answer {
+    Folded(i64),
+    Scanned(Vec<i64>),
+}
 
 /// The function for this chain over `n` elements between `lo` and `hi`, when
 /// the analysis proves that it cannot overflow on them.
+#[cfg(test)]
 pub(crate) fn kernel_for(
-    map: &FusedBlock,
-    mapped: &Prepared,
-    fold: &FusedBlock,
-    folded: &Prepared,
+    chain: &Chain,
     (lo, hi): (i64, i64),
     n: usize,
     seed: i64,
 ) -> Option<Vec<u8>> {
-    range::proves_no_overflow(map, mapped, fold, folded, (lo, hi), seed, n)?;
-    emit::chain(map, mapped, fold, folded)
+    range::proves_no_overflow(chain, (lo, hi), seed, n)?;
+    emit::chain(chain)
 }
 
 /// The least and greatest element, eight lanes at a time so the compares
@@ -78,14 +98,11 @@ pub(crate) fn scan_bounds(column: &[i64]) -> Option<(i64, i64)> {
 /// tensor's bounds for the next walk over it.
 #[allow(unused_variables)]
 pub(crate) fn run(
-    map: &FusedBlock,
-    mapped: &Prepared,
-    fold: &FusedBlock,
-    folded: &Prepared,
+    chain: &Chain,
     column: &[i64],
     cached: Option<&LaneBounds>,
     seed: i64,
-) -> Option<i64> {
+) -> Option<Answer> {
     #[cfg(all(feature = "wasm", target_arch = "wasm32"))]
     {
         if column.len() < MIN_ELEMENTS || !host::enabled() {
@@ -93,14 +110,18 @@ pub(crate) fn run(
         }
         // A chain the emitter or the analysis turns down whatever the
         // elements are is turned down before they are read.
-        kernel_for(map, mapped, fold, folded, (0, 0), 1, seed)?;
+        range::proves_no_overflow(chain, (0, 0), seed, 1)?;
+        let bytes = emit::chain(chain)?;
+        if !host::ready(&bytes, column.len()) {
+            return None;
+        }
         let decide = || host::bounds(column).or_else(|| scan_bounds(column));
         let bounds = match cached {
             Some(cache) => cache.get_or_init(decide),
             None => decide(),
         }?;
-        let bytes = kernel_for(map, mapped, fold, folded, bounds, column.len(), seed)?;
-        host::run(&bytes, column, seed)
+        range::proves_no_overflow(chain, bounds, seed, column.len())?;
+        host::run(&bytes, column, seed, chain.scan)
     }
     #[cfg(not(all(feature = "wasm", target_arch = "wasm32")))]
     None

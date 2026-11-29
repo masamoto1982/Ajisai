@@ -8,9 +8,10 @@
 // limit high enough for a long walk, the route
 // switched off (`set_generated_kernels(false)`) and on, and the two
 // `agent_compute` envelopes must be identical apart from wall-clock fields.
-// The programs are typed `MAP`/`FOLD` chains over columns long enough for the
-// route to be tried: fixed cases at the edges of 64 bits, where the analysis
-// must turn the function down, and random chains over random ranges. The
+// The programs are typed `MAP`/`FOLD` and `MAP`/`SCAN` chains: fixed cases at
+// the edges of 64 bits and of division by zero, where the analysis must turn
+// the function down, short columns walked often enough for the function to
+// be compiled, and random chains over random ranges. The
 // route is then timed on three chains, so a change that stops it running
 // shows as a lost speed-up.
 
@@ -36,8 +37,8 @@ const VOLATILE = /(elapsed|wall|millis|Ms$|duration|timestamp|now)/i;
 const stable = (json) => JSON.stringify(JSON.parse(json), (k, v) => (VOLATILE.test(k) ? undefined : v));
 
 const N = 70000; // past the route's threshold of 65 536 elements
-const word = (map, fold, seed, out = "int") =>
-  `#:contract W [int] -> ${out}\n[ [ ${map} ] MAP ${seed} [ ${fold} ] FOLD ] 'W' DEF\n`;
+const word = (map, fold, seed, out = "int", walk = "FOLD") =>
+  `#:contract W [int] -> ${walk === "SCAN" ? `[${out}]` : out}\n[ [ ${map} ] MAP ${seed} [ ${fold} ] ${walk} ] 'W' DEF\n`;
 
 const fixed = [
   [word("'X' BIND X X MUL", "ADD", 0), `1 ${N} RANGE W`],
@@ -53,6 +54,19 @@ const fixed = [
   [word("'X' BIND X X MUL", "ADD", 0), `3000000000 3000070000 RANGE W`],
   [word("1 ADD", "MUL", 1), `1 ${N} RANGE [ 0 MUL ] MAP W`],
   [word("2 DIV", "ADD", 0, "rat"), `1 ${N} RANGE W`],
+  // SCAN keeps every accumulator.
+  [word("'X' BIND X X MUL", "ADD", 0, "int", "SCAN"), `1 ${N} RANGE W`],
+  [word("5 DIV FLOOR", "MAX", -9, "int", "SCAN"), `-${N} ${N} RANGE W`],
+  // DIV FLOOR by a divisor that cannot be zero, and one that can.
+  [word("7 DIV FLOOR 3 MUL", "ADD", 0), `-${N} ${N} RANGE W`],
+  [word("'X' BIND 1000000 X DIV FLOOR", "ADD", 0, "rat"), `-${N} ${N} RANGE W`],
+  [word("'X' BIND 1000000 X DIV FLOOR", "ADD", 0), `1 ${N} RANGE W`],
+  [word("-1 DIV FLOOR", "MAX", 0), `-9223372036854775808 -9223372036854705808 RANGE W`],
+  // Short columns: the function is compiled once the walks of a chain pass
+  // 65 536 elements, and then runs on any walk of 1 024 or more.
+  [word("'X' BIND X 5 MUL 1 SUB", "MIN", 0), `1 2000 RANGE 'V' BIND ${" V W".repeat(40)}`],
+  [word("'X' BIND X 5 MUL 1 SUB", "MIN", 0), `1 1500 RANGE W`],
+  [word("'X' BIND X 5 MUL 1 SUB", "MIN", 0), `1 500 RANGE W`],
   // Under a step limit the walk stops where the written route stops.
   [word("'X' BIND X X MUL", "ADD", 0), `1 ${N} RANGE W`, 100000],
 ];
@@ -78,9 +92,11 @@ function randomCase() {
     }
   }
   const fold = ["ADD", "SUB", "MIN", "MAX", "ADD"][rand(5)];
+  const walk = rand(4) === 0 ? "SCAN" : "FOLD";
+  if (rand(5) === 0) ops.push(String((rand(2) ? 1 : -1) * (1 + rand(9))), "DIV", "FLOOR");
   const magnitude = [10, 1000, 100000, 1e7, 1e9, 3e9, 4e12][rand(7)];
   const start = rand(2) === 0 ? -Math.floor(magnitude) : Math.floor(magnitude / 2);
-  return [word(`'X' BIND ${ops.join(" ")}`, fold, rand(100) - 50), `${start} ${start + N} RANGE W`];
+  return [word(`'X' BIND ${ops.join(" ")}`, fold, rand(100) - 50, "int", walk), `${start} ${start + N} RANGE W`];
 }
 
 const cases = [...fixed];

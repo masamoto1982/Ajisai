@@ -7,6 +7,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use wasm_bindgen::{JsCast, JsValue};
 
+use super::{Answer, COMPILE_AFTER};
+
 static ENABLED: AtomicBool = AtomicBool::new(true);
 static RUNS_SO_FAR: AtomicU32 = AtomicU32::new(0);
 
@@ -22,9 +24,38 @@ pub(super) fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
 }
 
+/// A chain's module: how many elements its walks have had, and once that
+/// passes [`COMPILE_AFTER`], its compiled `run` (or `None` if the host
+/// refused it, which is not asked again).
+#[derive(Default)]
+struct Kept {
+    seen: u64,
+    run: Option<Option<Function>>,
+}
+
 thread_local! {
-    /// Each module compiled once, by its bytes.
-    static RUNS: RefCell<HashMap<Vec<u8>, Function>> = RefCell::new(HashMap::new());
+    /// Each module, by its bytes.
+    static KEPT: RefCell<HashMap<Vec<u8>, Kept>> = RefCell::new(HashMap::new());
+}
+
+/// Whether the module `bytes` is compiled, or now compiled because its walks
+/// have passed [`COMPILE_AFTER`] elements with this one of `n`.
+pub(super) fn ready(bytes: &[u8], n: usize) -> bool {
+    KEPT.with(|kept| {
+        let mut kept = kept.borrow_mut();
+        if !kept.contains_key(bytes) {
+            kept.insert(bytes.to_vec(), Kept::default());
+        }
+        let entry = kept.get_mut(bytes).expect("inserted above");
+        if entry.run.is_none() {
+            entry.seen = entry.seen.saturating_add(n as u64);
+            if entry.seen < COMPILE_AFTER {
+                return false;
+            }
+            entry.run = Some(instantiate(bytes));
+        }
+        matches!(entry.run, Some(Some(_)))
+    })
 }
 
 /// The exports of `bytes` instantiated on the Core's memory.
@@ -69,21 +100,28 @@ pub(super) fn bounds(column: &[i64]) -> Option<(i64, i64)> {
     })
 }
 
-pub(super) fn run(bytes: &[u8], column: &[i64], seed: i64) -> Option<i64> {
-    let run = RUNS.with(|runs| {
-        if let Some(run) = runs.borrow().get(bytes) {
-            return Some(run.clone());
-        }
-        let run = instantiate(bytes)?;
-        runs.borrow_mut().insert(bytes.to_vec(), run.clone());
-        Some(run)
-    })?;
-    let ptr = u32::try_from(column.as_ptr() as usize).ok()?;
-    let len = u32::try_from(column.len()).ok()?;
-    let answer = run
-        .call3(&JsValue::NULL, &ptr.into(), &len.into(), &seed.into())
-        .ok()?;
+pub(super) fn run(bytes: &[u8], column: &[i64], seed: i64, scan: bool) -> Option<Answer> {
+    let run = KEPT.with(|kept| kept.borrow().get(bytes)?.run.clone().flatten())?;
+    let mut out: Vec<i64> = if scan {
+        vec![0; column.len()]
+    } else {
+        Vec::new()
+    };
+    let address = |p: *const i64| u32::try_from(p as usize).ok().map(JsValue::from);
+    let args = js_sys::Array::of4(
+        &address(column.as_ptr())?,
+        &u32::try_from(column.len()).ok()?.into(),
+        &seed.into(),
+        &address(out.as_mut_ptr())?,
+    );
+    let answer = run.apply(&JsValue::NULL, &args).ok()?;
     let answer = i64::try_from(answer).ok()?;
+    // The function wrote `out` through its address; nothing Rust can see.
+    std::hint::black_box(&mut out);
     RUNS_SO_FAR.fetch_add(1, Ordering::Relaxed);
-    Some(answer)
+    Some(if scan {
+        Answer::Scanned(out)
+    } else {
+        Answer::Folded(answer)
+    })
 }

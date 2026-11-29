@@ -2,6 +2,7 @@
 //! at a time, by a Vector's columns or by a `MAP` it never materialises.
 
 use super::*;
+use crate::interpreter::wasm_kernel;
 
 /// A `FOLD` or `SCAN` fed its elements a chunk at a time: the accumulator in
 /// register 0, the chunk's element in register 1. `accumulating_walk` feeds it a
@@ -166,25 +167,28 @@ pub(crate) fn run_chain(
     }
     // On integers, a generated function may run the whole chain as one
     // loop where it provably cannot overflow (`wasm_kernel`).
-    if columns.integer && !scan && seed_ty == Ty::Num && seed.1 == 1 {
+    if columns.integer && seed_ty == Ty::Num && seed.1 == 1 {
         let cached = match &target.data {
             ValueData::Tensor { data, .. } => Some(&data.bounds),
             _ => None,
         };
-        let generated = super::super::wasm_kernel::run(
+        let chain = wasm_kernel::Chain {
             map,
-            &mapped,
+            mapped: &mapped,
             fold,
-            &folded,
-            &columns.nums,
-            cached,
-            seed.0,
-        );
-        if let Some(acc) = generated {
-            return Some((
-                plain(Ty::Num, (acc, 1)).into_value(),
-                Charges { steps, work },
-            ));
+            folded: &folded,
+            scan,
+        };
+        let integer = |acc: i64| plain(Ty::Num, (acc, 1)).into_value();
+        let value = match wasm_kernel::run(&chain, &columns.nums, cached, seed.0) {
+            Some(wasm_kernel::Answer::Folded(acc)) => Some(integer(acc)),
+            Some(wasm_kernel::Answer::Scanned(every)) => {
+                Some(Value::from_vector(every.into_iter().map(integer).collect()))
+            }
+            None => None,
+        };
+        if let Some(value) = value {
+            return Some((value, Charges { steps, work }));
         }
     }
     let consts = &mapped.consts[..];
