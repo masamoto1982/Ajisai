@@ -73,11 +73,27 @@ export const createExecutionSnapshot = (
     // stack (CodeBlock, ExactScalar) are not flattened by the observation
     // format before this run executes (LANG.OBSERVATION.FIREWALL).
     stackSnapshot: interpreter.snapshot_stack(),
+    stackDisplayScales: interpreter.stack_display_scales(),
     userWords,
     // Host-configured step budget (LANG.MACHINE.LIMITS water level); undefined
     // keeps the interpreter's own default (`DEFAULT_MAX_EXECUTION_STEPS`).
     stepLimit: getPlatform().executionConfig.stepLimit
 });
+
+// Share of the step ceiling from which a successful run says how many steps it
+// used: below it the line would only be noise under every run.
+export const STEP_USAGE_REPORT_SHARE = 0.25;
+
+// How close a successful run came to the step ceiling, or `null` when it was
+// not close enough to matter. The ceiling stops a run outright, so a run that
+// used most of it is the one to read before the next, larger one fails.
+export const describeStepUsage = (result: ExecuteResult): string | null => {
+    const { executionSteps: used, stepLimit: limit } = result;
+    if (typeof used !== 'number' || typeof limit !== 'number' || limit <= 0) return null;
+    if (used < limit * STEP_USAGE_REPORT_SHARE) return null;
+    const percent = Math.floor((used / limit) * 100);
+    return `steps ${used.toLocaleString('en-US')} of ${limit.toLocaleString('en-US')} (${percent}%)`;
+};
 
 // What a failed run printed, with its dictionary claims corrected.
 //
@@ -116,6 +132,7 @@ export const syncInterpreterState = (
         // into the main-thread interpreter, so it keeps its exact values
         // (LANG.OBSERVATION.FIREWALL).
         stackSnapshot: result.stackSnapshot,
+        stackDisplayScales: result.stackDisplayScales,
         userWords: result.userWords
     });
 };

@@ -117,6 +117,9 @@ pub struct Interpreter {
     /// The outermost walk running now, kept so a step-limit refusal can say
     /// where the steps went (`execute_builtin::in_block_frame`).
     pub(crate) outer_walk: Option<super::execute_builtin::OuterWalk>,
+    /// How typed Words' results are written on the Stack, per slot
+    /// (`display_hints`). Presentation only.
+    pub(crate) display_hints: Vec<Option<super::display_hints::DisplayHint>>,
     pub(crate) execution_step_count: usize,
     pub(crate) max_execution_steps: usize,
     /// Unified internal-computation-cost ceilings (CS5). The step budget above
@@ -241,6 +244,7 @@ impl Interpreter {
             code_literal_bases: Vec::new(),
             data_block_running: false,
             outer_walk: None,
+            display_hints: Vec::new(),
             execution_step_count: 0,
             max_execution_steps: DEFAULT_MAX_EXECUTION_STEPS,
             runtime_limits: super::runtime_limits::RuntimeLimits::default(),

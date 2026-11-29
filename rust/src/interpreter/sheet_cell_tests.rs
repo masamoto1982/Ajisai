@@ -124,3 +124,20 @@ fn a_record_of_columns_is_a_table_and_suggests_a_table_type() {
     };
     assert_eq!(table, None);
 }
+
+/// A typed cell reads as its type promises: `dec2` with two digits after the
+/// point, `int` without `/1`; an untyped one keeps the uniform display.
+#[test]
+fn a_typed_cell_reads_as_its_type_promises() {
+    let interp = session(
+        "#:contract PRICE -> dec2\n[ [ 1.25 3 ] 0 [ ADD ] FOLD 3 MUL 7 ADD 59 ADD ] 'PRICE' DEF\n\
+         #:contract QTY -> [int]\n[ [ 3 4 ] ] 'QTY' DEF\n[ 71.65 ] 'RAW' DEF",
+    );
+    let display = |name: &str| match block_on(interp.evaluate_sheet_cell(name)) {
+        CellValue::Value { display, .. } => display,
+        CellValue::Error(error) => panic!("{name}: {error}"),
+    };
+    assert_eq!(display("PRICE"), "78.75");
+    assert_eq!(display("QTY"), "[ 3 4 ]");
+    assert_eq!(display("RAW"), "1433/20");
+}

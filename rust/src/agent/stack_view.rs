@@ -45,6 +45,43 @@ pub(crate) fn stack_view_json(stack: &[Value]) -> Json {
     Json::Array(stack.iter().map(value_view_json).collect())
 }
 
+/// The view of `stack` with each number under a slot that a typed Word's
+/// promise still covers marked with the digits after the point it is written
+/// with (`displayScale`, `interpreter::display_hints`), for the playground's
+/// Stack. Presentation only: no host reads it as part of the value.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn stack_view_json_with_scales(stack: &[Value], scales: &[Option<u8>]) -> Json {
+    let mut view = stack_view_json(stack);
+    if let Json::Array(nodes) = &mut view {
+        for (node, scale) in nodes.iter_mut().zip(scales) {
+            if let Some(scale) = scale {
+                mark_display_scale(node, *scale);
+            }
+        }
+    }
+    view
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn mark_display_scale(node: &mut Json, scale: u8) {
+    let Json::Object(obj) = node else {
+        return;
+    };
+    match obj.get("type").and_then(Json::as_str) {
+        Some("number") => {
+            obj.insert("displayScale".into(), json!(scale));
+        }
+        Some("vector") => {
+            if let Some(Json::Array(children)) = obj.get_mut("value") {
+                for child in children {
+                    mark_display_scale(child, scale);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The bounded view of one value: its protocol node, with every Vector at
 /// any depth cut to its first `VIEW_ELEMENTS_PER_COLLECTION` elements.
 pub(crate) fn value_view_json(value: &Value) -> Json {

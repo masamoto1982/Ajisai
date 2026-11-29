@@ -202,9 +202,15 @@ impl Interpreter {
                 [value] => table_of(value),
                 _ => None,
             },
+            // A typed Word's results read as on the Stack: `71.65`, not
+            // `1433/20` (`display_hints`).
             display: stack
                 .iter()
-                .map(Value::to_string)
+                .zip(apart.stack_display_scales())
+                .map(|(value, scale)| match scale {
+                    Some(scale) => super::display_hints::write_scaled(value, scale),
+                    None => value.to_string(),
+                })
                 .collect::<Vec<_>>()
                 .join(" "),
             suggested_type,

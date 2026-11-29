@@ -559,3 +559,27 @@ describe('renderStack', () => {
         expect(nodes[2]!.title).toBe('');
     });
 });
+
+describe('a typed result reads as its type promises', () => {
+    const scaled = (n: string | number, d: string | number, displayScale: number): Value =>
+        ({ ...num(n, d), displayScale });
+
+    test('dec2 shows two digits after the point, int none', () => {
+        expect(formatValue(scaled(1433, 20, 2), 0)).toBe('71.65');
+        expect(formatValue(scaled(-1, 2, 2), 0)).toBe('-0.50');
+        expect(formatValue(scaled(3, 1, 0), 0)).toBe('3');
+        expect(formatValue(scaled('9223372036854775807', '1000000000000000000', 18), 0))
+            .toBe('9.223372036854775807');
+        expect(formatValue(vec(scaled(5, 4, 2), scaled(3, 1, 2)), 0)).toBe('[ 1.25 3.00 ]');
+    });
+
+    test('a number without the promise, or that does not fit it, keeps n/d', () => {
+        expect(formatValue(num(1433, 20), 0)).toBe('1433/20');
+        expect(formatValue(scaled(1, 3, 2), 0)).toBe('1/3');
+        expect(formatValue(scaled(1, 0, 2), 0)).toBe('1/0');
+    });
+
+    test('the math view writes the same digits', () => {
+        expect(valueToLatex(scaled(1433, 20, 2))).toBe('71.65');
+    });
+});

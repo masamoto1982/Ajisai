@@ -24,6 +24,7 @@ import {
     collectUserWords,
     createExecutionSnapshot,
     describeFailedRunOutput,
+    describeStepUsage,
     describeTimeoutDiagnosis,
     resolveExecutionException,
     syncInterpreterState,
@@ -54,6 +55,8 @@ const createFakeInterpreter = (): FakeInterpreter => {
         lookup_word_description: () => null,
         snapshot_stack: () => JSON.stringify(stack),
         restore_stack_snapshot: (snapshot: string) => { stack = JSON.parse(snapshot) as Value[]; },
+        stack_display_scales: () => stack.map(() => null),
+        set_stack_display_scales: () => { /* hints are not modelled here */ },
         restore_user_words: (restored: UserWord[]) => {
             for (const word of restored) {
                 // A word with no definition cannot be defined, so it is skipped.
@@ -433,5 +436,20 @@ describe('detectExecutionSurfaceChanges', () => {
     it('reports no stack change for two empty stacks', () => {
         const changes = detectExecutionSurfaceChanges(view(), view(), okResult());
         expect(changes.stackChanged).toBe(false);
+    });
+});
+
+describe('describeStepUsage', () => {
+    const ok = (executionSteps: number, stepLimit: number): ExecuteResult =>
+        ({ status: 'OK', executionSteps, stepLimit });
+
+    it('says how close a run came once it used a quarter of the ceiling', () => {
+        expect(describeStepUsage(ok(9_000_014, 12_180_000))).toBe('steps 9,000,014 of 12,180,000 (73%)');
+        expect(describeStepUsage(ok(3_045_000, 12_180_000))).toBe('steps 3,045,000 of 12,180,000 (25%)');
+    });
+
+    it('says nothing for an ordinary run or a host that sends no count', () => {
+        expect(describeStepUsage(ok(1_000, 12_180_000))).toBeNull();
+        expect(describeStepUsage({ status: 'OK' })).toBeNull();
     });
 });

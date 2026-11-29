@@ -77,6 +77,7 @@ self.onmessage = async (event: MessageEvent) => {
         // interpreter still holds the post-execute state here, so this captures
         // the result stack exactly.
         result.stackSnapshot = interpreter!.snapshot_stack();
+        result.stackDisplayScales = interpreter!.stack_display_scales();
 
         self.postMessage({ type: 'result', id, data: result });
 
