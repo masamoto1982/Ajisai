@@ -37,6 +37,8 @@ fn hand_picked_programs_agree() {
         // Integer lanes, on both sides of a scalar and against a Tensor,
         // below and above the old SIMD threshold of eight lanes.
         "1 1000 RANGE 2 MUL",
+        // Every lane NIL: the kernel's column and the lifted Vector.
+        "[ NIL 0 ] [ 0 NIL ] ADD",
         "3 1 1000 RANGE SUB",
         "1 5 RANGE 1 5 RANGE ADD",
         "1 1000 RANGE 1 1000 RANGE MUL",
