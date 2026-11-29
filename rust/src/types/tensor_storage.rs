@@ -34,6 +34,10 @@ pub struct DenseTensor {
     pub is_pure_integer: bool,
     /// Whether the lanes ascend, worked out the first time a search asks.
     pub(crate) ascending: Ascending,
+    /// The least and greatest numerator, worked out the first time a
+    /// generated walk asks (`wasm_kernel`); like `ascending`, part of no
+    /// value.
+    pub(crate) bounds: LaneBounds,
 }
 
 /// A tensor's lanes never change once built, so whether they ascend is
@@ -57,6 +61,29 @@ impl PartialEq for Ascending {
 
 impl Eq for Ascending {}
 
+/// A tensor's least and greatest numerator, decided once.
+#[derive(Debug, Clone, Default)]
+#[cfg_attr(not(all(feature = "wasm", target_arch = "wasm32")), allow(dead_code))]
+pub(crate) struct LaneBounds(std::sync::OnceLock<Option<(i64, i64)>>);
+
+impl LaneBounds {
+    #[cfg_attr(not(all(feature = "wasm", target_arch = "wasm32")), allow(dead_code))]
+    pub(crate) fn get_or_init(
+        &self,
+        decide: impl FnOnce() -> Option<(i64, i64)>,
+    ) -> Option<(i64, i64)> {
+        *self.0.get_or_init(decide)
+    }
+}
+
+impl PartialEq for LaneBounds {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for LaneBounds {}
+
 impl DenseTensor {
     /// Assemble a tensor from already-separated columns, each lane a reduced
     /// pair with a non-negative denominator.
@@ -78,6 +105,7 @@ impl DenseTensor {
             shape: shape.into(),
             is_pure_integer,
             ascending: Ascending::default(),
+            bounds: LaneBounds::default(),
         }
     }
 
@@ -179,6 +207,7 @@ impl DenseTensor {
             shape: smallvec::smallvec![len],
             is_pure_integer: true,
             ascending: Ascending::default(),
+            bounds: LaneBounds::default(),
         }
     }
 

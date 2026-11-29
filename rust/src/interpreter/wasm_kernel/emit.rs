@@ -1,0 +1,300 @@
+//! The WebAssembly encoding of a chain: one module importing the Core's
+//! memory as `core.mem` and exporting `run(ptr: i32, n: i32, seed: i64) ->
+//! i64`, which folds the `n` integers at `ptr` (little-endian `i64`s) through
+//! the map program and then the fold program, from `seed`.
+
+use super::range::constant;
+use crate::interpreter::arithmetic::ExactArithmeticSchema;
+use crate::interpreter::fused_block::{FusedBlock, Instr, Op, Prepared, Src};
+
+const I32: u8 = 0x7f;
+const I64: u8 = 0x7e;
+
+// The opcodes used, by their names in the WebAssembly specification.
+const BLOCK: u8 = 0x02;
+const LOOP: u8 = 0x03;
+const VOID: u8 = 0x40;
+const BR: u8 = 0x0c;
+const BR_IF: u8 = 0x0d;
+const END: u8 = 0x0b;
+const SELECT: u8 = 0x1b;
+const LOCAL_GET: u8 = 0x20;
+const LOCAL_SET: u8 = 0x21;
+const LOCAL_TEE: u8 = 0x22;
+const GLOBAL_SET: u8 = 0x24;
+const I64_LOAD: u8 = 0x29;
+const I32_CONST: u8 = 0x41;
+const I64_CONST: u8 = 0x42;
+const I32_GE_U: u8 = 0x4f;
+const I64_LT_S: u8 = 0x53;
+const I64_GT_S: u8 = 0x55;
+const I32_ADD: u8 = 0x6a;
+const I32_SHL: u8 = 0x74;
+const I64_ADD: u8 = 0x7c;
+const I64_SUB: u8 = 0x7d;
+const I64_MUL: u8 = 0x7e;
+
+fn uleb(out: &mut Vec<u8>, mut v: u64) {
+    loop {
+        let byte = (v & 0x7f) as u8;
+        v >>= 7;
+        if v == 0 {
+            out.push(byte);
+            return;
+        }
+        out.push(byte | 0x80);
+    }
+}
+
+fn sleb(out: &mut Vec<u8>, mut v: i64) {
+    loop {
+        let byte = (v & 0x7f) as u8;
+        v >>= 7;
+        let done = (v == 0 && byte & 0x40 == 0) || (v == -1 && byte & 0x40 != 0);
+        out.push(if done { byte } else { byte | 0x80 });
+        if done {
+            return;
+        }
+    }
+}
+
+fn section(out: &mut Vec<u8>, id: u8, body: &[u8]) {
+    out.push(id);
+    uleb(out, body.len() as u64);
+    out.extend_from_slice(body);
+}
+
+fn name(out: &mut Vec<u8>, text: &str) {
+    uleb(out, text.len() as u64);
+    out.extend_from_slice(text.as_bytes());
+}
+
+// Parameters and locals, by index.
+const PTR: u32 = 0;
+const LEN: u32 = 1;
+const SEED: u32 = 2;
+const INDEX: u32 = 3;
+const ACC: u32 = 4;
+const ELEMENT: u32 = 5;
+const MAPPED: u32 = 6;
+/// The first local holding an instruction's register.
+const FIRST_REG: u32 = 7;
+
+struct Body<'a> {
+    code: Vec<u8>,
+    prepared: &'a Prepared,
+}
+
+impl Body<'_> {
+    fn local(&mut self, op: u8, index: u32) {
+        self.code.push(op);
+        uleb(&mut self.code, u64::from(index));
+    }
+
+    /// Push `src`, a register given by `local_of` or a constant.
+    fn src(&mut self, src: Src, local_of: &dyn Fn(usize) -> u32) -> Option<()> {
+        match src {
+            Src::Reg(r) => self.local(LOCAL_GET, local_of(r)),
+            Src::Const(c) => {
+                self.code.push(I64_CONST);
+                sleb(&mut self.code, constant(self.prepared, c)?);
+            }
+        }
+        Some(())
+    }
+
+    fn instr(&mut self, instr: &Instr, local_of: &dyn Fn(usize) -> u32) -> Option<()> {
+        let (a, b) = (instr.a, instr.b);
+        match instr.op {
+            Op::Arith(schema) => {
+                self.src(a, local_of)?;
+                self.src(b, local_of)?;
+                self.code.push(match schema {
+                    ExactArithmeticSchema::Add => I64_ADD,
+                    ExactArithmeticSchema::Sub => I64_SUB,
+                    ExactArithmeticSchema::Mul => I64_MUL,
+                    ExactArithmeticSchema::Div => return None,
+                });
+            }
+            // `b` where it is strictly before (`MIN`) or after (`MAX`) `a`,
+            // else `a`: the left operand on a tie, as the Words answer.
+            Op::Extremum { max } => {
+                self.src(b, local_of)?;
+                self.src(a, local_of)?;
+                self.src(b, local_of)?;
+                self.src(a, local_of)?;
+                self.code.push(if max { I64_GT_S } else { I64_LT_S });
+                self.code.push(SELECT);
+            }
+            _ => return None,
+        }
+        Some(())
+    }
+}
+
+/// The module for `map` feeding `fold`, or `None` for an instruction the
+/// emitter does not know.
+pub(super) fn chain(
+    map: &FusedBlock,
+    mapped: &Prepared,
+    fold: &FusedBlock,
+    folded: &Prepared,
+) -> Option<Vec<u8>> {
+    if map.inputs != 1 || fold.inputs != 2 {
+        return None;
+    }
+    let map_regs = u32::try_from(map.instrs.len()).ok()?;
+    let fold_first = FIRST_REG + map_regs;
+    let map_local = move |r: usize| match r {
+        0 => ELEMENT,
+        r => FIRST_REG + r as u32 - 1,
+    };
+    let fold_local = move |r: usize| match r {
+        0 => ACC,
+        1 => MAPPED,
+        r => fold_first + r as u32 - 2,
+    };
+
+    let mut body = Body {
+        code: Vec::new(),
+        prepared: mapped,
+    };
+    body.local(LOCAL_GET, SEED);
+    body.local(LOCAL_SET, ACC);
+    body.code.extend_from_slice(&[BLOCK, VOID, LOOP, VOID]);
+    body.local(LOCAL_GET, INDEX);
+    body.local(LOCAL_GET, LEN);
+    body.code.extend_from_slice(&[I32_GE_U, BR_IF, 1]);
+    // element = load(ptr + index * 8)
+    body.local(LOCAL_GET, PTR);
+    body.local(LOCAL_GET, INDEX);
+    body.code
+        .extend_from_slice(&[I32_CONST, 3, I32_SHL, I32_ADD, I64_LOAD, 3, 0]);
+    body.local(LOCAL_SET, ELEMENT);
+    for (k, instr) in map.instrs.iter().enumerate() {
+        body.instr(instr, &map_local)?;
+        body.local(LOCAL_SET, FIRST_REG + k as u32);
+    }
+    body.src(map.out, &map_local)?;
+    body.local(LOCAL_SET, MAPPED);
+    body.prepared = folded;
+    for (k, instr) in fold.instrs.iter().enumerate() {
+        body.instr(instr, &fold_local)?;
+        body.local(LOCAL_SET, fold_first + k as u32);
+    }
+    body.src(fold.out, &fold_local)?;
+    body.local(LOCAL_SET, ACC);
+    body.local(LOCAL_GET, INDEX);
+    body.code.extend_from_slice(&[I32_CONST, 1, I32_ADD]);
+    body.local(LOCAL_SET, INDEX);
+    body.code.extend_from_slice(&[BR, 0, END, END]);
+    body.local(LOCAL_GET, ACC);
+    body.code.push(END);
+
+    // One i32 local (the index), then the i64 locals.
+    let i64_locals = 3 + map_regs + u32::try_from(fold.instrs.len()).ok()?;
+    let mut function = Vec::new();
+    uleb(&mut function, 2);
+    function.extend_from_slice(&[1, I32]);
+    uleb(&mut function, u64::from(i64_locals));
+    function.push(I64);
+    function.extend_from_slice(&body.code);
+
+    let mut module = vec![0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
+    // type 0: (i32, i32, i64) -> i64
+    section(&mut module, 1, &[1, 0x60, 3, I32, I32, I64, 1, I64]);
+    // import core.mem: a memory of at least one page
+    let mut import = vec![1];
+    name(&mut import, "core");
+    name(&mut import, "mem");
+    import.extend_from_slice(&[0x02, 0x00, 0x01]);
+    section(&mut module, 2, &import);
+    section(&mut module, 3, &[1, 0]);
+    let mut export = vec![1];
+    name(&mut export, "run");
+    export.extend_from_slice(&[0x00, 0x00]);
+    section(&mut module, 7, &export);
+    let mut code = vec![1];
+    uleb(&mut code, function.len() as u64);
+    code.extend_from_slice(&function);
+    section(&mut module, 10, &code);
+    Some(module)
+}
+
+/// The module that finds a column's least and greatest element in one pass:
+/// `bounds(ptr: i32, n: i32) -> i64` answers the least, `n` at least one,
+/// and leaves the greatest in its exported global `hi`.
+pub(super) fn bounds_module() -> Vec<u8> {
+    const LO: u32 = 3;
+    const HI: u32 = 4;
+    const X: u32 = 5;
+    let mut b = Body {
+        code: Vec::new(),
+        prepared: &EMPTY,
+    };
+    b.local(LOCAL_GET, PTR);
+    b.code.extend_from_slice(&[I64_LOAD, 3, 0]);
+    b.local(LOCAL_TEE, LO);
+    b.local(LOCAL_SET, HI);
+    b.code.extend_from_slice(&[BLOCK, VOID, LOOP, VOID]);
+    b.local(LOCAL_GET, INDEX_OF_BOUNDS);
+    b.local(LOCAL_GET, LEN);
+    b.code.extend_from_slice(&[I32_GE_U, BR_IF, 1]);
+    b.local(LOCAL_GET, PTR);
+    b.local(LOCAL_GET, INDEX_OF_BOUNDS);
+    b.code
+        .extend_from_slice(&[I32_CONST, 3, I32_SHL, I32_ADD, I64_LOAD, 3, 0]);
+    b.local(LOCAL_SET, X);
+    for (keep, cmp) in [(LO, I64_LT_S), (HI, I64_GT_S)] {
+        b.local(LOCAL_GET, X);
+        b.local(LOCAL_GET, keep);
+        b.local(LOCAL_GET, X);
+        b.local(LOCAL_GET, keep);
+        b.code.extend_from_slice(&[cmp, SELECT]);
+        b.local(LOCAL_SET, keep);
+    }
+    b.local(LOCAL_GET, INDEX_OF_BOUNDS);
+    b.code.extend_from_slice(&[I32_CONST, 1, I32_ADD]);
+    b.local(LOCAL_SET, INDEX_OF_BOUNDS);
+    b.code.extend_from_slice(&[BR, 0, END, END]);
+    b.local(LOCAL_GET, HI);
+    b.code.extend_from_slice(&[GLOBAL_SET, 0]);
+    b.local(LOCAL_GET, LO);
+    b.code.push(END);
+
+    let mut function = vec![2, 1, I32, 3, I64];
+    function.extend_from_slice(&b.code);
+    let mut module = vec![0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
+    // type 0: (i32, i32) -> i64
+    section(&mut module, 1, &[1, 0x60, 2, I32, I32, 1, I64]);
+    let mut import = vec![1];
+    name(&mut import, "core");
+    name(&mut import, "mem");
+    import.extend_from_slice(&[0x02, 0x00, 0x01]);
+    section(&mut module, 2, &import);
+    section(&mut module, 3, &[1, 0]);
+    // global 0: a mutable i64, 0 to begin with
+    section(&mut module, 6, &[1, I64, 1, I64_CONST, 0, END]);
+    let mut export = vec![2];
+    name(&mut export, "bounds");
+    export.extend_from_slice(&[0x00, 0x00]);
+    name(&mut export, "hi");
+    export.extend_from_slice(&[0x03, 0x00]);
+    section(&mut module, 7, &export);
+    let mut code = vec![1];
+    uleb(&mut code, function.len() as u64);
+    code.extend_from_slice(&function);
+    section(&mut module, 10, &code);
+    module
+}
+
+/// The bounds module's index local: its parameters are `ptr` and `n` only.
+const INDEX_OF_BOUNDS: u32 = 2;
+
+static EMPTY: Prepared = Prepared {
+    work_per_run: 0,
+    out_ty: crate::interpreter::fused_block::Ty::Num,
+    consts: Vec::new(),
+    reads_acc: Vec::new(),
+    single: None,
+};
