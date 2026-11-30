@@ -336,6 +336,7 @@ impl Fraction {
         }
     }
 
+    #[cfg(test)]
     #[inline]
     pub fn to_i64(&self) -> Option<i64> {
         match self.repr {
@@ -344,6 +345,7 @@ impl Fraction {
         }
     }
 
+    #[cfg(test)]
     #[inline]
     pub fn as_usize(&self) -> Option<usize> {
         usize::try_from(self.as_u64()?).ok()

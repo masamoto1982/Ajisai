@@ -139,6 +139,7 @@ fn mass_from_arity(word: &GeneratedWord) -> MassContract {
     }
 }
 
+#[cfg(test)]
 /// The canonical mass contract for a Coreword, keyed by its canonical name.
 /// Unknown or non-core names conservatively return `Dynamic`.
 pub fn mass_contract(name: &str) -> MassContract {

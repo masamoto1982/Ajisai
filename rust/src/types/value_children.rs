@@ -4,7 +4,9 @@
 //! callers observe one sequence API regardless of the internal representation.
 
 use super::fraction::Fraction;
-use super::value_tensor::{tensor_child, tensor_child_sharing, tensor_to_nested_values};
+#[cfg(test)]
+use super::value_tensor::tensor_to_nested_values;
+use super::value_tensor::{tensor_child, tensor_child_sharing};
 use super::{Value, ValueData};
 use std::sync::Arc;
 
@@ -134,6 +136,7 @@ impl Value {
         }
     }
 
+    #[cfg(test)]
     /// Convert a `ValueData::Tensor` in-place to a nested `ValueData::Vector`
     /// so that mutating helpers (push/pop/insert/remove/replace) can operate
     /// on a uniform `Vec<Value>` representation.
@@ -145,6 +148,7 @@ impl Value {
         self.data = ValueData::Vector(Arc::new(children));
     }
 
+    #[cfg(test)]
     pub fn push_child(&mut self, child: Value) {
         if matches!(self.data, ValueData::Tensor { .. }) {
             self.hydrate_tensor_to_vector();
@@ -193,11 +197,13 @@ impl Value {
         }
     }
 
+    #[cfg(test)]
     #[inline]
     pub fn as_i64(&self) -> Option<i64> {
         self.as_scalar().and_then(|f| f.to_i64())
     }
 
+    #[cfg(test)]
     #[inline]
     pub fn as_usize(&self) -> Option<usize> {
         self.as_scalar().and_then(|f| f.as_usize())
@@ -218,12 +224,14 @@ impl Value {
         }
     }
 
+    #[cfg(test)]
     pub fn collect_fractions_flat(&self) -> Vec<Fraction> {
         let mut buf = Vec::new();
         self.collect_fractions_flat_into(&mut buf);
         buf
     }
 
+    #[cfg(test)]
     pub fn collect_fractions_flat_into(&self, buf: &mut Vec<Fraction>) {
         match &self.data {
             // A NIL is not a number and has no lane; the flat route — which
@@ -256,6 +264,7 @@ impl Value {
         }
     }
 
+    #[cfg(test)]
     pub fn count_fractions(&self) -> usize {
         match &self.data {
             ValueData::Nil(_) => 1,
@@ -274,6 +283,7 @@ impl Value {
         }
     }
 
+    #[cfg(test)]
     pub fn shape(&self) -> Vec<usize> {
         match &self.data {
             // U and NIL are both rank-0 (empty shape), like a Boolean/Scalar.

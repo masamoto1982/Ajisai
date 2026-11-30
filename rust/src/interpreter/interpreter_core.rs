@@ -383,6 +383,7 @@ impl Interpreter {
         self.current_source_span
     }
 
+    #[cfg(test)]
     /// Enable or disable the D1 scalar-scalar arithmetic/comparison fast path.
     /// In-process equivalent of `AJISAI_NO_SCALAR_FASTPATH`; it affects
     /// subsequent primitive executions immediately.
@@ -390,18 +391,21 @@ impl Interpreter {
         self.scalar_fastpath_enabled = enabled;
     }
 
+    #[cfg(test)]
     /// Enable or disable fused higher-order blocks. In-process equivalent of
     /// `AJISAI_NO_FUSED_BLOCK`.
     pub fn set_fused_block_enabled(&mut self, enabled: bool) {
         self.fused_block_enabled = enabled;
     }
 
+    #[cfg(test)]
     /// Enable or disable quickened scalar calls. In-process equivalent of
     /// `AJISAI_NO_QUICKEN`.
     pub fn set_quickening_enabled(&mut self, enabled: bool) {
         self.quickening_enabled = enabled;
     }
 
+    #[cfg(test)]
     /// Enable or disable the dense column kernels. In-process equivalent of
     /// `AJISAI_NO_DENSE_KERNELS`.
     pub fn set_dense_kernels_enabled(&mut self, enabled: bool) {

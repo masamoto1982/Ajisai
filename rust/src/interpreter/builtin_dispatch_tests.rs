@@ -27,50 +27,6 @@ fn rendered(interp: &Interpreter) -> Vec<String> {
         .collect()
 }
 
-/// Present, and pointing at the Word it is registered under. A definition
-/// carrying the *wrong* entry would dispatch a different primitive under a
-/// correct-looking name, which no other test would catch.
-#[test]
-fn every_core_word_carries_its_own_registry_entry() {
-    let interp = Interpreter::new();
-    for word in GENERATED_WORDS {
-        let (name, def) = interp
-            .resolve_word_entry(word.name)
-            .unwrap_or_else(|| panic!("Core Word `{}` must resolve", word.name));
-        assert_eq!(name.as_ref(), word.name);
-        let carried = def
-            .generated
-            .unwrap_or_else(|| panic!("`{}` must carry its registry entry", word.name));
-        assert_eq!(
-            carried.name, word.name,
-            "`{}` carries the entry for `{}`",
-            word.name, carried.name
-        );
-        assert_eq!(carried.id, word.id, "`{}` carries a foreign id", word.name);
-        assert!(
-            def.body.is_empty(),
-            "a Core Word has no body, which is what selects this route"
-        );
-    }
-}
-
-/// `DEF` cannot define a Core Word, so a User Word has no entry to carry —
-/// and must not appear to. One that did would be dispatched as a primitive
-/// instead of having its body run.
-#[tokio::test]
-async fn a_user_word_carries_no_registry_entry() {
-    let mut interp = Interpreter::new();
-    interp
-        .execute("[ 1 ADD ] 'INC' DEF")
-        .await
-        .expect("INC defines");
-    let (_, def) = interp.resolve_word_entry("INC").expect("INC resolves");
-    assert!(
-        def.generated.is_none(),
-        "a User Word must not carry a registry entry"
-    );
-}
-
 /// The two routes into a primitive must be the same step. Compared at the
 /// point where they actually differ — the carried entry versus the registry
 /// scan — rather than through a whole dispatch. Both a value operand

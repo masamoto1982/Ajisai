@@ -13,7 +13,9 @@
 //! this way lets two independent implementations be compared
 //! language-independently: they agree iff they emit the same effect sequence.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(test)]
+use std::sync::Mutex;
 
 use crate::error::{AjisaiError, Result};
 use crate::interpreter::Interpreter;
@@ -64,11 +66,13 @@ pub fn default_host_env() -> Arc<dyn HostEnv> {
 
 /// Recording host used by conformance tests to observe the ordered effect
 /// sequence directly rather than through rendered output text.
+#[cfg(test)]
 #[derive(Debug, Default)]
 pub struct RecordingHostEnv {
     emitted_effects: Mutex<Vec<HostEffect>>,
 }
 
+#[cfg(test)]
 impl RecordingHostEnv {
     pub fn new() -> Self {
         Self::default()
@@ -79,6 +83,7 @@ impl RecordingHostEnv {
     }
 }
 
+#[cfg(test)]
 impl HostEnv for RecordingHostEnv {
     fn emit_effect(&self, effect: &HostEffect) {
         self.emitted_effects.lock().unwrap().push(effect.clone());

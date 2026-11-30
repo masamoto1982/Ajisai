@@ -134,6 +134,7 @@ impl ExactReal {
         }
     }
 
+    #[cfg(test)]
     #[inline]
     pub fn is_integer(&self) -> bool {
         match self {

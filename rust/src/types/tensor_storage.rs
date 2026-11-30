@@ -329,6 +329,7 @@ impl DenseTensor {
         self.is_pure_integer || self.truths.is_some() || !self.denominators.contains(&0)
     }
 
+    #[cfg(test)]
     /// The numbers the lanes hold, in order, the absent lanes skipped.
     pub fn iter(&self) -> impl Iterator<Item = Fraction> + '_ {
         let numbers = if self.truths.is_some() { 0 } else { self.len() };
@@ -351,6 +352,7 @@ impl DenseTensor {
         Fraction::from_normalized_pair(self.numerators[index], self.denominators[index])
     }
 
+    #[cfg(test)]
     /// [`Self::iter`], collected.
     pub fn to_fractions(&self) -> Vec<Fraction> {
         self.iter().collect()

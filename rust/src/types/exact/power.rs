@@ -90,6 +90,7 @@ pub struct PowerSize {
 }
 
 impl ExactReal {
+    #[cfg(test)]
     /// `self` raised to `exponent`, with no bound on the work a root's
     /// normal form may take.
     pub fn pow(&self, exponent: &ExactReal) -> PowOutcome {
