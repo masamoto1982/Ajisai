@@ -23,9 +23,15 @@ fn every_position_the_walk_visits_names_an_element() {
         return;
     };
     let (start, _, step) = walk;
-    let count = slice_count(walk) as i128;
+    let count = slice_count(walk) as u64;
     if count > 0 {
-        let last = start + (count - 1) * step;
+        // Kani also checks this product cannot overflow.
+        let offset = i128::from((count - 1) * step.unsigned_abs() as u64);
+        let last = if step > 0 {
+            start + offset
+        } else {
+            start - offset
+        };
         assert!((0..len as i128).contains(&start));
         assert!((0..len as i128).contains(&last));
     }

@@ -212,8 +212,10 @@ pub(super) fn slice_count((start, end, step): (i128, i128, i128)) -> usize {
     if span <= 0 {
         return 0;
     }
-    let count = (span + step.abs() - 1) / step.abs();
-    usize::try_from(count).unwrap_or(usize::MAX)
+    // The span is at most the length and the stride at most 2^63, so both
+    // fit u64, where the division is far cheaper to prove than in i128.
+    let (span, stride) = (span as u64, step.unsigned_abs() as u64);
+    usize::try_from((span - 1) / stride + 1).unwrap_or(usize::MAX)
 }
 
 /// `SLICE ( [ vec ] [ bounds ] -> [ part ] )`: the elements from `start`
