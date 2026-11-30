@@ -127,7 +127,7 @@ fn hand_picked_programs_agree() {
         "1 600 RANGE 9223372036854775000 [ ADD ] FOLD",
         // The small-rational tier: Henrici's two branches, zero results, a
         // negative divisor, rounding halves, i64::MIN, and a walk that
-        // outgrows a machine word part way and finishes on the general tier.
+        // outgrows a machine word part way and is walked again by `wide_walk`.
         "1 1 600 RANGE DIV [ 2 MUL ] MAP",
         "1 1 600 RANGE DIV [ 1/3 ADD 2 MUL ] MAP",
         "1 1 600 RANGE DIV [ 1/6 SUB 3/4 MUL ] MAP",

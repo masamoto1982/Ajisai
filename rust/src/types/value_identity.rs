@@ -11,137 +11,35 @@
 //! `Hash` have to agree about it and drift apart the moment they are written
 //! twice.
 //!
-//! A dense tensor holds numbers and nothing else, so a `Vector` holding a NIL
-//! child never equals one: a NIL is not a number, and `Value`'s equality
-//! reads its reason (`data == data && nil_reason == nil_reason`), which no
-//! lane carries.
+//! Both forms are compared, and hashed, child by child: a Tensor's child is
+//! the lane value (`DenseTensor::lane_value`) or the row it holds, so a lane
+//! that is absent meets the NIL in the same place, reason and all.
 
 use super::fraction::{Fraction, FractionRepr};
-use super::value_tensor::tensor_to_nested_values;
+use super::value_tensor::{tensor_child, tensor_to_nested_values};
 use super::{DenseTensor, RecordData, Value, ValueData};
 use std::sync::Arc;
 
+/// Whether a Tensor and a Vector hold the same children.
 pub(super) fn tensor_eq_vector(data: &DenseTensor, shape: &[usize], v: &[Value]) -> bool {
-    // A dense tensor is always rectangular, so a ragged nested vector (no
-    // well-defined rectangular shape) can never equal one. `nested_vector_shape`
-    // returns `None` for ragged structures, which fails the comparison here
-    // rather than colliding with the dense shape via a count-only fallback.
-    let Some(nested_shape) = nested_vector_shape(v) else {
-        return false;
-    };
-    if nested_shape != shape {
-        return false;
-    }
-    let mut idx = 0usize;
-    nested_flatten_matches(v, data, &mut idx) && idx == data.len()
+    shape.first() == Some(&v.len())
+        && v.iter()
+            .enumerate()
+            .all(|(i, child)| tensor_child(data, shape, i).as_ref() == Some(child))
 }
 
-/// The rectangular shape of a nested vector, or `None` when the structure is
-/// ragged (sibling elements with differing shapes, or mixed scalar/vector
-/// siblings). Used only for dense-tensor equality, which requires a
-/// rectangular counterpart.
-fn nested_vector_shape(v: &[Value]) -> Option<Vec<usize>> {
-    if v.is_empty() {
-        return Some(vec![0]);
+/// Hash a Tensor's or a truth column's children as a Vector's are hashed
+/// (`ValueData`'s `Hash`), so the forms of one value hash alike.
+pub(super) fn hash_children<H: std::hash::Hasher>(
+    len: usize,
+    child: impl Fn(usize) -> Option<Value>,
+    state: &mut H,
+) {
+    use std::hash::Hash;
+    state.write_usize(len);
+    for i in 0..len {
+        child(i).hash(state);
     }
-    let first_shape = element_rect_shape(&v[0])?;
-    for child in v.iter().skip(1) {
-        if element_rect_shape(child)? != first_shape {
-            return None;
-        }
-    }
-    let mut s = vec![v.len()];
-    s.extend(first_shape);
-    Some(s)
-}
-
-/// Rectangular shape of a single value, or `None` for non-numeric leaves or
-/// ragged sub-structures.
-fn element_rect_shape(value: &Value) -> Option<Vec<usize>> {
-    match &value.data {
-        ValueData::Truths(t) => element_rect_shape(&t.to_vector()),
-        ValueData::Scalar(_) | ValueData::ExactScalar(_) => Some(Vec::new()),
-        // A NIL is not a numeric leaf: a Vector holding one has no dense
-        // counterpart to equal.
-        ValueData::Nil(_) => None,
-        // A String is not a numeric leaf, so it has no rectangular element
-        // shape and forces the structural (non-dense) path, like a Boolean.
-        ValueData::Text(_) => None,
-        ValueData::Tensor { shape, .. } => Some((**shape).clone()),
-        ValueData::Vector(items) => nested_vector_shape(items),
-        ValueData::Boolean(_) | ValueData::Symbol(_) | ValueData::Record(_) => None,
-    }
-}
-
-fn nested_flatten_matches(v: &[Value], data: &DenseTensor, idx: &mut usize) -> bool {
-    for child in v {
-        match &child.data {
-            ValueData::Scalar(f) => {
-                if *idx >= data.len() || data.fraction_at(*idx) != *f {
-                    return false;
-                }
-                *idx += 1;
-            }
-            // A NIL is not a number, so no lane equals it; an ExactScalar is
-            // irrational, so no lane equals it either.
-            ValueData::Nil(_) | ValueData::ExactScalar(_) => return false,
-            ValueData::Vector(inner) => {
-                if !nested_flatten_matches(inner, data, idx) {
-                    return false;
-                }
-            }
-            ValueData::Tensor {
-                data: inner_data, ..
-            } => {
-                for lane in 0..inner_data.len() {
-                    if *idx >= data.len() || data.fraction_at(*idx) != inner_data.fraction_at(lane)
-                    {
-                        return false;
-                    }
-                    *idx += 1;
-                }
-            }
-            _ => return false,
-        }
-    }
-    true
-}
-
-/// Flatten a nested `Vector` into `(shape, leaves)` the same way
-/// `nested_flatten_matches` walks it against a dense tensor's lanes:
-/// `Scalar` contributes its `Fraction`, `Tensor` its own dense lanes,
-/// `Vector` recurses, and anything else (`Nil`, `ExactScalar`, `Boolean`,
-/// `Text`, `Symbol`) fails the flatten — mirroring exactly which leaves
-/// `nested_flatten_matches` is willing to match against a tensor lane. Used
-/// only to make [`ValueData`]'s `Hash` agree with the `Vector`/`Tensor`
-/// cross-equality in `PartialEq`: a value that *can* equal a dense tensor
-/// must hash the way that tensor does.
-pub(super) type DenseFlatten = (Vec<usize>, Vec<Fraction>);
-
-pub(super) fn dense_flatten(v: &[Value]) -> Option<DenseFlatten> {
-    let shape = nested_vector_shape(v)?;
-    let mut leaves = Vec::new();
-    if collect_dense_leaves(v, &mut leaves) {
-        Some((shape, leaves))
-    } else {
-        None
-    }
-}
-
-fn collect_dense_leaves(v: &[Value], out: &mut Vec<Fraction>) -> bool {
-    for child in v {
-        match &child.data {
-            ValueData::Scalar(f) => out.push(f.clone()),
-            ValueData::Vector(inner) => {
-                if !collect_dense_leaves(inner, out) {
-                    return false;
-                }
-            }
-            ValueData::Tensor { data, .. } => out.extend(data.iter()),
-            _ => return false,
-        }
-    }
-    true
 }
 
 /// A copy, field for field. Written out rather than derived for the one case
@@ -267,10 +165,7 @@ impl Value {
 
     #[inline]
     pub fn from_children(children: Vec<Value>) -> Self {
-        Self::new(
-            ValueData::Vector(Arc::new(unpack_truth_columns(children))),
-            None,
-        )
+        Self::new(ValueData::Vector(Arc::new(children)), None)
     }
 
     /// Build a Vector value (LANG.VALUES.VECTOR).
@@ -283,10 +178,7 @@ impl Value {
     /// Vector "an ordered finite collection of values" and makes "order and
     /// length" its whole observable structure; zero is a finite length.
     pub fn from_vector(values: Vec<Value>) -> Self {
-        Self::new(
-            ValueData::Vector(Arc::new(unpack_truth_columns(values))),
-            None,
-        )
+        Self::new(ValueData::Vector(Arc::new(values)), None)
     }
 
     #[inline]
@@ -320,7 +212,7 @@ impl Value {
             ValueData::Scalar(_) | ValueData::ExactScalar(_) => "Scalar",
             ValueData::Boolean(_) => "Boolean",
             ValueData::Text(_) => "String",
-            ValueData::Vector(_) | ValueData::Tensor { .. } | ValueData::Truths(_) => "Vector",
+            ValueData::Vector(_) | ValueData::Tensor { .. } => "Vector",
             ValueData::Record(_) => "Record",
             ValueData::Nil(_) => "NIL",
             ValueData::Symbol(_) => "Symbol",
@@ -334,10 +226,7 @@ impl Value {
 
     #[inline]
     pub fn is_vector(&self) -> bool {
-        matches!(
-            self.data,
-            ValueData::Vector(_) | ValueData::Tensor { .. } | ValueData::Truths(_)
-        )
+        matches!(self.data, ValueData::Vector(_) | ValueData::Tensor { .. })
     }
 
     /// Whether this value is a String (LANG.VALUES.DISJOINT).
@@ -360,7 +249,6 @@ impl Value {
             ValueData::Tensor { data, shape } => Some(std::borrow::Cow::Owned(
                 tensor_to_nested_values(data, shape),
             )),
-            ValueData::Truths(t) => Some(std::borrow::Cow::Owned(t.to_values())),
             ValueData::Boolean(_)
             | ValueData::Text(_)
             | ValueData::Scalar(_)
@@ -386,7 +274,6 @@ impl Value {
                 let children = tensor_to_nested_values(data, shape);
                 std::borrow::Cow::Owned(Value::new(ValueData::Vector(Arc::new(children)), None))
             }
-            ValueData::Truths(t) => std::borrow::Cow::Owned(t.to_vector()),
             _ => std::borrow::Cow::Borrowed(self),
         }
     }
@@ -410,26 +297,13 @@ impl Value {
             // An ExactScalar is an irrational, never zero.
             ValueData::ExactScalar(_) => true,
             ValueData::Vector(v) => !v.is_empty() && !v.iter().all(|c| !c.is_truthy()),
-            ValueData::Truths(t) => t.to_vector().is_truthy(),
-            ValueData::Tensor { data, .. } => !data.is_empty() && !data.iter().all(|f| f.is_zero()),
+            ValueData::Tensor { data, .. } => {
+                (0..data.len()).any(|i| data.lane_value(i).is_truthy())
+            }
             ValueData::Symbol(_) => true,
             // A Record is not a truth value either; like a String it collapses
             // to `false` here and is rejected outright by the logic Words.
             ValueData::Record(_) => false,
         }
     }
-}
-
-/// A truth column is held only where a Word left it, never inside another
-/// value (`types::truth_column`): every reader of a container's children then
-/// meets the Vectors they are. So a container built from values unpacks any
-/// column among them.
-#[inline]
-pub(super) fn unpack_truth_columns(mut values: Vec<Value>) -> Vec<Value> {
-    for value in values.iter_mut() {
-        if let ValueData::Truths(column) = &value.data {
-            *value = column.to_vector();
-        }
-    }
-    values
 }

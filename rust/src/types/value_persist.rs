@@ -115,7 +115,6 @@ enum PersistData {
 
 fn encode_data(data: &ValueData) -> PersistData {
     match data {
-        ValueData::Truths(t) => encode_data(&t.to_vector().data),
         ValueData::Boolean(b) => PersistData::Bool { v: *b },
         ValueData::Scalar(f) => {
             let (n, d) = frac_to_parts(f);

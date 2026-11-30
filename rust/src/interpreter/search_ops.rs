@@ -78,10 +78,10 @@ impl<'a> Elements<'a> {
     /// so the column answers what the pairwise comparison would.
     fn check_ascending(&self) -> Result<Ascent> {
         if let Elements::Lanes(_, data) = self {
-            if data.is_pure_integer {
+            if let Some(numbers) = data.numbers().filter(|n| n.is_pure_integer) {
                 let ascends = data
                     .ascending
-                    .get_or_init(|| data.numerators.windows(2).all(|pair| pair[0] <= pair[1]));
+                    .get_or_init(|| numbers.numerators.windows(2).all(|pair| pair[0] <= pair[1]));
                 return Ok(if ascends {
                     Ascent::Ascending {
                         present: data.len(),

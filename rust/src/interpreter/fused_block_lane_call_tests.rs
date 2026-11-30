@@ -197,7 +197,7 @@ fn one_lane_literals_in_map_agree() {
         "1 600 RANGE [ [ 1 ] 'L' BIND 2 MUL ] MAP",
         "1 600 RANGE [ 3 DIV [ 1 ] ADD ] MAP",
         "[ [ 1 ] ADD ] 'INC1' DEF 1 600 RANGE [ INC1 ] MAP",
-        // Past a machine word: the general tier, and the lift's Vector.
+        // Past a machine word: `wide_walk`, and the lift's Vector.
         "[ 9223372036854775807 1 ] [ [ 1 ] ADD ] MAP",
     ];
     let declined = [

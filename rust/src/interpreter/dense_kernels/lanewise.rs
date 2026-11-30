@@ -3,11 +3,12 @@
 //! two Words' wrappers over a Tensor. A child module of `dense_kernels`.
 
 use super::{
-    floor_divmod, floor_pair, hit, integer_lanes, pair_lanes, paired, zip_nums, Lanes, Out,
+    floor_divmod, floor_pair, hit, integer_lanes, pair_lanes, passed_through, word_shape, zip_nums,
+    Lanes, Out,
 };
 use crate::interpreter::comparison::OrderingKind;
 use crate::types::small_rational;
-use crate::types::Value;
+use crate::types::{Absent, DenseTensor, Value};
 
 /// `FLOOR`/`ROUND` of `n` lanes into `out`. Every rational rounds to an
 /// integer; a point over zero is its own floor and its own rounding.
@@ -201,46 +202,56 @@ pub(crate) fn pow_into(a: Lanes, b: Lanes, n: usize, out: &mut Out) -> Option<()
     pair_lanes(a, b, n, out, crate::interpreter::quickened::small_power)
 }
 
-/// `a LT b` / `a GT b` lane by lane: the Vector `lift_lanes` builds, or
-/// `None` for the general route. A lane over zero has no order to answer
-/// (LANG.VALUES.EXACT, `small_rational::order_total`), so its lane is the
-/// `domainMiss` NIL.
+/// `a LT b` / `a GT b` lane by lane, as a column of truth values, or `None`
+/// for the general route. An absent lane passes through; a lane over zero
+/// has no order to answer (LANG.VALUES.EXACT, `small_rational::order_total`),
+/// so its lane is the `domainMiss` NIL.
 pub(crate) fn ordering(kind: OrderingKind, a: &Value, b: &Value) -> Option<Value> {
-    let (a, b) = (Lanes::of(a)?, Lanes::of(b)?);
-    let n = paired(a, b)?;
-    // Integers compare straight into the truth column, with no column of
-    // their own on the way.
-    let truth = |x: i64, y: i64| kind.apply_ordering(x.cmp(&y));
-    match (a, b) {
+    let shape = word_shape(&[a, b])?;
+    let (x, y) = (Lanes::of_any(a)?, Lanes::of_any(b)?);
+    let n = x.len().or(y.len())?;
+    let truth = |x: i64, y: i64| u8::from(kind.apply_ordering(x.cmp(&y)));
+    let mut unordered = Vec::new();
+    let codes: Vec<u8> = match (x, y) {
+        // Integers compare straight into the truth bytes, with no column of
+        // their own on the way.
         (
             Lanes::Columns {
-                nums: x,
+                nums,
                 integer: true,
                 ..
             },
             Lanes::Splat(y, 1),
-        ) => {
-            return hit(Some(Value::from_truths(x.iter().map(|&x| truth(x, y)))));
+        ) => nums.iter().map(|&x| truth(x, y)).collect(),
+        _ if x.integer() && y.integer() => (0..n).map(|i| truth(x.at(i).0, y.at(i).0)).collect(),
+        _ => {
+            let mut out = Out::default();
+            match ordering_into(kind, x, y, n, &mut out) {
+                Some(()) => out.nums.iter().map(|&t| u8::from(t != 0)).collect(),
+                None => (0..n)
+                    .map(|i| match small_rational::order_total(x.at(i), y.at(i)) {
+                        Some(o) => u8::from(kind.apply_ordering(o)),
+                        None => {
+                            unordered.push(i);
+                            0
+                        }
+                    })
+                    .collect(),
+            }
         }
-        _ if a.integer() && b.integer() => {
-            return hit(Some(Value::from_truths(
-                (0..n).map(|i| truth(a.at(i).0, b.at(i).0)),
-            )));
+    };
+    let mut absent = passed_through(&[a, b]).lanes().to_vec();
+    for i in unordered {
+        if let Err(at) = absent.binary_search_by_key(&i, |(j, _)| *j) {
+            absent.insert(
+                at,
+                (i, crate::interpreter::comparison::unordered_projection()),
+            );
         }
-        _ => {}
     }
-    let mut out = Out::default();
-    if ordering_into(kind, a, b, n, &mut out).is_some() {
-        return hit(Some(Value::from_truths(out.nums.iter().map(|&t| t != 0))));
-    }
-    hit(Some(Value::from_vector(
-        (0..n)
-            .map(|i| match small_rational::order_total(a.at(i), b.at(i)) {
-                Some(o) => Value::from_bool(kind.apply_ordering(o)),
-                None => crate::interpreter::comparison::unordered_projection(),
-            })
-            .collect(),
-    )))
+    let column =
+        DenseTensor::from_truth_codes(codes, shape.as_slice()).with_absent(Absent::new(absent));
+    hit(Some(Value::from_dense_tensor(column, shape)))
 }
 
 /// Which rounding `rounded` applies.
@@ -254,14 +265,16 @@ pub(crate) enum Rounding {
 /// `FLOOR`/`ROUND` of every lane, or `None` for the general route. For a
 /// Tensor that already was pure-integer, that is the operand itself.
 pub(crate) fn rounded(rounding: Rounding, value: &Value) -> Option<Value> {
-    let lanes = Lanes::of(value)?;
+    let shape = word_shape(&[value])?;
+    let lanes = Lanes::of_any(value)?;
     let Lanes::Columns { nums, integer, .. } = lanes else {
         return None;
     };
-    if integer {
+    let absent = passed_through(&[value]);
+    if integer && absent.lanes().is_empty() {
         return hit(Some(value.clone()));
     }
     let mut out = Out::with_capacity(nums.len());
     rounded_into(rounding, lanes, nums.len(), &mut out)?;
-    hit(Some(out.into_value()))
+    hit(Some(out.into_tensor(shape, absent)))
 }

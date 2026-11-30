@@ -58,7 +58,6 @@ impl Value {
             // scans — though it is not a sequence: `get_child` answers `None`.
             ValueData::Record(record) => record.len(),
             ValueData::Vector(v) => v.len(),
-            ValueData::Truths(t) => t.len(),
             ValueData::Tensor { data, shape } => {
                 if shape.is_empty() {
                     data.len()
@@ -83,7 +82,6 @@ impl Value {
             ValueData::Vector(v) => v.get(index).cloned(),
             ValueData::Scalar(_) | ValueData::ExactScalar(_) if index == 0 => Some(self.clone()),
             ValueData::Tensor { data, shape } => tensor_child(data, shape, index),
-            ValueData::Truths(t) => (index < t.len()).then(|| t.lane(index)),
             ValueData::Boolean(_)
             | ValueData::Text(_)
             | ValueData::Scalar(_)
@@ -110,18 +108,13 @@ impl Value {
     fn hydrate_tensor_to_vector(&mut self) {
         let children = match &self.data {
             ValueData::Tensor { data, shape } => tensor_to_nested_values(data, shape),
-            ValueData::Truths(t) => t.to_values(),
             _ => return,
         };
         self.data = ValueData::Vector(Arc::new(children));
     }
 
     pub fn push_child(&mut self, child: Value) {
-        let child = match &child.data {
-            ValueData::Truths(column) => column.to_vector(),
-            _ => child,
-        };
-        if matches!(self.data, ValueData::Tensor { .. } | ValueData::Truths(_)) {
+        if matches!(self.data, ValueData::Tensor { .. }) {
             self.hydrate_tensor_to_vector();
         }
         match &mut self.data {
@@ -147,7 +140,6 @@ impl Value {
             ValueData::Boolean(_)
             | ValueData::Text(_)
             | ValueData::Tensor { .. }
-            | ValueData::Truths(_)
             | ValueData::Symbol(_)
             | ValueData::Record(_) => {}
         }
@@ -163,7 +155,6 @@ impl Value {
             | ValueData::ExactScalar(_)
             | ValueData::Vector(_)
             | ValueData::Tensor { .. }
-            | ValueData::Truths(_)
             | ValueData::Nil(_)
             | ValueData::Symbol(_)
             | ValueData::Record(_) => None,
@@ -184,7 +175,7 @@ impl Value {
     pub fn as_vector(&self) -> Option<&Vec<Value>> {
         match &self.data {
             ValueData::Vector(v) => Some(v),
-            ValueData::Tensor { .. } | ValueData::Truths(_) => None,
+            ValueData::Tensor { .. } => None,
             ValueData::Boolean(_)
             | ValueData::Text(_)
             | ValueData::Scalar(_)
@@ -204,7 +195,7 @@ impl Value {
     pub fn collect_fractions_flat_into(&self, buf: &mut Vec<Fraction>) {
         match &self.data {
             // A NIL is not a number and has no lane; the flat route — which
-            // never meets one, being steered off by `contains_absent_lane` —
+            // never meets one, being steered off by `holds_nil` —
             // sees a short buffer.
             ValueData::Nil(_) => {}
             ValueData::Scalar(f) => buf.push(f.clone()),
@@ -227,7 +218,6 @@ impl Value {
             // lock-step with `count_fractions` below so buffer sizing stays
             // exact.
             ValueData::Boolean(_)
-            | ValueData::Truths(_)
             | ValueData::Text(_)
             | ValueData::Symbol(_)
             | ValueData::Record(_) => {}
@@ -239,13 +229,11 @@ impl Value {
             ValueData::Nil(_) => 1,
             ValueData::Scalar(_) | ValueData::ExactScalar(_) => 1,
             ValueData::Vector(v) => v.iter().map(|c| c.count_fractions()).sum(),
-            ValueData::Tensor { data, .. } => data.len(),
             // A truth column's UNKNOWN lanes are NILs, one lane each.
-            ValueData::Truths(t) => t
-                .codes()
-                .iter()
-                .filter(|&&c| c == super::truth_column::UNKNOWN)
-                .count(),
+            ValueData::Tensor { data, .. } if data.truths().is_some() => {
+                data.absent().lanes().len()
+            }
+            ValueData::Tensor { data, .. } => data.len(),
             // U takes the `Nil` arm above and contributes one fraction lane
             // (see `collect_fractions_flat_into`); a Boolean/Text/Symbol
             // contributes none.
@@ -275,7 +263,6 @@ impl Value {
                 }
             }
             ValueData::Tensor { shape, .. } => (**shape).clone(),
-            ValueData::Truths(t) => vec![t.len()],
             ValueData::Boolean(_)
             | ValueData::Text(_)
             | ValueData::Symbol(_)

@@ -34,7 +34,6 @@ pub(crate) mod fused_block;
 #[cfg(test)]
 mod fused_block_cache_tests;
 mod fused_block_columns;
-mod fused_block_general;
 mod fused_block_lane;
 #[cfg(test)]
 mod fused_block_lane_call_tests;
@@ -45,6 +44,7 @@ mod fused_block_over_zero_tests;
 mod fused_block_tests;
 #[cfg(test)]
 mod fused_block_tier_tests;
+mod fused_block_wide;
 pub mod higher_order;
 pub mod higher_order_fold;
 #[cfg(test)]
@@ -55,7 +55,6 @@ mod quickened;
 mod quickened_tests;
 #[cfg(test)]
 mod route_observation;
-mod truth_columns;
 mod truth_ops;
 mod typed_chain;
 #[cfg(test)]

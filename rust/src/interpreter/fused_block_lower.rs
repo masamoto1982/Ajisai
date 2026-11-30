@@ -30,7 +30,8 @@ pub(crate) fn word_op(id: WordId) -> Option<Op> {
         WordId::And => Op::And,
         WordId::Select => Op::Select,
         WordId::Pow => Op::Pow,
-        _ => Op::Kernel(crate::interpreter::fusion_contract::kernel(id)?),
+        WordId::Gcd => Op::Gcd,
+        _ => return None,
     })
 }
 
@@ -126,6 +127,19 @@ impl Lowering<'_> {
                     let name = bindable_name(self.interp, name)?;
                     frame.insert(name, self.stack.pop()?);
                     self.words += 1;
+                }
+                // A plain value is never NIL and has no depth: `NIL?` is FALSE
+                // and `DEPTH` is 0, each one step.
+                CodeOp::Word(word) | CodeOp::Scalar(_, word)
+                    if matches!(word.id, WordId::NilCheck | WordId::Depth) =>
+                {
+                    self.stack.pop()?;
+                    self.words += 1;
+                    let constant = match word.id {
+                        WordId::NilCheck => Plain::Bool(false),
+                        _ => Plain::Num(Fraction::from(0)),
+                    };
+                    self.constant(constant, false);
                 }
                 CodeOp::Word(word) | CodeOp::Scalar(_, word) => {
                     let mut op = word_op(word.id)?;

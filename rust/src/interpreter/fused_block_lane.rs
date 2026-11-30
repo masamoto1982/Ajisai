@@ -63,14 +63,13 @@ pub(crate) fn rewrap_one_lane(walk: FusedWalk, value: &Value) -> Option<Value> {
             // their columns under the shape `[n, 1]`, so those columns are
             // the tiers' own.
             if let ValueData::Tensor { data, shape } = &value.data {
-                if shape.len() == 1 {
+                if let (1, Some(numbers)) = (shape.len(), data.numbers()) {
                     let dims = vec![shape[0], 1];
-                    let integer = data.denominators.iter().all(|&d| d == 1);
                     let tensor = crate::types::DenseTensor::from_columns(
-                        data.numerators.clone(),
-                        data.denominators.clone(),
+                        numbers.numerators,
+                        numbers.denominators,
                         dims.clone(),
-                        integer,
+                        numbers.denominators.iter().all(|&d| d == 1),
                     );
                     return Some(Value::new(
                         ValueData::Tensor {

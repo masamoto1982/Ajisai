@@ -193,13 +193,20 @@ pub(crate) async fn agent_json(
 
 /// How `values` are held, for tests that hold two routes to one
 /// representation: a dense Tensor and a Vector of the same numbers are told
-/// apart, but a truth column reads as the Vector it stands for — it is the
-/// only form a route may answer a mask in, and never nested (`truth_column`).
+/// apart, but a flat column of truth values, or of NILs alone, reads as the
+/// Vector it stands for, the form a route may answer it in.
 pub(crate) fn representation(values: &[Value]) -> String {
     let values: Vec<Value> = values
         .iter()
         .map(|value| match &value.data {
-            ValueData::Truths(column) => column.to_vector(),
+            // A flat column of truth values, or of NILs alone, is the
+            // Vector a route that builds no column answers.
+            ValueData::Tensor { data, shape }
+                if shape.len() == 1
+                    && (data.truths().is_some() || data.absent().lanes().len() == data.len()) =>
+            {
+                Value::from_vector(value.as_vector_view().unwrap_or_default().into_owned())
+            }
             _ => value.clone(),
         })
         .collect();

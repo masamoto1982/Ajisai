@@ -31,16 +31,19 @@ fn dense_integer_sort(interp: &mut Interpreter, value: &Value) -> Result<Option<
     let ValueData::Tensor { data, shape } = &value.data else {
         return Ok(None);
     };
-    if shape.len() != 1 || !data.is_pure_integer || data.is_empty() {
+    let Some(numbers) = data
+        .numbers()
+        .filter(|n| shape.len() == 1 && n.is_pure_integer && !n.numerators.is_empty())
+    else {
         return Ok(None);
-    }
+    };
 
     // Priced before the sort runs, in the same units and at the same point the
     // comparison route prices it — see `charge_comparison_sort_of`. Nothing has
     // been consumed yet, so a refusal leaves the caller's restore path intact.
     crate::interpreter::collection_meter::charge_comparison_sort_of(interp, value)?;
 
-    let mut sorted: Vec<i64> = data.numerators.to_vec();
+    let mut sorted: Vec<i64> = numbers.numerators.to_vec();
     sort_integers(&mut sorted);
     interp.stack.push(Value::from_int_tensor(sorted));
     Ok(Some(()))

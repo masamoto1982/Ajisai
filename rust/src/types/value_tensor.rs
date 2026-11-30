@@ -11,7 +11,7 @@ impl Value {
     /// The lane at `index` of a dense tensor as a `Value`: the number its
     /// columns denote, one of the two points over zero included.
     pub fn from_dense_lane(data: &DenseTensor, index: usize) -> Value {
-        Value::from_fraction(data.fraction_at(index))
+        data.lane_value(index)
     }
 
     /// Wrap a flat `Vec<i64>` as a 1-D pure-integer dense `Tensor` (SoA),
@@ -85,6 +85,16 @@ impl Value {
         match super::dense_columns::try_promote_columns(&values) {
             Some(promoted) => promoted,
             None => Self::from_vector(values),
+        }
+    }
+
+    /// This value as a dense Tensor: itself, or a Vector's lanes promoted,
+    /// a Vector of NILs alone included; `None` when they are no column.
+    pub fn as_column(&self) -> Option<Value> {
+        match &self.data {
+            ValueData::Tensor { .. } => Some(self.clone()),
+            ValueData::Vector(values) => super::dense_columns::promote_columns(values),
+            _ => None,
         }
     }
 }
@@ -162,9 +172,13 @@ pub(super) fn tensor_to_nested_values(data: &DenseTensor, shape: &[usize]) -> Ve
                 .first()
                 .copied()
                 .unwrap_or_else(|| data.len().saturating_sub(offset));
-            return (offset..offset + len)
-                .map(|lane| Value::from_dense_lane(data, lane))
-                .collect();
+            let lanes = offset..offset + len;
+            if data.absent().lanes().is_empty() && data.truths().is_none() {
+                return lanes
+                    .map(|lane| Value::from_fraction(data.fraction_at(lane)))
+                    .collect();
+            }
+            return lanes.map(|lane| data.lane_value(lane)).collect();
         }
         let outer = shape[0];
         let rest = &shape[1..];

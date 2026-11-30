@@ -57,10 +57,7 @@ pub fn table_of(value: &Value) -> Option<SheetTable> {
     let record = value.as_record()?;
     let mut rows = None;
     for column in record.values() {
-        let is_column = matches!(
-            column.data,
-            ValueData::Vector(_) | ValueData::Tensor { .. } | ValueData::Truths(_)
-        );
+        let is_column = matches!(column.data, ValueData::Vector(_) | ValueData::Tensor { .. });
         if !is_column || *rows.get_or_insert(column.len()) != column.len() {
             return None;
         }

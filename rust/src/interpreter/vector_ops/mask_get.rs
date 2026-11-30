@@ -6,13 +6,19 @@
 
 use crate::error::{AjisaiError, Result};
 use crate::interpreter::Interpreter;
-use crate::types::Value;
+use crate::types::{Value, ValueData, TRUE, UNKNOWN};
 
 /// The mask a key is, when it is one: a Vector of truths and NILs holding at
 /// least one truth. A Vector of NILs alone is not a mask, and lifts as before.
 fn mask_of(key: &Value) -> Option<Vec<bool>> {
     if !key.is_vector() {
         return None;
+    }
+    if let ValueData::Tensor { data, shape } = &key.data {
+        if let (1, Some(codes)) = (shape.len(), data.truths()) {
+            let any_truth = codes.iter().any(|&code| code != UNKNOWN);
+            return any_truth.then(|| codes.iter().map(|&code| code == TRUE).collect());
+        }
     }
     let mut keep = Vec::with_capacity(key.len());
     let mut any_truth = false;
@@ -55,14 +61,24 @@ impl Interpreter {
         if let Err(e) = super::super::collection_meter::charge_copy_of(self, &target, kept) {
             return Some(Err(e));
         }
-        let values: Vec<Value> = keep
+        let indices = keep
             .iter()
             .enumerate()
             .filter(|(_, k)| **k)
-            .map(|(index, _)| target.child(index).expect("index in 0..len"))
-            .collect();
+            .map(|(index, _)| index);
+        let answer = match &target.data {
+            // A flat column keeps its lanes as a column.
+            ValueData::Tensor { data, shape } if shape.len() == 1 => {
+                Value::from_dense_tensor(data.pick(indices, [kept]), vec![kept])
+            }
+            _ => Value::from_vector_promoted(
+                indices
+                    .map(|index| target.child(index).expect("index in 0..len"))
+                    .collect(),
+            ),
+        };
         self.stack.truncate(at);
-        self.stack.push(Value::from_vector_promoted(values));
+        self.stack.push(answer);
         Some(Ok(()))
     }
 }

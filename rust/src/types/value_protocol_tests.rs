@@ -107,18 +107,19 @@ fn exact_scalar_carries_exact_source_in_semantics() {
 #[test]
 fn a_truth_column_serializes_as_its_vector() {
     use crate::error::NilReason;
-    use crate::types::TruthColumn;
     let lanes = vec![
         Value::from_bool(true),
         Value::from_bool(false),
         Value::nil_with_reason(NilReason::DomainMiss),
     ];
-    let column = Value::from_truth_column(TruthColumn::pack(&lanes).unwrap());
-    let vector = Value::from_vector(lanes);
-    assert_eq!(
-        format!("{:?}", value_to_protocol(&column)),
-        format!("{:?}", value_to_protocol(&vector))
+    let column = Value::from_vector_promoted(lanes.clone());
+    assert!(
+        matches!(&column.data, crate::types::ValueData::Tensor { data, .. } if data.truths().is_some())
     );
+    let vector = Value::from_vector(lanes);
+    let (column, vector) = (value_to_protocol(&column), value_to_protocol(&vector));
+    assert_eq!(format!("{:?}", column.value), format!("{:?}", vector.value));
+    assert_eq!(column.semantics, vector.semantics);
 }
 
 /// Only an irrational has a normal form to send. A restored session can hold
@@ -302,8 +303,8 @@ fn tensor_2d_numbers_nest() {
     assert_eq!(rows[0].type_str, "vector");
     assert_eq!(
         rows[0].semantics,
-        Value::from_vector(Vec::new()),
-        "an interior tensor row derives its semantics as any Vector does"
+        Value::from_vector(vec![scalar(1), scalar(2)]),
+        "an interior tensor row carries itself, as any Vector does"
     );
     let leaves = children_of(&rows[0]);
     assert_eq!(leaves[0].value, num("1", "1"));
@@ -340,8 +341,7 @@ fn a_nested_vector_reads_the_same_dense_or_boxed() {
 // `value_to_protocol` arms with no row above: Record.
 // `number_protocol_value`, `if let Small(n, d)`: T (the pair from the words),
 //   F (the pair from the `BigInt`s) — one spelling either way.
-// `tensor_to_protocol`, `shape.is_empty() || shape.len() == 1` (E, O):
-//   (T, *) leaves for every lane;  (F, T) leaves;  (F, F) a row per index.
+// The Tensor arm walks the children as the Vector arm does.
 
 #[test]
 fn a_record_crosses_as_its_two_aligned_sequences() {
@@ -452,4 +452,27 @@ mod protocol_property_tests {
             }
         }
     }
+}
+
+#[test]
+fn a_number_wider_than_a_machine_word_is_spelled_in_full() {
+    let wide = Value::from_fraction(Fraction::new(
+        num_bigint::BigInt::from(1u8) << 70,
+        num_bigint::BigInt::from(3u8),
+    ));
+    let node = value_to_protocol(&wide);
+    assert_eq!(node.type_str, "number");
+    assert_eq!(node.value, num("1180591620717411303424", "3"));
+}
+
+#[test]
+fn a_column_with_an_absent_lane_serializes_the_nil_in_place() {
+    let column = Value::from_vector_promoted(vec![scalar(1), Value::nil(), scalar(3)]);
+    assert!(matches!(column.data, ValueData::Tensor { .. }));
+    let node = value_to_protocol(&column);
+    let kids = children_of(&node);
+    assert_eq!(kids.len(), 3);
+    assert_eq!(kids[0].value, num("1", "1"));
+    assert_eq!(kids[1].type_str, "nil");
+    assert_eq!(kids[2].value, num("3", "1"));
 }

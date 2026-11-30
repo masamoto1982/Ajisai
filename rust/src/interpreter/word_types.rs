@@ -314,11 +314,6 @@ pub fn first_misfit(value: &Value, ty: &DeclaredType) -> Option<String> {
         (ValueData::Boolean(_), DeclaredType::Bool) | (ValueData::Text(_), DeclaredType::Str) => {
             None
         }
-        (ValueData::Truths(_), DeclaredType::Vector(element))
-            if **element == DeclaredType::Bool =>
-        {
-            None
-        }
         (ValueData::Vector(items), DeclaredType::Vector(element)) => {
             items.iter().enumerate().find_map(|(index, item)| {
                 first_misfit(item, element).map(|why| format!("element {index}: {why}"))
@@ -339,21 +334,18 @@ pub fn first_misfit(value: &Value, ty: &DeclaredType) -> Option<String> {
             // denominator, worked out once per tensor: every lane fits when
             // that denominator divides 10^S and the least and greatest
             // lanes, brought over 10^S, fit 64 bits.
+            // A column of truth values is `bool` throughout.
+            let numbers = data.columns();
             match element {
-                DeclaredType::Rat => return None,
-                DeclaredType::Int if data.is_pure_integer => return None,
+                DeclaredType::Rat if numbers.is_some() => return None,
+                DeclaredType::Int if numbers.is_some_and(|c| c.is_pure_integer) => return None,
                 DeclaredType::Dec(scale) if dec_column_fits(data, *scale) => return None,
+                DeclaredType::Bool if numbers.is_none() => return None,
                 _ => {}
             }
             (0..data.len()).find_map(|index| {
-                let why = match element {
-                    DeclaredType::Int | DeclaredType::Dec(_) | DeclaredType::Rat => {
-                        let lane = data.fraction_at(index);
-                        number_misfit(&lane, &lane, element)
-                    }
-                    _ => Some(format!("{} is not {element}", data.fraction_at(index))),
-                };
-                why.map(|why| format!("lane {index}: {why}"))
+                first_misfit(&data.lane_value(index), element)
+                    .map(|why| format!("lane {index}: {why}"))
             })
         }
         (ValueData::Record(record), DeclaredType::Record(fields)) => {

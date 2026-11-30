@@ -6,9 +6,9 @@
 //!
 //! A dense Tensor stores its lanes as two `i64` columns — numerators and
 //! denominators, each pair already in lowest terms. The general routes for
-//! `DIV`, `FLOOR`/`ROUND` and `LT`/`GT` read those columns back out as a
-//! `Vec<Fraction>` (`FlatTensor`) or as one boxed `Value` per lane
-//! (`lift_lanes`), apply the law, and rebuild: about 200 ns a lane for what is
+//! `DIV`, `FLOOR`/`ROUND` and `LT`/`GT` read those columns back out as one
+//! boxed `Value` per lane (`tensor_lane_ops`, `lift_lanes`), apply the law,
+//! and rebuild: about 200 ns a lane for what is
 //! a handful of machine instructions; `ADD`/`SUB`/`MUL` the same.
 //!
 //! These kernels take the columns as they are, for the shapes whose answer is
@@ -36,7 +36,7 @@ mod quotients;
 use crate::interpreter::arithmetic::ExactArithmeticSchema;
 use crate::types::small_rational::{self, Pair};
 use crate::types::Value;
-pub(crate) use lanes::{paired, Lanes, Out};
+pub(crate) use lanes::{passed_through, word_shape, Lanes, Out};
 pub(crate) use lanewise::*;
 #[cfg(test)]
 pub(crate) use quotients::binary_gcd_x4;
@@ -370,11 +370,12 @@ pub(crate) fn floor_div_into(a: Lanes, b: Lanes, n: usize, out: &mut Out) -> Opt
 
 /// `a schema b` lane by lane, or `None` for the general route.
 pub(crate) fn arithmetic(schema: ExactArithmeticSchema, a: &Value, b: &Value) -> Option<Value> {
-    let (a, b) = (Lanes::of(a)?, Lanes::of(b)?);
-    let n = paired(a, b)?;
+    let shape = word_shape(&[a, b])?;
+    let (x, y) = (Lanes::of_any(a)?, Lanes::of_any(b)?);
+    let n = x.len().or(y.len())?;
     let mut out = Out::default();
-    arith_into(schema, a, b, n, &mut out)?;
-    hit(Some(out.into_value()))
+    arith_into(schema, x, y, n, &mut out)?;
+    hit(Some(out.into_tensor(shape, passed_through(&[a, b]))))
 }
 
 /// [`fold_integers`] for the one arithmetic Word the block applies.

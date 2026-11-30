@@ -5,7 +5,6 @@
 
 use super::*;
 use crate::error::NilReason;
-use crate::types::TruthColumn;
 use proptest::prelude::*;
 
 /// The lane every index names: the two Booleans and two different NILs.
@@ -24,8 +23,11 @@ fn operand(lanes: &[u8], form: u8) -> Value {
     let values: Vec<Value> = lanes.iter().map(|&i| lane(i)).collect();
     match (form % 3, lanes) {
         (0, [_one]) => values[0].clone(),
-        (1, _) => match TruthColumn::pack(&values) {
-            Some(column) => Value::from_truth_column(column),
+        (1, _) => match truth_ops::pack(&values) {
+            Some(column) => {
+                let len = column.len();
+                Value::from_dense_tensor(column, vec![len])
+            }
             None => Value::from_vector(values),
         },
         _ => Value::from_vector(values),
@@ -114,5 +116,22 @@ proptest! {
         let (t, f) = (candidate(candidates.0, 7), candidate(candidates.1, -2));
         let expected = lifted([&t, &f, &mask], |[t, f, m]| compute_selection(t, f, m));
         prop_assert_eq!(run(vec![t, f, mask], op_select), expected);
+    }
+}
+
+/// The lane laws over all nine pairs of codes, as the Kani harnesses state
+/// them (`truth_ops_proofs.rs`): `AND` is the meet of F < U < T and `NOT`
+/// reverses that order.
+#[test]
+fn lane_codes_follow_strong_kleene() {
+    use crate::interpreter::truth_ops::{conjoin_code, negate_code};
+    use crate::types::{FALSE, TRUE, UNKNOWN};
+    let rank = |code: u8| [0, 2, 1][usize::from(code)];
+    for a in [FALSE, TRUE, UNKNOWN] {
+        assert_eq!(rank(negate_code(a)), 2 - rank(a));
+        for b in [FALSE, TRUE, UNKNOWN] {
+            let meet = if rank(a) <= rank(b) { a } else { b };
+            assert_eq!(conjoin_code(a, b), meet, "{a} AND {b}");
+        }
     }
 }

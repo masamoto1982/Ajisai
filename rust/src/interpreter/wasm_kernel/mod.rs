@@ -109,9 +109,14 @@ pub(crate) fn scan_bounds(column: &[i64]) -> Option<(i64, i64)> {
 /// worked out the first time they are asked for. The `decS` check at a typed
 /// Word's boundary reads them too.
 pub(crate) fn scaled_lanes(data: &DenseTensor) -> Option<Arc<ScaledLanes>> {
-    let integer = data.is_pure_integer;
-    data.lanes
-        .get_or_init(|| scale(&data.numerators, &data.denominators, integer))
+    let numbers = data.numbers()?;
+    data.lanes.get_or_init(|| {
+        scale(
+            numbers.numerators,
+            numbers.denominators,
+            numbers.is_pure_integer,
+        )
+    })
 }
 
 /// A column's lanes over their common denominator, with their bounds; an

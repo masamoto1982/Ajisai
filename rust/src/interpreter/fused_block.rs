@@ -18,8 +18,8 @@
 //! - `POW` on a plain base and a non-negative integer exponent whose answer
 //!   stays in a machine word, and `[ ... ] LENGTH` on a literal Vector (a
 //!   constant): each one step and nothing else, as `quickened` charges them;
-//! - any other Word whose contract admits it and that has a plain law
-//!   (`fusion_contract`): `GCD`, `NIL?`, `DEPTH`;
+//! - `GCD` on integers, and `NIL?` and `DEPTH`, which on a plain value are
+//!   the constants FALSE and 0;
 //! - in a `MAP` block, one-lane Vector literals (`[ 1 ]`) that meet only
 //!   `ADD` `SUB` `MUL` `DIV` and `BIND`, walked as their lane (`lane_flow`);
 //! - User Words whose bodies are made of these, inlined.
@@ -28,11 +28,11 @@
 //! in register form: every value the block's stack would have held is a
 //! register written once, a literal is a constant, and a `BIND` or a bound
 //! name is nothing at all — the name refers to whichever operand was bound.
-//! Every walk runs that one program, on the first lane representation that
-//! holds the elements: machine-word rationals and truths a chunk of columns
-//! at a time, on the same kernels the element-wise Words use
-//! (`fused_block_columns`, `dense_kernels`), or any plain value
-//! (`fused_block_general`).
+//! Every walk runs that one program on machine-word rationals and truths, a
+//! chunk of columns at a time, on the same kernels the element-wise Words use
+//! (`fused_block_columns`, `dense_kernels`). A block of `ADD` `SUB` `MUL`
+//! `DIV` alone also runs on rationals past a machine word (`wide_walk`), as an
+//! exact sum or compound of many terms grows them.
 //!
 //! The walk is *speculative*. It touches no interpreter state while it runs;
 //! it computes what the interpreted walk would have charged — the same steps
@@ -111,9 +111,9 @@ pub(crate) enum Op {
     /// `POW` on plain operands (`quickened::small_power`): a step and one
     /// unit of work; any power that function declines declines the walk.
     Pow,
-    /// Any other Word the contract admits (`fusion_contract`): its plain law,
-    /// a step, and the work that law reports. Run by the general tier only.
-    Kernel(&'static crate::interpreter::fusion_contract::PlainKernel),
+    /// `GCD` on two integers: a step and one unit of work, as `op_gcd`
+    /// charges two machine words. A rational operand declines the walk.
+    Gcd,
 }
 
 /// An operand: a register (the inputs first, then one per instruction) or a
@@ -193,7 +193,6 @@ impl Op {
         match self {
             Op::Floor | Op::Round | Op::Not => 1,
             Op::Select => 3,
-            Op::Kernel(kernel) => kernel.arity,
             _ => 2,
         }
     }
@@ -270,15 +269,7 @@ impl FusedBlock {
         };
         let (mut value, charges) =
             crate::interpreter::fused_block_columns::run(self, interp, walk, target, seed.as_ref())
-                .or_else(|| {
-                    crate::interpreter::fused_block_general::run(
-                        self,
-                        interp,
-                        walk,
-                        target,
-                        seed.as_ref(),
-                    )
-                })?;
+                .or_else(|| self.wide_walk(interp, walk, target, seed.as_ref()))?;
         if lane_answer {
             value = crate::interpreter::fused_block_lane::rewrap_one_lane(walk, &value)?;
         }
@@ -312,7 +303,7 @@ impl FusedBlock {
             let c = if arity > 2 { ty(ins.c) } else { a };
             use Ty::{Bool, Num};
             let out = match (ins.op, a, b) {
-                (Op::Arith(_) | Op::FloorDiv | Op::Pow, Num, Num) => {
+                (Op::Arith(_) | Op::FloorDiv | Op::Pow | Op::Gcd, Num, Num) => {
                     work += binary_numeric_work(1, 1);
                     Num
                 }
@@ -428,7 +419,7 @@ pub(crate) fn one_lane_of(value: &Value) -> Option<Plain> {
     let ValueData::Tensor { data, shape } = &value.data else {
         return None;
     };
-    if shape.as_slice() != [1] || data.len() != 1 {
+    if shape.as_slice() != [1] || data.len() != 1 || data.numbers().is_none() {
         return None;
     }
     Some(Plain::Num(data.fraction_at(0)))

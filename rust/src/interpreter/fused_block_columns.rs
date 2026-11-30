@@ -17,7 +17,8 @@
 //! meter prices at one limb, so each arithmetic Word costs
 //! `binary_numeric_work(1, 1)`, and every result fits 64 bits for the size
 //! ceiling. A lane that would leave a pair — an overflow — or an order asked
-//! of a point over zero declines the walk (`None`), for the general tier.
+//! of a point over zero declines the walk (`None`), for `wide_walk` or the
+//! ordinary walk.
 //! The points themselves are pairs like any other, answered by the
 //! `Fraction`'s total law, as the kernels answer them.
 
@@ -31,7 +32,6 @@ use crate::interpreter::dense_kernels::{
 use crate::interpreter::fused_block::{
     Charges, Compare, FusedBlock, FusedWalk, Op, Plain, Prepared, Src, Ty,
 };
-use crate::interpreter::fused_block_general::small;
 use crate::interpreter::Interpreter;
 use crate::types::small_rational::{self, add_total, div_total, mul_total, order_total, Pair};
 use crate::types::{Value, ValueData};
@@ -54,12 +54,15 @@ struct Columns<'a> {
 impl Columns<'_> {
     fn of(target: &Value) -> Option<Columns<'_>> {
         match &target.data {
-            ValueData::Tensor { data, shape } if shape.len() == 1 => Some(Columns {
-                nums: Cow::Borrowed(&data.numerators),
-                dens: Cow::Borrowed(&data.denominators),
-                integer: data.is_pure_integer,
-                ty: Ty::Num,
-            }),
+            ValueData::Tensor { data, shape } if shape.len() == 1 => {
+                let numbers = data.numbers()?;
+                Some(Columns {
+                    nums: Cow::Borrowed(numbers.numerators),
+                    dens: Cow::Borrowed(numbers.denominators),
+                    integer: numbers.is_pure_integer,
+                    ty: Ty::Num,
+                })
+            }
             ValueData::Vector(items) => {
                 let (mut nums, mut dens) = (Vec::new(), Vec::new());
                 let mut ty = None;
@@ -89,6 +92,14 @@ impl Columns<'_> {
             integer: self.integer,
         }
     }
+}
+
+/// A machine-word rational as a plain value.
+#[inline(always)]
+pub(crate) fn small((n, d): Pair) -> Plain {
+    Plain::Num(crate::types::fraction::Fraction::from_repr(
+        crate::types::fraction::FractionRepr::Small(n, d),
+    ))
 }
 
 /// The `[start, end)` of each chunk of `n` elements.
@@ -138,8 +149,20 @@ fn apply(op: Op, a: Lanes, b: Lanes, c: Lanes, n: usize, out: &mut Out) -> Optio
             Some(())
         }
         Op::Pow => kernel::pow_into(a, b, n, out),
-        Op::Kernel(_) => None,
+        Op::Gcd => gcd_into(a, b, n, out),
     }
+}
+
+/// `GCD` lane by lane; any rational lane declines.
+#[cold]
+#[inline(never)]
+fn gcd_into(a: Lanes, b: Lanes, n: usize, out: &mut Out) -> Option<()> {
+    out.clear();
+    for i in 0..n {
+        let (g, one) = apply_pair(Op::Gcd, a.at(i), b.at(i), (0, 1))?;
+        out.push(g, one);
+    }
+    Some(())
 }
 
 /// One instruction on one lane of pairs, as the kernels answer it lane by
@@ -168,7 +191,14 @@ fn apply_pair(op: Op, a: Pair, b: Pair, c: Pair) -> Option<Pair> {
         Op::Select if c.0 != 0 => a,
         Op::Select => b,
         Op::Pow => crate::interpreter::quickened::small_power(a, b)?,
-        Op::Kernel(_) => return None,
+        Op::Gcd if a.1 == 1 && b.1 == 1 => {
+            use num_integer::Integer;
+            (
+                i64::try_from(a.0.unsigned_abs().gcd(&b.0.unsigned_abs())).ok()?,
+                1,
+            )
+        }
+        Op::Gcd => return None,
     })
 }
 

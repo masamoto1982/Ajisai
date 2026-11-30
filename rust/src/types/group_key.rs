@@ -71,26 +71,21 @@ pub(crate) fn holds_nil(value: &Value) -> bool {
     match &value.data {
         ValueData::Nil(_) => true,
         ValueData::Vector(children) => children.iter().any(holds_nil),
-        ValueData::Truths(column) => column.unknown().is_some(),
+        ValueData::Tensor { data, .. } => !data.absent().lanes().is_empty(),
         ValueData::Record(record) => {
             record.keys().iter().any(holds_nil) || record.values().iter().any(holds_nil)
         }
         ValueData::Boolean(_)
         | ValueData::Scalar(_)
         | ValueData::ExactScalar(_)
-        | ValueData::Tensor { .. }
         | ValueData::Symbol(_)
         | ValueData::Text(_) => false,
     }
 }
 
-/// The elements of a Vector held either way: boxed, or as a truth column.
+/// The elements of a Vector, however it is held.
 fn sequence(value: &Value) -> Option<std::borrow::Cow<'_, [Value]>> {
-    match &value.data {
-        ValueData::Vector(children) => Some(std::borrow::Cow::Borrowed(children.as_slice())),
-        ValueData::Truths(column) => Some(std::borrow::Cow::Owned(column.to_values())),
-        _ => None,
-    }
+    value.as_vector_view()
 }
 
 /// `EQ`, with every NIL one value. Reached only for a key that holds a NIL;

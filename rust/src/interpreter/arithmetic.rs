@@ -154,10 +154,12 @@ fn scalar_fast_operand(value: &Value) -> Option<ScalarFastOperand> {
             fraction: f.clone(),
             wrap: ScalarFastWrap::Scalar,
         }),
-        ValueData::Tensor { data, shape } if data.len() == 1 => Some(ScalarFastOperand {
-            fraction: data.fraction_at(0),
-            wrap: ScalarFastWrap::Tensor((**shape).clone()),
-        }),
+        ValueData::Tensor { data, shape } if data.len() == 1 && data.numbers().is_some() => {
+            Some(ScalarFastOperand {
+                fraction: data.fraction_at(0),
+                wrap: ScalarFastWrap::Tensor((**shape).clone()),
+            })
+        }
         ValueData::Vector(children) if children.len() == 1 => {
             let child = scalar_fast_operand(&children[0])?;
             let mut shape = Vec::with_capacity(2);

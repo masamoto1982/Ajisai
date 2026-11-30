@@ -37,6 +37,8 @@ fn hand_picked_programs_agree() {
         // Integer lanes, on both sides of a scalar and against a Tensor,
         // below and above the old SIMD threshold of eight lanes.
         "1 1000 RANGE 2 MUL",
+        // Every lane NIL: the kernel's column and the lifted Vector.
+        "[ NIL 0 ] [ 0 NIL ] ADD",
         "3 1 1000 RANGE SUB",
         "1 5 RANGE 1 5 RANGE ADD",
         "1 1000 RANGE 1 1000 RANGE MUL",
@@ -172,6 +174,14 @@ fn hand_picked_programs_agree() {
         "-20 20 RANGE 7 DIV ROUND",
         "1 1000 RANGE FLOOR",
         "[ 1/2 NIL ] FLOOR",
+        "[ 1 NIL 3 ] FLOOR",
+        // Absent lanes pass through, the leftmost NIL where two meet.
+        "[ 1 NIL 3 ] 2 MUL",
+        "[ 1 NIL 3 ] [ NIL 'x' ABSENT 1 ] ADD",
+        "[ 1 NIL 3 ] [ NIL 'x' ABSENT 1 ] ADD 1 GET NIL-REASON",
+        "[ NIL 'x' ABSENT 1 ] [ 1 NIL 3 ] SUB 1 GET NIL-REASON",
+        "[ 1 2 3 ] [ 'a' 'b' ] 'c' 2 COLLECT NIL SWAP 0 GET 2 COLLECT DIV",
+        "[ 1/2 NIL 5/2 ] 2 DIV FLOOR",
         "[ [ 1/2 3/2 ] [ 5/2 7/2 ] ] FLOOR",
     ] {
         assert_same(source, None);
@@ -209,14 +219,14 @@ fn the_kernels_answer_where_they_apply() {
     assert_eq!(kernel_hits("[ 1/0 2 ] 1 LT"), 1);
     assert_eq!(kernel_hits("[ 0/0 2 ] 1 LT"), 1);
     assert_eq!(kernel_hits("1 [ 0/0 2 ] GT"), 1);
-    // A quotient by zero is a *number* and stays a lane; a written NIL is
-    // not a number and keeps a Vector nested, off the kernels.
+    // A quotient by zero is a *number* and stays a lane; a NIL is an absent
+    // lane, which the kernels pass through.
     assert_eq!(kernel_hits("[ 1 2 3 ] [ 1 0 1 ] DIV 2 MUL"), 2);
     assert_eq!(kernel_hits("[ 1 2 3 ] [ 1 0 1 ] DIV [ 1 0 2 ] DIV"), 2);
     assert_eq!(kernel_hits("[ 1 2 3 ] [ 1 0 1 ] DIV FLOOR"), 2);
     assert_eq!(kernel_hits("[ 1 2 3 ] [ 1 0 1 ] DIV 2 GT"), 2);
-    assert_eq!(kernel_hits("[ 1 NIL 3 ] 2 MUL"), 0);
-    assert_eq!(kernel_hits("[ 1 NIL 3 ] FLOOR"), 0);
+    assert_eq!(kernel_hits("[ 1 NIL 3 ] 2 MUL"), 1);
+    assert_eq!(kernel_hits("[ 1 NIL 3 ] FLOOR"), 1);
     assert_eq!(kernel_hits("[ 9223372036854775807 1 ] 1 ADD"), 0);
     assert_eq!(kernel_hits("[ 1 2 3 ] [ 2 ] ADD"), 0);
     assert_eq!(kernel_hits("2 3 ADD"), 0);
@@ -265,7 +275,10 @@ fn a_zero_divisor_keeps_the_result_dense() {
                 shape.as_slice(),
                 "`{source}` (kernels {dense})"
             );
-            assert!(!data.is_pure_integer, "`{source}` (kernels {dense})");
+            assert!(
+                !data.columns().is_some_and(|c| c.is_pure_integer),
+                "`{source}` (kernels {dense})"
+            );
             let read: Vec<String> = (0..data.len())
                 .map(|i| crate::types::Value::from_dense_lane(data, i).to_string())
                 .collect();
@@ -461,7 +474,9 @@ fn a_vector_of_truths_is_the_vector_of_its_booleans() {
     for truths in [vec![], vec![true], vec![false, true, true, false]] {
         let built = Value::from_truths(truths.iter().copied());
         let boxed = Value::from_vector(truths.iter().map(|&t| Value::from_bool(t)).collect());
-        assert!(matches!(built.data, crate::types::ValueData::Truths(_)));
+        assert!(
+            matches!(&built.data, crate::types::ValueData::Tensor { data, .. } if data.truths().is_some())
+        );
         assert_eq!(built, boxed);
         assert_eq!(
             crate::test_support::representation(std::slice::from_ref(&built)),
