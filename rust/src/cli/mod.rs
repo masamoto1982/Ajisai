@@ -286,7 +286,7 @@ fn cmd_contract(path: &str) -> i32 {
         }
         for r in reports {
             println!(
-                "{} : inputs={} outputs={} field={}",
+                "{} : takes {} leaves {} field={}",
                 r["name"].as_str().unwrap_or(""),
                 r["inputs"],
                 r["outputs"],

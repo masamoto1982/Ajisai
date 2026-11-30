@@ -284,8 +284,9 @@ Two further rules:
 ## 8. Declare a contract, and have it checked before anything runs
 
 A Word you define can state its own contract on a `#:contract` comment line,
-in the keys `CONTRACT` answers in: `inputs=N` and `outputs=N` (must match the
-body) and `field=closed|leaving`. A key left out is not checked; any other
+as a signature with one type per value it takes and leaves (`any` fits every
+value, so `any -> any` is one in and one out; the counts must match the body)
+and `field=closed|leaving`. A part left out is not checked; any other
 term makes the directive malformed, which is a `contractViolation` error.
 `field=closed` promises the body never answers a point over zero (`1/0` or
 `0/0`) from operands holding none: only `DIV`, `POW`, `NUM` and a
@@ -297,7 +298,7 @@ and `infer_contracts` names a `leaving` body's exits under `fieldExits`
 `compute` runs the same check first:
 
 ```ajisai tool=check status=ok
-#:contract DOUBLE inputs=1 outputs=1 field=closed
+#:contract DOUBLE any -> any field=closed
 [ 2 MUL ] 'DOUBLE' DEF 21 DOUBLE
 ```
 
@@ -307,7 +308,7 @@ error:contractViolation` (from `compute`), `message` quoting the finding, and
 `contractDecls.findings` listing every one. Nothing runs and nothing prints:
 
 ```ajisai tool=compute status=error
-#:contract DOUBLE inputs=2 outputs=1
+#:contract DOUBLE any any -> any
 [ 2 MUL ] 'DOUBLE' DEF 5 DOUBLE PRINT
 ```
 
@@ -357,17 +358,18 @@ Read the JSON in this order (contract: docs/dev/agent-cli-output-contract.md):
 - Code blocks are quoted programs passed to MAP / FILTER / FOLD / DEF, written as an ordinary Vector (§6) — there is no separate block bracket. SELECT is not among them: it takes values, not code.
 - Named data is a Record, built by `RECORD` from a Vector of keys and a Vector of values: `[ 'x' 'y' ] [ 1 2 ] RECORD`. It is not a Vector and is never code. It displays as `[ 'x' 'y' ] [ 1/1 2/1 ] RECORD` — the keys, the values and the Word that joins them, which is also valid source that rebuilds it.
 - Define a user word with a body Vector, then a `'NAME'` string, then `DEF`, then call `NAME`: `[ 1 2 ADD ] 'MY-SUM' DEF MY-SUM` (§6). Words are case-insensitive (canonicalized to upper case).
-- Declare a user word's contract on a `#:contract` comment line — `#:contract DOUBLE inputs=1 outputs=1 field=closed` — and `check` verifies it against the body before anything runs; `compute` runs the same check first and refuses a program whose declaration is violated (§2a).
+- Declare a user word's contract on a `#:contract` comment line — `#:contract DOUBLE any -> any field=closed` — and `check` verifies it against the body before anything runs; `compute` runs the same check first and refuses a program whose declaration is violated (§2a).
 - Comments: `#` to end of line.
 - Every Word consumes the operands it reads. To use a value more than once, name it with `BIND` and read the name: `5 'N' BIND N N 1 ADD` leaves `5/1  6/1`.
 - One word does one thing to the stack; there are **no** DUP/SWAP-style shufflers (§8).
 
 ## 2a. Declaring a contract (`#:contract`)
 
-One comment line per Word, written in the keys and values of a contract Record
-(the same vocabulary `CONTRACT` answers in):
+One comment line per Word: a signature, one type per value the Word takes and
+leaves (`any` fits every value, so `any -> any` declares one in and one out),
+then the `field` key of a contract Record:
 
-`#:contract NAME [inputs=N] [outputs=N] [field=closed|leaving]`
+`#:contract NAME [T ...] -> [T ...] [field=closed|leaving]`
 
 `field=closed` promises the Word never answers a point over zero (`1/0`
 `0/0`) from operands holding none — only `DIV`, `POW`, `NUM` and a literal over
@@ -376,8 +378,8 @@ to a non-negative literal (`2 POW`) does not; a divisor the body computes is
 not read. Inside `closed` code the field laws (distributivity, `x x SUB` = 0)
 hold; a `leaving` report's `fieldExits` names where the body leaves.
 
-`inputs`/`outputs` must equal what the body does; `field=closed` is a bound the
-body must not exceed; a key left out is not checked. The check is conservative:
+The signature's counts must equal what the body does; `field=closed` is a bound
+the body must not exceed; a part left out is not checked. The check is conservative:
 a body the inference cannot read is reported as *cannot verify* (a `note`),
 never as a false violation. To write a
 declaration without guessing, run `infer_contracts` first and paste its
@@ -385,7 +387,7 @@ declaration without guessing, run `infer_contracts` first and paste its
 
 - Declare what your Word does; check verifies it before anything runs
   ```ajisai
-  #:contract DOUBLE inputs=1 outputs=1 field=closed
+  #:contract DOUBLE any -> any field=closed
   [ 2 MUL ] 'DOUBLE' DEF 21 DOUBLE
   ```
   `check` → exit 0, `contractDecls: { outcome: "value" }`; `compute` → stack: `42/1`, with the same `contractDecls`.
@@ -516,9 +518,9 @@ cannot produce a value produces NIL (§4); a malformed one raises an error.
 - **A block that leaves more than its one result** — `[ 1 2 3 ] [ 2 MUL 7 ] MAP`
   → exit 1, `message: "MAP: expected the block to leave one value, and it left 2"`, `error: {"category":"blockContractViolation","column":23,"line":1,"word":"MAP"}`.
   Fix: A MAP / FILTER / FOLD / SCAN block leaves exactly one value — its result. A surplus is not discarded, it is this error. Consume what you computed before the block ends, or name it with `BIND`, which leaves nothing: `[ 2 MUL ]`, or `[ 'X' BIND X X MUL ]`. `check` reports this before anything runs when the block is written right before the Word.
-- **A `#:contract` declaration the body contradicts** — `#:contract DOUBLE inputs=2 outputs=1
+- **A `#:contract` declaration the body contradicts** — `#:contract DOUBLE any any -> any
 [ 2 MUL ] 'DOUBLE' DEF 5 DOUBLE`
-  → exit 1, `` message: "Contract declaration violated: `#:contract DOUBLE`: declared `inputs=2` but inferred `inputs=1`." ``, `error: {"category":"contractViolation","word":"DOUBLE"}`.
+  → exit 1, `` message: "Contract declaration violated: `#:contract DOUBLE`: declared `takes 2` but inferred `takes 1`." ``, `error: {"category":"contractViolation","word":"DOUBLE"}`.
   Fix: The declaration is checked before anything runs, and a violated one stops the run (`contractDecls.findings` lists every finding). Fix the body or the line; `ajisai agent infer-contracts` answers a paste-ready `suggested` line for the Word as written.
 - **SELECT takes three operands: both candidates, then the truth** — `[ 'big' ] [ 5 ] [ 3 ] GT SELECT`
   → exit 1, `` message: "SELECT: stack underflow — for example `[ 'yes' ] [ 'no' ] TRUE SELECT`" ``, `error: {"category":"stackUnderflow","column":26,"line":1,"word":"SELECT"}`.

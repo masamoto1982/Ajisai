@@ -54,7 +54,7 @@ fn a_body_that_does_not_fit_is_violated_before_running() {
             "#:contract N int -> int\n[ 'A' ADD ] 'N' DEF",
             "ADD has no rule",
         ),
-        ("#:contract C [int] -> int\n[ 1 2 ] 'C' DEF", "inputs=1"),
+        ("#:contract C [int] -> int\n[ 1 2 ] 'C' DEF", "takes 1"),
         (
             "#:contract U int -> int\n[ OTHER ] 'U' DEF [ SQRT ] 'OTHER' DEF",
             "OTHER, walked with the types it is given: SQRT has no type rule",

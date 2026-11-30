@@ -15,6 +15,11 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.16
+
+- **breaking** LANG.CONTRACT.CHECK — A `#:contract` line declares its counts with a signature alone: the keys `inputs=` and `outputs=` are retired and make the directive malformed. `any`, a type every value fits, declares a count and nothing more, so `#:contract DOUBLE inputs=1 outputs=1 field=closed` is now `#:contract DOUBLE any -> any field=closed`, and `inputs=0 outputs=1` is `-> any`. A Word whose signature is all `any` stays untyped at run time. A finding names counts as `takes N` and `leaves N`, and the `suggested` line of `infer-contracts` is written the new way. (2026-12-01)
+- **compatible** LANG.CONTRACT.TYPES — `any` joins the types: every value fits it, and a typed Word may write it where a value's type is not promised; a Word of fixed arity reading an `any` leaves `any`. (2026-12-01)
+
 ## 1.0.0-beta.15
 
 - **breaking** LANG.COLLECTIONS.LIFT — A Record inside a Vector lifts like one at the top, for every Word family and whether the other operand is a leaf or a Vector, as the clause's one rule says. With `R` the Record `[ 'a' ] [ 1 ] RECORD`, `R 1 COLLECT 2 ADD` and `R 1 COLLECT 2 MIN` were operand ERRORs and are `[ R 2 ADD ]`, and `R 1 COLLECT [ 2 ] LT` was an ERROR and is `[ R 2 LT ]`; `R 1 COLLECT 2 LT` already answered so. (2026-12-01)

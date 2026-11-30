@@ -1211,7 +1211,7 @@ FILTER</code></td>
                     <p>これは検査漏れではなく設計上の選択です。名前は呼び出し時に解決されます。これにより、あるワードが自分より後に定義される別のワードを呼び出すことができ、定義を依存関係に合わせて並べ替える必要は決してありません。</p>
                     <p class="ref-note">その代償として、本体の中の誤字は、何かがそれを呼び出すまで静かに潜んでいます。これを事前に検出できるのがヘッドレスCLIです。<code>ajisai check</code>は何も実行せずにファイル中のすべての名前を解決し、未知のものを報告します。<code>ajisai check</code>はさらに宣言されたワード契約も検証します。Playgroundにはこれに相当するものがなく、アプリの中では、ワードを呼び出すこと自体が検査になります。</p>
                     <h3 id="declare-contract">ワードの契約を宣言する: <code>#:contract</code></h3>
-                    <p>定義は自分の契約をコメント行に書いて宣言でき、その宣言は<strong>何かが実行される前に</strong>本体と照合されます。行は<code>#:contract</code>、ワード名、そして契約Record（<a href="#reflection"><code>CONTRACT</code></a>を参照）が持つキーのうち任意のものを、そのキーが許す値と共に並べます。<code>inputs=N</code>と<code>outputs=N</code>は本体の実際の個数と一致しなければならず、<code>field=closed|leaving</code>は本体が超えてはならない上界です。書かなかったキーは検査されず、それ以外のキーを書いた行は不正な宣言です。トークナイザにとってこの行は普通のコメントですが、<code>ajisai check</code>と、プログラムを実行しようとするすべてのホスト操作——<code>ajisai agent compute</code>、MCPサーバーの<code>check</code>・<code>compute</code>ツール、PlaygroundのRun——にとっては宣言であり、本体が宣言に反するプログラムは実行されずにエラー（<code>contractViolation</code>）として拒否されます。推論が読めない本体——データから取り出して<code>EXEC</code>に渡すブロックなど——は<em>検証不能</em>として報告され、偽の違反にはなりません。</p>
+                    <p>定義は自分の契約をコメント行に書いて宣言でき、その宣言は<strong>何かが実行される前に</strong>本体と照合されます。行は<code>#:contract</code>、ワード名、取る値と残す値を1つにつき型1つで書き<code>-&gt;</code>でつないだシグネチャ（<code>any</code>はどの値も収まる型なので<code>#:contract DOUBLE any -&gt; any</code>は1つ取って1つ残す。個数は本体の実際の個数と一致しなければならない）、そして契約Record（<a href="#reflection"><code>CONTRACT</code></a>を参照）のキー<code>field=closed|leaving</code>を並べます。<code>field</code>は本体が超えてはならない上界です。書かなかった部分は検査されず、それ以外のキーを書いた行は不正な宣言です。トークナイザにとってこの行は普通のコメントですが、<code>ajisai check</code>と、プログラムを実行しようとするすべてのホスト操作——<code>ajisai agent compute</code>、MCPサーバーの<code>check</code>・<code>compute</code>ツール、PlaygroundのRun——にとっては宣言であり、本体が宣言に反するプログラムは実行されずにエラー（<code>contractViolation</code>）として拒否されます。推論が読めない本体——データから取り出して<code>EXEC</code>に渡すブロックなど——は<em>検証不能</em>として報告され、偽の違反にはなりません。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -1220,11 +1220,11 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>#:contract DOUBLE inputs=1 outputs=1 field=closed
+                                    <td><code>#:contract DOUBLE any -&gt; any field=closed
 [ 2 MUL ] 'DOUBLE' DEF
 21 DOUBLE</code></td>
                                     <td><code>42/1</code></td>
-                                    <td class="notes">宣言が検証され、それからプログラムが走る。代わりに<code>inputs=2</code>と宣言すると何も実行されず、検査は<em>declared inputs=2 but inferred inputs=1</em>と報告する。</td>
+                                    <td class="notes">宣言が検証され、それからプログラムが走る。代わりに<code>#:contract DOUBLE any any -&gt; any</code>と宣言すると何も実行されず、検査は<em>declared takes 2 but inferred takes 1</em>と報告する。</td>
                                 </tr>
                             </tbody>
                         </table>

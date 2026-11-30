@@ -75,12 +75,12 @@ async fn the_showcase_alone_leaves_nothing_behind() {
 
 #[test]
 fn mean_declared_closed_is_refused_at_its_div() {
-    let leaving = "#:contract MEAN inputs=1 outputs=1 field=leaving";
+    let leaving = "#:contract MEAN any -> any field=leaving";
     assert!(
         SHOWCASE.contains(leaving),
         "the showcase declares MEAN leaving"
     );
-    let closed = SHOWCASE.replace(leaving, "#:contract MEAN inputs=1 outputs=1 field=closed");
+    let closed = SHOWCASE.replace(leaving, "#:contract MEAN any -> any field=closed");
     let report = check(&closed).to_json();
     let decls = &report["contractDecls"];
     assert_eq!(decls["outcome"], "error", "{decls}");

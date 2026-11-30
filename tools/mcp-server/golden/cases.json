@@ -223,14 +223,14 @@
     },
     {
       "name": "a violated #:contract declaration stops compute before anything runs",
-      "source": "#:contract DOUBLE inputs=2 outputs=1\n[ 2 MUL ] 'DOUBLE' DEF 5 DOUBLE PRINT",
+      "source": "#:contract DOUBLE any any -> any\n[ 2 MUL ] 'DOUBLE' DEF 5 DOUBLE PRINT",
       "expect": {
         "/status": "error",
         "/outcome": "error:contractViolation",
         "/error/category": "contractViolation",
         "/error/word": "DOUBLE",
         "/contractDecls/outcome": "error",
-        "/contractDecls/findings/0/message": "`#:contract DOUBLE`: declared `inputs=2` but inferred `inputs=1`.",
+        "/contractDecls/findings/0/message": "`#:contract DOUBLE`: declared `takes 2` but inferred `takes 1`.",
         "/output": [],
         "/stackDisplay": []
       },
@@ -238,7 +238,7 @@
     },
     {
       "name": "a verified #:contract declaration is reported beside the run",
-      "source": "#:contract DOUBLE inputs=1 outputs=1 field=closed\n[ 2 MUL ] 'DOUBLE' DEF 21 DOUBLE",
+      "source": "#:contract DOUBLE any -> any field=closed\n[ 2 MUL ] 'DOUBLE' DEF 21 DOUBLE",
       "expect": {
         "/status": "ok",
         "/outcome": "value",

@@ -166,7 +166,7 @@
      },
      "suggested": {
       "type": "string",
-      "description": "A paste-ready `#:contract` line for this Word (`#:contract W inputs=N outputs=N field=closed|leaving`), so pasting it back verifies exactly what was reported."
+      "description": "A paste-ready `#:contract` line for this Word (`#:contract W any -> any field=closed|leaving`), so pasting it back verifies exactly what was reported."
      }
     },
     "additionalProperties": false,
@@ -247,7 +247,7 @@
     "outcome",
     "declarations"
    ],
-   "description": "check only, and only when the source declares a `#:contract` (`#:contract W inputs=N outputs=N field=closed|leaving`). Each declaration is compared with the contract inferred for its Word; a contradiction, or a malformed directive, is an `error` finding and makes the report a `contractViolation` error.",
+   "description": "check only, and only when the source declares a `#:contract` (`#:contract W any -> any field=closed|leaving`). Each declaration is compared with the contract inferred for its Word; a contradiction, or a malformed directive, is an `error` finding and makes the report a `contractViolation` error.",
    "properties": {
     "findings": {
      "type": "array",

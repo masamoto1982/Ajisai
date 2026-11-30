@@ -3,10 +3,11 @@
 //! host runs, and `infer-contracts`.
 //!
 //! A declaration is a comment line to the interpreter —
-//! `#:contract DOUBLE inputs=1 outputs=1 field=closed` — naming a Word the
-//! same source defines. `inputs` and `outputs` must equal the inferred counts
-//! and `field=closed` is a bound an inferred `leaving` violates; a key left out
-//! is not checked. Each declaration has one of three outcomes, the trichotomy
+//! `#:contract DOUBLE any -> any field=closed` — naming a Word the
+//! same source defines. The signature's counts must equal the inferred
+//! counts (`any` fits every value, so an all-`any` signature declares counts
+//! alone), and `field=closed` is a bound an inferred `leaving` violates; a
+//! part left out is not checked. Each declaration has one of three outcomes, the trichotomy
 //! at check time: verified, cannot verify (the inference gave the weaker
 //! answer), or violated.
 
@@ -22,8 +23,6 @@ use std::collections::HashSet;
 #[derive(Debug, Clone, Default)]
 struct ContractDecl {
     pub name: String,
-    pub inputs: Option<u16>,
-    pub outputs: Option<u16>,
     pub field: Option<FieldClosure>,
     pub signature: Option<Signature>,
 }
@@ -108,13 +107,7 @@ fn parse_contract_directives(source: &str) -> (Vec<ContractDecl>, Vec<String>) {
         let parsed = split_signature(&detail).and_then(|(signature, rest)| {
             decl.signature = signature;
             rest.split_whitespace()
-                .try_for_each(|term| parse_term(term, &mut decl))?;
-            if decl.signature.is_some() && (decl.inputs.is_some() || decl.outputs.is_some()) {
-                return Err("a signature decides `inputs` and `outputs`, so neither is \
-                            written beside it"
-                    .to_string());
-            }
-            Ok(())
+                .try_for_each(|term| parse_term(term, &mut decl))
         });
         match parsed {
             Ok(()) => decls.push(decl),
@@ -125,20 +118,15 @@ fn parse_contract_directives(source: &str) -> (Vec<ContractDecl>, Vec<String>) {
 }
 
 fn parse_term(term: &str, decl: &mut ContractDecl) -> Result<(), String> {
-    let unknown = || {
-        format!(
-            "unknown term `{term}` (expected `inputs=N`, `outputs=N` or `field=closed|leaving`)"
-        )
-    };
+    let unknown = || format!("unknown term `{term}` (expected `field=closed|leaving`)");
     let (key, value) = term.split_once('=').ok_or_else(unknown)?;
-    let count = || {
-        value
-            .parse::<u16>()
-            .map_err(|_| format!("`{key}` is a non-negative integer, got `{value}`"))
-    };
     match key {
-        "inputs" => decl.inputs = Some(count()?),
-        "outputs" => decl.outputs = Some(count()?),
+        "inputs" | "outputs" => {
+            return Err(format!(
+                "`{key}=` is retired: a signature of `any` says how many values a Word \
+                 takes and leaves, as `#:contract DOUBLE any -> any`"
+            ))
+        }
         "field" => {
             decl.field = Some(
                 FieldClosure::from_spec_str(value)
@@ -276,7 +264,10 @@ pub(crate) fn check_contract_decls_knowing(
     signatures.extend(
         decls
             .iter()
-            .filter_map(|decl| Some((decl.name.clone(), decl.signature.clone()?))),
+            .filter_map(|decl| Some((decl.name.clone(), decl.signature.clone()?)))
+            // A signature of `any` alone leaves the Word untyped, so a typed
+            // caller walks its body as it walks any untyped Word's.
+            .filter(|(_, sig)| !sig.counts_only()),
     );
     let mut decl_outcomes = Vec::with_capacity(decls.len());
     for decl in &decls {
@@ -352,17 +343,21 @@ fn check_one(interp: &Interpreter, decl: &ContractDecl, findings: &mut Vec<DeclF
             .as_ref()
             .map(|sig| u16::try_from(side(sig)).unwrap_or(u16::MAX))
     };
-    let declared_inputs = decl.inputs.or(sig_count(|sig| sig.inputs.len()));
-    let declared_outputs = decl.outputs.or(sig_count(|sig| sig.outputs.len()));
-    for (key, declared, inferred) in [
-        ("inputs", declared_inputs, counts.map(|c| c.0)),
-        ("outputs", declared_outputs, counts.map(|c| c.1)),
+    let declared_inputs = sig_count(|sig| sig.inputs.len());
+    let declared_outputs = sig_count(|sig| sig.outputs.len());
+    for (verb, declared, inferred) in [
+        ("takes", declared_inputs, counts.map(|c| c.0)),
+        ("leaves", declared_outputs, counts.map(|c| c.1)),
     ] {
         match (declared, inferred) {
             (Some(d), Some(i)) if d != i => {
-                differs(format!("{key}={d}"), format!("{key}={i}"), true)
+                differs(format!("{verb} {d}"), format!("{verb} {i}"), true)
             }
-            (Some(d), None) => differs(format!("{key}={d}"), format!("{key}=variable"), false),
+            (Some(d), None) => differs(
+                format!("{verb} {d}"),
+                format!("{verb} a variable count"),
+                false,
+            ),
             _ => {}
         }
     }
@@ -386,6 +381,9 @@ fn check_types(
     let (Some(sig), Some(def)) = (&decl.signature, interp.user_words.get(&decl.name)) else {
         return;
     };
+    if sig.counts_only() {
+        return;
+    }
     if let Err(why) = super::type_check::check_body(&def.body, sig, signatures, bodies) {
         findings.push(DeclFinding {
             severity: Severity::Error,
@@ -398,7 +396,8 @@ fn check_types(
 fn suggested_directive(name: &str, contract: &WordContract) -> String {
     let mut line = format!("#:contract {name}");
     if let ContractFlow::Fixed { consumes, produces } = contract.flow {
-        line.push_str(&format!(" inputs={consumes} outputs={produces}"));
+        let side = |n: u16| " any".repeat(usize::from(n));
+        line.push_str(&format!("{} ->{}", side(consumes), side(produces)));
     }
     line.push_str(&format!(" field={}", contract.field.as_spec_str()));
     line

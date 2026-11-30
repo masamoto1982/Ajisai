@@ -186,7 +186,7 @@ const contractDeclarations = [
   {
     id: 'contract-verified',
     title: 'Declare what your Word does; check verifies it before anything runs',
-    code: "#:contract DOUBLE inputs=1 outputs=1 field=closed\n[ 2 MUL ] 'DOUBLE' DEF 21 DOUBLE",
+    code: "#:contract DOUBLE any -> any field=closed\n[ 2 MUL ] 'DOUBLE' DEF 21 DOUBLE",
   },
 ];
 
@@ -218,7 +218,7 @@ const commonErrors = [
   },
   {
     title: 'A `#:contract` declaration the body contradicts',
-    code: "#:contract DOUBLE inputs=2 outputs=1\n[ 2 MUL ] 'DOUBLE' DEF 5 DOUBLE",
+    code: "#:contract DOUBLE any any -> any\n[ 2 MUL ] 'DOUBLE' DEF 5 DOUBLE",
     fix: 'The declaration is checked before anything runs, and a violated one stops the run (`contractDecls.findings` lists every finding). Fix the body or the line; `ajisai agent infer-contracts` answers a paste-ready `suggested` line for the Word as written.',
   },
   {
@@ -478,17 +478,18 @@ Read the JSON in this order (contract: docs/dev/agent-cli-output-contract.md):
 - Code blocks are quoted programs passed to MAP / FILTER / FOLD / DEF, written as an ordinary Vector (§6) — there is no separate block bracket. SELECT is not among them: it takes values, not code.
 - Named data is a Record, built by \`RECORD\` from a Vector of keys and a Vector of values: \`${canonicalExampleCode('record-basic')}\`. It is not a Vector and is never code. It displays as \`${canonicalExampleDisplay('record-basic')}\` — the keys, the values and the Word that joins them, which is also valid source that rebuilds it.
 - Define a user word with a body Vector, then a \`'NAME'\` string, then \`DEF\`, then call \`NAME\`: \`${canonicalExampleCode('def-basic')}\` (§6). Words are case-insensitive (canonicalized to upper case).
-- Declare a user word's contract on a \`#:contract\` comment line — \`#:contract DOUBLE inputs=1 outputs=1 field=closed\` — and \`check\` verifies it against the body before anything runs; \`compute\` runs the same check first and refuses a program whose declaration is violated (§2a).
+- Declare a user word's contract on a \`#:contract\` comment line — \`#:contract DOUBLE any -> any field=closed\` — and \`check\` verifies it against the body before anything runs; \`compute\` runs the same check first and refuses a program whose declaration is violated (§2a).
 - Comments: \`#\` to end of line.
 - Every Word consumes the operands it reads. To use a value more than once, name it with \`BIND\` and read the name: \`5 'N' BIND N N 1 ADD\` leaves \`5/1  6/1\`.
 - One word does one thing to the stack; there are **no** DUP/SWAP-style shufflers (§8).
 
 ## 2a. Declaring a contract (\`#:contract\`)
 
-One comment line per Word, written in the keys and values of a contract Record
-(the same vocabulary \`CONTRACT\` answers in):
+One comment line per Word: a signature, one type per value the Word takes and
+leaves (\`any\` fits every value, so \`any -> any\` declares one in and one out),
+then the \`field\` key of a contract Record:
 
-\`#:contract NAME [inputs=N] [outputs=N] [field=closed|leaving]\`
+\`#:contract NAME [T ...] -> [T ...] [field=closed|leaving]\`
 
 \`field=closed\` promises the Word never answers a point over zero (\`1/0\`
 \`0/0\`) from operands holding none — only \`DIV\`, \`POW\`, \`NUM\` and a literal over
@@ -497,8 +498,8 @@ to a non-negative literal (\`2 POW\`) does not; a divisor the body computes is
 not read. Inside \`closed\` code the field laws (distributivity, \`x x SUB\` = 0)
 hold; a \`leaving\` report's \`fieldExits\` names where the body leaves.
 
-\`inputs\`/\`outputs\` must equal what the body does; \`field=closed\` is a bound the
-body must not exceed; a key left out is not checked. The check is conservative:
+The signature's counts must equal what the body does; \`field=closed\` is a bound
+the body must not exceed; a part left out is not checked. The check is conservative:
 a body the inference cannot read is reported as *cannot verify* (a \`note\`),
 never as a false violation. To write a
 declaration without guessing, run \`infer_contracts\` first and paste its

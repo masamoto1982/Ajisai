@@ -120,7 +120,7 @@
     },
     {
       "id": "contractViolation",
-      "source": "#:contract DOUBLE inputs=2 outputs=1\n[ 2 MUL ] 'DOUBLE' DEF 5 DOUBLE",
+      "source": "#:contract DOUBLE any any -> any\n[ 2 MUL ] 'DOUBLE' DEF 5 DOUBLE",
       "expect": "error:contractViolation",
       "rationale": "The exhaustive table never writes a `#:contract` directive, and the category is raised by the pre-execution check rather than by any Word. A declaration whose `inputs` the body contradicts is the simplest witness: `compute` refuses to run it, as `check` refuses to pass it."
     },

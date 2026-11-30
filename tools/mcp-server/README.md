@@ -119,9 +119,9 @@ prevents an AI tool call from becoming an arbitrary local-file reader.
 
 `check` answers about the *form* of a program, never about running it: it
 tokenizes, parses, resolves names and verifies `#:contract` declarations
-(`#:contract DOUBLE inputs=1 outputs=1 field=closed`, one line per Word, in
-the keys `CONTRACT` answers in — `inputs`, `outputs` and `field`, and no
-other: any other term makes the directive malformed), all without execution.
+(`#:contract DOUBLE any -> any field=closed`, one line per Word, a
+signature with one type per value taken and left — `any` fits every value —
+then `field`, and no other key: any other term makes the directive malformed), all without execution.
 `compute` runs the same declaration check **before executing anything**, and
 a declaration the body contradicts, or a malformed one, stops the run: both
 tools answer it as an ordinary error — `error.category: contractViolation`
