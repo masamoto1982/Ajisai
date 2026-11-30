@@ -110,6 +110,16 @@ pub(crate) fn lift_lanes<const N: usize>(
     lift_lanes_dyn(&operands, &[true; N], &mut adapter)
 }
 
+/// [`lift_lanes`] for two operands with a leaf law of their own: the walk
+/// every binary lift shares, whatever its lanes answer.
+pub(crate) fn lift_pair(
+    a: &Value,
+    b: &Value,
+    leaf: &dyn Fn(&Value, &Value) -> Result<Value>,
+) -> Result<Value> {
+    lift_lanes([a, b], |[x, y]| leaf(x, y))
+}
+
 /// [`lift_lanes`] where every operand is a leaf or a Vector of leaves: one
 /// monomorphized loop over the lanes, the scalar law inlined. `None` when the
 /// operands need the general walk — a Record, a Tensor, a nested lane, or
@@ -221,7 +231,7 @@ pub(crate) fn lift_lanes_dyn(
         .count();
     if vectors >= 2 {
         let ranks = aligned_ranks(operands, lifted)?;
-        return walk_aligned(operands, &ranks, scalar);
+        return walk_aligned(operands, lifted, &ranks, scalar);
     }
     walk_lanes(operands, lifted, scalar)
 }
@@ -238,7 +248,8 @@ fn aligned_ranks(operands: &[&Value], lifted: &[bool]) -> Result<Vec<usize>> {
             ranks.push(0);
             continue;
         }
-        let Some(shape) = lift_shape(value) else {
+        let Some(shape) = crate::interpreter::tensor_ops::rectangular_shape_by(value, |_| true)
+        else {
             return Err(AjisaiError::declared(
                 "shapeMismatch",
                 "expected two Vectors with a shape, got a ragged one",
@@ -250,39 +261,29 @@ fn aligned_ranks(operands: &[&Value], lifted: &[bool]) -> Result<Vec<usize>> {
     Ok(ranks)
 }
 
-/// The shape of a rectangular nesting, every non-Vector a leaf, or `None`
-/// for a ragged one.
-fn lift_shape(value: &Value) -> Option<Vec<usize>> {
-    let Some(items) = value.as_vector_view() else {
-        return Some(Vec::new());
-    };
-    let Some(first) = items.first() else {
-        return Some(vec![0]);
-    };
-    let inner = lift_shape(first)?;
-    for item in items.iter().skip(1) {
-        if lift_shape(item)? != inner {
-            return None;
-        }
-    }
-    let mut shape = Vec::with_capacity(inner.len() + 1);
-    shape.push(items.len());
-    shape.extend(inner);
-    Some(shape)
-}
-
 /// The walk for operands whose shapes broadcast: the operands of the highest
 /// rank are entered axis by axis while the others are held whole, which is
 /// what aligning at the innermost axis means; once the ranks meet, the axes
 /// pair as [`walk_lanes`] pairs them.
 fn walk_aligned(
     operands: &[&Value],
+    lifted: &[bool],
     ranks: &[usize],
     scalar: &mut dyn FnMut(&[&Value]) -> Result<Value>,
 ) -> Result<Value> {
     let top = ranks.iter().copied().max().unwrap_or(0);
     if top == 0 {
-        return scalar(operands);
+        // The lanes have met, and a Record among them lifts in turn, as it
+        // does at the top (`[ R ] [ 2 ] ADD` is `[ R 2 ADD ]`).
+        let record = operands
+            .iter()
+            .zip(lifted)
+            .any(|(v, l)| *l && v.as_record().is_some());
+        return if record {
+            lift_lanes_dyn(operands, lifted, scalar)
+        } else {
+            scalar(operands)
+        };
     }
     let lanes: Vec<Lanes> = operands
         .iter()
@@ -307,7 +308,7 @@ fn walk_aligned(
     for index in 0..width {
         next.clear();
         next.extend(lanes.iter().map(|lane| lane.lane(index)));
-        result.push(walk_aligned(&next, &next_ranks, scalar)?);
+        result.push(walk_aligned(&next, lifted, &next_ranks, scalar)?);
     }
     Ok(Value::from_vector(result))
 }

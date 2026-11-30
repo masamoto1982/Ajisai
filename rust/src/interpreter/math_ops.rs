@@ -69,9 +69,7 @@ pub(crate) fn lift_binary_numeric(
     b: &Value,
     leaf_op: &dyn Fn(&Value, &Value) -> Result<Value>,
 ) -> Result<Value> {
-    use crate::interpreter::broadcast_tree::broadcast_tree;
-
-    broadcast_tree(a, b, &|x, y| {
+    crate::interpreter::lane_lift::lift_pair(a, b, &|x, y| {
         if x.is_nil() {
             return Ok(x.clone());
         }

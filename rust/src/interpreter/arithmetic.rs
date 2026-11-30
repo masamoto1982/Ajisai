@@ -308,7 +308,7 @@ pub(crate) fn value_contains_exact_scalar(val: &Value) -> bool {
 }
 
 /// One lane of the exact-real lift: the passthrough law, then `schema`. The
-/// shape rules are the rational lift's — one `broadcast_tree` walk with this
+/// shape rules are the rational lift's — one `lift_pair` walk with this
 /// at the leaves — and `Value::from_exact_real` renormalizes a lane that
 /// lands back on a rational to a plain `Scalar`.
 fn exact_real_lane(a: &Value, b: &Value, schema: ExactArithmeticSchema) -> Result<Value> {
@@ -363,9 +363,8 @@ pub(crate) fn push_exact_real_broadcast_result(
     if !value_contains_exact_scalar(a) && !value_contains_exact_scalar(b) {
         return Ok(false);
     }
-    let result = crate::interpreter::broadcast_tree::broadcast_tree(a, b, &|x, y| {
-        exact_real_lane(x, y, schema)
-    })?;
+    let result =
+        crate::interpreter::lane_lift::lift_pair(a, b, &|x, y| exact_real_lane(x, y, schema))?;
     // Irrational lanes are where the term count explodes, and this route used
     // to reach no size ceiling at all: `algebraicTerms` was a limit a vector
     // literal turned off.
