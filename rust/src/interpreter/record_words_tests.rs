@@ -296,3 +296,23 @@ async fn every_nil_is_one_record_key() {
         "[ [ 1/1 2/1 ] ]"
     );
 }
+
+/// A Record inside a Vector lifts like one at the top, whichever Word family
+/// meets it and whether the other operand is a leaf or a Vector
+/// (LANG.COLLECTIONS.LIFT: "Every Word lifts by this one rule"). `ADD` and
+/// `MIN` used to refuse it as a non-numeric lane, and every Word refused it
+/// beside a Vector, while `LT` beside a leaf entered it.
+#[tokio::test]
+async fn a_record_inside_a_vector_lifts_in_every_family() {
+    let r = "[ 'a' ] [ 1 ] RECORD 1 COLLECT";
+    for (tail, expected) in [
+        ("2 ADD", "[ 'a' ] [ 3/1 ] RECORD 1 COLLECT"),
+        ("[ 2 ] ADD", "[ 'a' ] [ 3/1 ] RECORD 1 COLLECT"),
+        ("2 MIN", "[ 'a' ] [ 1/1 ] RECORD 1 COLLECT"),
+        ("[ 2 ] MIN", "[ 'a' ] [ 1/1 ] RECORD 1 COLLECT"),
+        ("2 LT", "[ 'a' ] [ TRUE ] RECORD 1 COLLECT"),
+        ("[ 2 ] LT", "[ 'a' ] [ TRUE ] RECORD 1 COLLECT"),
+    ] {
+        assert_eq!(top(&format!("{r} {tail}")).await, expected, "{tail}");
+    }
+}

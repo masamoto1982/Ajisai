@@ -190,24 +190,6 @@ pub(crate) fn rectangular_shape_by(
     }
 }
 
-/// One level of children for a value, or `None` for a leaf (scalar/NIL) or a
-/// non-broadcastable value. Dense tensors are decomposed into their outermost
-/// rows so that recursive broadcasting treats them like nested vectors.
-pub(crate) fn broadcast_children(value: &Value) -> Option<Vec<Value>> {
-    match &value.data {
-        ValueData::Vector(items) => Some(items.as_ref().clone()),
-        // One row per outermost index, through `Value::child` — the
-        // reason-preserving materialization. Rebuilding the rows from
-        // `to_fractions()` instead dropped every absent lane's reason here,
-        // one level above the lane laws that were taught to keep it.
-        ValueData::Tensor { shape, .. } => {
-            let outer = *shape.first()?;
-            Some((0..outer).filter_map(|row| value.child(row)).collect())
-        }
-        _ => None,
-    }
-}
-
 /// The numeric leaf fraction of a value, or `None` when the value is not a
 /// numeric leaf. A NIL is not one: the lane-wise lift settles absence while
 /// the lane is still a `Value`.

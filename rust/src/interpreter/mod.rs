@@ -4,7 +4,6 @@ pub(crate) mod binding_conflict;
 mod binding_table;
 pub(crate) mod bindings;
 mod body_symbols;
-pub(crate) mod broadcast_tree;
 pub mod cast;
 pub(crate) mod collection_meter;
 pub mod comparison;

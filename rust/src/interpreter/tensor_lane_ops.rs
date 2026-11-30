@@ -18,7 +18,7 @@
 //! [`tensor_ops`]: crate::interpreter::tensor_ops
 
 use crate::error::{AjisaiError, Result};
-use crate::interpreter::broadcast_tree::broadcast_tree;
+use crate::interpreter::lane_lift::lift_pair;
 use crate::interpreter::tensor_ops::{
     broadcast_leaf, broadcast_shape, compute_strides, project_broadcast_index, ravel_index,
     rectangular_shape, unravel_index,
@@ -55,14 +55,14 @@ pub(crate) fn lane_nil_passthrough(a: &Value, b: &Value) -> Option<Value> {
 }
 
 /// The tree-walking half of [`apply_lane_wise_broadcast`], for ragged or
-/// nested-mixed operands: [`broadcast_tree`]'s walk with [`apply_lane_law`]
+/// nested-mixed operands: [`lift_pair`]'s walk with [`apply_lane_law`]
 /// at the leaves. Every caller declares `nonNumeric` uniformly, same as
 /// `FlatTensor::from_value`.
 fn apply_lane_wise_recursive<F>(a: &Value, b: &Value, op: F) -> Result<Value>
 where
     F: Fn(&Fraction, &Fraction) -> Result<Value> + Copy,
 {
-    broadcast_tree(a, b, &|x, y| apply_lane_law(x, y, op))
+    lift_pair(a, b, &|x, y| apply_lane_law(x, y, op))
 }
 
 /// Element-wise broadcast whose leaf law answers with a whole `Value`.
