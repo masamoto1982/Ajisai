@@ -191,7 +191,9 @@ mod text_meter_tests;
 pub use interpreter_core::*;
 pub use runtime_limits::RuntimeLimits;
 
-pub use host::{default_host_env, DefaultHostEnv, HostEffect, HostEnv, RecordingHostEnv};
+#[cfg(test)]
+pub use host::RecordingHostEnv;
+pub use host::{default_host_env, DefaultHostEnv, HostEffect, HostEnv};
 
 pub use crate::types::WordDefinition;
 

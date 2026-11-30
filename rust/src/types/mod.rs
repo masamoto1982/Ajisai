@@ -255,12 +255,14 @@ impl Value {
         )
     }
 
+    #[cfg(test)]
     /// Raise the kept nesting to at least `nesting`, after a child was added
     /// in place.
     pub(crate) fn raise_nesting_to(&mut self, nesting: u32) {
         self.nesting = self.nesting.max(nesting);
     }
 
+    #[cfg(test)]
     /// Recompute the nesting after `data` was changed in place.
     pub(crate) fn refresh_nesting(&mut self) {
         self.nesting = self.data.nesting();
@@ -400,15 +402,4 @@ pub struct WordDefinition {
     /// The body compiled for the engine, on its first call
     /// (`Interpreter::body_code`).
     pub(crate) code: std::sync::OnceLock<Arc<crate::interpreter::engine::Code>>,
-    /// The generated registry entry for a Core Word, held rather than looked up
-    /// again.
-    ///
-    /// `None` for a User Word. Dispatch resolves a name to this definition and
-    /// then, for a Core Word, used to find the *same* Word a second time by
-    /// string: `generated_word(name)` is a linear scan of the 65-entry registry
-    /// comparing names, and it ran once per element — 220,000 `memcmp` calls and
-    /// 6.25% of the instructions of a 20,000-element `[ ABS ] MAP`, to re-answer
-    /// a question resolution had already answered. `builtins::register` has the
-    /// entry in hand when it builds each definition, so it puts it here.
-    pub generated: Option<&'static crate::kernel::generated::GeneratedWord>,
 }

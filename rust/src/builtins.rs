@@ -36,7 +36,6 @@ pub fn register_builtins<S: std::hash::BuildHasher>(
                 text_references: HashSet::new(),
                 registration_order: 0,
                 code: Default::default(),
-                generated: Some(word),
             }),
         );
     }

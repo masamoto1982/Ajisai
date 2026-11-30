@@ -45,6 +45,7 @@ Status: non-canonical. 作者の方針「Rust のコード量を 1 万行程度�
 | 融合ウォークの汎用段の撤去（2026-11-29） | 24,199 | 同等（命令数は 27/29 ケースで main と一致、FILTER を含む 2 ケースは触れていないループのコード生成で +2%）。ブロック内の `GCD` は 2.7 倍、`NIL?`・`DEPTH` は 25 倍速 |
 | 列の表現の一本化（2026-11-29） | 24,085 | 同等以上（FILTER を含む 3 ケースは前段からの +2%、短い行を 5 万個作る `map-of-vectors` は列の欄が増えた分 +2%、その他は main と ±0.7% 以内）。真偽値の列の `AND`/`NOT` 0.35、列の `SELECT` 0.07〜0.71、マスク `GET` 0.20、NIL を含む演算の連鎖 0.04、行列の加算 0.65 |
 | 語彙の統合：SLICE が TAKE・DROP・REVERSE を、ENTRIES と「Record は NIL を持たない」が KEYS・VALUES・WITHOUT・HAS? を引き受ける（2026-11-30。語彙 77 → 72） | 24,090（main 24,092） | 同等以上（先頭・末尾の切り出し、TALLY、GROUP、PUT、Record の MAP は main と ±0.3% 以内）。逆順は 1 次元 0.89、2 次元 0.82。`ENTRIES 0 GET`／`1 GET` は KEYS／VALUES より 1 万キーで 7〜8% 多い（GET が外側のベクトル全体を値踏みするため）、`'k' NIL PUT` は WITHOUT より 2% 多い。行数はほぼ変わらない：語は減ったが、SLICE の一般性と NIL 規則、型検査の位置つき読み取りで相殺した |
+| 段 A：本番で使われない関数をテスト側へ（`#[cfg(test)]`）移し、読まれない `WordDefinition::generated` を外す（2026-12-01） | 23,917 | 変わらない（本番の経路に触れない）。結合テスト、examples、スクリプトが読むもの（`HostEffect::kind`／`payload`、作業量メーター、`time_after_setup`、`surface_forms`）は残した |
 
 実行エンジンの一本化: プログラム・語の本体・ブロックはすべて `engine::Code`（`Op` の列）に
 コンパイルして一つのループで走らせる。トークン列を直接たどる経路、`compiled_plan`、

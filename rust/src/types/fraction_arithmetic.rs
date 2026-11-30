@@ -243,6 +243,7 @@ impl Fraction {
         }
     }
 
+    #[cfg(test)]
     #[inline]
     pub fn abs(&self) -> Fraction {
         if self.signum() == std::cmp::Ordering::Less {

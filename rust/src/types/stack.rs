@@ -76,11 +76,13 @@ impl Stack {
         self.values.clear();
     }
 
+    #[cfg(test)]
     pub fn insert(&mut self, index: usize, value: Value) {
         self.mark_fresh(index);
         self.values.insert(index, value);
     }
 
+    #[cfg(test)]
     pub fn remove(&mut self, index: usize) -> Value {
         // The values above `index` move down one slot, a fresh one among them.
         self.mark_fresh(index);

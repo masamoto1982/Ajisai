@@ -67,6 +67,7 @@ impl AlgebraicResult {
         }
     }
 
+    #[cfg(test)]
     /// The irrational payload, if any (test/observation convenience).
     /// The rational payload, if the value demoted (test convenience).
     pub fn as_rational(&self) -> Option<&Fraction> {

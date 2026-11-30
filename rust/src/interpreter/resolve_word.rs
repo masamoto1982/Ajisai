@@ -254,6 +254,7 @@ impl Interpreter {
         None
     }
 
+    #[cfg(test)]
     /// Transitive closure of `collect_dependents`: every word that depends on
     /// `word_name` directly or through a chain of intermediate words, by
     /// breadth-first traversal of the reverse-dependency index. The impact set

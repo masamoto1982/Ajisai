@@ -259,6 +259,7 @@ impl Value {
         }
     }
 
+    #[cfg(test)]
     /// Return a `Cow<Value>` that is guaranteed to use neither dense
     /// representation. `Tensor` and `Truths` values are converted into a
     /// nested `ValueData::Vector`; every other
@@ -278,6 +279,7 @@ impl Value {
         }
     }
 
+    #[cfg(test)]
     #[inline]
     pub fn is_truthy(&self) -> bool {
         match &self.data {
