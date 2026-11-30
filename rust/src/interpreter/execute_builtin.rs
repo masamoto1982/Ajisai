@@ -328,9 +328,7 @@ impl Interpreter {
             WordId::Reshape => shape_words::op_reshape(self),
             WordId::Flatten => shape_words::op_flatten(self),
             WordId::Depth => shape_words::op_depth(self),
-            WordId::Take => vector_ops::op_take(self),
-            WordId::Drop => vector_ops::op_drop(self),
-            WordId::Reverse => vector_ops::op_reverse(self),
+            WordId::Slice => vector_ops::op_slice(self),
             WordId::Range => vector_ops::op_range(self),
             WordId::Collect => vector_ops::op_collect(self),
             WordId::Fill => tensor_cmds::op_fill(self),
@@ -368,10 +366,7 @@ impl Interpreter {
             WordId::Fail => declared_nil_contract::op_fail(self),
             WordId::Bsearch => search_ops::op_bsearch(self),
             WordId::Record => record_ops::op_record(self),
-            WordId::Keys => record_ops::op_keys(self),
-            WordId::Values => record_ops::op_values(self),
-            WordId::Without => record_ops::op_without(self),
-            WordId::Has => record_ops::op_has(self),
+            WordId::Entries => record_ops::op_entries(self),
             WordId::Merge => record_ops::op_merge(self),
         }
     }

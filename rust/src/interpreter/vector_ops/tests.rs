@@ -192,7 +192,7 @@ async fn range_bounds_past_i64_are_integers_and_build() {
     );
 }
 
-// ── REVERSE keeps a flat dense buffer dense ─────────────────────────────────
+// ── SLICE: one walk for prefixes, suffixes, strides and reversal ──────────
 
 /// `EQ` between two programs. Cross-representation equality means a dense
 /// result and the nested literal of the same numbers are one value, so this
@@ -213,26 +213,29 @@ async fn reverse_keeps_a_flat_dense_result_dense() {
     // boxed per-lane `Value`s and hand back an AoS `Vector`, which left every
     // Word downstream to decline its own dense path.
     assert!(
-        range_lands_a_dense_tensor("0 7 RANGE REVERSE").await,
-        "a flat dense REVERSE must stay dense"
+        range_lands_a_dense_tensor("0 7 RANGE [ NIL NIL -1 ] SLICE").await,
+        "a flat dense reversal must stay dense"
     );
     assert!(
-        range_lands_a_dense_tensor("[ 1 2 3 4 5 6 7 8 ] REVERSE").await,
-        "a dense literal's REVERSE must stay dense"
+        range_lands_a_dense_tensor("[ 1 2 3 4 5 6 7 8 ] [ NIL NIL -1 ] SLICE").await,
+        "a dense literal's reversal must stay dense"
     );
 }
 
 #[tokio::test]
 async fn reverse_produces_the_reversed_sequence() {
     for (reversed, literal) in [
-        ("[ 1 2 3 4 5 6 7 8 ] REVERSE", "[ 8 7 6 5 4 3 2 1 ]"),
-        ("0 5 RANGE REVERSE", "[ 5 4 3 2 1 0 ]"),
-        ("[ 5 ] REVERSE", "[ 5 ]"),
+        (
+            "[ 1 2 3 4 5 6 7 8 ] [ NIL NIL -1 ] SLICE",
+            "[ 8 7 6 5 4 3 2 1 ]",
+        ),
+        ("0 5 RANGE [ NIL NIL -1 ] SLICE", "[ 5 4 3 2 1 0 ]"),
+        ("[ 5 ] [ NIL NIL -1 ] SLICE", "[ 5 ]"),
         // Rational lanes: the columns reverse together, so 1/3 2/3 1 4/3
         // becomes 4/3 1 2/3 1/3 rather than pairing a numerator with the
         // wrong denominator.
         (
-            "[ 1 2 3 4 ] [ 3 DIV ] MAP REVERSE",
+            "[ 1 2 3 4 ] [ 3 DIV ] MAP [ NIL NIL -1 ] SLICE",
             "[ 4 3 2 1 ] [ 3 DIV ] MAP",
         ),
     ] {
@@ -254,9 +257,13 @@ async fn reverse_twice_restores_the_original() {
         "[ 'a' 'b' 'c' ]",
     ] {
         assert_eq!(
-            programs_are_equal(&format!("{source} REVERSE REVERSE"), source).await,
+            programs_are_equal(
+                &format!("{source} [ NIL NIL -1 ] SLICE [ NIL NIL -1 ] SLICE"),
+                source
+            )
+            .await,
             Some(true),
-            "`{source} REVERSE REVERSE` must restore `{source}`"
+            "`{source} [ NIL NIL -1 ] SLICE [ NIL NIL -1 ] SLICE` must restore `{source}`"
         );
     }
 }
@@ -268,9 +275,18 @@ async fn reverse_twice_restores_the_original() {
 async fn reverse_moves_an_absent_lane_to_its_mirrored_index() {
     // `[ 1 NIL 3 4 5 6 7 8 ]` densifies with lane 1 absent; reversed, index 6.
     for (code, expect_nil) in [
-        ("[ 1 NIL 3 4 5 6 7 8 ] REVERSE 6 GET NIL?", true),
-        ("[ 1 NIL 3 4 5 6 7 8 ] REVERSE 1 GET NIL?", false),
-        ("[ 1 NIL 3 4 5 6 7 8 ] REVERSE 7 GET NIL?", false),
+        (
+            "[ 1 NIL 3 4 5 6 7 8 ] [ NIL NIL -1 ] SLICE 6 GET NIL?",
+            true,
+        ),
+        (
+            "[ 1 NIL 3 4 5 6 7 8 ] [ NIL NIL -1 ] SLICE 1 GET NIL?",
+            false,
+        ),
+        (
+            "[ 1 NIL 3 4 5 6 7 8 ] [ NIL NIL -1 ] SLICE 7 GET NIL?",
+            false,
+        ),
     ] {
         let mut interp = Interpreter::new();
         interp
@@ -295,13 +311,63 @@ async fn reverse_moves_an_absent_lane_to_its_mirrored_index() {
 async fn reverse_of_a_rank_two_value_reverses_rows() {
     assert_eq!(
         programs_are_equal(
-            "[ [ 1 2 ] [ 3 4 ] [ 5 6 ] ] REVERSE",
+            "[ [ 1 2 ] [ 3 4 ] [ 5 6 ] ] [ NIL NIL -1 ] SLICE",
             "[ [ 5 6 ] [ 3 4 ] [ 1 2 ] ]"
         )
         .await,
         Some(true),
-        "a rank-2 REVERSE must reverse rows, not lanes"
+        "a rank-2 reversal must reverse rows, not lanes"
     );
+}
+
+/// Every walk the bounds can name, against the literal it must equal.
+#[tokio::test]
+async fn slice_walks_what_its_bounds_name() {
+    for (sliced, literal) in [
+        ("[ 1 2 3 4 5 ] [ 0 3 ] SLICE", "[ 1 2 3 ]"),
+        ("[ 1 2 3 4 5 ] [ -2 NIL ] SLICE", "[ 4 5 ]"),
+        ("[ 1 2 3 4 5 ] [ 2 NIL ] SLICE", "[ 3 4 5 ]"),
+        ("[ 1 2 3 4 5 ] [ 0 -2 ] SLICE", "[ 1 2 3 ]"),
+        ("[ 1 2 3 4 5 ] [ NIL NIL 2 ] SLICE", "[ 1 3 5 ]"),
+        ("[ 1 2 3 4 5 ] [ -1 0 -2 ] SLICE", "[ 5 3 ]"),
+        ("[ 1 2 3 4 5 ] [ 1 3 NIL ] SLICE", "[ 2 3 ]"),
+        ("0 9 RANGE [ 1 8 3 ] SLICE", "[ 1 4 7 ]"),
+        ("[ 'a' 'b' 'c' ] [ NIL NIL -1 ] SLICE", "[ 'c' 'b' 'a' ]"),
+    ] {
+        assert_eq!(
+            programs_are_equal(sliced, literal).await,
+            Some(true),
+            "`{sliced}` must equal `{literal}`"
+        );
+    }
+}
+
+/// A bound past either end projects, as `GET` past the end does; bounds that
+/// are not a walk at all are the program being wrong.
+#[tokio::test]
+async fn slice_projects_a_miss_and_refuses_what_is_not_a_walk() {
+    for code in [
+        "[ 1 2 3 ] [ 0 4 ] SLICE",
+        "[ 1 2 3 ] [ 3 NIL -1 ] SLICE",
+        "[ 1 2 3 ] [ NIL -5 -1 ] SLICE",
+    ] {
+        assert_eq!(
+            crate::test_support::reason(code).await.as_deref(),
+            Some("indexOutOfBounds"),
+            "`{code}`"
+        );
+    }
+    for (code, condition) in [
+        ("[ 1 2 3 ] [ 0 3 0 ] SLICE", "invalidInteger"),
+        ("[ 1 2 3 ] [ 1/2 3 ] SLICE", "invalidInteger"),
+        ("5 [ 0 1 ] SLICE", "nonVector"),
+    ] {
+        assert_eq!(
+            crate::test_support::error_of(code).await,
+            condition,
+            "`{code}`"
+        );
+    }
 }
 
 #[tokio::test]

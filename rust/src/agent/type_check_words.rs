@@ -82,6 +82,28 @@ pub(super) fn word_rule(w: &str, stack: &mut Vec<Ty>) -> Outcome<bool> {
             vector @ Ty::Vec(_) => Ty::Vec(Box::new(vector.split().0.clone())),
             other => return Err(format!("FLATTEN takes a Vector, not {}", other.show())),
         },
+        "GET" => {
+            let index = pop(stack, w)?;
+            let many = matches!(&index, Ty::Vec(i) if numeric(i) || **i == Ty::Bool);
+            if !(matches!(index, Ty::Int) || many) {
+                return Err(format!("GET takes an int position, not {}", index.show()));
+            }
+            match pop(stack, w)? {
+                Ty::Vec(element) if !many => *element,
+                vector @ Ty::Vec(_) => vector,
+                other => return Err(format!("GET takes a Vector, not {}", other.show())),
+            }
+        }
+        "SLICE" => {
+            let bounds = pop(stack, w)?;
+            if !matches!(&bounds, Ty::Vec(b) if matches!(**b, Ty::Int | Ty::Empty)) {
+                return Err(format!("SLICE takes [int] bounds, not {}", bounds.show()));
+            }
+            match pop(stack, w)? {
+                vector @ Ty::Vec(_) => vector,
+                other => return Err(format!("SLICE takes a Vector, not {}", other.show())),
+            }
+        }
         "DEPTH" => {
             pop(stack, w)?;
             Ty::Int
@@ -147,6 +169,29 @@ pub(super) fn product(a: &Ty, b: &Ty) -> Option<Ty> {
         (Some(s), Some(t)) => Some(decimal(s.saturating_add(t))),
         _ => arith(a, b),
     }
+}
+
+/// A number written right before `GET`, on a Vector whose positions keep
+/// their own types.
+pub(super) fn gets(body: &[Token], at: usize, stack: &[Ty]) -> bool {
+    matches!(body.get(at + 1), Some(Token::Symbol(name))
+        if crate::word_name::canonical_word_name(name.as_str()) == "GET")
+        && matches!(stack.last(), Some(Ty::Tuple(_)))
+}
+
+/// The type at the position `literal` names in a gathered Vector.
+pub(super) fn position_of(literal: &crate::types::NumberLiteral, top: Option<Ty>) -> Outcome<Ty> {
+    let Some(Ty::Tuple(mut items)) = top else {
+        unreachable!("`gets` saw a gathered Vector on top")
+    };
+    literal
+        .value()
+        .and_then(|f| f.extract_i64_pair())
+        .filter(|&(_, d)| d == 1)
+        .and_then(|(n, _)| usize::try_from(n).ok())
+        .filter(|&n| n < items.len())
+        .map(|n| items.swap_remove(n))
+        .ok_or_else(|| "GET of a gathered Vector takes a position it holds".to_string())
 }
 
 pub(super) fn closing(tokens: &[Token], open: usize) -> Outcome<usize> {

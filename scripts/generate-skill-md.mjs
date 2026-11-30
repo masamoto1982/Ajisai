@@ -171,7 +171,7 @@ const canonicalExamples = [
     title: 'To choose one whole value by one truth, collect both and GET',
     code: '[ 1 2 3 ] [ 9 ] 2 COLLECT 0 1 FALSE SELECT GET',
   },
-  { title: 'Strings are bare \'...\' literals; CHARS/JOIN convert', code: "'hello' CHARS REVERSE JOIN" },
+  { title: 'Strings are bare \'...\' literals; CHARS/JOIN convert', code: "'hello' CHARS [ NIL NIL -1 ] SLICE JOIN" },
   { title: 'Cast a string to an exact number', code: "'42' NUM" },
   { title: 'PRINT pops and emits to output (not the stack)', code: '[ 1 2 3 ] PRINT' },
   { title: 'Sorting is a plain Core word', code: '[ 3 1 2 ] SORT' },

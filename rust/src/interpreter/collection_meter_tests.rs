@@ -168,8 +168,8 @@ async fn the_price_does_not_turn_on_how_the_vector_is_stored() {
     // language (LANG.AUTHORITY.FREEDOM). A ceiling that fired for one
     // representation and not the other would make it observable — the same
     // hole the arithmetic meter was closed for.
-    let literal = charged_by_word("[ 1 2 3 4 5 6 7 8 ]", "REVERSE").await;
-    let generated = charged_by_word("1 8 RANGE", "REVERSE").await;
+    let literal = charged_by_word("[ 1 2 3 4 5 6 7 8 ]", "[ NIL NIL -1 ] SLICE").await;
+    let generated = charged_by_word("1 8 RANGE", "[ NIL NIL -1 ] SLICE").await;
     assert_eq!(
         literal, generated,
         "eight elements is eight elements: {literal} against {generated}"
@@ -191,11 +191,11 @@ async fn a_word_that_reads_a_count_is_not_charged_for_the_vector() {
 
 #[tokio::test]
 async fn a_selection_is_priced_on_what_it_selects() {
-    // `GET` and `TAKE` copy a part. Pricing them by the operand's length
+    // `GET` and `SLICE` copy a part. Pricing them by the operand's length
     // would charge for elements they never touch, which is the difference
     // between a ceiling and a tax on holding a large vector.
-    let whole = charged_by_word("1 1000 RANGE", "REVERSE").await;
-    let part = charged_by_word("1 1000 RANGE", "3 TAKE").await;
+    let whole = charged_by_word("1 1000 RANGE", "[ NIL NIL -1 ] SLICE").await;
+    let part = charged_by_word("1 1000 RANGE", "[ 0 3 ] SLICE").await;
     assert!(
         part * 10 < whole,
         "taking three of a thousand must cost far less than touching all \
@@ -351,8 +351,8 @@ async fn every_charging_word_charges_something() {
     // Word landing in the family without a call to the meter.
     for source in [
         "1 32 RANGE",
-        "1 32 RANGE REVERSE",
-        "1 32 RANGE 4 TAKE",
+        "1 32 RANGE [ NIL NIL -1 ] SLICE",
+        "1 32 RANGE [ 0 4 ] SLICE",
         "1 32 RANGE [ 1 2 ] CONCAT",
         "1 32 RANGE 0 7 PUT",
         "1 32 RANGE [ 0 1 ] GET",
@@ -383,7 +383,7 @@ async fn every_charging_word_charges_something() {
 // integers on the stack in different representations do so through different
 // prefixes, and a total would be comparing those prefixes as much as the
 // sort. `CONCAT` with a boxed operand (the empty literal) builds with the
-// non-promoting constructor, so it leaves a nested `Vector` where `REVERSE` of
+// non-promoting constructor, so it leaves a nested `Vector` where a reversing `SLICE` of
 // a range leaves a dense `Tensor`.
 
 /// Collection work charged by `source`, which must compute.
@@ -408,7 +408,7 @@ async fn charge_of_appending(word: &str, prefix: &str) -> u64 {
 }
 
 /// The same integers, as a flat dense `Tensor` and as a nested `Vector`.
-/// `REVERSE` of a range leaves the former; `CONCAT` with the empty literal
+/// A reversing `SLICE` of a range leaves the former; `CONCAT` with the empty literal
 /// does not promote, so it leaves the latter. `modulo` sets how many distinct values the data holds,
 /// which is the axis a hash-keyed scan's price actually turns on.
 fn dense_and_nested(n: usize, modulo: Option<usize>) -> (String, String) {
@@ -416,7 +416,7 @@ fn dense_and_nested(n: usize, modulo: Option<usize>) -> (String, String) {
     // `[ m n DIV MUL FLOOR ] MAP` sends 0..n-1 onto exactly 0..m-1.
     let fold = modulo.map_or(String::new(), |m| format!(" [ {m} {n} DIV MUL FLOOR ] MAP"));
     (
-        format!("0 {} RANGE{fold} REVERSE", n - 1),
+        format!("0 {} RANGE{fold} [ NIL NIL -1 ] SLICE", n - 1),
         format!(
             "0 {} RANGE{fold} {half} {} RANGE{fold} CONCAT [ ] CONCAT",
             half - 1,
@@ -430,7 +430,7 @@ async fn sorting_costs_the_same_whichever_representation_holds_the_elements() {
     for n in [8usize, 100, 1000] {
         let half = n / 2;
         // Dense: a range reversed is a flat `Tensor`.
-        let dense = format!("0 {} RANGE REVERSE", n - 1);
+        let dense = format!("0 {} RANGE [ NIL NIL -1 ] SLICE", n - 1);
         // Nested: `CONCAT` with a boxed operand does not promote, so this
         // stays a `Vector`.
         let nested = format!(
@@ -451,8 +451,8 @@ async fn sorting_costs_the_same_whichever_representation_holds_the_elements() {
 /// times as much.
 #[tokio::test]
 async fn sorting_more_elements_costs_more_than_linearly() {
-    let small = charge_of_appending("SORT", "0 99 RANGE REVERSE").await;
-    let large = charge_of_appending("SORT", "0 999 RANGE REVERSE").await;
+    let small = charge_of_appending("SORT", "0 99 RANGE [ NIL NIL -1 ] SLICE").await;
+    let large = charge_of_appending("SORT", "0 999 RANGE [ NIL NIL -1 ] SLICE").await;
     assert!(
         large > small.saturating_mul(10),
         "1000 elements charged {large} against 100 elements' {small},              which is at most linear — the log factor is missing"

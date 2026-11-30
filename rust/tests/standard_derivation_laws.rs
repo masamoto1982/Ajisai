@@ -110,30 +110,30 @@ async fn arithmetic_standards_have_kernel_only_witnesses() {
 #[tokio::test]
 async fn collection_standards_have_kernel_only_witnesses() {
     for (native, witness) in [
-        // TAKE is the prefix (or, for a negative count, the suffix) that GET
+        // A step-1 SLICE is the prefix (or, from a negative start, the suffix) that GET
         // and COLLECT already reach index by index.
         (
-            "[ 10 20 30 40 50 ] 3 TAKE",
+            "[ 10 20 30 40 50 ] [ 0 3 ] SLICE",
             "[ 10 20 30 40 50 ] 0 GET [ 10 20 30 40 50 ] 1 GET \
              [ 10 20 30 40 50 ] 2 GET 3 COLLECT",
         ),
         (
-            "[ 10 20 30 40 50 ] -2 TAKE",
+            "[ 10 20 30 40 50 ] [ -2 NIL ] SLICE",
             "[ 10 20 30 40 50 ] 3 GET [ 10 20 30 40 50 ] 4 GET 2 COLLECT",
         ),
-        // DROP is the other half of the same cut.
+        // An open-ended SLICE is the other half of the same cut.
         (
-            "[ 10 20 30 40 50 ] 3 DROP",
+            "[ 10 20 30 40 50 ] [ 3 NIL ] SLICE",
             "[ 10 20 30 40 50 ] 3 GET [ 10 20 30 40 50 ] 4 GET 2 COLLECT",
         ),
         (
-            "[ 10 20 30 40 50 ] -2 DROP",
+            "[ 10 20 30 40 50 ] [ 0 -2 ] SLICE",
             "[ 10 20 30 40 50 ] 0 GET [ 10 20 30 40 50 ] 1 GET \
              [ 10 20 30 40 50 ] 2 GET 3 COLLECT",
         ),
-        // REVERSE reads the same indices in descending order.
+        // A step of -1 reads the same indices in descending order.
         (
-            "[ 1 2 3 ] REVERSE",
+            "[ 1 2 3 ] [ NIL NIL -1 ] SLICE",
             "[ 1 2 3 ] 2 GET [ 1 2 3 ] 1 GET [ 1 2 3 ] 0 GET 3 COLLECT",
         ),
     ] {

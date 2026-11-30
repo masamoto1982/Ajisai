@@ -399,7 +399,7 @@
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 1 2 3 ] 5 TAKE</code></td>
+                                    <td><code>[ 1 2 3 ] [ 0 5 ] SLICE</code></td>
                                     <td><code>NIL</code></td>
                                     <td class="notes">Asking for more than there is asks the same "past the end" question, and gets the same answer as <code>GET</code> (reason: indexOutOfBounds).</td>
                                 </tr>
@@ -429,7 +429,7 @@
                             <a class="btn js-open-playground" href="../../index.html">Open in Playground</a>
                         </div>
                     </div>
-                    <p class="ref-note">One condition has one answer. "Past the end" is <code>NIL</code> for <code>GET</code>, <code>TAKE</code> and <code>PUT</code> alike, the same across the whole vocabulary. A count or index that is not even an integer (<code>[ 1 2 3 ] [ 'x' ] TAKE</code>) is still an error — that one is wrong usage.</p>
+                    <p class="ref-note">One condition has one answer. "Past the end" is <code>NIL</code> for <code>GET</code>, <code>SLICE</code> and <code>PUT</code> alike, the same across the whole vocabulary. A bound or index that is not even an integer (<code>[ 1 2 3 ] [ 'x' NIL ] SLICE</code>) is still an error — that one is wrong usage.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -1091,7 +1091,7 @@ FILTER</code></td>
                     </div>
                     <h3 id="name-inside-brackets">A name inside <code>[ ]</code> is a Symbol, not a value</h3>
                     <p>This is the one place where binding trips people up; read it before you get stuck in your own program. Inside a Vector literal a bare name denotes a Symbol — data until something runs it — and is never looked up. Bound names are no exception. So after <code>3 'K' BIND</code>, <code>[ K ]</code> is not <code>[ 3/1 ]</code> but the one-element Vector <code>[ K ]</code> holding the Symbol <code>K</code>.</p>
-                    <p>It catches people because this Reference's idioms are written like <code>0 GET</code> and <code>3 TAKE</code>, so the natural next move is <code>XS [ K ] TAKE</code>. And that fails, because a Symbol is not the integer TAKE expects. There are two ways to say what you mean.</p>
+                    <p>It catches people because this Reference's idioms are written like <code>0 GET</code> and <code>[ 0 3 ] SLICE</code>, so the natural next move is <code>XS [ 0 K ] SLICE</code>. And that fails, because a Symbol is not the integer bound SLICE expects. There are two ways to say what you mean.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -1100,9 +1100,9 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>3 'K' BIND [ 1 2 3 4 5 ] K TAKE</code></td>
+                                    <td><code>3 'K' BIND [ 1 2 3 4 5 ] 0 K 2 COLLECT SLICE</code></td>
                                     <td><code>[ 1/1 2/1 3/1 ]</code></td>
-                                    <td class="notes">Write the name bare. A count or index can be a plain number, so nothing needs wrapping.</td>
+                                    <td class="notes">Write the name bare and collect the bounds. <code>COLLECT</code> reads values, so the bounds hold 0 and 3.</td>
                                 </tr>
                                 <tr>
                                     <td><code>3 'K' BIND K 1 COLLECT</code></td>
@@ -1165,8 +1165,8 @@ FILTER</code></td>
 <p>Every Word is listed under <a href="#word-index">Built-in Words</a>.</p>
 <h3 id="dictionaries">Dictionaries and Word identity</h3>
                     <h3>Two tiers: <code>Core</code> and <code>User</code></h3>
-                    <p>The dictionary has <strong>two tiers</strong>, and that is all. <strong>Core</strong> holds the 77 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds everything you defined with <code>DEF</code>.</p>
-                    <p>These 77 Words divide into the <strong>49-Word Semantic Kernel</strong> and <strong>28 Standard Words</strong>. A Kernel Word either builds or observes some kind of value, or is the one explicit way to do something — running a code block, recovering from NIL, changing the dictionary, output. A Standard Word, such as <code>SUB</code>, <code>MIN</code>, <code>SORT</code> or <code>TRIM</code>, gives a frequent idea one fixed name and contract. The division only tells you where a Word sits in the design; it changes nothing about how you use it. All 77 are ordinary Core Words in the same single flat dictionary, reached by their plain names, with the same contracts, examples and error conditions. Each Word's tier is listed with the <a href="#word-index">built-in Words</a> and in each page's contracts, and it is also shown when you look the Word up.</p>
+                    <p>The dictionary has <strong>two tiers</strong>, and that is all. <strong>Core</strong> holds the 72 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds everything you defined with <code>DEF</code>.</p>
+                    <p>These 72 Words divide into the <strong>47-Word Semantic Kernel</strong> and <strong>25 Standard Words</strong>. A Kernel Word either builds or observes some kind of value, or is the one explicit way to do something — running a code block, recovering from NIL, changing the dictionary, output. A Standard Word, such as <code>SUB</code>, <code>MIN</code>, <code>SORT</code> or <code>TRIM</code>, gives a frequent idea one fixed name and contract. The division only tells you where a Word sits in the design; it changes nothing about how you use it. All 72 are ordinary Core Words in the same single flat dictionary, reached by their plain names, with the same contracts, examples and error conditions. Each Word's tier is listed with the <a href="#word-index">built-in Words</a> and in each page's contracts, and it is also shown when you look the Word up.</p>
                     <h3 id="define">Making a new Word with <code>DEF</code></h3>
                     <p>A new Word is defined from a code block and a name: <code>[ body ] 'NAME' DEF</code>. The body runs every time the Word is called.</p>
                     <div class="sample">
@@ -1349,15 +1349,15 @@ FILTER</code></td>
                 
                 <h3 id="word-index">Built-in Words</h3>
 <!-- BEGIN generated word index (scripts/generate-word-reference.mjs; do not edit) -->
-<p>The 77 Words of the canonical vocabulary, by family, generated from <code>spec/words.json</code>. 49 of them form the Semantic Kernel and 28 are Standard Words; every one is an ordinary Core Word reached by its plain name, and the tier only says where it sits in the design (<a href="#dictionaries">Dictionaries and Word identity</a>). Choose a Word for its contract — syntax, stack effect, NIL policy, ERROR conditions — or a page for the explanation with samples.</p>
+<p>The 72 Words of the canonical vocabulary, by family, generated from <code>spec/words.json</code>. 47 of them form the Semantic Kernel and 25 are Standard Words; every one is an ordinary Core Word reached by its plain name, and the tier only says where it sits in the design (<a href="#dictionaries">Dictionaries and Word identity</a>). Choose a Word for its contract — syntax, stack effect, NIL policy, ERROR conditions — or a page for the explanation with samples.</p>
 <div class="ref-table-wrap word-jump">
 <table class="ref-table">
 <thead><tr><th>Family</th><th>Words</th><th>Explained in</th></tr></thead>
 <tbody>
 <tr><td class="notes">Logic and order (the truth order)</td><td><a href="#word-TRUE"><code>TRUE</code></a> <a href="#word-FALSE"><code>FALSE</code></a> <a href="#word-AND"><code>AND</code></a> <a href="#word-NOT"><code>NOT</code></a> <a href="#word-SELECT"><code>SELECT</code></a> <a href="#word-EQ"><code>EQ</code></a> <a href="#word-LT"><code>LT</code></a> <a href="#word-GT"><code>GT</code></a> <a href="#word-MIN"><code>MIN</code></a> <a href="#word-MAX"><code>MAX</code></a></td><td class="notes"><a href="#operators">2.4.2.1 Logic, comparison, arithmetic</a></td></tr>
 <tr><td class="notes">Exact arithmetic (the knowledge order)</td><td><a href="#word-RECONCILE"><code>RECONCILE</code></a> <a href="#word-ADD"><code>ADD</code></a> <a href="#word-SUB"><code>SUB</code></a> <a href="#word-MUL"><code>MUL</code></a> <a href="#word-DIV"><code>DIV</code></a> <a href="#word-FLOOR"><code>FLOOR</code></a> <a href="#word-ROUND"><code>ROUND</code></a> <a href="#word-SQRT"><code>SQRT</code></a> <a href="#word-POW"><code>POW</code></a> <a href="#word-GCD"><code>GCD</code></a> <a href="#word-RATIO"><code>RATIO</code></a></td><td class="notes"><a href="#operators">2.4.2.1 Logic, comparison, arithmetic</a></td></tr>
-<tr><td class="notes">Vectors</td><td><a href="#word-GET"><code>GET</code></a> <a href="#word-LENGTH"><code>LENGTH</code></a> <a href="#word-TAKE"><code>TAKE</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-CONCAT"><code>CONCAT</code></a> <a href="#word-REVERSE"><code>REVERSE</code></a> <a href="#word-COLLECT"><code>COLLECT</code></a> <a href="#word-RANGE"><code>RANGE</code></a> <a href="#word-FILL"><code>FILL</code></a> <a href="#word-SHAPE"><code>SHAPE</code></a> <a href="#word-RESHAPE"><code>RESHAPE</code></a> <a href="#word-FLATTEN"><code>FLATTEN</code></a> <a href="#word-DEPTH"><code>DEPTH</code></a> <a href="#word-SORT"><code>SORT</code></a> <a href="#word-ORDER"><code>ORDER</code></a> <a href="#word-UNIQUE"><code>UNIQUE</code></a> <a href="#word-ZIP"><code>ZIP</code></a> <a href="#word-PUT"><code>PUT</code></a> <a href="#word-BSEARCH"><code>BSEARCH</code></a></td><td class="notes"><a href="#vector-ops">2.4.2.2 Vector operations</a></td></tr>
-<tr><td class="notes">Records</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-KEYS"><code>KEYS</code></a> <a href="#word-VALUES"><code>VALUES</code></a> <a href="#word-WITHOUT"><code>WITHOUT</code></a> <a href="#word-HAS_3f"><code>HAS?</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 Keyed data</a></td></tr>
+<tr><td class="notes">Vectors</td><td><a href="#word-GET"><code>GET</code></a> <a href="#word-LENGTH"><code>LENGTH</code></a> <a href="#word-SLICE"><code>SLICE</code></a> <a href="#word-CONCAT"><code>CONCAT</code></a> <a href="#word-COLLECT"><code>COLLECT</code></a> <a href="#word-RANGE"><code>RANGE</code></a> <a href="#word-FILL"><code>FILL</code></a> <a href="#word-SHAPE"><code>SHAPE</code></a> <a href="#word-RESHAPE"><code>RESHAPE</code></a> <a href="#word-FLATTEN"><code>FLATTEN</code></a> <a href="#word-DEPTH"><code>DEPTH</code></a> <a href="#word-SORT"><code>SORT</code></a> <a href="#word-ORDER"><code>ORDER</code></a> <a href="#word-UNIQUE"><code>UNIQUE</code></a> <a href="#word-ZIP"><code>ZIP</code></a> <a href="#word-PUT"><code>PUT</code></a> <a href="#word-BSEARCH"><code>BSEARCH</code></a></td><td class="notes"><a href="#vector-ops">2.4.2.2 Vector operations</a></td></tr>
+<tr><td class="notes">Records</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-ENTRIES"><code>ENTRIES</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 Keyed data</a></td></tr>
 <tr><td class="notes">Iteration</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
 <tr><td class="notes">Text</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a> <a href="#word-FORMAT"><code>FORMAT</code></a> <a href="#word-JSON-DECODE"><code>JSON-DECODE</code></a> <a href="#word-JSON-ENCODE"><code>JSON-ENCODE</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 String operations</a></td></tr>
 <tr><td class="notes">Control</td><td><a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
@@ -2333,9 +2333,9 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 1 2 3 ] REVERSE</code></td>
+                                    <td><code>[ 1 2 3 ] [ NIL NIL -1 ] SLICE</code></td>
                                     <td><code>[ 3/1 2/1 1/1 ]</code></td>
-                                    <td class="notes">Reverses the order of the elements.</td>
+                                    <td class="notes">Reverses the order of the elements: open at both ends, walking down by one.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -2390,14 +2390,14 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 1 2 3 4 5 ] 3 TAKE</code></td>
+                                    <td><code>[ 1 2 3 4 5 ] [ 0 3 ] SLICE</code></td>
                                     <td><code>[ 1/1 2/1 3/1 ]</code></td>
-                                    <td class="notes">Keeps the first N elements.</td>
+                                    <td class="notes">Keeps the elements from position 0 up to, not including, 3: the first three.</td>
                                 </tr>
                                 <tr>
-                                    <td><code>[ 1 2 3 4 5 ] -2 TAKE</code></td>
+                                    <td><code>[ 1 2 3 4 5 ] [ -2 NIL ] SLICE</code></td>
                                     <td><code>[ 4/1 5/1 ]</code></td>
-                                    <td class="notes">A negative count takes from the end.</td>
+                                    <td class="notes">A negative bound counts from the end, and NIL leaves the end open: the last two.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -2425,7 +2425,7 @@ FILTER</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Open in Playground</a>
                         </div>
                     </div>
-                    <p class="ref-note">More structural Words: <code>TAKE</code> <code>DROP</code> <code>REVERSE</code> <code>COLLECT</code> <code>FILL</code> <code>PUT</code>. To search instead of indexing, an ascending Vector uses <code>BSEARCH</code> (<code>[ 1 3 5 7 ] [ 5 ] BSEARCH</code> is <code>[ 2/1 ]</code> — binary search: the iteration of halving an interval again and again is not something you can write yourself). <code>BSEARCH</code> raises an error when given a Vector that is not ascending.</p>
+                    <p class="ref-note">More structural Words: <code>SLICE</code> (prefixes, suffixes, strides and reversal) <code>COLLECT</code> <code>FILL</code> <code>PUT</code>. To search instead of indexing, an ascending Vector uses <code>BSEARCH</code> (<code>[ 1 3 5 7 ] [ 5 ] BSEARCH</code> is <code>[ 2/1 ]</code> — binary search: the iteration of halving an interval again and again is not something you can write yourself). <code>BSEARCH</code> raises an error when given a Vector that is not ascending.</p>
 
                     <h3 id="ordering">Ordering, counting and shape</h3>
                     <p>The operations that need to see a whole Vector at once are covered by six Words. Each of them could be written out using only the rest of the vocabulary, but written out it costs asymptotically more. That alone is why they exist as Words.</p>
@@ -2437,7 +2437,7 @@ FILTER</code></td>
                             <tbody>
                                 <tr><td><code>ORDER</code></td><td><code>[ 30 10 20 ] ORDER</code></td><td class="notes"><code>[ 1/1 2/1 0/1 ]</code> — the positions in ascending order. Ties keep their original positions</td></tr>
                                 <tr><td><code>UNIQUE</code></td><td><code>[ 'b' 'a' 'b' ] UNIQUE</code></td><td class="notes"><code>[ 'b' 'a' ]</code> — the distinct values, in order of first appearance</td></tr>
-                                <tr><td><code>TALLY</code></td><td><code>[ 'b' 'a' 'b' ] TALLY</code></td><td class="notes"><code>[ 'b' 'a' ] [ 2/1 1/1 ] RECORD</code> — the count of each element, as a <a href="#records">Record</a>. The keys follow <code>UNIQUE</code>'s order; take <code>VALUES</code> for a Vector of just the counts</td></tr>
+                                <tr><td><code>TALLY</code></td><td><code>[ 'b' 'a' 'b' ] TALLY</code></td><td class="notes"><code>[ 'b' 'a' ] [ 2/1 1/1 ] RECORD</code> — the count of each element, as a <a href="#records">Record</a>. The keys follow <code>UNIQUE</code>'s order; take <code>ENTRIES 1 GET</code> for a Vector of just the counts</td></tr>
                                 <tr><td><code>ZIP</code></td><td><code>[ [ 1 2 ] [ 3 4 ] ] ZIP</code></td><td class="notes"><code>[ [ 1/1 3/1 ] [ 2/1 4/1 ] ]</code> — regrouped by position. This is also a transpose</td></tr>
                                 <tr><td><code>PUT</code></td><td><code>[ 1 2 3 ] 1 9 PUT</code></td><td class="notes"><code>[ 1/1 9/1 3/1 ]</code> — replaces one position. A negative index counts from the end</td></tr>
                                 <tr><td><code>GROUP</code></td><td><code>[ 'a' 'b' 'a' ] [ 1 2 3 ] GROUP</code></td><td class="notes"><code>[ 'a' 'b' ] [ [ 1/1 3/1 ] [ 2/1 ] ] RECORD</code> — the values grouped by key, as a <a href="#records">Record</a>. The keys follow <code>UNIQUE</code>'s order, and <code>'a' GET</code> takes out one group</td></tr>
@@ -2468,7 +2468,7 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 18 13 1 1 13 2 ] ORDER 3 TAKE 'P' BIND<br>[ 'f' 'e' 'd' 'c' 'b' 'a' ] P GET</code></td>
+                                    <td><code>[ 18 13 1 1 13 2 ] ORDER [ 0 3 ] SLICE 'P' BIND<br>[ 'f' 'e' 'd' 'c' 'b' 'a' ] P GET</code></td>
                                     <td><code>[ 'd' 'c' 'a' ]</code></td>
                                     <td class="notes">The labels of the three smallest distances. Ties are resolved by original position.</td>
                                 </tr>
@@ -2485,7 +2485,7 @@ FILTER</code></td>
 <h3 id="family-collection">Contracts: Vectors</h3>
 <div class="word-entry" id="word-GET">
 <h4><code>GET</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>Read a container: the element of a Vector at an index, or the value of a Record under a key — <code>[ 10 20 30 ] 1 GET</code> is <code>20</code>, <code>R 'x' GET</code> is what R holds under <code>'x'</code>. A negative index counts from the end. The key is a leaf, so a Vector of indices or keys lifts to a Vector of answers in the order they were named: <code>[ 10 20 30 ] [ 2 0 ] GET</code> is <code>[ 30 10 ]</code>, a permutation or a gather in one call. A Vector of truths as long as the Vector it reads is a mask instead, keeping the elements it marks TRUE in order, as FILTER keeps what its predicate answers TRUE for: <code>[ 10 20 30 ] [ TRUE FALSE TRUE ] GET</code> is <code>[ 10 30 ]</code>, a NIL in the mask keeps nothing, a mask of another length is <code>shapeMismatch</code>, and <code>T [ M GET ] MAP</code> keeps the rows of a table of columns that M marks. A Vector holding no truth, only NILs, still lifts. For the same reason a Record key that is itself a Vector, a Record or NIL is not addressed by GET: it is read through <code>KEYS</code> and <code>VALUES</code>, comparing each key whole with EQ. What names nothing is a well-formed question with no answer, so it projects where it stands rather than raising: an index past either end is NIL(indexOutOfBounds), a key the Record does not hold is NIL(notFound), and <code>[ 10 20 30 ] [ 0 9 ] GET</code> is <code>[ 10/1 NIL ]</code>. HAS? asks presence alone, so a stored NIL is told apart from an absent key. PUT is the writing half. A first operand that is neither a Vector nor a Record is an ERROR (<code>nonContainer</code>); an index that is not an integer is <code>invalidInteger</code>.</p>
+<p>Read a container: the element of a Vector at an index, or the value of a Record under a key — <code>[ 10 20 30 ] 1 GET</code> is <code>20</code>, <code>R 'x' GET</code> is what R holds under <code>'x'</code>. A negative index counts from the end. The key is a leaf, so a Vector of indices or keys lifts to a Vector of answers in the order they were named: <code>[ 10 20 30 ] [ 2 0 ] GET</code> is <code>[ 30 10 ]</code>, a permutation or a gather in one call. A Vector of truths as long as the Vector it reads is a mask instead, keeping the elements it marks TRUE in order, as FILTER keeps what its predicate answers TRUE for: <code>[ 10 20 30 ] [ TRUE FALSE TRUE ] GET</code> is <code>[ 10 30 ]</code>, a NIL in the mask keeps nothing, a mask of another length is <code>shapeMismatch</code>, and <code>T [ M GET ] MAP</code> keeps the rows of a table of columns that M marks. A Vector holding no truth, only NILs, still lifts. For the same reason a Record key that is itself a Vector, a Record or NIL is not addressed by GET: it is read through <code>ENTRIES</code>, comparing each key whole with EQ. What names nothing is a well-formed question with no answer, so it projects where it stands rather than raising: an index past either end is NIL(indexOutOfBounds), a key the Record does not hold is NIL(notFound), and <code>[ 10 20 30 ] [ 0 9 ] GET</code> is <code>[ 10/1 NIL ]</code>. A Record holds no NIL (LANG.RECORDS.STRUCTURE), so <code>R 'x' GET NIL? NOT</code> is whether R holds <code>'x'</code>. PUT is the writing half. A first operand that is neither a Vector nor a Record is an ERROR (<code>nonContainer</code>); an index that is not an integer is <code>invalidInteger</code>.</p>
 <dl class="word-contract">
 <dt>Syntax</dt><dd><code>[ 10 20 30 ] 1 GET</code></dd>
 <dt>Stack effect</dt><dd><span class="notation">[ container ] [ key ] -&gt; [ value ]</span></dd>
@@ -2517,31 +2517,14 @@ FILTER</code></td>
 <dt>Clauses</dt><dd><code>LANG.VALUES.VECTOR</code>, <code>LANG.MACHINE.LIMITS</code></dd>
 </dl>
 </div>
-<div class="word-entry" id="word-TAKE">
-<h4><code>TAKE</code> <span class="word-tier">Standard · namedPattern</span></h4>
-<p>Take the first N or last -N elements of a vector: <code>[ 1 2 3 ] 2 TAKE</code> is <code>[ 1 2 ]</code> and <code>[ 1 2 3 ] -2 TAKE</code> is <code>[ 2 3 ]</code>. A count larger than the vector projects to NIL(indexOutOfBounds): asking for more than there is names a position past the end, which is the same question <code>GET</code> answers past the end and is answered the same way — well-formed data that did not work out, not a malformed program (LANG.FAILURE.PROJECT). So <code>[ 1 2 3 ] 9 TAKE</code> is NIL, and a caller who wants something else writes it: <code>[ 1 2 3 ] 9 TAKE 'S' BIND [ 1 2 3 ] S S NIL? SELECT</code> answers the whole vector instead. A count that is not an integer at all is still <code>invalidInteger</code>, because that is the program being wrong.</p>
+<div class="word-entry" id="word-SLICE">
+<h4><code>SLICE</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>Part of a Vector by position: <code>V [ start end ] SLICE</code> is the elements from <code>start</code> up to but not including <code>end</code>, and <code>V [ start end step ] SLICE</code> takes every <code>step</code>-th of them. A negative bound counts from the end and a NIL bound is an open end, as an unbounded range endpoint is in SQL. Over <code>[ 1 2 3 4 5 ]</code>: <code>[ 1 2 3 4 5 ] [ 0 2 ] SLICE</code> is <code>[ 1 2 ]</code> (the first two), <code>[ 1 2 3 4 5 ] [ -2 NIL ] SLICE</code> is <code>[ 4 5 ]</code> (the last two), <code>[ 1 2 3 4 5 ] [ 2 NIL ] SLICE</code> is <code>[ 3 4 5 ]</code> (all but the first two), <code>[ 1 2 3 4 5 ] [ 0 -2 ] SLICE</code> is <code>[ 1 2 3 ]</code> (all but the last two), <code>[ 1 2 3 4 5 ] [ 0 NIL 2 ] SLICE</code> is <code>[ 1 3 5 ]</code>, and <code>[ 1 2 3 4 5 ] [ NIL NIL -1 ] SLICE</code> is <code>[ 5 4 3 2 1 ]</code>, the Vector reversed. A negative step walks down from <code>start</code>, which must then name an element, towards <code>end</code>, which an open end puts past the first. Only the outermost axis is sliced: <code>[ [ 1 2 ] 3 ] [ NIL NIL -1 ] SLICE</code> is <code>[ 3 [ 1 2 ] ]</code>. A bound past either end projects NIL(indexOutOfBounds), the same answer <code>GET</code> gives past the end (LANG.FAILURE.PROJECT): <code>[ 1 2 3 ] [ 0 9 ] SLICE</code> is NIL. Bounds that are not a Vector of two or three integers or NILs, or a step of zero, are <code>invalidInteger</code>, because that is the program being wrong. A non-Vector first operand is <code>nonVector</code>.</p>
 <dl class="word-contract">
-<dt>Syntax</dt><dd><code>[ 1 2 3 4 5 ] 3 TAKE</code></dd>
-<dt>Stack effect</dt><dd><span class="notation">[ vec ] [ n ] -&gt; [ prefix ]</span></dd>
+<dt>Syntax</dt><dd><code>[ 1 2 3 4 5 ] [ 1 4 ] SLICE</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ vec ] [ bounds ] -&gt; [ part ]</span></dd>
 <dt>Stack</dt><dd>2 input(s) → 1 output(s)</dd>
-<dt>Operands</dt><dd><code>data</code>, <code>leaf</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL policy</dt><dd><code>passthroughThenProject</code>; projection: <code>indexOutOfBounds</code> → <code>indexOutOfBounds</code></dd>
-<dt>Partiality</dt><dd><code>projecting</code></dd>
-<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>Effects</dt><dd>none</dd>
-<dt>ERROR conditions</dt><dd><code>nonVector</code>, <code>invalidInteger</code></dd>
-<dt>Clauses</dt><dd><code>LANG.VALUES.VECTOR</code>, <code>LANG.COLLECTIONS.LIFT</code>, <code>LANG.MACHINE.LIMITS</code>, <code>LANG.FAILURE.PROJECT</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-DROP">
-<h4><code>DROP</code> <span class="word-tier">Standard · namedPattern</span></h4>
-<p>Drop the first N or last -N elements of a vector and answer the rest. TAKE's counterpart: <code>[ 1 2 3 4 5 ] 2 DROP</code> is <code>[ 3 4 5 ]</code> and <code>[ 1 2 3 4 5 ] -2 DROP</code> is <code>[ 1 2 3 ]</code>, so <code>[ n ] TAKE</code> and <code>[ n ] DROP</code> split one vector into two halves that <code>CONCAT</code> joins back. A count larger than the vector projects to NIL(indexOutOfBounds), exactly as TAKE's does: it names a position past the end, which is well-formed data that did not work out (LANG.FAILURE.PROJECT). A count that is not an integer at all is still <code>invalidInteger</code>, because that is the program being wrong.</p>
-<dl class="word-contract">
-<dt>Syntax</dt><dd><code>[ 1 2 3 4 5 ] 2 DROP</code></dd>
-<dt>Stack effect</dt><dd><span class="notation">[ vec ] [ n ] -&gt; [ rest ]</span></dd>
-<dt>Stack</dt><dd>2 input(s) → 1 output(s)</dd>
-<dt>Operands</dt><dd><code>data</code>, <code>leaf</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>Operands</dt><dd><code>data</code>, <code>data</code> (LANG.FAILURE.PASSTHROUGH)</dd>
 <dt>NIL policy</dt><dd><code>passthroughThenProject</code>; projection: <code>indexOutOfBounds</code> → <code>indexOutOfBounds</code></dd>
 <dt>Partiality</dt><dd><code>projecting</code></dd>
 <dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
@@ -2559,23 +2542,6 @@ FILTER</code></td>
 <dt>Stack effect</dt><dd><span class="notation">[ a ] [ b ] -&gt; [ a ++ b ]</span></dd>
 <dt>Stack</dt><dd>2 input(s) → 1 output(s)</dd>
 <dt>Operands</dt><dd><code>data</code>, <code>data</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL policy</dt><dd><code>passthrough</code>; projection: none</dd>
-<dt>Partiality</dt><dd><code>total</code></dd>
-<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>Effects</dt><dd>none</dd>
-<dt>ERROR conditions</dt><dd><code>nonVector</code></dd>
-<dt>Clauses</dt><dd><code>LANG.VALUES.VECTOR</code>, <code>LANG.MACHINE.LIMITS</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-REVERSE">
-<h4><code>REVERSE</code> <span class="word-tier">Standard · namedPattern</span></h4>
-<p>The elements of a Vector in the opposite order: <code>[ 1 2 3 ] REVERSE</code> is <code>[ 3 2 1 ]</code>. Only the outermost axis is reversed: <code>[ [ 1 2 ] 3 ] REVERSE</code> is <code>[ 3 [ 1 2 ] ]</code>. A non-Vector is <code>nonVector</code>.</p>
-<dl class="word-contract">
-<dt>Syntax</dt><dd><code>[ 1 2 3 ] REVERSE</code></dd>
-<dt>Stack effect</dt><dd><span class="notation">[ vec ] -&gt; [ reversed ]</span></dd>
-<dt>Stack</dt><dd>1 input(s) → 1 output(s)</dd>
-<dt>Operands</dt><dd><code>data</code> (LANG.FAILURE.PASSTHROUGH)</dd>
 <dt>NIL policy</dt><dd><code>passthrough</code>; projection: none</dd>
 <dt>Partiality</dt><dd><code>total</code></dd>
 <dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
@@ -2703,7 +2669,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-SORT">
 <h4><code>SORT</code> <span class="word-tier">Standard · operational</span></h4>
-<p>A copy of a Vector in ascending order (LANG.VALUES.ORDER): <code>[ 3 1 2 ] SORT</code> is <code>[ 1 2 3 ]</code>, and <code>[ 'b' 'B' 'a' ] SORT</code> is <code>[ 'B' 'a' 'b' ]</code>. Numbers order exactly, irrationals included, and Strings by Unicode scalar value. Every NIL goes after every present element, in its original order, as SQL's ORDER BY puts NULLS LAST: <code>[ 3 NIL 1 ] SORT</code> is <code>[ 1 3 NIL ]</code>, nothing is dropped, and <code>SORT REVERSE</code> is the descending order with the NILs first. A Vector holding a point over zero, <code>1/0</code> or <code>0/0</code>, which has no order, has no sorted form and projects NIL(domainMiss) (LANG.VALUES.EXACT). An element neither a number, a String nor NIL, or numbers and Strings side by side, is <code>nonNumeric</code>, and a non-Vector is <code>nonVector</code>. ORDER answers the permutation instead.</p>
+<p>A copy of a Vector in ascending order (LANG.VALUES.ORDER): <code>[ 3 1 2 ] SORT</code> is <code>[ 1 2 3 ]</code>, and <code>[ 'b' 'B' 'a' ] SORT</code> is <code>[ 'B' 'a' 'b' ]</code>. Numbers order exactly, irrationals included, and Strings by Unicode scalar value. Every NIL goes after every present element, in its original order, as SQL's ORDER BY puts NULLS LAST: <code>[ 3 NIL 1 ] SORT</code> is <code>[ 1 3 NIL ]</code>, nothing is dropped, and <code>SORT [ NIL NIL -1 ] SLICE</code> is the descending order with the NILs first. A Vector holding a point over zero, <code>1/0</code> or <code>0/0</code>, which has no order, has no sorted form and projects NIL(domainMiss) (LANG.VALUES.EXACT). An element neither a number, a String nor NIL, or numbers and Strings side by side, is <code>nonNumeric</code>, and a non-Vector is <code>nonVector</code>. ORDER answers the permutation instead.</p>
 <dl class="word-contract">
 <dt>Syntax</dt><dd><code>[ 3 1 2 ] SORT</code></dd>
 <dt>Stack effect</dt><dd><span class="notation">[ vec ] -&gt; [ sorted ]</span></dd>
@@ -2771,7 +2737,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-PUT">
 <h4><code>PUT</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>Write a container: a copy of a Vector with the element at an index replaced, or of a Record with a key set — <code>[ 1 2 3 ] 1 9 PUT</code> is <code>[ 1 9 3 ]</code>, <code>R 'z' 3 PUT</code> is R with <code>'z'</code> set to 3. A Record key already present keeps its position and takes the new value; an absent key is appended, so key order records the order keys arrived in. A Vector's positions are fixed by its length, so an index past either end names no slot and projects NIL(indexOutOfBounds), exactly as GET does — the Vector the caller wanted preserved is the one they wrote. The value is carried, so it may be anything, a NIL included (a stored absence). Neither operand is changed: containers are values. GET is the reading half. A first operand that is neither a Vector nor a Record is an ERROR (<code>nonContainer</code>); an index that is not an integer is <code>invalidInteger</code>.</p>
+<p>Write a container: a copy of a Vector with the element at an index replaced, or of a Record with a key set — <code>[ 1 2 3 ] 1 9 PUT</code> is <code>[ 1 9 3 ]</code>, <code>R 'z' 3 PUT</code> is R with <code>'z'</code> set to 3. A Record key already present keeps its position and takes the new value; an absent key is appended, so key order records the order keys arrived in. A Vector's positions are fixed by its length, so an index past either end names no slot and projects NIL(indexOutOfBounds), exactly as GET does — the Vector the caller wanted preserved is the one they wrote. The value is carried, so it may be anything; a Record holds no NIL, so putting a NIL under a key removes that key, and does nothing when the key is absent (LANG.RECORDS.STRUCTURE): <code>R 'z' NIL PUT</code> is R without <code>'z'</code>. Neither operand is changed: containers are values. GET is the reading half. A first operand that is neither a Vector nor a Record is an ERROR (<code>nonContainer</code>); an index that is not an integer is <code>invalidInteger</code>.</p>
 <dl class="word-contract">
 <dt>Syntax</dt><dd><code>[ 1 2 3 ] 1 9 PUT</code></dd>
 <dt>Stack effect</dt><dd><span class="notation">[ container ] [ key ] [ value ] -&gt; [ container ]</span></dd>
@@ -2850,12 +2816,11 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr><td><code>RECORD</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD</code></td><td class="notes"><code>[ 'x' 'y' ] [ 1/1 2/1 ] RECORD</code> — pairs a key column with a value column by position. Different lengths are an error, and a key given twice is a <code>duplicateKey</code> error (the later one is not silently kept)</td></tr>
-                                <tr><td><code>KEYS</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD KEYS</code></td><td class="notes"><code>[ 'x' 'y' ]</code> — the key column, in the order given</td></tr>
-                                <tr><td><code>VALUES</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD VALUES</code></td><td class="notes"><code>[ 1/1 2/1 ]</code> — the value column, lined up by position with <code>KEYS</code>. From here on the Vector vocabulary applies as it is</td></tr>
+                                <tr><td><code>ENTRIES</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD ENTRIES</code></td><td class="notes"><code>[ [ 'x' 'y' ] [ 1/1 2/1 ] ]</code> — the key column in the order given and the value column lined up with it; <code>0 GET</code> and <code>1 GET</code> take each. From here on the Vector vocabulary applies as it is</td></tr>
                                 <tr><td><code>GET</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD 'y' GET</code></td><td class="notes"><code>2/1</code> — the value under a key. <code>GET</code>, which reads a Vector by position, reads a Record by key. A missing key is <code>NIL</code> (<code>notFound</code>)</td></tr>
                                 <tr><td><code>PUT</code></td><td><code>[ 'x' ] [ 1 ] RECORD 'y' 2 PUT</code></td><td class="notes"><code>[ 'x' 'y' ] [ 1/1 2/1 ] RECORD</code> — a new Record with a value given to one key (the same Word as <code>PUT</code>, which rewrites a Vector position). An existing key keeps its position and only its value changes; a new key is added at the end</td></tr>
-                                <tr><td><code>WITHOUT</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD 'x' WITHOUT</code></td><td class="notes"><code>[ 'y' ] [ 2/1 ] RECORD</code> — a new Record without one key. Removing a key that is not there is <code>NIL</code> (<code>notFound</code>)</td></tr>
-                                <tr><td><code>HAS?</code></td><td><code>[ 'x' ] [ 1 ] RECORD 'x' HAS?</code></td><td class="notes"><code>TRUE</code> — whether a key is present. It answers without reading the value, so it tells "no such key" apart from "the value is <code>NIL</code>"</td></tr>
+                                <tr><td><code>PUT</code> of NIL</td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD 'x' NIL PUT</code></td><td class="notes"><code>[ 'y' ] [ 2/1 ] RECORD</code> — a Record holds no NIL, so putting NIL removes the key. Removing a key that is not there changes nothing</td></tr>
+                                <tr><td><code>GET</code> <code>NIL?</code></td><td><code>[ 'x' ] [ 1 ] RECORD 'x' GET NIL? NOT</code></td><td class="notes"><code>TRUE</code> — whether a key is present. A Record holds no <code>NIL</code>, so "the value is <code>NIL</code>" and "no such key" are one answer</td></tr>
                                 <tr><td><code>MERGE</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD [ 'y' 'z' ] [ 9 3 ] RECORD MERGE</code></td><td class="notes"><code>[ 'x' 'y' 'z' ] [ 1/1 9/1 3/1 ] RECORD</code> — the union of two Records. On a shared key the right wins; the left's order is kept and keys only on the right are added at the end. This is the shape of layering overrides on defaults</td></tr>
                             </tbody>
                         </table>
@@ -2887,7 +2852,7 @@ FILTER</code></td>
                         </div>
                     </div>
                     <h3 id="record-lifting">Element-wise Words lift onto the values</h3>
-                    <p>Every Word that works element by element — <a href="#arithmetic">arithmetic</a>, <a href="#comparison">comparison</a> (<code>LT</code> and <code>GT</code>; <code>EQ</code> compares its operands whole and does not lift), logic and text Words such as <code>NOT</code>, <code>UPPER</code> or <code>CHARS</code> — acts on a Record's values. Combining a number or a Vector with a Record leaves the keys as they are and applies the operation to each value. Two Records combine value by value <strong>only when their key columns are equal</strong>; otherwise it is a <code>shapeMismatch</code> error. A Word that reads a Vector as a whole — <code>LENGTH</code>, <code>MAP</code>, <code>FOLD</code> and so on — raises its own operand error when given a Record. To treat a Record as a Vector, cross over explicitly with <code>VALUES</code>.</p>
+                    <p>Every Word that works element by element — <a href="#arithmetic">arithmetic</a>, <a href="#comparison">comparison</a> (<code>LT</code> and <code>GT</code>; <code>EQ</code> compares its operands whole and does not lift), logic and text Words such as <code>NOT</code>, <code>UPPER</code> or <code>CHARS</code> — acts on a Record's values. Combining a number or a Vector with a Record leaves the keys as they are and applies the operation to each value. Two Records combine value by value <strong>only when their key columns are equal</strong>; otherwise it is a <code>shapeMismatch</code> error. A Word that reads a Vector as a whole — <code>LENGTH</code>, <code>MAP</code>, <code>FOLD</code> and so on — raises its own operand error when given a Record. To treat a Record as a Vector, cross over explicitly with <code>ENTRIES</code>.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -2918,7 +2883,7 @@ FILTER</code></td>
                         </div>
                     </div>
                     <h3 id="record-recovery">Missing keys</h3>
-                    <p>Reading a missing key with <code>GET</code> is a well-formed question with no answer. So it is not an error: it returns a <code>NIL</code> with reason <code>notFound</code>, and the <a href="#recovery">recovery phrase</a> works on it unchanged. To ask about presence itself, use <code>HAS?</code>. <code>WITHOUT</code> follows the same discipline and returns <code>NIL</code> when asked to remove a missing key. Just as <code>GET</code>, <code>TAKE</code> and <code>PUT</code> project an out-of-range position, a misspelled key never slips through silently.</p>
+                    <p>Reading a missing key with <code>GET</code> is a well-formed question with no answer. So it is not an error: it returns a <code>NIL</code> with reason <code>notFound</code>, and the <a href="#recovery">recovery phrase</a> works on it unchanged. A Record holds no NIL, so presence itself is <code>R 'x' GET NIL? NOT</code>. Just as <code>GET</code>, <code>SLICE</code> and <code>PUT</code> project an out-of-range position, a misspelled key never slips through silently.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -2943,13 +2908,13 @@ FILTER</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Open in Playground</a>
                         </div>
                     </div>
-                    <p class="ref-note"><a href="#ordering"><code>TALLY</code> and <code>GROUP</code></a> return Records: <code>TALLY</code> maps "element → count", and <code>GROUP</code> maps "key → the Vector of that key's values", both with keys in order of first appearance. Taking <code>KEYS</code> gives exactly <code>UNIQUE</code>'s answer, and taking <code>VALUES</code> gives the Vector of counts or of groups, so no power is lost. Hold a table as a Record of "column name → column Vector", and <code>'price' GET</code> takes out one column while arithmetic computes column by column.</p>
+                    <p class="ref-note"><a href="#ordering"><code>TALLY</code> and <code>GROUP</code></a> return Records: <code>TALLY</code> maps "element → count", and <code>GROUP</code> maps "key → the Vector of that key's values", both with keys in order of first appearance. Taking <code>ENTRIES 0 GET</code> gives exactly <code>UNIQUE</code>'s answer, and taking <code>ENTRIES 1 GET</code> gives the Vector of counts or of groups, so no power is lost. Hold a table as a Record of "column name → column Vector", and <code>'price' GET</code> takes out one column while arithmetic computes column by column.</p>
                 
                 <!-- BEGIN generated word contracts: records -->
 <h3 id="family-record">Contracts: Records</h3>
 <div class="word-entry" id="word-TALLY">
 <h4><code>TALLY</code> <span class="word-tier">Standard · operational</span></h4>
-<p>How many times each distinct element occurs, as a Record from element to count: <code>[ 'b' 'a' 'b' ] TALLY</code> is <code>[ 'b' 'a' ] [ 2/1 1/1 ] RECORD</code>, keys in order of first appearance. <code>KEYS</code> is exactly what <code>UNIQUE</code> answers and <code>VALUES</code> is the aligned count Vector, so no separate <code>UNIQUE</code> call is needed to learn what each count counts. Works for every value, not only numbers, and counts every NIL under one key whatever its reason, as SQL's GROUP BY counts every NULL in one group (LANG.VALUES.ORDER). A non-Vector operand is an ERROR.</p>
+<p>How many times each distinct element occurs, as a Record from element to count: <code>[ 'b' 'a' 'b' ] TALLY</code> is <code>[ 'b' 'a' ] [ 2/1 1/1 ] RECORD</code>, keys in order of first appearance. <code>ENTRIES 0 GET</code> is exactly what <code>UNIQUE</code> answers and <code>ENTRIES 1 GET</code> is the aligned count Vector, so no separate <code>UNIQUE</code> call is needed to learn what each count counts. Works for every value, not only numbers, and counts every NIL under one key whatever its reason, as SQL's GROUP BY counts every NULL in one group (LANG.VALUES.ORDER). A non-Vector operand is an ERROR.</p>
 <dl class="word-contract">
 <dt>Syntax</dt><dd><code>[ 'a' 'b' 'a' ] TALLY</code></dd>
 <dt>Stack effect</dt><dd><span class="notation">[ vec ] -&gt; [ record ]</span></dd>
@@ -2966,7 +2931,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-GROUP">
 <h4><code>GROUP</code> <span class="word-tier">Standard · operational</span></h4>
-<p>Bundle values by the key at the same position, as a Record from key to the Vector of its values: <code>[ 'a' 'b' 'a' ] [ 1 2 3 ] GROUP</code> is <code>[ 'a' 'b' ] [ [ 1/1 3/1 ] [ 2/1 ] ] RECORD</code>, keys in order of first appearance and every value kept exactly once. Keys are one key exactly when UNIQUE calls them one element, so every NIL key, whatever its reason, bundles into one group, as SQL's GROUP BY makes one group of every NULL (LANG.VALUES.ORDER). The core of a per-class tally, a centroid update or a stratified partition; <code>R 'a' GET</code> reads one group by name, with no <code>UNIQUE</code> or search to find it — a key that is a Scalar, String, Boolean or Symbol; a group keyed by a Vector, a Record or NIL is read through <code>KEYS</code> and <code>VALUES</code> instead. Keys come first, as they do for RECORD; both operands must be Vectors of the same length.</p>
+<p>Bundle values by the key at the same position, as a Record from key to the Vector of its values: <code>[ 'a' 'b' 'a' ] [ 1 2 3 ] GROUP</code> is <code>[ 'a' 'b' ] [ [ 1/1 3/1 ] [ 2/1 ] ] RECORD</code>, keys in order of first appearance and every value kept exactly once. Keys are one key exactly when UNIQUE calls them one element, so every NIL key, whatever its reason, bundles into one group, as SQL's GROUP BY makes one group of every NULL (LANG.VALUES.ORDER). The core of a per-class tally, a centroid update or a stratified partition; <code>R 'a' GET</code> reads one group by name, with no <code>UNIQUE</code> or search to find it — a key that is a Scalar, String, Boolean or Symbol; a group keyed by a Vector, a Record or NIL is read through <code>ENTRIES</code> instead. Keys come first, as they do for RECORD; both operands must be Vectors of the same length.</p>
 <dl class="word-contract">
 <dt>Syntax</dt><dd><code>[ 'a' 'b' 'a' ] [ 1 2 3 ] GROUP</code></dd>
 <dt>Stack effect</dt><dd><span class="notation">[ keys ] [ values ] -&gt; [ record ]</span></dd>
@@ -2983,7 +2948,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-RECORD">
 <h4><code>RECORD</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>Build a Record — a keyed correspondence, the seventh value domain — from a Vector of keys and a Vector of values paired position by position: <code>[ 'x' 'y' ] [ 1 2 ] RECORD 'y' GET</code> is <code>2</code>. Keys keep the order they were given, which KEYS and VALUES read back. Two lengths that differ, or a key that appears twice, is the program being wrong, so both are ERRORs rather than a silent last-one-wins. Keys are one key exactly when UNIQUE calls them one element (LANG.VALUES.ORDER), so two NIL keys repeat whatever their reasons.</p>
+<p>Build a Record — a keyed correspondence, the seventh value domain — from a Vector of keys and a Vector of values paired position by position: <code>[ 'x' 'y' ] [ 1 2 ] RECORD 'y' GET</code> is <code>2</code>. Keys keep the order they were given, which ENTRIES reads back. A Record holds no NIL — an absence is the absence of the key (LANG.RECORDS.STRUCTURE) — so a pair whose value is NIL is left out: <code>[ 'x' 'y' ] [ 1 NIL ] RECORD</code> is <code>[ 'x' ] [ 1 ] RECORD</code>. Two lengths that differ, or a key that appears twice, is the program being wrong, so both are ERRORs rather than a silent last-one-wins. Keys are one key exactly when UNIQUE calls them one element (LANG.VALUES.ORDER), so two NIL keys repeat whatever their reasons.</p>
 <dl class="word-contract">
 <dt>Syntax</dt><dd><code>[ 'x' 'y' ] [ 1 2 ] RECORD</code></dd>
 <dt>Stack effect</dt><dd><span class="notation">[ keys ] [ values ] -&gt; [ record ]</span></dd>
@@ -2998,12 +2963,12 @@ FILTER</code></td>
 <dt>Clauses</dt><dd><code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.DISJOINT</code>, <code>LANG.VALUES.VECTOR</code>, <code>LANG.VALUES.ORDER</code></dd>
 </dl>
 </div>
-<div class="word-entry" id="word-KEYS">
-<h4><code>KEYS</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>The keys of a Record as a Vector, in the Record's own order, so that <code>KEYS</code> and <code>VALUES</code> line up position by position: <code>[ 'x' 'y' ] [ 1 2 ] RECORD KEYS</code> is <code>[ 'x' 'y' ]</code>. Key order is part of a Record's observable structure, so this Vector is one exact thing, not a set in some arbitrary order. A Vector or any other non-Record operand is an ERROR: a Record is not a Vector and nothing converts between them implicitly.</p>
+<div class="word-entry" id="word-ENTRIES">
+<h4><code>ENTRIES</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>A Record opened into its two sequences, as a Vector of the keys and the values in the Record's own order, so they line up position by position: <code>[ 'x' 'y' ] [ 1 2 ] RECORD ENTRIES</code> is <code>[ [ 'x' 'y' ] [ 1/1 2/1 ] ]</code>. It is <code>RECORD</code> run backwards, the bridge from the Record domain to the Vector domain, so <code>R ENTRIES 0 GET</code> is the keys, <code>R ENTRIES 1 GET</code> the values, and the two given back to <code>RECORD</code> rebuild <code>R</code>. Key order is part of a Record's observable structure, so each Vector is one exact thing, not a set in some arbitrary order. A Vector or any other non-Record operand is an ERROR: a Record is not a Vector and nothing converts between them implicitly.</p>
 <dl class="word-contract">
-<dt>Syntax</dt><dd><code>[ 'x' 'y' ] [ 1 2 ] RECORD KEYS</code></dd>
-<dt>Stack effect</dt><dd><span class="notation">[ record ] -&gt; [ keys ]</span></dd>
+<dt>Syntax</dt><dd><code>[ 'x' 'y' ] [ 1 2 ] RECORD ENTRIES</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ record ] -&gt; [ [ keys ] [ values ] ]</span></dd>
 <dt>Stack</dt><dd>1 input(s) → 1 output(s)</dd>
 <dt>Operands</dt><dd><code>data</code> (LANG.FAILURE.PASSTHROUGH)</dd>
 <dt>NIL policy</dt><dd><code>passthrough</code>; projection: none</dd>
@@ -3013,62 +2978,11 @@ FILTER</code></td>
 <dt>Effects</dt><dd>none</dd>
 <dt>ERROR conditions</dt><dd><code>nonRecord</code></dd>
 <dt>Clauses</dt><dd><code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.DISJOINT</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-VALUES">
-<h4><code>VALUES</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>The values of a Record as a Vector, aligned with <code>KEYS</code>: <code>[ 'x' 'y' ] [ 1 2 ] RECORD VALUES</code> is <code>[ 1/1 2/1 ]</code>. This is the bridge from the Record domain back to the Vector domain — from here every Vector Word applies — and <code>RECORD</code> is the bridge the other way, so <code>R KEYS R VALUES RECORD</code> rebuilds <code>R</code>. A non-Record operand is an ERROR.</p>
-<dl class="word-contract">
-<dt>Syntax</dt><dd><code>[ 'x' 'y' ] [ 1 2 ] RECORD VALUES</code></dd>
-<dt>Stack effect</dt><dd><span class="notation">[ record ] -&gt; [ values ]</span></dd>
-<dt>Stack</dt><dd>1 input(s) → 1 output(s)</dd>
-<dt>Operands</dt><dd><code>data</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL policy</dt><dd><code>passthrough</code>; projection: none</dd>
-<dt>Partiality</dt><dd><code>total</code></dd>
-<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>Effects</dt><dd>none</dd>
-<dt>ERROR conditions</dt><dd><code>nonRecord</code></dd>
-<dt>Clauses</dt><dd><code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.DISJOINT</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-WITHOUT">
-<h4><code>WITHOUT</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>A copy of a Record with one key removed: <code>[ 'x' 'y' ] [ 1 2 ] RECORD 'x' WITHOUT KEYS</code> is <code>[ 'y' ]</code>. Removing a key the Record does not hold is not an identity but the absence <code>notFound</code> — the same discipline <code>GET</code>, <code>TAKE</code> and <code>PUT</code> keep for a position outside the Vector, so a misspelled key cannot pass silently. The other keys keep their order. A non-Record first operand is an ERROR.</p>
-<dl class="word-contract">
-<dt>Syntax</dt><dd><code>[ 'x' 'y' ] [ 1 2 ] RECORD 'x' WITHOUT</code></dd>
-<dt>Stack effect</dt><dd><span class="notation">[ record ] [ key ] -&gt; [ record ]</span></dd>
-<dt>Stack</dt><dd>2 input(s) → 1 output(s)</dd>
-<dt>Operands</dt><dd><code>data</code>, <code>leaf</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL policy</dt><dd><code>passthroughThenProject</code>; projection: <code>notFound</code> → <code>notFound</code></dd>
-<dt>Partiality</dt><dd><code>projecting</code></dd>
-<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>Effects</dt><dd>none</dd>
-<dt>ERROR conditions</dt><dd><code>nonRecord</code></dd>
-<dt>Clauses</dt><dd><code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.DISJOINT</code>, <code>LANG.FAILURE.PROJECT</code>, <code>LANG.COLLECTIONS.LIFT</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-HAS_3f">
-<h4><code>HAS?</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>Whether a Record holds a key: <code>[ 'x' ] [ 1 ] RECORD 'x' HAS?</code> is <code>TRUE</code> and <code>[ 'x' ] [ 1 ] RECORD 'y' HAS?</code> is <code>FALSE</code>. It asks about presence without touching the value, so a program can tell a key that is absent from a key whose stored value is NIL — <code>GET</code> alone answers NIL for both. Like <code>NIL?</code>, it is a predicate and ends in <code>?</code>. A non-Record first operand is an ERROR.</p>
-<dl class="word-contract">
-<dt>Syntax</dt><dd><code>[ 'x' ] [ 1 ] RECORD 'x' HAS?</code></dd>
-<dt>Stack effect</dt><dd><span class="notation">[ record ] [ key ] -&gt; [ TRUE | FALSE ]</span></dd>
-<dt>Stack</dt><dd>2 input(s) → 1 output(s)</dd>
-<dt>Operands</dt><dd><code>data</code>, <code>leaf</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL policy</dt><dd><code>passthrough</code>; projection: none</dd>
-<dt>Partiality</dt><dd><code>total</code></dd>
-<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>Effects</dt><dd>none</dd>
-<dt>ERROR conditions</dt><dd><code>nonRecord</code></dd>
-<dt>Clauses</dt><dd><code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.DISJOINT</code>, <code>LANG.COLLECTIONS.LIFT</code></dd>
 </dl>
 </div>
 <div class="word-entry" id="word-MERGE">
 <h4><code>MERGE</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>The union of two Records, the right one winning: <code>[ 'x' 'y' ] [ 1 2 ] RECORD [ 'y' 'z' ] [ 9 3 ] RECORD MERGE VALUES</code> is <code>[ 1 9 3 ]</code>. The left Record's keys keep their order and take the right Record's value wherever both hold the key; keys only the right holds are appended in the right's order. A key is matched as UNIQUE matches elements, so a NIL key meets a NIL key of any reason and keeps the left one's spelling (LANG.VALUES.ORDER). Layering overrides on defaults is the shape this Word is for; swap the operands for the left to win. Either operand not a Record is an ERROR.</p>
+<p>The union of two Records, the right one winning: <code>[ 'x' 'y' ] [ 1 2 ] RECORD [ 'y' 'z' ] [ 9 3 ] RECORD MERGE ENTRIES 1 GET</code> is <code>[ 1 9 3 ]</code>. The left Record's keys keep their order and take the right Record's value wherever both hold the key; keys only the right holds are appended in the right's order. A key is matched as UNIQUE matches elements, so a NIL key meets a NIL key of any reason and keeps the left one's spelling (LANG.VALUES.ORDER). Layering overrides on defaults is the shape this Word is for; swap the operands for the left to win. Either operand not a Record is an ERROR.</p>
 <dl class="word-contract">
 <dt>Syntax</dt><dd><code>[ 'x' 'y' ] [ 1 2 ] RECORD [ 'y' 'z' ] [ 9 3 ] RECORD MERGE</code></dd>
 <dt>Stack effect</dt><dd><span class="notation">[ record ] [ record ] -&gt; [ record ]</span></dd>
@@ -3092,7 +3006,7 @@ FILTER</code></td>
 
 
                     <h3>Crossing over to Vectors: <code>CHARS</code> and <code>JOIN</code></h3>
-                    <p>A string is not a Vector, so the collection Words do not accept strings. <code>LENGTH</code>, <code>GET</code>, <code>REVERSE</code> and <code>CONCAT</code> all raise an error on a string. Cross over to the Vector domain with <code>CHARS</code> first: <code>'abc' CHARS LENGTH</code> is <code>3</code>. Concatenation is done by <code>JOIN</code>, the Word that turns a Vector of strings into one string: <code>[ 'ab' 'cd' ] JOIN</code> is <code>'abcd'</code>. To concatenate computed values rather than written ones, collect them with <code>COLLECT</code> first, as in <code>'a' 'b' 2 COLLECT JOIN</code>.</p>
+                    <p>A string is not a Vector, so the collection Words do not accept strings. <code>LENGTH</code>, <code>GET</code>, <code>SLICE</code> and <code>CONCAT</code> all raise an error on a string. Cross over to the Vector domain with <code>CHARS</code> first: <code>'abc' CHARS LENGTH</code> is <code>3</code>. Concatenation is done by <code>JOIN</code>, the Word that turns a Vector of strings into one string: <code>[ 'ab' 'cd' ] JOIN</code> is <code>'abcd'</code>. To concatenate computed values rather than written ones, collect them with <code>COLLECT</code> first, as in <code>'a' 'b' 2 COLLECT JOIN</code>.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -3193,7 +3107,7 @@ FILTER</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Open in Playground</a>
                         </div>
                     </div>
-                    <p class="ref-note"><code>CHARS</code> splits a string into its characters, and <code>TOKENIZE</code> splits it on a delimiter. Both produce a Vector of strings, and <code>JOIN</code> assembles one back into text: <code>'hello' CHARS REVERSE JOIN</code> is <code>'olleh'</code>.</p>
+                    <p class="ref-note"><code>CHARS</code> splits a string into its characters, and <code>TOKENIZE</code> splits it on a delimiter. Both produce a Vector of strings, and <code>JOIN</code> assembles one back into text: <code>'hello' CHARS [ NIL NIL -1 ] SLICE JOIN</code> is <code>'olleh'</code>.</p>
 
                     <h3>Converting to and from numbers: <code>STR</code> and <code>NUM</code></h3>
                     <div class="sample">
@@ -3593,7 +3507,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-JSON-DECODE">
 <h4><code>JSON-DECODE</code> <span class="word-tier">Standard · algorithm</span></h4>
-<p>Read JSON text into a value: <code>'[1, 2]' JSON-DECODE</code> is <code>[ 1 2 ]</code>. An object becomes a Record keyed by its member names in order, an array a Vector, a string a String, a number the exact rational it spells (<code>'0.1' JSON-DECODE</code> is exactly <code>1/10</code>), <code>true</code>/<code>false</code> Booleans and <code>null</code> a NIL. Text that is not one JSON value — malformed, empty, trailing content, or an object naming one member twice — projects <code>invalidEncoding</code>, the reason <code>NUM</code> projects for text that spells no number. Nesting is bounded by the text rather than by any Word, so this Word cannot be written in the language, whose repetition is over a Vector that already exists; a value nested past the nesting ceiling, a number of more digits than the numeric-literal ceiling, or more members than the materialization ceiling admits is refused as ERROR(<code>resourceLimitExceeded</code>) by that ceiling's name, the outcome of every request past a host ceiling (LANG.MACHINE.LIMITS), never a value. A non-String operand is an ERROR (<code>nonText</code>).</p>
+<p>Read JSON text into a value: <code>'[1, 2]' JSON-DECODE</code> is <code>[ 1 2 ]</code>. An object becomes a Record keyed by its member names in order, an array a Vector, a string a String, a number the exact rational it spells (<code>'0.1' JSON-DECODE</code> is exactly <code>1/10</code>), <code>true</code>/<code>false</code> Booleans and <code>null</code> a NIL, except as an object member, which a <code>null</code> leaves out since a Record holds no NIL. Text that is not one JSON value — malformed, empty, trailing content, or an object naming one member twice — projects <code>invalidEncoding</code>, the reason <code>NUM</code> projects for text that spells no number. Nesting is bounded by the text rather than by any Word, so this Word cannot be written in the language, whose repetition is over a Vector that already exists; a value nested past the nesting ceiling, a number of more digits than the numeric-literal ceiling, or more members than the materialization ceiling admits is refused as ERROR(<code>resourceLimitExceeded</code>) by that ceiling's name, the outcome of every request past a host ceiling (LANG.MACHINE.LIMITS), never a value. A non-String operand is an ERROR (<code>nonText</code>).</p>
 <dl class="word-contract">
 <dt>Syntax</dt><dd><code>'{&quot;a&quot;: 1, &quot;b&quot;: [true, null]}' JSON-DECODE</code></dd>
 <dt>Stack effect</dt><dd><span class="notation">[ text ] -&gt; [ value ]</span></dd>
@@ -3730,7 +3644,7 @@ SELECT</code></td>
                     <h3 id="higher-order">Iteration (<code>MAP</code>, <code>FILTER</code>, <code>FOLD</code>, <code>SCAN</code>)</h3>
                     <p>A code block <code>[ ]</code> is a first-class value. Higher-order Words apply a block, or the quoted name of a defined Word, to each element of a Vector.</p>
                     <p class="ref-note">These four are all the iteration there is. There is no way to repeat by having a Word call itself, because <code>DEF</code> <a href="#acyclic">rejects cyclic definitions</a>. So the number of iterations is always written as the length of a finite Vector at hand, visible before you read the block.</p>
-                    <p class="ref-note">The one value the block leaves becomes the mapped element as it is. A one-element Vector is a one-element Vector, like any other value. So <code>[ 1 2 ] [ 1 COLLECT ] MAP</code> is <code>[ [ 1/1 ] [ 2/1 ] ]</code>, and <code>[ [ 1 ] [ 2 3 ] ] [ REVERSE ] MAP</code> is <code>[ [ 1/1 ] [ 3/1 2/1 ] ]</code>. Nothing unwraps a result just because it happens to be short. A cluster with a single point, or a row with a single output, keeps its shape all the way through.</p>
+                    <p class="ref-note">The one value the block leaves becomes the mapped element as it is. A one-element Vector is a one-element Vector, like any other value. So <code>[ 1 2 ] [ 1 COLLECT ] MAP</code> is <code>[ [ 1/1 ] [ 2/1 ] ]</code>, and <code>[ [ 1 ] [ 2 3 ] ] [ [ NIL NIL -1 ] SLICE ] MAP</code> is <code>[ [ 1/1 ] [ 3/1 2/1 ] ]</code>. Nothing unwraps a result just because it happens to be short. A cluster with a single point, or a row with a single output, keeps its shape all the way through.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -3932,7 +3846,7 @@ SELECT</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Open in Playground</a>
                         </div>
                     </div>
-                    <p>When you need one position rather than a fold, read it with <code>GET</code>: <code>0 GET</code> is the first element and <code>-1 GET</code> the last. So <code>[ SORT -1 GET ] 'PMAX' DEF</code> answers the larger of two values. <code>REVERSE</code> exchanges the two elements of a pair, and <code>TAKE</code> combined with <code>CONCAT</code> rebuilds one Vector from parts of another.</p>
+                    <p>When you need one position rather than a fold, read it with <code>GET</code>: <code>0 GET</code> is the first element and <code>-1 GET</code> the last. So <code>[ SORT -1 GET ] 'PMAX' DEF</code> answers the larger of two values. <code>[ NIL NIL -1 ] SLICE</code> exchanges the two elements of a pair, and <code>SLICE</code> combined with <code>CONCAT</code> rebuilds one Vector from parts of another.</p>
                     <p class="ref-note">The tool for duplication is <a href="#bindings"><code>BIND</code></a>. Name a value and it is pushed every time the name is written, so a value of any kind can be used as many times as needed.</p>
 
                     
@@ -3940,7 +3854,7 @@ SELECT</code></td>
 <h3 id="family-higherOrder">Contracts: Iteration</h3>
 <div class="word-entry" id="word-MAP">
 <h4><code>MAP</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>A block applied to each element of a Vector, in order, answering a Vector of the results: <code>[ 1 2 3 ] [ 2 MUL ] MAP</code> is <code>[ 2 4 6 ]</code>. The block's result is the one value it leaves, a Vector included (LANG.COLLECTIONS.HIGHER): <code>[ 1 2 ] [ 1 COLLECT ] MAP</code> is <code>[ [ 1 ] [ 2 ] ]</code>. A Record maps value by value and keeps its keys: <code>[ 'a' 'b' ] [ 1 2 ] RECORD [ 10 MUL ] MAP</code> is <code>[ 'a' 'b' ] [ 10 20 ] RECORD</code>, so <code>[ IDX GET ] MAP</code> of a table of columns is its row at <code>IDX</code>. An absent Vector answers that absence. Any other non-Vector is <code>nonVector</code>, a non-block <code>notExecutable</code>, and a block that leaves other than exactly one value — nothing, or a surplus such as <code>[ 2 MUL 7 ]</code> — <code>blockContractViolation</code>.</p>
+<p>A block applied to each element of a Vector, in order, answering a Vector of the results: <code>[ 1 2 3 ] [ 2 MUL ] MAP</code> is <code>[ 2 4 6 ]</code>. The block's result is the one value it leaves, a Vector included (LANG.COLLECTIONS.HIGHER): <code>[ 1 2 ] [ 1 COLLECT ] MAP</code> is <code>[ [ 1 ] [ 2 ] ]</code>. A Record maps value by value and keeps its keys: <code>[ 'a' 'b' ] [ 1 2 ] RECORD [ 10 MUL ] MAP</code> is <code>[ 'a' 'b' ] [ 10 20 ] RECORD</code>, so <code>[ IDX GET ] MAP</code> of a table of columns is its row at <code>IDX</code>; a value the block answers NIL takes its key with it, since a Record holds no NIL. An absent Vector answers that absence. Any other non-Vector is <code>nonVector</code>, a non-block <code>notExecutable</code>, and a block that leaves other than exactly one value — nothing, or a surplus such as <code>[ 2 MUL 7 ]</code> — <code>blockContractViolation</code>.</p>
 <dl class="word-contract">
 <dt>Syntax</dt><dd><code>[ 1 2 3 ] [ 2 MUL ] MAP</code></dd>
 <dt>Stack effect</dt><dd><span class="notation">[ vec ] [ body ] -&gt; [ mapped ]</span></dd>
@@ -4324,7 +4238,7 @@ SELECT</code></td>
                     <h2><span class="secnum">Appendix A</span> Common patterns</h2>
 
 
-                    <p>Ajisai's vocabulary is 77 Words, deliberately kept small. A Word that a user definition can express <em>at the same cost</em> does not belong in Core. So operations such as argmin — the position of the smallest value — or a relaxation loop are written as combinations of short phrases. The common ones are collected below. Each is verified, and if you use one more than once it makes a fine body for your own <code>DEF</code>. Phrases that read better under a name — a remainder, a disjunction, a mean, text joined with a separator — are collected as ready-made User Word definitions in the <a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">phrasebook</a>, each with a verified contract and examples.</p>
+                    <p>Ajisai's vocabulary is 72 Words, deliberately kept small. A Word that a user definition can express <em>at the same cost</em> does not belong in Core. So operations such as argmin — the position of the smallest value — or a relaxation loop are written as combinations of short phrases. The common ones are collected below. Each is verified, and if you use one more than once it makes a fine body for your own <code>DEF</code>. Phrases that read better under a name — a remainder, a disjunction, a mean, text joined with a separator — are collected as ready-made User Word definitions in the <a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">phrasebook</a>, each with a verified contract and examples.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -4374,9 +4288,9 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 18 13 1 1 13 2 ] ORDER 3 TAKE</code></td>
+                                    <td><code>[ 18 13 1 1 13 2 ] ORDER [ 0 3 ] SLICE</code></td>
                                     <td><code>[ 2/1 3/1 5/1 ]</code></td>
-                                    <td class="notes">The three nearest of six distances, two of them tied at 1. Drop <code>3 TAKE</code> for the whole ordering, <code>[ 2/1 3/1 5/1 1/1 4/1 0/1 ]</code>. To carry a payload along, bind the permutation and gather with it: <code>XS ORDER 'P' BIND YS P GET</code>.</td>
+                                    <td class="notes">The three nearest of six distances, two of them tied at 1. Drop <code>[ 0 3 ] SLICE</code> for the whole ordering, <code>[ 2/1 3/1 5/1 1/1 4/1 0/1 ]</code>. To carry a payload along, bind the permutation and gather with it: <code>XS ORDER 'P' BIND YS P GET</code>.</td>
                                 </tr>
                             </tbody>
                         </table>

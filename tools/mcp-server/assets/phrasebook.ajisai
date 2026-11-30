@@ -126,8 +126,8 @@
 
 # texts sep JOIN-WITH — the Strings joined with sep between them.
 #:contract JOIN-WITH inputs=2 outputs=1 field=closed
-[ 'S' BIND [ 'E' BIND S E 2 COLLECT ] MAP FLATTEN 'P' BIND '' P 1 DROP JOIN P LENGTH 0 EQ SELECT ] 'JOIN-WITH' DEF
-#:digest JOIN-WITH #6bb20645a263bb0d6d464c22697ffc3585710b215c443b61bd7d8056cb93cec7
+[ 'S' BIND [ 'E' BIND S E 2 COLLECT ] MAP FLATTEN 'P' BIND '' P [ 1 NIL ] SLICE JOIN P LENGTH 0 EQ SELECT ] 'JOIN-WITH' DEF
+#:digest JOIN-WITH #231fe1982aa87877d477e06c3c5d9b65906b8438bb8ffc07ab53f656d5b5ca84
 #= [ 'a' 'b' 'c' ] ', ' JOIN-WITH → 'a, b, c'
 #= [ ] ', ' JOIN-WITH → ''
 

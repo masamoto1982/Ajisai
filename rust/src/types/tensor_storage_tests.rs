@@ -8,7 +8,13 @@
 use super::fraction::Fraction;
 use super::tensor_storage::DenseTensor;
 
-// ── reversed_lanes ──────────────────────────────────────────────────────────
+// ── picking lanes in reverse (the walk `[ NIL NIL -1 ] SLICE` takes) ──────
+
+/// The tensor's lanes last to first, picked the way SLICE picks them.
+fn reversed(tensor: &DenseTensor) -> DenseTensor {
+    let len = tensor.len();
+    tensor.pick((0..len).rev(), vec![len])
+}
 
 /// A flat tensor whose lane `at` is `point`, and whose other lanes hold
 /// their index.
@@ -22,9 +28,9 @@ fn with_point_at(len: usize, at: usize, point: Fraction) -> DenseTensor {
 }
 
 #[test]
-fn reversed_lanes_reverses_both_columns() {
+fn reverse_pick_reverses_both_columns() {
     let tensor = DenseTensor::from_integers(vec![1, 2, 3, 4, 5]);
-    let reversed = tensor.reversed_lanes();
+    let reversed = reversed(&tensor);
     assert_eq!(reversed.numerators.as_slice(), [5, 4, 3, 2, 1]);
     assert_eq!(reversed.denominators.as_slice(), [1, 1, 1, 1, 1]);
     assert_eq!(reversed.shape.as_slice(), [5]);
@@ -32,17 +38,17 @@ fn reversed_lanes_reverses_both_columns() {
 }
 
 #[test]
-fn reversed_lanes_carries_a_point_over_zero_to_its_new_index() {
+fn reverse_pick_carries_a_point_over_zero_to_its_new_index() {
     // `1/0` at lane 1 of 8 belongs at lane 6 afterwards (len - 1 - index).
     let tensor = with_point_at(8, 1, Fraction::infinity());
-    let reversed = tensor.reversed_lanes();
+    let reversed = reversed(&tensor);
     assert_eq!(reversed.fraction_at(6), Fraction::infinity());
     assert_eq!(reversed.fraction_at(1), Fraction::from(6));
     assert!(!reversed.all_finite());
 }
 
 #[test]
-fn reversed_lanes_is_its_own_inverse() {
+fn reverse_pick_is_its_own_inverse() {
     for tensor in [
         DenseTensor::from_integers(vec![7, -3, 0, 11]),
         with_point_at(6, 0, Fraction::nullity()),
@@ -50,7 +56,7 @@ fn reversed_lanes_is_its_own_inverse() {
         with_point_at(1, 0, Fraction::infinity()),
     ] {
         assert_eq!(
-            tensor.reversed_lanes().reversed_lanes(),
+            reversed(&reversed(&tensor)),
             tensor,
             "reversing twice must restore the tensor"
         );
@@ -58,7 +64,7 @@ fn reversed_lanes_is_its_own_inverse() {
 }
 
 #[test]
-fn reversed_lanes_keeps_a_rational_tensor_rational() {
+fn reverse_pick_keeps_a_rational_tensor_rational() {
     // Halves, so `is_pure_integer` is false and must stay false: the flag
     // describes the lanes, and reversing does not change what they are.
     let tensor = DenseTensor::from_fractions(
@@ -69,7 +75,7 @@ fn reversed_lanes_keeps_a_rational_tensor_rational() {
         vec![2],
     )
     .expect("halves build a dense tensor");
-    let reversed = tensor.reversed_lanes();
+    let reversed = reversed(&tensor);
     assert!(!reversed.is_pure_integer);
     assert_eq!(reversed.numerators.as_slice(), [3, 1]);
     assert_eq!(reversed.denominators.as_slice(), [2, 2]);

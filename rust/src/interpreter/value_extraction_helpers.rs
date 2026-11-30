@@ -52,7 +52,7 @@ pub(crate) fn value_as_string(val: &Value) -> Option<String> {
 }
 
 /// An operand that is not an integer, described for the message the caller
-/// raises. Not an `AjisaiError`: GET, TAKE, PUT, COLLECT and RANGE all raise
+/// raises. Not an `AjisaiError`: GET, SLICE, PUT, COLLECT and RANGE all raise
 /// `invalidInteger` for it, each with a message naming what the integer was
 /// for (an index, a count, a bound).
 #[derive(Debug, Clone)]
@@ -81,7 +81,7 @@ fn extract_integer_bigint(value: &Value) -> std::result::Result<BigInt, NotAnInt
 /// An integer operand read as a position or count in a Vector: any integer,
 /// with one outside `i64` clamped to the nearer end of it. No Vector is that
 /// long, so a clamped position is past the end exactly when the integer was,
-/// and GET, TAKE, DROP and PUT project it as `indexOutOfBounds` rather than
+/// and GET, SLICE and PUT project it as `indexOutOfBounds` rather than
 /// refusing an integer as `invalidInteger` for its size.
 pub(crate) fn extract_position_from_value(value: &Value) -> std::result::Result<i64, NotAnInteger> {
     let integer = extract_integer_bigint(value)?;

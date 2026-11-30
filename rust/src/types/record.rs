@@ -3,11 +3,17 @@
 //!
 //! A Record pairs a key sequence with a value sequence, position by position,
 //! and no key appears twice. Its observable structure is exactly that pair of
-//! sequences: `KEYS` and `VALUES` read them back in the order they were given,
+//! sequences: `ENTRIES` reads them back in the order they were given,
 //! and two Records are one value when their key sequences and their value
 //! sequences are equal (LANG.VALUES.DENOTATION). Nothing here remembers how a
 //! Record was built — `PUT` on an absent key appends, so a key's position is
 //! part of the value, but the operations that led to that position are not.
+//!
+//! A Record holds no NIL: an absence is the absence of the key
+//! (LANG.RECORDS.STRUCTURE). Every constructor here keeps that, so a pair
+//! whose value is NIL is left out, `PUT` of a NIL removes the key, and a
+//! mapped value that comes out NIL takes its key with it. `GET` of a key
+//! that is not there answers NIL(notFound), which is how presence is asked.
 //!
 //! No literal spells a Record; `RECORD` is the only constructor
 //! (`spec/grammar.json` is untouched by the domain), which is what keeps the
@@ -46,7 +52,8 @@ pub enum RecordBuildError {
 }
 
 impl RecordData {
-    /// Pair `keys` with `values` position by position.
+    /// Pair `keys` with `values` position by position, leaving out each
+    /// pair whose value is NIL.
     pub fn new(keys: Vec<Value>, values: Vec<Value>) -> Result<Self, RecordBuildError> {
         if keys.len() != values.len() {
             return Err(RecordBuildError::LengthMismatch {
@@ -62,6 +69,14 @@ impl RecordData {
                     second: position,
                 });
             }
+        }
+        if values.iter().any(Value::is_nil) {
+            let (keys, values) = keys
+                .into_iter()
+                .zip(values)
+                .filter(|(_, value)| !value.is_nil())
+                .unzip();
+            return Self::new(keys, values);
         }
         Ok(Self {
             keys,
@@ -99,10 +114,6 @@ impl RecordData {
         self.position(key).map(|position| &self.values[position])
     }
 
-    pub fn has(&self, key: &Value) -> bool {
-        self.position(key).is_some()
-    }
-
     /// The pairs, in order.
     pub fn entries(&self) -> impl Iterator<Item = (&Value, &Value)> {
         self.keys.iter().zip(self.values.iter())
@@ -110,8 +121,11 @@ impl RecordData {
 
     /// A copy with `key` set to `value`: replaced in place when the key is
     /// present, appended when it is not. A present key keeps the spelling it
-    /// has — a NIL key keeps its first reason.
+    /// has — a NIL key keeps its first reason. A NIL value removes the key.
     pub fn with(&self, key: Value, value: Value) -> Self {
+        if value.is_nil() {
+            return self.without(&key).unwrap_or_else(|| self.clone());
+        }
         let mut next = self.clone();
         match next.position(&key) {
             Some(position) => next.values[position] = value,
@@ -126,7 +140,7 @@ impl RecordData {
     }
 
     /// A copy without `key`, or `None` when the key is absent.
-    pub fn without(&self, key: &Value) -> Option<Self> {
+    fn without(&self, key: &Value) -> Option<Self> {
         let position = self.position(key)?;
         let mut keys = self.keys.clone();
         let mut values = self.values.clone();
@@ -163,13 +177,17 @@ impl RecordData {
         merged
     }
 
-    /// The same keys over `f` applied to each value.
+    /// The same keys over `f` applied to each value; a key whose value
+    /// comes out NIL is left out.
     pub fn map_values<E>(&self, mut f: impl FnMut(&Value) -> Result<Value, E>) -> Result<Self, E> {
         let values = self
             .values
             .iter()
             .map(&mut f)
             .collect::<Result<Vec<_>, E>>()?;
+        if values.iter().any(Value::is_nil) {
+            return Ok(Self::new(self.keys.clone(), values).expect("the keys are distinct"));
+        }
         Ok(Self {
             keys: self.keys.clone(),
             values,

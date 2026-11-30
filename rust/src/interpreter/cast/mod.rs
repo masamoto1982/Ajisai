@@ -404,7 +404,10 @@ mod tests {
     async fn test_chars_reverse_join() {
         let mut interp = Interpreter::new();
 
-        interp.execute("'hello' CHARS REVERSE JOIN").await.unwrap();
+        interp
+            .execute("'hello' CHARS [ NIL NIL -1 ] SLICE JOIN")
+            .await
+            .unwrap();
 
         if let Some(val) = interp.stack.last() {
             assert!(is_string_value(val));

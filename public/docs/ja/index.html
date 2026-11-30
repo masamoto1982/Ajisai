@@ -396,7 +396,7 @@
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 1 2 3 ] 5 TAKE</code></td>
+                                    <td><code>[ 1 2 3 ] [ 0 5 ] SLICE</code></td>
                                     <td><code>NIL</code></td>
                                     <td class="notes">あるだけより多く要求するのも「末尾を越えた位置」を指す同じ問いであり、<code>GET</code>と同じ答えになる(理由：indexOutOfBounds)。</td>
                                 </tr>
@@ -426,7 +426,7 @@
                             <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
                         </div>
                     </div>
-                    <p class="ref-note">1つの条件には1つの答えがあります。「末尾を越えた位置」は<code>GET</code>・<code>TAKE</code>・<code>PUT</code>のどれでも<code>NIL</code>であり、語彙全体で同じ扱いです。一方、整数ですらないカウントやインデックス(<code>[ 1 2 3 ] [ 'x' ] TAKE</code>)は今もエラーです——そちらは使い方が違うからです。</p>
+                    <p class="ref-note">1つの条件には1つの答えがあります。「末尾を越えた位置」は<code>GET</code>・<code>SLICE</code>・<code>PUT</code>のどれでも<code>NIL</code>であり、語彙全体で同じ扱いです。一方、整数ですらない境界やインデックス(<code>[ 1 2 3 ] [ 'x' NIL ] SLICE</code>)は今もエラーです——そちらは使い方が違うからです。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -1088,7 +1088,7 @@ FILTER</code></td>
                     </div>
                     <h3 id="name-inside-brackets"><code>[ ]</code>の中の名前は値ではなくSymbol</h3>
                     <p>束縛で戸惑いやすいのは、ここ1箇所だけです。自分のプログラムで詰まる前に、目を通しておいてください。ベクトルリテラルの中では、裸の名前はSymbol――何かが実行するまではデータ――を表し、参照されることはありません。束縛された名前も例外ではありません。したがって<code>3 'K' BIND</code>の後、<code>[ K ]</code>は<code>[ 3/1 ]</code>ではなく、Symbol<code>K</code>を保持する要素数1のベクトル<code>[ K ]</code>です。</p>
-                    <p>これが人を戸惑わせるのは、このリファレンスのイディオムが<code>0 GET</code>や<code>3 TAKE</code>のように書かれているため、自然な次の一手が<code>XS [ K ] TAKE</code>になってしまうからです。そしてこれは失敗します。SymbolはTAKEが期待する整数ではないからです。意図を表す2つの書き方があります。</p>
+                    <p>これが人を戸惑わせるのは、このリファレンスのイディオムが<code>0 GET</code>や<code>[ 0 3 ] SLICE</code>のように書かれているため、自然な次の一手が<code>XS [ 0 K ] SLICE</code>になってしまうからです。そしてこれは失敗します。SymbolはSLICEが期待する整数の境界ではないからです。意図を表す2つの書き方があります。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -1097,9 +1097,9 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>3 'K' BIND [ 1 2 3 4 5 ] K TAKE</code></td>
+                                    <td><code>3 'K' BIND [ 1 2 3 4 5 ] 0 K 2 COLLECT SLICE</code></td>
                                     <td><code>[ 1/1 2/1 3/1 ]</code></td>
-                                    <td class="notes">名前を裸のまま書く。個数やインデックスは単なる数でよいので、何も包む必要はない。</td>
+                                    <td class="notes">名前を裸のまま書き、境界を集める。<code>COLLECT</code>は値を読むので、境界は0と3になる。</td>
                                 </tr>
                                 <tr>
                                     <td><code>3 'K' BIND K 1 COLLECT</code></td>
@@ -1162,8 +1162,8 @@ FILTER</code></td>
 <p>すべてのワードの一覧は<a href="#word-index">組み込みワード</a>にあります。</p>
 <h3 id="dictionaries">辞書とワードの同一性</h3>
                     <h3>2つの階層: <code>Core</code>と<code>User</code></h3>
-                    <p>辞書には<strong>2つの階層</strong>があり、それがすべてです。<strong>Core</strong>は77個の正準なワードを保持し、封印されています。Coreの名前を再定義したり削除したりすることはできません。<strong>User</strong>は、<code>DEF</code>で定義したすべてを保持します。</p>
-                    <p>この77個のワードは、<strong>49語のSemantic Kernel</strong>と<strong>28語のStandardワード</strong>に分かれます。Kernelのワードは、ある種類の値を組み立てたり観察したりするものか、何かを行う唯一の明示的な方法であるものです。後者にはコードブロックの実行、NILからの回復、辞書の変更、出力が含まれます。Standardのワードは、<code>SUB</code>、<code>MIN</code>、<code>SORT</code>、<code>TRIM</code>のように、頻出する発想に1つの固定された名前と契約を与えます。この区分は、あるワードが設計の中のどこに位置するかを教えてくれるだけであり、それを使う方法には何も変えません。77個すべては同じ1つのフラットな辞書の中にある普通のCoreワードであり、平易な名前で参照でき、契約・例・エラー条件も同じです。各ワードの階層は<a href="#word-index">組み込みワード</a>の一覧と各頁の契約にあり、そのワードを調べたときにも表示されます。</p>
+                    <p>辞書には<strong>2つの階層</strong>があり、それがすべてです。<strong>Core</strong>は72個の正準なワードを保持し、封印されています。Coreの名前を再定義したり削除したりすることはできません。<strong>User</strong>は、<code>DEF</code>で定義したすべてを保持します。</p>
+                    <p>この72個のワードは、<strong>47語のSemantic Kernel</strong>と<strong>25語のStandardワード</strong>に分かれます。Kernelのワードは、ある種類の値を組み立てたり観察したりするものか、何かを行う唯一の明示的な方法であるものです。後者にはコードブロックの実行、NILからの回復、辞書の変更、出力が含まれます。Standardのワードは、<code>SUB</code>、<code>MIN</code>、<code>SORT</code>、<code>TRIM</code>のように、頻出する発想に1つの固定された名前と契約を与えます。この区分は、あるワードが設計の中のどこに位置するかを教えてくれるだけであり、それを使う方法には何も変えません。72個すべては同じ1つのフラットな辞書の中にある普通のCoreワードであり、平易な名前で参照でき、契約・例・エラー条件も同じです。各ワードの階層は<a href="#word-index">組み込みワード</a>の一覧と各頁の契約にあり、そのワードを調べたときにも表示されます。</p>
                     <h3 id="define"><code>DEF</code>で新しいワードを作る</h3>
                     <p>新しいワードは、コードブロックと名前から定義されます：<code>[ body ] 'NAME' DEF</code>。本体は、そのワードが呼ばれるたびに実行されます。</p>
                     <div class="sample">
@@ -1346,15 +1346,15 @@ FILTER</code></td>
                 
                 <h3 id="word-index">組み込みワード</h3>
 <!-- BEGIN generated word index (scripts/generate-word-reference.mjs; do not edit) -->
-<p>正準な語彙の全77語を族ごとにまとめたものです(<code>spec/words.json</code>から生成)。49語がSemantic Kernel、28語がStandardワードで、どれも平易な名前で参照できる普通のCoreワードです。階層は設計の中での位置を示すだけです(<a href="#dictionaries">辞書とワードの同一性</a>)。ワードを選ぶとその契約(構文・スタック効果・NIL方針・ERROR条件など)へ、頁名を選ぶとサンプル付きの解説へ移ります。</p>
+<p>正準な語彙の全72語を族ごとにまとめたものです(<code>spec/words.json</code>から生成)。47語がSemantic Kernel、25語がStandardワードで、どれも平易な名前で参照できる普通のCoreワードです。階層は設計の中での位置を示すだけです(<a href="#dictionaries">辞書とワードの同一性</a>)。ワードを選ぶとその契約(構文・スタック効果・NIL方針・ERROR条件など)へ、頁名を選ぶとサンプル付きの解説へ移ります。</p>
 <div class="ref-table-wrap word-jump">
 <table class="ref-table">
 <thead><tr><th>族</th><th>ワード</th><th>解説の頁</th></tr></thead>
 <tbody>
 <tr><td class="notes">論理と順序(真理順序)</td><td><a href="#word-TRUE"><code>TRUE</code></a> <a href="#word-FALSE"><code>FALSE</code></a> <a href="#word-AND"><code>AND</code></a> <a href="#word-NOT"><code>NOT</code></a> <a href="#word-SELECT"><code>SELECT</code></a> <a href="#word-EQ"><code>EQ</code></a> <a href="#word-LT"><code>LT</code></a> <a href="#word-GT"><code>GT</code></a> <a href="#word-MIN"><code>MIN</code></a> <a href="#word-MAX"><code>MAX</code></a></td><td class="notes"><a href="#operators">2.4.2.1 論理・比較・算術</a></td></tr>
 <tr><td class="notes">厳密な算術(知識順序)</td><td><a href="#word-RECONCILE"><code>RECONCILE</code></a> <a href="#word-ADD"><code>ADD</code></a> <a href="#word-SUB"><code>SUB</code></a> <a href="#word-MUL"><code>MUL</code></a> <a href="#word-DIV"><code>DIV</code></a> <a href="#word-FLOOR"><code>FLOOR</code></a> <a href="#word-ROUND"><code>ROUND</code></a> <a href="#word-SQRT"><code>SQRT</code></a> <a href="#word-POW"><code>POW</code></a> <a href="#word-GCD"><code>GCD</code></a> <a href="#word-RATIO"><code>RATIO</code></a></td><td class="notes"><a href="#operators">2.4.2.1 論理・比較・算術</a></td></tr>
-<tr><td class="notes">ベクトル</td><td><a href="#word-GET"><code>GET</code></a> <a href="#word-LENGTH"><code>LENGTH</code></a> <a href="#word-TAKE"><code>TAKE</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-CONCAT"><code>CONCAT</code></a> <a href="#word-REVERSE"><code>REVERSE</code></a> <a href="#word-COLLECT"><code>COLLECT</code></a> <a href="#word-RANGE"><code>RANGE</code></a> <a href="#word-FILL"><code>FILL</code></a> <a href="#word-SHAPE"><code>SHAPE</code></a> <a href="#word-RESHAPE"><code>RESHAPE</code></a> <a href="#word-FLATTEN"><code>FLATTEN</code></a> <a href="#word-DEPTH"><code>DEPTH</code></a> <a href="#word-SORT"><code>SORT</code></a> <a href="#word-ORDER"><code>ORDER</code></a> <a href="#word-UNIQUE"><code>UNIQUE</code></a> <a href="#word-ZIP"><code>ZIP</code></a> <a href="#word-PUT"><code>PUT</code></a> <a href="#word-BSEARCH"><code>BSEARCH</code></a></td><td class="notes"><a href="#vector-ops">2.4.2.2 ベクトル操作</a></td></tr>
-<tr><td class="notes">Record</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-KEYS"><code>KEYS</code></a> <a href="#word-VALUES"><code>VALUES</code></a> <a href="#word-WITHOUT"><code>WITHOUT</code></a> <a href="#word-HAS_3f"><code>HAS?</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 キーによる対応</a></td></tr>
+<tr><td class="notes">ベクトル</td><td><a href="#word-GET"><code>GET</code></a> <a href="#word-LENGTH"><code>LENGTH</code></a> <a href="#word-SLICE"><code>SLICE</code></a> <a href="#word-CONCAT"><code>CONCAT</code></a> <a href="#word-COLLECT"><code>COLLECT</code></a> <a href="#word-RANGE"><code>RANGE</code></a> <a href="#word-FILL"><code>FILL</code></a> <a href="#word-SHAPE"><code>SHAPE</code></a> <a href="#word-RESHAPE"><code>RESHAPE</code></a> <a href="#word-FLATTEN"><code>FLATTEN</code></a> <a href="#word-DEPTH"><code>DEPTH</code></a> <a href="#word-SORT"><code>SORT</code></a> <a href="#word-ORDER"><code>ORDER</code></a> <a href="#word-UNIQUE"><code>UNIQUE</code></a> <a href="#word-ZIP"><code>ZIP</code></a> <a href="#word-PUT"><code>PUT</code></a> <a href="#word-BSEARCH"><code>BSEARCH</code></a></td><td class="notes"><a href="#vector-ops">2.4.2.2 ベクトル操作</a></td></tr>
+<tr><td class="notes">Record</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-ENTRIES"><code>ENTRIES</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 キーによる対応</a></td></tr>
 <tr><td class="notes">反復</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
 <tr><td class="notes">文字列</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a> <a href="#word-FORMAT"><code>FORMAT</code></a> <a href="#word-JSON-DECODE"><code>JSON-DECODE</code></a> <a href="#word-JSON-ENCODE"><code>JSON-ENCODE</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 文字列操作</a></td></tr>
 <tr><td class="notes">制御</td><td><a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
@@ -2330,9 +2330,9 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 1 2 3 ] REVERSE</code></td>
+                                    <td><code>[ 1 2 3 ] [ NIL NIL -1 ] SLICE</code></td>
                                     <td><code>[ 3/1 2/1 1/1 ]</code></td>
-                                    <td class="notes">要素の順序を逆にする。</td>
+                                    <td class="notes">要素の順序を逆にする。両端を開き、1つずつ下りながら歩く。</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -2387,14 +2387,14 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 1 2 3 4 5 ] 3 TAKE</code></td>
+                                    <td><code>[ 1 2 3 4 5 ] [ 0 3 ] SLICE</code></td>
                                     <td><code>[ 1/1 2/1 3/1 ]</code></td>
-                                    <td class="notes">最初のN個の要素を残す。</td>
+                                    <td class="notes">位置0から3の手前までの要素、つまり最初の3つを残す。</td>
                                 </tr>
                                 <tr>
-                                    <td><code>[ 1 2 3 4 5 ] -2 TAKE</code></td>
+                                    <td><code>[ 1 2 3 4 5 ] [ -2 NIL ] SLICE</code></td>
                                     <td><code>[ 4/1 5/1 ]</code></td>
-                                    <td class="notes">負の個数は末尾から取る。</td>
+                                    <td class="notes">負の境界は末尾から数え、NILは端を開く。つまり最後の2つ。</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -2422,7 +2422,7 @@ FILTER</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
                         </div>
                     </div>
-                    <p class="ref-note">さらなる構造系のワード：<code>TAKE</code> <code>DROP</code> <code>REVERSE</code> <code>COLLECT</code> <code>FILL</code> <code>PUT</code>。インデックス指定の代わりに検索するには、昇順のベクトルなら<code>BSEARCH</code>（<code>[ 1 3 5 7 ] [ 5 ] BSEARCH</code>は<code>[ 2/1 ]</code>——二分探索。区間を半分にし続ける反復は自分では書けない）を使います。<code>BSEARCH</code>は昇順でないベクトルを受けるとエラーにします。</p>
+                    <p class="ref-note">さらなる構造系のワード：<code>SLICE</code>(先頭・末尾・飛び飛び・逆順) <code>COLLECT</code> <code>FILL</code> <code>PUT</code>。インデックス指定の代わりに検索するには、昇順のベクトルなら<code>BSEARCH</code>（<code>[ 1 3 5 7 ] [ 5 ] BSEARCH</code>は<code>[ 2/1 ]</code>——二分探索。区間を半分にし続ける反復は自分では書けない）を使います。<code>BSEARCH</code>は昇順でないベクトルを受けるとエラーにします。</p>
 
                     <h3 id="ordering">順序付け、計数、形状</h3>
                     <p>ベクトル全体を一度に見る必要がある操作は、6つのワードでカバーされます。そのそれぞれは、他の語彙だけを使って書き下すこともできますが、書き下すと漸近的に高いコストがかかります。それだけが、これらがワードとして存在する理由です。</p>
@@ -2434,7 +2434,7 @@ FILTER</code></td>
                             <tbody>
                                 <tr><td><code>ORDER</code></td><td><code>[ 30 10 20 ] ORDER</code></td><td class="notes"><code>[ 1/1 2/1 0/1 ]</code> — 昇順の位置。同点は元の位置のまま残る</td></tr>
                                 <tr><td><code>UNIQUE</code></td><td><code>[ 'b' 'a' 'b' ] UNIQUE</code></td><td class="notes"><code>[ 'b' 'a' ]</code> — 重複のない値。最初の出現順</td></tr>
-                                <tr><td><code>TALLY</code></td><td><code>[ 'b' 'a' 'b' ] TALLY</code></td><td class="notes"><code>[ 'b' 'a' ] [ 2/1 1/1 ] RECORD</code> — 要素ごとの件数を<a href="#records">Record</a>で返す。キーは<code>UNIQUE</code>の並び、<code>VALUES</code>を取れば件数だけのベクトル</td></tr>
+                                <tr><td><code>TALLY</code></td><td><code>[ 'b' 'a' 'b' ] TALLY</code></td><td class="notes"><code>[ 'b' 'a' ] [ 2/1 1/1 ] RECORD</code> — 要素ごとの件数を<a href="#records">Record</a>で返す。キーは<code>UNIQUE</code>の並び、<code>ENTRIES 1 GET</code>を取れば件数だけのベクトル</td></tr>
                                 <tr><td><code>ZIP</code></td><td><code>[ [ 1 2 ] [ 3 4 ] ] ZIP</code></td><td class="notes"><code>[ [ 1/1 3/1 ] [ 2/1 4/1 ] ]</code> — 位置ごとの束ね直し。これは転置でもある</td></tr>
                                 <tr><td><code>PUT</code></td><td><code>[ 1 2 3 ] 1 9 PUT</code></td><td class="notes"><code>[ 1/1 9/1 3/1 ]</code> — 1つの位置を置き換える。負のインデックスは末尾から数える</td></tr>
                                 <tr><td><code>GROUP</code></td><td><code>[ 'a' 'b' 'a' ] [ 1 2 3 ] GROUP</code></td><td class="notes"><code>[ 'a' 'b' ] [ [ 1/1 3/1 ] [ 2/1 ] ] RECORD</code> — キーごとに束ねた値を<a href="#records">Record</a>で返す。キーは<code>UNIQUE</code>の順序に従い、<code>'a' GET</code>で1つの組を取り出せる</td></tr>
@@ -2465,7 +2465,7 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 18 13 1 1 13 2 ] ORDER 3 TAKE 'P' BIND<br>[ 'f' 'e' 'd' 'c' 'b' 'a' ] P GET</code></td>
+                                    <td><code>[ 18 13 1 1 13 2 ] ORDER [ 0 3 ] SLICE 'P' BIND<br>[ 'f' 'e' 'd' 'c' 'b' 'a' ] P GET</code></td>
                                     <td><code>[ 'd' 'c' 'a' ]</code></td>
                                     <td class="notes">最小の3つの距離に対応するラベル。同点は元の位置で解決される。</td>
                                 </tr>
@@ -2482,7 +2482,7 @@ FILTER</code></td>
 <h3 id="family-collection">契約: ベクトル</h3>
 <div class="word-entry" id="word-GET">
 <h4><code>GET</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>コンテナを読む。ベクトルならインデックスの位置の要素、Recordならキーの下の値。<code>[ 10 20 30 ] 1 GET</code>は<code>20</code>、<code>R 'x' GET</code>はRが<code>'x'</code>の下に持つもの。負のインデックスは末尾から数える。キーは葉なので、インデックスやキーのベクトルは、名指した順の答えのベクトルへ持ち上がる。<code>[ 10 20 30 ] [ 2 0 ] GET</code>は<code>[ 30 10 ]</code>で、並べ替えや収集が1回の呼び出しで済む。読むベクトルと同じ長さの真偽値のベクトルはマスクで、FILTERが述語のTRUEの要素を残すのと同じく、TRUEの要素を順に残す。<code>[ 10 20 30 ] [ TRUE FALSE TRUE ] GET</code>は<code>[ 10 30 ]</code>、マスクの中のNILは何も残さず、長さの違うマスクは<code>shapeMismatch</code>で、列の表に対する<code>T [ M GET ] MAP</code>はMが示す行を残す。真偽値を含まずNILだけのベクトルは今までどおり持ち上がる。同じ理由で、それ自体がベクトル・Record・NILであるRecordのキーはGETでは指せない。<code>KEYS</code>と<code>VALUES</code>を通し、各キーをEQで丸ごと比べて読む。何も指さないものは形は正しいが答えのない問いなので、エラーではなくその場で投影する。両端を越えたインデックスはNIL(indexOutOfBounds)、Recordが持たないキーはNIL(notFound)で、<code>[ 10 20 30 ] [ 0 9 ] GET</code>は<code>[ 10/1 NIL ]</code>。HAS?は存在だけを問うので、格納されたNILとキーの不在を区別できる。書き込み側はPUT。第1オペランドがベクトルでもRecordでもなければERROR(<code>nonContainer</code>)、整数でないインデックスは<code>invalidInteger</code>。</p>
+<p>コンテナを読む。ベクトルならインデックスの位置の要素、Recordならキーの下の値。<code>[ 10 20 30 ] 1 GET</code>は<code>20</code>、<code>R 'x' GET</code>はRが<code>'x'</code>の下に持つもの。負のインデックスは末尾から数える。キーは葉なので、インデックスやキーのベクトルは、名指した順の答えのベクトルへ持ち上がる。<code>[ 10 20 30 ] [ 2 0 ] GET</code>は<code>[ 30 10 ]</code>で、並べ替えや収集が1回の呼び出しで済む。読むベクトルと同じ長さの真偽値のベクトルはマスクで、FILTERが述語のTRUEの要素を残すのと同じく、TRUEの要素を順に残す。<code>[ 10 20 30 ] [ TRUE FALSE TRUE ] GET</code>は<code>[ 10 30 ]</code>、マスクの中のNILは何も残さず、長さの違うマスクは<code>shapeMismatch</code>で、列の表に対する<code>T [ M GET ] MAP</code>はMが示す行を残す。真偽値を含まずNILだけのベクトルは今までどおり持ち上がる。同じ理由で、それ自体がベクトル・Record・NILであるRecordのキーはGETでは指せない。<code>ENTRIES</code>を通し、各キーをEQで丸ごと比べて読む。何も指さないものは形は正しいが答えのない問いなので、エラーではなくその場で投影する。両端を越えたインデックスはNIL(indexOutOfBounds)、Recordが持たないキーはNIL(notFound)で、<code>[ 10 20 30 ] [ 0 9 ] GET</code>は<code>[ 10/1 NIL ]</code>。RecordはNILを持たない(LANG.RECORDS.STRUCTURE)ので、<code>R 'x' GET NIL? NOT</code>はRが<code>'x'</code>を持つかどうかである。書き込み側はPUT。第1オペランドがベクトルでもRecordでもなければERROR(<code>nonContainer</code>)、整数でないインデックスは<code>invalidInteger</code>。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>[ 10 20 30 ] 1 GET</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ container ] [ key ] -&gt; [ value ]</span></dd>
@@ -2514,31 +2514,14 @@ FILTER</code></td>
 <dt>条項</dt><dd><code>LANG.VALUES.VECTOR</code>, <code>LANG.MACHINE.LIMITS</code></dd>
 </dl>
 </div>
-<div class="word-entry" id="word-TAKE">
-<h4><code>TAKE</code> <span class="word-tier">Standard · namedPattern</span></h4>
-<p>ベクトルの先頭N個、または末尾の-N個を取る。<code>[ 1 2 3 ] 2 TAKE</code>は<code>[ 1 2 ]</code>、<code>[ 1 2 3 ] -2 TAKE</code>は<code>[ 2 3 ]</code>。ベクトルより大きい個数はNIL(indexOutOfBounds)を投影する。あるより多くを求めるのは末尾を越えた位置を名指すことで、それは<code>GET</code>が末尾を越えて答える問いと同じであり、同じように答えられる。うまくいかなかった整ったデータであって、誤ったプログラムではない(LANG.FAILURE.PROJECT)。したがって<code>[ 1 2 3 ] 9 TAKE</code>はNILで、別の答えが欲しい呼び出し側はそれを書く。<code>[ 1 2 3 ] 9 TAKE 'S' BIND [ 1 2 3 ] S S NIL? SELECT</code>は代わりにベクトル全体を答える。そもそも整数でない個数は今も<code>invalidInteger</code>。それはプログラムの誤りだからである。</p>
+<div class="word-entry" id="word-SLICE">
+<h4><code>SLICE</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>ベクトルの一部を位置で取る。<code>V [ start end ] SLICE</code>は<code>start</code>から<code>end</code>の手前までの要素、<code>V [ start end step ] SLICE</code>はその<code>step</code>個ごと。負の境界は末尾から数え、NILの境界はSQLの上限のない範囲の端と同じく開いた端である。<code>[ 1 2 3 4 5 ]</code>に対して、<code>[ 1 2 3 4 5 ] [ 0 2 ] SLICE</code>は<code>[ 1 2 ]</code>(先頭の2つ)、<code>[ 1 2 3 4 5 ] [ -2 NIL ] SLICE</code>は<code>[ 4 5 ]</code>(末尾の2つ)、<code>[ 1 2 3 4 5 ] [ 2 NIL ] SLICE</code>は<code>[ 3 4 5 ]</code>(先頭の2つ以外)、<code>[ 1 2 3 4 5 ] [ 0 -2 ] SLICE</code>は<code>[ 1 2 3 ]</code>(末尾の2つ以外)、<code>[ 1 2 3 4 5 ] [ 0 NIL 2 ] SLICE</code>は<code>[ 1 3 5 ]</code>、<code>[ 1 2 3 4 5 ] [ NIL NIL -1 ] SLICE</code>は<code>[ 5 4 3 2 1 ]</code>で、逆順のベクトルになる。負の歩幅は<code>start</code>から<code>end</code>へ下りながら歩き、このとき始点は要素を名指さなければならず、開いた終点は先頭の手前まで進む。切り出すのは最も外側の軸だけで、<code>[ [ 1 2 ] 3 ] [ NIL NIL -1 ] SLICE</code>は<code>[ 3 [ 1 2 ] ]</code>。両端を越えた境界は、<code>GET</code>が末尾を越えて答えるのと同じくNIL(indexOutOfBounds)を投影する(LANG.FAILURE.PROJECT)。<code>[ 1 2 3 ] [ 0 9 ] SLICE</code>はNIL。2つか3つの整数またはNILのベクトルでない境界や、0の歩幅は<code>invalidInteger</code>。それはプログラムの誤りだからである。第1オペランドがベクトルでなければ<code>nonVector</code>。</p>
 <dl class="word-contract">
-<dt>構文</dt><dd><code>[ 1 2 3 4 5 ] 3 TAKE</code></dd>
-<dt>スタック効果</dt><dd><span class="notation">[ vec ] [ n ] -&gt; [ prefix ]</span></dd>
+<dt>構文</dt><dd><code>[ 1 2 3 4 5 ] [ 1 4 ] SLICE</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ vec ] [ bounds ] -&gt; [ part ]</span></dd>
 <dt>スタック</dt><dd>入力 2 → 出力 1</dd>
-<dt>オペランド</dt><dd><code>data</code>, <code>leaf</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL方針</dt><dd><code>passthroughThenProject</code>; 投影: <code>indexOutOfBounds</code> → <code>indexOutOfBounds</code></dd>
-<dt>部分性</dt><dd><code>projecting</code></dd>
-<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>作用</dt><dd>なし</dd>
-<dt>ERROR条件</dt><dd><code>nonVector</code>, <code>invalidInteger</code></dd>
-<dt>条項</dt><dd><code>LANG.VALUES.VECTOR</code>, <code>LANG.COLLECTIONS.LIFT</code>, <code>LANG.MACHINE.LIMITS</code>, <code>LANG.FAILURE.PROJECT</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-DROP">
-<h4><code>DROP</code> <span class="word-tier">Standard · namedPattern</span></h4>
-<p>ベクトルの先頭N個、または末尾の-N個を落として残りを答える。TAKEの対になるワードで、<code>[ 1 2 3 4 5 ] 2 DROP</code>は<code>[ 3 4 5 ]</code>、<code>[ 1 2 3 4 5 ] -2 DROP</code>は<code>[ 1 2 3 ]</code>。したがって<code>[ n ] TAKE</code>と<code>[ n ] DROP</code>は1つのベクトルを2つに分け、<code>CONCAT</code>で元に戻せる。ベクトルより大きい個数はTAKEと同じくNIL(indexOutOfBounds)を投影する。末尾を越えた位置を名指しており、うまくいかなかった整ったデータだからである(LANG.FAILURE.PROJECT)。そもそも整数でない個数は今も<code>invalidInteger</code>。それはプログラムの誤りだからである。</p>
-<dl class="word-contract">
-<dt>構文</dt><dd><code>[ 1 2 3 4 5 ] 2 DROP</code></dd>
-<dt>スタック効果</dt><dd><span class="notation">[ vec ] [ n ] -&gt; [ rest ]</span></dd>
-<dt>スタック</dt><dd>入力 2 → 出力 1</dd>
-<dt>オペランド</dt><dd><code>data</code>, <code>leaf</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>オペランド</dt><dd><code>data</code>, <code>data</code> (LANG.FAILURE.PASSTHROUGH)</dd>
 <dt>NIL方針</dt><dd><code>passthroughThenProject</code>; 投影: <code>indexOutOfBounds</code> → <code>indexOutOfBounds</code></dd>
 <dt>部分性</dt><dd><code>projecting</code></dd>
 <dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
@@ -2556,23 +2539,6 @@ FILTER</code></td>
 <dt>スタック効果</dt><dd><span class="notation">[ a ] [ b ] -&gt; [ a ++ b ]</span></dd>
 <dt>スタック</dt><dd>入力 2 → 出力 1</dd>
 <dt>オペランド</dt><dd><code>data</code>, <code>data</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL方針</dt><dd><code>passthrough</code>; 投影: なし</dd>
-<dt>部分性</dt><dd><code>total</code></dd>
-<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>作用</dt><dd>なし</dd>
-<dt>ERROR条件</dt><dd><code>nonVector</code></dd>
-<dt>条項</dt><dd><code>LANG.VALUES.VECTOR</code>, <code>LANG.MACHINE.LIMITS</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-REVERSE">
-<h4><code>REVERSE</code> <span class="word-tier">Standard · namedPattern</span></h4>
-<p>ベクトルの要素を逆の順序にしたもの。<code>[ 1 2 3 ] REVERSE</code>は<code>[ 3 2 1 ]</code>。逆にするのは最も外側の軸だけで、<code>[ [ 1 2 ] 3 ] REVERSE</code>は<code>[ 3 [ 1 2 ] ]</code>。ベクトルでないものは<code>nonVector</code>。</p>
-<dl class="word-contract">
-<dt>構文</dt><dd><code>[ 1 2 3 ] REVERSE</code></dd>
-<dt>スタック効果</dt><dd><span class="notation">[ vec ] -&gt; [ reversed ]</span></dd>
-<dt>スタック</dt><dd>入力 1 → 出力 1</dd>
-<dt>オペランド</dt><dd><code>data</code> (LANG.FAILURE.PASSTHROUGH)</dd>
 <dt>NIL方針</dt><dd><code>passthrough</code>; 投影: なし</dd>
 <dt>部分性</dt><dd><code>total</code></dd>
 <dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
@@ -2700,7 +2666,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-SORT">
 <h4><code>SORT</code> <span class="word-tier">Standard · operational</span></h4>
-<p>ベクトルを昇順に並べた複製(LANG.VALUES.ORDER)。<code>[ 3 1 2 ] SORT</code>は<code>[ 1 2 3 ]</code>、<code>[ 'b' 'B' 'a' ] SORT</code>は<code>[ 'B' 'a' 'b' ]</code>。数は無理数を含めて厳密に、文字列はUnicodeスカラー値で順序づけられる。NILはすべて、存在する要素のすべての後ろに、元の順序のまま置かれる。SQLのORDER BYがNULLS LASTで並べるのと同じである。<code>[ 3 NIL 1 ] SORT</code>は<code>[ 1 3 NIL ]</code>で、何も捨てられない。<code>SORT REVERSE</code>はNILを先頭に置いた降順になる。順序を持たない0の上の点(<code>1/0</code>または<code>0/0</code>)を含むベクトルには整列した形がなく、NIL(domainMiss)を投影する(LANG.VALUES.EXACT)。数・文字列・NILのどれでもない要素や、数と文字列が混在するものは<code>nonNumeric</code>で、ベクトルでないものは<code>nonVector</code>。並べ替えの置換を答えるのはORDER。</p>
+<p>ベクトルを昇順に並べた複製(LANG.VALUES.ORDER)。<code>[ 3 1 2 ] SORT</code>は<code>[ 1 2 3 ]</code>、<code>[ 'b' 'B' 'a' ] SORT</code>は<code>[ 'B' 'a' 'b' ]</code>。数は無理数を含めて厳密に、文字列はUnicodeスカラー値で順序づけられる。NILはすべて、存在する要素のすべての後ろに、元の順序のまま置かれる。SQLのORDER BYがNULLS LASTで並べるのと同じである。<code>[ 3 NIL 1 ] SORT</code>は<code>[ 1 3 NIL ]</code>で、何も捨てられない。<code>SORT [ NIL NIL -1 ] SLICE</code>はNILを先頭に置いた降順になる。順序を持たない0の上の点(<code>1/0</code>または<code>0/0</code>)を含むベクトルには整列した形がなく、NIL(domainMiss)を投影する(LANG.VALUES.EXACT)。数・文字列・NILのどれでもない要素や、数と文字列が混在するものは<code>nonNumeric</code>で、ベクトルでないものは<code>nonVector</code>。並べ替えの置換を答えるのはORDER。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>[ 3 1 2 ] SORT</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ vec ] -&gt; [ sorted ]</span></dd>
@@ -2768,7 +2734,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-PUT">
 <h4><code>PUT</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>コンテナに書く。ベクトルならインデックスの要素を置き換えた複製、Recordならキーを設定した複製。<code>[ 1 2 3 ] 1 9 PUT</code>は<code>[ 1 9 3 ]</code>、<code>R 'z' 3 PUT</code>は<code>'z'</code>を3にしたR。Recordにすでにあるキーは位置を保って新しい値を取り、ないキーは末尾に足されるので、キーの順序はキーが加わった順を記録する。ベクトルの位置はその長さで決まっているので、両端を越えたインデックスはどの枠も名指さず、GETと同じくNIL(indexOutOfBounds)を投影する。呼び出し側が保ちたかったベクトルは、自分で書いたそのベクトルである。値は運ばれるだけなのでNIL(格納された不在)を含め何でもよい。どちらのオペランドも変更されない。コンテナは値だからである。読み取り側はGET。第1オペランドがベクトルでもRecordでもなければERROR(<code>nonContainer</code>)、整数でないインデックスは<code>invalidInteger</code>。</p>
+<p>コンテナに書く。ベクトルならインデックスの要素を置き換えた複製、Recordならキーを設定した複製。<code>[ 1 2 3 ] 1 9 PUT</code>は<code>[ 1 9 3 ]</code>、<code>R 'z' 3 PUT</code>は<code>'z'</code>を3にしたR。Recordにすでにあるキーは位置を保って新しい値を取り、ないキーは末尾に足されるので、キーの順序はキーが加わった順を記録する。ベクトルの位置はその長さで決まっているので、両端を越えたインデックスはどの枠も名指さず、GETと同じくNIL(indexOutOfBounds)を投影する。呼び出し側が保ちたかったベクトルは、自分で書いたそのベクトルである。値は運ばれるだけなので何でもよい。ただしRecordはNILを持たないので、キーの下にNILを置くとそのキーを取り除き、キーがなければ何もしない(LANG.RECORDS.STRUCTURE)。<code>R 'z' NIL PUT</code>は<code>'z'</code>を除いたR。どちらのオペランドも変更されない。コンテナは値だからである。読み取り側はGET。第1オペランドがベクトルでもRecordでもなければERROR(<code>nonContainer</code>)、整数でないインデックスは<code>invalidInteger</code>。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>[ 1 2 3 ] 1 9 PUT</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ container ] [ key ] [ value ] -&gt; [ container ]</span></dd>
@@ -2847,12 +2813,11 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr><td><code>RECORD</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD</code></td><td class="notes"><code>[ 'x' 'y' ] [ 1/1 2/1 ] RECORD</code> — キー列と値列を位置で対応付ける。長さが違えばエラー、同じキーが2回あれば<code>duplicateKey</code>のエラー(後勝ちで黙って捨てない)</td></tr>
-                                <tr><td><code>KEYS</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD KEYS</code></td><td class="notes"><code>[ 'x' 'y' ]</code> — キー列。与えた順序のまま</td></tr>
-                                <tr><td><code>VALUES</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD VALUES</code></td><td class="notes"><code>[ 1/1 2/1 ]</code> — 値列。<code>KEYS</code>と位置が揃う。ここから先はベクトルの語彙がそのまま使える</td></tr>
+                                <tr><td><code>ENTRIES</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD ENTRIES</code></td><td class="notes"><code>[ [ 'x' 'y' ] [ 1/1 2/1 ] ]</code> — 与えた順序のままのキー列と、それと位置が揃う値列。<code>0 GET</code>と<code>1 GET</code>でそれぞれを取る。ここから先はベクトルの語彙がそのまま使える</td></tr>
                                 <tr><td><code>GET</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD 'y' GET</code></td><td class="notes"><code>2/1</code> — キーの下の値。ベクトルを位置で読む<code>GET</code>が、Recordはキーで読む。ないキーは<code>NIL</code>(<code>notFound</code>)</td></tr>
                                 <tr><td><code>PUT</code></td><td><code>[ 'x' ] [ 1 ] RECORD 'y' 2 PUT</code></td><td class="notes"><code>[ 'x' 'y' ] [ 1/1 2/1 ] RECORD</code> — 1つのキーに値を与えた新しいRecord(ベクトルの位置を書き換える<code>PUT</code>と同じワード)。既にあるキーは位置を動かさず値だけ替わり、ないキーは末尾に足される</td></tr>
-                                <tr><td><code>WITHOUT</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD 'x' WITHOUT</code></td><td class="notes"><code>[ 'y' ] [ 2/1 ] RECORD</code> — 1つのキーを除いた新しいRecord。ないキーを除こうとすると<code>NIL</code>(<code>notFound</code>)</td></tr>
-                                <tr><td><code>HAS?</code></td><td><code>[ 'x' ] [ 1 ] RECORD 'x' HAS?</code></td><td class="notes"><code>TRUE</code> — キーがあるかどうか。値を読まずに答えるので、「キーがない」と「値が<code>NIL</code>」を区別できる</td></tr>
+                                <tr><td>NILの<code>PUT</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD 'x' NIL PUT</code></td><td class="notes"><code>[ 'y' ] [ 2/1 ] RECORD</code> — RecordはNILを持たないので、NILを置くとキーが除かれる。ないキーを除こうとしても何も変わらない</td></tr>
+                                <tr><td><code>GET</code> <code>NIL?</code></td><td><code>[ 'x' ] [ 1 ] RECORD 'x' GET NIL? NOT</code></td><td class="notes"><code>TRUE</code> — キーがあるかどうか。Recordは<code>NIL</code>を持たないので、「値が<code>NIL</code>」と「キーがない」は同じ答えになる</td></tr>
                                 <tr><td><code>MERGE</code></td><td><code>[ 'x' 'y' ] [ 1 2 ] RECORD [ 'y' 'z' ] [ 9 3 ] RECORD MERGE</code></td><td class="notes"><code>[ 'x' 'y' 'z' ] [ 1/1 9/1 3/1 ] RECORD</code> — 2つのRecordの合併。同じキーは右が勝ち、左の順序を保ち、右にしかないキーは末尾に足される。既定値に上書きを重ねる形</td></tr>
                             </tbody>
                         </table>
@@ -2884,7 +2849,7 @@ FILTER</code></td>
                         </div>
                     </div>
                     <h3 id="record-lifting">要素ごとに働くワードが値の側へ持ち上がる</h3>
-                    <p>要素ごとに働くワード——<a href="#arithmetic">算術</a>、<a href="#comparison">比較</a>(<code>LT</code>と<code>GT</code>。<code>EQ</code>はオペランド全体を比べ、持ち上がりません)、論理、そして<code>NOT</code>・<code>UPPER</code>・<code>CHARS</code>のようなテキストのワード——は、Recordの値に対して働きます。数やベクトルをRecordと組み合わせると、キーはそのままで、値のそれぞれに演算が及びます。2つのRecord同士は<strong>キー列が等しいときだけ</strong>値ごとに組み合わさり、違えば<code>shapeMismatch</code>のエラーです。ベクトルを全体として読むワード——<code>LENGTH</code>、<code>MAP</code>、<code>FOLD</code>など——は、Recordを受け取るとそのワード自身のオペランドエラーを起こします。Recordをベクトルとして扱いたいなら<code>VALUES</code>で明示的に渡ってください。</p>
+                    <p>要素ごとに働くワード——<a href="#arithmetic">算術</a>、<a href="#comparison">比較</a>(<code>LT</code>と<code>GT</code>。<code>EQ</code>はオペランド全体を比べ、持ち上がりません)、論理、そして<code>NOT</code>・<code>UPPER</code>・<code>CHARS</code>のようなテキストのワード——は、Recordの値に対して働きます。数やベクトルをRecordと組み合わせると、キーはそのままで、値のそれぞれに演算が及びます。2つのRecord同士は<strong>キー列が等しいときだけ</strong>値ごとに組み合わさり、違えば<code>shapeMismatch</code>のエラーです。ベクトルを全体として読むワード——<code>LENGTH</code>、<code>MAP</code>、<code>FOLD</code>など——は、Recordを受け取るとそのワード自身のオペランドエラーを起こします。Recordをベクトルとして扱いたいなら<code>ENTRIES</code>で明示的に渡ってください。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -2915,7 +2880,7 @@ FILTER</code></td>
                         </div>
                     </div>
                     <h3 id="record-recovery">ないキーの扱い</h3>
-                    <p>ないキーを<code>GET</code>で読むのは、形は正しいが答えのない問いです。ですからエラーではなく、理由<code>notFound</code>を持つ<code>NIL</code>が返り、<a href="#recovery">回復の書き方</a>がそのまま効きます。存在そのものを問いたいときは<code>HAS?</code>を使ってください。<code>WITHOUT</code>も同じ規律で、ないキーを除こうとすると<code>NIL</code>を返します。<code>GET</code>・<code>TAKE</code>・<code>PUT</code>が範囲外の位置を投影するのと同じで、綴り間違いが黙って通ることはありません。</p>
+                    <p>ないキーを<code>GET</code>で読むのは、形は正しいが答えのない問いです。ですからエラーではなく、理由<code>notFound</code>を持つ<code>NIL</code>が返り、<a href="#recovery">回復の書き方</a>がそのまま効きます。RecordはNILを持たないので、存在そのものは<code>R 'x' GET NIL? NOT</code>で問えます。<code>GET</code>・<code>SLICE</code>・<code>PUT</code>が範囲外の位置を投影するのと同じで、綴り間違いが黙って通ることはありません。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -2940,13 +2905,13 @@ FILTER</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
                         </div>
                     </div>
-                    <p class="ref-note"><a href="#ordering"><code>TALLY</code>と<code>GROUP</code></a>はRecordを返します。<code>TALLY</code>は「要素→件数」、<code>GROUP</code>は「キー→そのキーの値のベクトル」で、どちらもキーは最初の出現順です。<code>KEYS</code>を取れば<code>UNIQUE</code>の答えそのもの、<code>VALUES</code>を取れば以前の件数ベクトル・グループのベクトルが得られるので、失われた力はありません。表(table)は「列名→列ベクトル」のRecordとして持てば、<code>'price' GET</code>で1列を取り出し、算術で列ごとに計算できます。</p>
+                    <p class="ref-note"><a href="#ordering"><code>TALLY</code>と<code>GROUP</code></a>はRecordを返します。<code>TALLY</code>は「要素→件数」、<code>GROUP</code>は「キー→そのキーの値のベクトル」で、どちらもキーは最初の出現順です。<code>ENTRIES 0 GET</code>を取れば<code>UNIQUE</code>の答えそのもの、<code>ENTRIES 1 GET</code>を取れば以前の件数ベクトル・グループのベクトルが得られるので、失われた力はありません。表(table)は「列名→列ベクトル」のRecordとして持てば、<code>'price' GET</code>で1列を取り出し、算術で列ごとに計算できます。</p>
                 
                 <!-- BEGIN generated word contracts: records -->
 <h3 id="family-record">契約: Record</h3>
 <div class="word-entry" id="word-TALLY">
 <h4><code>TALLY</code> <span class="word-tier">Standard · operational</span></h4>
-<p>重複のない各要素が何回現れるかを、要素から件数へのRecordで答える。<code>[ 'b' 'a' 'b' ] TALLY</code>は<code>[ 'b' 'a' ] [ 2/1 1/1 ] RECORD</code>で、キーは最初の出現順。<code>KEYS</code>はまさに<code>UNIQUE</code>の答えであり、<code>VALUES</code>は位置の揃った件数のベクトルなので、各件数が何を数えているかを知るために<code>UNIQUE</code>を別に呼ぶ必要はない。数に限らずどの値にも働き、NILは理由によらず1つのキーで数える。SQLのGROUP BYがすべてのNULLを1つのグループで数えるのと同じである(LANG.VALUES.ORDER)。ベクトルでないオペランドはERROR。</p>
+<p>重複のない各要素が何回現れるかを、要素から件数へのRecordで答える。<code>[ 'b' 'a' 'b' ] TALLY</code>は<code>[ 'b' 'a' ] [ 2/1 1/1 ] RECORD</code>で、キーは最初の出現順。<code>ENTRIES 0 GET</code>はまさに<code>UNIQUE</code>の答えであり、<code>ENTRIES 1 GET</code>は位置の揃った件数のベクトルなので、各件数が何を数えているかを知るために<code>UNIQUE</code>を別に呼ぶ必要はない。数に限らずどの値にも働き、NILは理由によらず1つのキーで数える。SQLのGROUP BYがすべてのNULLを1つのグループで数えるのと同じである(LANG.VALUES.ORDER)。ベクトルでないオペランドはERROR。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>[ 'a' 'b' 'a' ] TALLY</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ vec ] -&gt; [ record ]</span></dd>
@@ -2963,7 +2928,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-GROUP">
 <h4><code>GROUP</code> <span class="word-tier">Standard · operational</span></h4>
-<p>値を同じ位置のキーで束ね、キーからその値のベクトルへのRecordで答える。<code>[ 'a' 'b' 'a' ] [ 1 2 3 ] GROUP</code>は<code>[ 'a' 'b' ] [ [ 1/1 3/1 ] [ 2/1 ] ] RECORD</code>で、キーは最初の出現順、どの値もちょうど1回ずつ保たれる。UNIQUEが1つの要素とみなすキーが1つのキーになるので、NILのキーは理由によらずすべて1つのグループに束ねられる。SQLのGROUP BYがすべてのNULLを1つのグループにするのと同じである(LANG.VALUES.ORDER)。クラスごとの集計、重心の更新、層別の分割の中核である。1つのグループは<code>R 'a' GET</code>で名前によって読めるので、<code>UNIQUE</code>や探索で探す必要はない。ただしそれはキーがScalar・String・Boolean・Symbolのときで、ベクトル・Record・NILをキーとするグループは<code>KEYS</code>と<code>VALUES</code>を通して読む。RECORDと同じくキーが先に来る。両オペランドとも同じ長さのベクトルでなければならない。</p>
+<p>値を同じ位置のキーで束ね、キーからその値のベクトルへのRecordで答える。<code>[ 'a' 'b' 'a' ] [ 1 2 3 ] GROUP</code>は<code>[ 'a' 'b' ] [ [ 1/1 3/1 ] [ 2/1 ] ] RECORD</code>で、キーは最初の出現順、どの値もちょうど1回ずつ保たれる。UNIQUEが1つの要素とみなすキーが1つのキーになるので、NILのキーは理由によらずすべて1つのグループに束ねられる。SQLのGROUP BYがすべてのNULLを1つのグループにするのと同じである(LANG.VALUES.ORDER)。クラスごとの集計、重心の更新、層別の分割の中核である。1つのグループは<code>R 'a' GET</code>で名前によって読めるので、<code>UNIQUE</code>や探索で探す必要はない。ただしそれはキーがScalar・String・Boolean・Symbolのときで、ベクトル・Record・NILをキーとするグループは<code>ENTRIES</code>を通して読む。RECORDと同じくキーが先に来る。両オペランドとも同じ長さのベクトルでなければならない。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>[ 'a' 'b' 'a' ] [ 1 2 3 ] GROUP</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ keys ] [ values ] -&gt; [ record ]</span></dd>
@@ -2980,7 +2945,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-RECORD">
 <h4><code>RECORD</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>キーのベクトルと値のベクトルを位置ごとに対応付けて、Record(キーによる対応。第7の値領域)を組み立てる。<code>[ 'x' 'y' ] [ 1 2 ] RECORD 'y' GET</code>は<code>2</code>。キーは与えられた順序を保ち、KEYSとVALUESがそれを読み戻す。長さが違う、あるいは同じキーが2回現れるのはプログラムの誤りなので、どちらも黙って後勝ちにするのではなくERRORになる。キーはUNIQUEが1つの要素とみなすときに限り1つのキーになるので(LANG.VALUES.ORDER)、NILのキーは理由によらず2つあれば重複になる。</p>
+<p>キーのベクトルと値のベクトルを位置ごとに対応付けて、Record(キーによる対応。第7の値領域)を組み立てる。<code>[ 'x' 'y' ] [ 1 2 ] RECORD 'y' GET</code>は<code>2</code>。キーは与えられた順序を保ち、ENTRIESがそれを読み戻す。RecordはNILを持たない(不在はキーの不在である。LANG.RECORDS.STRUCTURE)ので、値がNILの対は除かれる。<code>[ 'x' 'y' ] [ 1 NIL ] RECORD</code>は<code>[ 'x' ] [ 1 ] RECORD</code>。長さが違う、あるいは同じキーが2回現れるのはプログラムの誤りなので、どちらも黙って後勝ちにするのではなくERRORになる。キーはUNIQUEが1つの要素とみなすときに限り1つのキーになるので(LANG.VALUES.ORDER)、NILのキーは理由によらず2つあれば重複になる。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>[ 'x' 'y' ] [ 1 2 ] RECORD</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ keys ] [ values ] -&gt; [ record ]</span></dd>
@@ -2995,12 +2960,12 @@ FILTER</code></td>
 <dt>条項</dt><dd><code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.DISJOINT</code>, <code>LANG.VALUES.VECTOR</code>, <code>LANG.VALUES.ORDER</code></dd>
 </dl>
 </div>
-<div class="word-entry" id="word-KEYS">
-<h4><code>KEYS</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>Recordのキーを、そのRecord自身の順序でベクトルとして答える。だから<code>KEYS</code>と<code>VALUES</code>は位置ごとに揃う。<code>[ 'x' 'y' ] [ 1 2 ] RECORD KEYS</code>は<code>[ 'x' 'y' ]</code>。キーの順序はRecordの観測できる構造の一部なので、このベクトルは任意の順の集合ではなく厳密に1つのものである。ベクトルやその他RecordでないオペランドはERROR。Recordはベクトルではなく、両者の間に暗黙の変換はない。</p>
+<div class="word-entry" id="word-ENTRIES">
+<h4><code>ENTRIES</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>Recordを2つの列に開き、キーと値をRecord自身の順序で並べたベクトルとして答えるので、両者は位置ごとに揃う。<code>[ 'x' 'y' ] [ 1 2 ] RECORD ENTRIES</code>は<code>[ [ 'x' 'y' ] [ 1/1 2/1 ] ]</code>。これは<code>RECORD</code>の逆で、Record領域からベクトル領域への橋なので、<code>R ENTRIES 0 GET</code>はキー、<code>R ENTRIES 1 GET</code>は値で、2つを<code>RECORD</code>に戻せば<code>R</code>が組み直される。キーの順序はRecordの観測できる構造の一部なので、各ベクトルは任意の順の集合ではなく厳密に1つのものである。ベクトルやその他RecordでないオペランドはERROR。Recordはベクトルではなく、両者の間に暗黙の変換はない。</p>
 <dl class="word-contract">
-<dt>構文</dt><dd><code>[ 'x' 'y' ] [ 1 2 ] RECORD KEYS</code></dd>
-<dt>スタック効果</dt><dd><span class="notation">[ record ] -&gt; [ keys ]</span></dd>
+<dt>構文</dt><dd><code>[ 'x' 'y' ] [ 1 2 ] RECORD ENTRIES</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ record ] -&gt; [ [ keys ] [ values ] ]</span></dd>
 <dt>スタック</dt><dd>入力 1 → 出力 1</dd>
 <dt>オペランド</dt><dd><code>data</code> (LANG.FAILURE.PASSTHROUGH)</dd>
 <dt>NIL方針</dt><dd><code>passthrough</code>; 投影: なし</dd>
@@ -3010,62 +2975,11 @@ FILTER</code></td>
 <dt>作用</dt><dd>なし</dd>
 <dt>ERROR条件</dt><dd><code>nonRecord</code></dd>
 <dt>条項</dt><dd><code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.DISJOINT</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-VALUES">
-<h4><code>VALUES</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>Recordの値を、<code>KEYS</code>と揃ったベクトルとして答える。<code>[ 'x' 'y' ] [ 1 2 ] RECORD VALUES</code>は<code>[ 1/1 2/1 ]</code>。これはRecordの領域からベクトルの領域へ戻る橋で、ここから先はどのベクトルのワードも使える。逆向きの橋は<code>RECORD</code>なので、<code>R KEYS R VALUES RECORD</code>は<code>R</code>を組み立て直す。RecordでないオペランドはERROR。</p>
-<dl class="word-contract">
-<dt>構文</dt><dd><code>[ 'x' 'y' ] [ 1 2 ] RECORD VALUES</code></dd>
-<dt>スタック効果</dt><dd><span class="notation">[ record ] -&gt; [ values ]</span></dd>
-<dt>スタック</dt><dd>入力 1 → 出力 1</dd>
-<dt>オペランド</dt><dd><code>data</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL方針</dt><dd><code>passthrough</code>; 投影: なし</dd>
-<dt>部分性</dt><dd><code>total</code></dd>
-<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>作用</dt><dd>なし</dd>
-<dt>ERROR条件</dt><dd><code>nonRecord</code></dd>
-<dt>条項</dt><dd><code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.DISJOINT</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-WITHOUT">
-<h4><code>WITHOUT</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>Recordから1つのキーを除いた複製。<code>[ 'x' 'y' ] [ 1 2 ] RECORD 'x' WITHOUT KEYS</code>は<code>[ 'y' ]</code>。Recordが持たないキーを除こうとすると、何もしないのではなく不在<code>notFound</code>になる。<code>GET</code>・<code>TAKE</code>・<code>PUT</code>がベクトルの外の位置に対して守るのと同じ規律で、綴り間違いのキーが黙って通ることはない。他のキーは順序を保つ。第1オペランドがRecordでなければERROR。</p>
-<dl class="word-contract">
-<dt>構文</dt><dd><code>[ 'x' 'y' ] [ 1 2 ] RECORD 'x' WITHOUT</code></dd>
-<dt>スタック効果</dt><dd><span class="notation">[ record ] [ key ] -&gt; [ record ]</span></dd>
-<dt>スタック</dt><dd>入力 2 → 出力 1</dd>
-<dt>オペランド</dt><dd><code>data</code>, <code>leaf</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL方針</dt><dd><code>passthroughThenProject</code>; 投影: <code>notFound</code> → <code>notFound</code></dd>
-<dt>部分性</dt><dd><code>projecting</code></dd>
-<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>作用</dt><dd>なし</dd>
-<dt>ERROR条件</dt><dd><code>nonRecord</code></dd>
-<dt>条項</dt><dd><code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.DISJOINT</code>, <code>LANG.FAILURE.PROJECT</code>, <code>LANG.COLLECTIONS.LIFT</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-HAS_3f">
-<h4><code>HAS?</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>Recordがキーを持つかどうか。<code>[ 'x' ] [ 1 ] RECORD 'x' HAS?</code>は<code>TRUE</code>、<code>[ 'x' ] [ 1 ] RECORD 'y' HAS?</code>は<code>FALSE</code>。値に触れずに存在を問うので、ないキーと、格納された値がNILであるキーとを区別できる。<code>GET</code>だけではどちらもNILと答える。<code>NIL?</code>と同じく述語なので<code>?</code>で終わる。第1オペランドがRecordでなければERROR。</p>
-<dl class="word-contract">
-<dt>構文</dt><dd><code>[ 'x' ] [ 1 ] RECORD 'x' HAS?</code></dd>
-<dt>スタック効果</dt><dd><span class="notation">[ record ] [ key ] -&gt; [ TRUE | FALSE ]</span></dd>
-<dt>スタック</dt><dd>入力 2 → 出力 1</dd>
-<dt>オペランド</dt><dd><code>data</code>, <code>leaf</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL方針</dt><dd><code>passthrough</code>; 投影: なし</dd>
-<dt>部分性</dt><dd><code>total</code></dd>
-<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>作用</dt><dd>なし</dd>
-<dt>ERROR条件</dt><dd><code>nonRecord</code></dd>
-<dt>条項</dt><dd><code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.DISJOINT</code>, <code>LANG.COLLECTIONS.LIFT</code></dd>
 </dl>
 </div>
 <div class="word-entry" id="word-MERGE">
 <h4><code>MERGE</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>2つのRecordの合併で、右が勝つ。<code>[ 'x' 'y' ] [ 1 2 ] RECORD [ 'y' 'z' ] [ 9 3 ] RECORD MERGE VALUES</code>は<code>[ 1 9 3 ]</code>。左のRecordのキーは順序を保ち、両方が持つキーでは右の値を取る。右だけが持つキーは右の順序で末尾に足される。既定値に上書きを重ねるのがこのワードの用途である。左を勝たせたいならオペランドを入れ替える。どちらかがRecordでなければERROR。キーはUNIQUEが要素を照合するのと同じように照合するので、NILのキーは理由によらずNILのキーと一致し、左のRecordの綴りを保つ(LANG.VALUES.ORDER)。</p>
+<p>2つのRecordの合併で、右が勝つ。<code>[ 'x' 'y' ] [ 1 2 ] RECORD [ 'y' 'z' ] [ 9 3 ] RECORD MERGE ENTRIES 1 GET</code>は<code>[ 1 9 3 ]</code>。左のRecordのキーは順序を保ち、両方が持つキーでは右の値を取る。右だけが持つキーは右の順序で末尾に足される。既定値に上書きを重ねるのがこのワードの用途である。左を勝たせたいならオペランドを入れ替える。どちらかがRecordでなければERROR。キーはUNIQUEが要素を照合するのと同じように照合するので、NILのキーは理由によらずNILのキーと一致し、左のRecordの綴りを保つ(LANG.VALUES.ORDER)。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>[ 'x' 'y' ] [ 1 2 ] RECORD [ 'y' 'z' ] [ 9 3 ] RECORD MERGE</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ record ] [ record ] -&gt; [ record ]</span></dd>
@@ -3089,7 +3003,7 @@ FILTER</code></td>
 
 
                     <h3>ベクトルへ渡る: <code>CHARS</code>と<code>JOIN</code></h3>
-                    <p>文字列はベクトルではないため、コレクション系のワードは文字列を受け付けません。<code>LENGTH</code>、<code>GET</code>、<code>REVERSE</code>、<code>CONCAT</code>はいずれも文字列に対してはエラーを送出します。まず<code>CHARS</code>でベクトルの定義域へ渡ってください。<code>'abc' CHARS LENGTH</code>は<code>3</code>になります。連結は<code>JOIN</code>で行います。これは文字列のベクトルを1つの文字列に変えるためのワードで、<code>[ 'ab' 'cd' ] JOIN</code>は<code>'abcd'</code>です。書いたものではなく計算した値を連結したい場合は、<code>'a' 'b' 2 COLLECT JOIN</code>のように、まず<code>COLLECT</code>で集めてください。</p>
+                    <p>文字列はベクトルではないため、コレクション系のワードは文字列を受け付けません。<code>LENGTH</code>、<code>GET</code>、<code>SLICE</code>、<code>CONCAT</code>はいずれも文字列に対してはエラーを送出します。まず<code>CHARS</code>でベクトルの定義域へ渡ってください。<code>'abc' CHARS LENGTH</code>は<code>3</code>になります。連結は<code>JOIN</code>で行います。これは文字列のベクトルを1つの文字列に変えるためのワードで、<code>[ 'ab' 'cd' ] JOIN</code>は<code>'abcd'</code>です。書いたものではなく計算した値を連結したい場合は、<code>'a' 'b' 2 COLLECT JOIN</code>のように、まず<code>COLLECT</code>で集めてください。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -3190,7 +3104,7 @@ FILTER</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
                         </div>
                     </div>
-                    <p class="ref-note"><code>CHARS</code>は文字列をその文字へ分割し、<code>TOKENIZE</code>は区切り文字によって分割します。どちらも文字列のベクトルを生成し、<code>JOIN</code>はそれをテキストへ組み立て直します。<code>'hello' CHARS REVERSE JOIN</code>は<code>'olleh'</code>になります。</p>
+                    <p class="ref-note"><code>CHARS</code>は文字列をその文字へ分割し、<code>TOKENIZE</code>は区切り文字によって分割します。どちらも文字列のベクトルを生成し、<code>JOIN</code>はそれをテキストへ組み立て直します。<code>'hello' CHARS [ NIL NIL -1 ] SLICE JOIN</code>は<code>'olleh'</code>になります。</p>
 
                     <h3>数との相互変換: <code>STR</code>と<code>NUM</code></h3>
                     <div class="sample">
@@ -3590,7 +3504,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-JSON-DECODE">
 <h4><code>JSON-DECODE</code> <span class="word-tier">Standard · algorithm</span></h4>
-<p>JSONテキストを値として読む。<code>'[1, 2]' JSON-DECODE</code>は<code>[ 1 2 ]</code>。オブジェクトはメンバー名をその順にキーとするRecord、配列はベクトル、文字列はString、数はそれが綴る厳密な有理数(<code>'0.1' JSON-DECODE</code>は厳密に<code>1/10</code>)、<code>true</code>/<code>false</code>は真偽値、<code>null</code>はNILになる。1つのJSON値でないテキスト(壊れている、空、末尾に余分がある、オブジェクトが同じメンバーを2回名指す)は<code>invalidEncoding</code>を投影する。これは<code>NUM</code>が数を綴らないテキストに投影する理由と同じである。入れ子の深さはワードではなくテキストが決めるので、すでにあるベクトルの上でしか反復しないこの言語では書けない。入れ子の上限を超えた値、数値リテラルの上限より多くの桁の数、具体化の上限より多くのメンバーは、その上限の名前を添えたERROR(<code>resourceLimitExceeded</code>)として拒否される。ホストの上限を超えるあらゆる要求の結末であり、決して値にはならない(LANG.MACHINE.LIMITS)。StringでないオペランドはERROR(<code>nonText</code>)。</p>
+<p>JSONテキストを値として読む。<code>'[1, 2]' JSON-DECODE</code>は<code>[ 1 2 ]</code>。オブジェクトはメンバー名をその順にキーとするRecord、配列はベクトル、文字列はString、数はそれが綴る厳密な有理数(<code>'0.1' JSON-DECODE</code>は厳密に<code>1/10</code>)、<code>true</code>/<code>false</code>は真偽値、<code>null</code>はNILになる。ただしオブジェクトのメンバーの<code>null</code>は、RecordがNILを持たないので除かれる。1つのJSON値でないテキスト(壊れている、空、末尾に余分がある、オブジェクトが同じメンバーを2回名指す)は<code>invalidEncoding</code>を投影する。これは<code>NUM</code>が数を綴らないテキストに投影する理由と同じである。入れ子の深さはワードではなくテキストが決めるので、すでにあるベクトルの上でしか反復しないこの言語では書けない。入れ子の上限を超えた値、数値リテラルの上限より多くの桁の数、具体化の上限より多くのメンバーは、その上限の名前を添えたERROR(<code>resourceLimitExceeded</code>)として拒否される。ホストの上限を超えるあらゆる要求の結末であり、決して値にはならない(LANG.MACHINE.LIMITS)。StringでないオペランドはERROR(<code>nonText</code>)。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>'{&quot;a&quot;: 1, &quot;b&quot;: [true, null]}' JSON-DECODE</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ text ] -&gt; [ value ]</span></dd>
@@ -3727,7 +3641,7 @@ SELECT</code></td>
                     <h3 id="higher-order">反復(<code>MAP</code>・<code>FILTER</code>・<code>FOLD</code>・<code>SCAN</code>)</h3>
                     <p>コードブロック<code>[ ]</code>は第一級の値です。高階ワードは、ブロックや、定義済みワードの引用された名前を、ベクトルの各要素に適用します。</p>
                     <p class="ref-note">この4つが反復のすべてです。ワードが自分自身を呼び出して繰り返す書き方はありません。<code>DEF</code>が<a href="#acyclic">循環する定義を拒否する</a>からです。したがって反復の回数は、必ず手元にある有限なベクトルの長さとして書かれており、ブロックを読む前から見えています。</p>
-                    <p class="ref-note">ブロックが残したちょうど1つの値が、そのまま写像後の要素になります。要素数1のベクトルは、他のどんな値とも同じく要素数1のベクトルです。したがって<code>[ 1 2 ] [ 1 COLLECT ] MAP</code>は<code>[ [ 1/1 ] [ 2/1 ] ]</code>であり、<code>[ [ 1 ] [ 2 3 ] ] [ REVERSE ] MAP</code>は<code>[ [ 1/1 ] [ 3/1 2/1 ] ]</code>です。結果がたまたま短いからといって、何かがそれを展開して取り出すことはありません。点が1つしかないクラスタや、出力が1つしかない行も、最後までその形を保ちます。</p>
+                    <p class="ref-note">ブロックが残したちょうど1つの値が、そのまま写像後の要素になります。要素数1のベクトルは、他のどんな値とも同じく要素数1のベクトルです。したがって<code>[ 1 2 ] [ 1 COLLECT ] MAP</code>は<code>[ [ 1/1 ] [ 2/1 ] ]</code>であり、<code>[ [ 1 ] [ 2 3 ] ] [ [ NIL NIL -1 ] SLICE ] MAP</code>は<code>[ [ 1/1 ] [ 3/1 2/1 ] ]</code>です。結果がたまたま短いからといって、何かがそれを展開して取り出すことはありません。点が1つしかないクラスタや、出力が1つしかない行も、最後までその形を保ちます。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -3929,7 +3843,7 @@ SELECT</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
                         </div>
                     </div>
-                    <p>畳み込みではなく1つの位置が必要なときは、<code>GET</code>で読み取ります。<code>0 GET</code>は最初の要素、<code>-1 GET</code>は最後の要素です。したがって<code>[ SORT -1 GET ] 'PMAX' DEF</code>は、2つの値の大きい方を答えます。<code>REVERSE</code>は2要素の組の順序を入れ替え、<code>TAKE</code>と<code>CONCAT</code>を組み合わせれば、1つのベクトルの部分から別のベクトルを組み立て直せます。</p>
+                    <p>畳み込みではなく1つの位置が必要なときは、<code>GET</code>で読み取ります。<code>0 GET</code>は最初の要素、<code>-1 GET</code>は最後の要素です。したがって<code>[ SORT -1 GET ] 'PMAX' DEF</code>は、2つの値の大きい方を答えます。<code>[ NIL NIL -1 ] SLICE</code>は2要素の組の順序を入れ替え、<code>SLICE</code>と<code>CONCAT</code>を組み合わせれば、1つのベクトルの部分から別のベクトルを組み立て直せます。</p>
                     <p class="ref-note">複製のための道具は<a href="#bindings"><code>BIND</code></a>です。値に名前を付ければ、名前を書くたびにその値が積まれるので、どんな種類の値でも必要な回数だけ使えます。</p>
 
                     
@@ -3937,7 +3851,7 @@ SELECT</code></td>
 <h3 id="family-higherOrder">契約: 反復</h3>
 <div class="word-entry" id="word-MAP">
 <h4><code>MAP</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>ブロックをベクトルの各要素に順に適用し、結果のベクトルを答える。<code>[ 1 2 3 ] [ 2 MUL ] MAP</code>は<code>[ 2 4 6 ]</code>。ブロックの結果は、ベクトルを含め、ブロックが残したちょうど1つの値(LANG.COLLECTIONS.HIGHER)。<code>[ 1 2 ] [ 1 COLLECT ] MAP</code>は<code>[ [ 1 ] [ 2 ] ]</code>。Recordは値ごとに写してキーを保つ。<code>[ 'a' 'b' ] [ 1 2 ] RECORD [ 10 MUL ] MAP</code>は<code>[ 'a' 'b' ] [ 10 20 ] RECORD</code>なので、列の表に対する<code>[ IDX GET ] MAP</code>は<code>IDX</code>番目の行になる。不在のベクトルはその不在を答える。それ以外のベクトルでないものは<code>nonVector</code>、ブロックでないものは<code>notExecutable</code>、ちょうど1つ以外の値を残すブロック——何も残さない、または<code>[ 2 MUL 7 ]</code>のように余分に残す——は<code>blockContractViolation</code>。</p>
+<p>ブロックをベクトルの各要素に順に適用し、結果のベクトルを答える。<code>[ 1 2 3 ] [ 2 MUL ] MAP</code>は<code>[ 2 4 6 ]</code>。ブロックの結果は、ベクトルを含め、ブロックが残したちょうど1つの値(LANG.COLLECTIONS.HIGHER)。<code>[ 1 2 ] [ 1 COLLECT ] MAP</code>は<code>[ [ 1 ] [ 2 ] ]</code>。Recordは値ごとに写してキーを保つ。<code>[ 'a' 'b' ] [ 1 2 ] RECORD [ 10 MUL ] MAP</code>は<code>[ 'a' 'b' ] [ 10 20 ] RECORD</code>なので、列の表に対する<code>[ IDX GET ] MAP</code>は<code>IDX</code>番目の行になる。ブロックがNILを答えた値はキーごと除かれる。RecordはNILを持たないからである。不在のベクトルはその不在を答える。それ以外のベクトルでないものは<code>nonVector</code>、ブロックでないものは<code>notExecutable</code>、ちょうど1つ以外の値を残すブロック——何も残さない、または<code>[ 2 MUL 7 ]</code>のように余分に残す——は<code>blockContractViolation</code>。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>[ 1 2 3 ] [ 2 MUL ] MAP</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ vec ] [ body ] -&gt; [ mapped ]</span></dd>
@@ -4321,7 +4235,7 @@ SELECT</code></td>
                     <h2><span class="secnum">付録 A</span> よくあるパターン</h2>
 
 
-                    <p>Ajisaiの語彙は77個のワードで、意図的に小さく保たれています。ユーザー定義が<em>同じコストで</em>表現できるワードは、Coreには属しません。そのため、最小値の位置を求めるargminや緩和ループのような処理は、短いフレーズの組み合わせとして書きます。よく使うものを以下にまとめます。それぞれ検証済みであり、2回以上使うなら自分の<code>DEF</code>の本体として上出来です。名前を付けたほうが読みやすい句（剰余、論理和、平均、区切り文字を挟んだ連結など）は、検証済みの契約と例を添えたユーザー語の定義として<a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">句集</a>にまとめてあります。</p>
+                    <p>Ajisaiの語彙は72個のワードで、意図的に小さく保たれています。ユーザー定義が<em>同じコストで</em>表現できるワードは、Coreには属しません。そのため、最小値の位置を求めるargminや緩和ループのような処理は、短いフレーズの組み合わせとして書きます。よく使うものを以下にまとめます。それぞれ検証済みであり、2回以上使うなら自分の<code>DEF</code>の本体として上出来です。名前を付けたほうが読みやすい句（剰余、論理和、平均、区切り文字を挟んだ連結など）は、検証済みの契約と例を添えたユーザー語の定義として<a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">句集</a>にまとめてあります。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -4371,9 +4285,9 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 18 13 1 1 13 2 ] ORDER 3 TAKE</code></td>
+                                    <td><code>[ 18 13 1 1 13 2 ] ORDER [ 0 3 ] SLICE</code></td>
                                     <td><code>[ 2/1 3/1 5/1 ]</code></td>
-                                    <td class="notes">6つの距離のうち最も近い3つ。うち2つは1で同点。<code>3 TAKE</code>を外せば順序全体、<code>[ 2/1 3/1 5/1 1/1 4/1 0/1 ]</code>が得られる。ペイロードを一緒に運ぶには、置換を束縛してそれで収集する：<code>XS ORDER 'P' BIND YS P GET</code>。</td>
+                                    <td class="notes">6つの距離のうち最も近い3つ。うち2つは1で同点。<code>[ 0 3 ] SLICE</code>を外せば順序全体、<code>[ 2/1 3/1 5/1 1/1 4/1 0/1 ]</code>が得られる。ペイロードを一緒に運ぶには、置換を束縛してそれで収集する：<code>XS ORDER 'P' BIND YS P GET</code>。</td>
                                 </tr>
                             </tbody>
                         </table>

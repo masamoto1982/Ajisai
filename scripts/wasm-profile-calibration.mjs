@@ -26,7 +26,7 @@
 // RESOLVED FINDING, 2026-08-14 — kept for whoever re-measures next.
 // `UNIQUE 4k x 4096-digit` used to come back roughly 300-470x below every
 // other collection path on this run (248 units/ms against 73,491 for
-// `REVERSE 100k`; 780 against 45,025 on native release) — not a property of
+// a reversing `SLICE` over 100k; 780 against 45,025 on native release) — not a property of
 // WASM, but `Fraction::hash` on the `Big` representation cloning through
 // `to_bigint_pair()` and running a full, unbalanced `BigInt::gcd` once per
 // element per scan (612 us at `gcd(4096-digit, 1)`, the common case for any
@@ -166,7 +166,7 @@ const COLLECTION = [
     // Repetition counts are capped by the MCP profile's 20,000,000
     // `collectionWork`, which the *setup* also spends: `0 99999 RANGE`
     // charges 1,700,000 before a single measured Word runs.
-    ['REVERSE 100k x10', '0 99999 RANGE', ' REVERSE'.repeat(10)],
+    ['reverse 100k x10', '0 99999 RANGE', ' [ NIL NIL -1 ] SLICE'.repeat(10)],
     ['UNIQUE 100k all-distinct x5', '0 99999 RANGE', ' UNIQUE'.repeat(5)],
     // Built with FILL, not `RANGE { 1 MOD } MAP`: the MAP costs 100,000
     // execution steps, and a setup that large and that variable swamps the

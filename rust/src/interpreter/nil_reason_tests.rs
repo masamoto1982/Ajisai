@@ -257,7 +257,7 @@ async fn nil_projection_rule_num_parse_failure_has_direct_reason_and_fallback() 
 /// value with no observable content, indistinguishable from every other
 /// reasonless NIL while claiming to be a distinct absence. Several were
 /// reachable: the written `NIL` literal itself, every emptiness (`FILTER` that
-/// keeps nothing, a zero-length `TAKE`, a `REMOVE` that empties its vector, a
+/// keeps nothing, a zero-length `SLICE`, a `REMOVE` that empties its vector, a
 /// zero-sized `SPLIT` chunk), and `MAP`/`FILTER` over a NIL target, which
 /// minted a fresh blank absence instead of passing the incoming reason along
 /// (audit finding D24).
@@ -271,7 +271,7 @@ async fn every_reachable_nil_carries_a_reason() {
     let cases: &[(&str, NilReason)] = &[
         // Written, not computed.
         ("NIL", NilReason::Literal),
-        // Emptiness used to be here, by four routes (FILTER, TAKE, REMOVE,
+        // Emptiness used to be here, by four routes (FILTER, SLICE, REMOVE,
         // `''`). None of them reaches NIL now: an empty result is an empty
         // Vector and `''` is a String, so `EmptySequence` has nothing left to
         // describe.

@@ -52,9 +52,9 @@ fn a_body_over_records_that_fits_is_verified() {
             .into(),
         "#:contract ONE -> {a:int}\n[ [ ] [ ] RECORD 'a' 1 PUT ] 'ONE' DEF".into(),
         "#:contract BOTH {a:int} {b:str} -> {a:int b:str}\n[ MERGE ] 'BOTH' DEF".into(),
-        "#:contract DROP-B {a:int b:str} -> {a:int}\n[ 'b' WITHOUT ] 'DROP-B' DEF".into(),
+        "#:contract DROP-B {a:int b:str} -> {a:int}\n[ 'b' NIL PUT ] 'DROP-B' DEF".into(),
         "#:contract NAMES {a:int b:int} -> [str] [int] bool\n\
-         [ 'R' BIND R KEYS R VALUES R 'a' HAS? ] 'NAMES' DEF"
+         [ 'R' BIND R ENTRIES 0 GET R ENTRIES 1 GET R 'a' GET NIL? NOT ] 'NAMES' DEF"
             .into(),
         "#:contract WHO [{name:str age:int}] -> [str]\n[ [ 'name' GET ] MAP ] 'WHO' DEF".into(),
         "#:contract SAME {a:int b:int} {a:int b:int} -> {a:int b:int}\n[ ADD ] 'SAME' DEF".into(),
@@ -84,7 +84,7 @@ fn a_body_over_records_that_does_not_fit_is_violated_before_running() {
             "ADD has no rule",
         ),
         (
-            "#:contract V {a:int b:str} -> [int]\n[ VALUES ] 'V' DEF",
+            "#:contract V {a:int b:str} -> [int]\n[ ENTRIES 1 GET ] 'V' DEF",
             "does not join",
         ),
     ] {
@@ -138,10 +138,10 @@ async fn a_record_outside_its_type_is_named_by_key_and_field() {
 fn a_table_type_and_rows_by_map_verify() {
     for source in [
         "#:contract FIRST3 table{item:str price:int} -> table{item:str price:int}\n\
-         [ [ 3 TAKE ] MAP ] 'FIRST3' DEF",
+         [ [ [ 0 3 ] SLICE ] MAP ] 'FIRST3' DEF",
         "#:contract ROW table{item:str price:int} int -> {item:str price:int}\n\
          [ 'IDX' BIND [ IDX GET ] MAP ] 'ROW' DEF",
-        "#:contract SWAPPED {a:int b:str} -> {b:str a:int}\n[ 'b' 'x' PUT 'b' WITHOUT 'b' 'y' PUT ] 'SWAPPED' DEF",
+        "#:contract SWAPPED {a:int b:str} -> {b:str a:int}\n[ 'b' 'x' PUT 'b' NIL PUT 'b' 'y' PUT ] 'SWAPPED' DEF",
         "#:contract BY-KEY {a:int b:int} {b:int a:int} -> {a:int b:int}\n[ ADD ] 'BY-KEY' DEF",
     ] {
         let decls = contract_decls(source);

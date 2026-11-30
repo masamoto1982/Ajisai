@@ -25,7 +25,7 @@ pub(super) fn record_rule(w: &str, stack: &mut Vec<Ty>) -> Outcome<bool> {
     };
     let depth = match w {
         "PUT" => 3,
-        "KEYS" | "VALUES" => 1,
+        "ENTRIES" => 1,
         _ => 2,
     };
     let Some(base) = stack.len().checked_sub(depth) else {
@@ -42,33 +42,32 @@ pub(super) fn record_rule(w: &str, stack: &mut Vec<Ty>) -> Outcome<bool> {
     let operands: Vec<Ty> = stack.drain(base..).collect();
     let result = match w {
         "GET" => fields[field(&fields, &key_of(&operands[1])?)?].1.clone(),
-        "HAS?" => {
-            key_of(&operands[1])?;
-            Ty::Bool
-        }
         "PUT" => {
             let key = key_of(&operands[1])?;
             let value = data(&operands[2])?;
-            match fields.iter().position(|(name, _)| *name == key) {
-                Some(at) => fields[at].1 = value,
-                None => fields.push((key, value)),
+            let at = fields.iter().position(|(name, _)| *name == key);
+            match (at, value) {
+                // A Record holds no NIL: putting one removes the field.
+                (Some(at), Ty::Empty) => {
+                    fields.remove(at);
+                }
+                (None, Ty::Empty) => {}
+                (Some(at), value) => fields[at].1 = value,
+                (None, value) => fields.push((key, value)),
             }
             Ty::Rec(fields)
         }
-        "WITHOUT" => {
-            let at = field(&fields, &key_of(&operands[1])?)?;
-            fields.remove(at);
-            Ty::Rec(fields)
-        }
-        "KEYS" => Ty::Vec(Box::new(Ty::Str(None))),
-        "VALUES" => {
+        "ENTRIES" => {
             let mut element = Ty::Empty;
             for (name, ty) in &fields {
                 element = join(&element, ty).ok_or_else(|| {
-                    format!("VALUES of a Record whose field '{name}' does not join the others")
+                    format!("ENTRIES of a Record whose field '{name}' does not join the others")
                 })?;
             }
-            Ty::Vec(Box::new(element))
+            Ty::Tuple(vec![
+                Ty::Vec(Box::new(Ty::Str(None))),
+                Ty::Vec(Box::new(element)),
+            ])
         }
         "MERGE" => {
             let Ty::Rec(right) = data(&operands[1])? else {

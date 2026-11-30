@@ -184,8 +184,8 @@ fn section_element_count() {
     let cases = [
         Case::unary("LENGTH"),
         Case::with("GET", "[ 0 ]"),
-        Case::unary("REVERSE"),
-        Case::with("TAKE", "[ 100 ]"),
+        Case::unary("[ NIL NIL -1 ] SLICE"),
+        Case::with("SLICE", "[ 0 100 ]"),
         Case::with("PUT", "0 7"),
         Case::with("CONCAT", "[ 1 2 3 ]"),
         Case::unary("SORT"),
@@ -240,7 +240,7 @@ fn section_element_width() {
     header("word", &columns);
 
     let cases = [
-        Case::unary("REVERSE"),
+        Case::unary("[ NIL NIL -1 ] SLICE"),
         Case::with("CONCAT", "[ 1 2 3 ]"),
         Case::unary("SORT"),
         Case::unary("ORDER"),
@@ -325,7 +325,7 @@ fn section_element_shape() {
     header("word", &columns);
 
     let shapes = [distinct(N), text_distinct(N), nested(N, 8), nested(N, 64)];
-    for word in ["REVERSE", "UNIQUE"] {
+    for word in ["[ NIL NIL -1 ] SLICE", "UNIQUE"] {
         let cells: Vec<String> = shapes
             .iter()
             .map(|shape| millis(measure(shape, word)))
@@ -403,7 +403,7 @@ fn section_ceiling() {
     for (label, setup, word) in [
         ("100k UNIQUE", distinct(100_000), "UNIQUE"),
         ("100k SORT", distinct(100_000), "SORT"),
-        ("100k REVERSE", distinct(100_000), "REVERSE"),
+        ("100k reverse", distinct(100_000), "[ NIL NIL -1 ] SLICE"),
         ("100k LENGTH", distinct(100_000), "LENGTH"),
     ] {
         print_row(label, &[millis(measure(&setup, word))]);
@@ -450,7 +450,7 @@ fn section_floor_rate() {
         ("UNIQUE 200k d=1", few_distinct(200_000, 1), "UNIQUE"),
         ("TALLY 200k d=1", few_distinct(200_000, 1), "TALLY"),
         ("UNIQUE 100k all-distinct", distinct(100_000), "UNIQUE"),
-        ("REVERSE 100k", distinct(100_000), "REVERSE"),
+        ("reverse 100k", distinct(100_000), "[ NIL NIL -1 ] SLICE"),
         ("SORT 100k", distinct(100_000), "SORT"),
     ];
     let mut floor = f64::INFINITY;

@@ -125,12 +125,12 @@ const NUMERIC_WORK_FLOOR_RATE_UNITS_PER_MS: u64 = 10_373;
 /// The floor path here, `UNIQUE` over a vector of 4096-digit values, is
 /// itself the reason this whole derivation was redone: it used to charge
 /// ~470x less per millisecond than any other collection path (248 units/ms
-/// against 73,491 for `REVERSE 100k`), a pricing hole in `Fraction::hash`'s
+/// against 73,491 for `[ NIL NIL -1 ] SLICE` over 100k), a pricing hole in `Fraction::hash`'s
 /// `BigInt::gcd` on wide operands with a narrow denominator (see the fix's
 /// own commit), not a real bound — deriving a budget from it would have
 /// meant shipping a ceiling one specific shape of value could blow through
 /// 470x over. After the fix this path charges 47,162–73,457 units/ms across
-/// runs, now genuinely the floor (below `REVERSE 100k`'s ~89,000–91,000) but
+/// runs, now genuinely the floor (below `[ NIL NIL -1 ] SLICE` over 100k's ~89,000–91,000) but
 /// by a normal margin, not a hole. Minimum kept for the same reason as the
 /// numeric floor. **Container- and engine-specific: re-measure with
 /// `scripts/wasm-profile-calibration.mjs` on deployment hardware.**

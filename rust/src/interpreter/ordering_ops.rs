@@ -252,8 +252,8 @@ pub fn op_unique(interp: &mut Interpreter) -> Result<()> {
 ///
 /// It answered a bare count Vector aligned with `UNIQUE` while a map "would
 /// be a new value domain for one Word to own"; the Record domain exists now
-/// (LANG.RECORDS.STRUCTURE), so the counts carry what they count. `VALUES`
-/// recovers the old answer exactly, and `KEYS` is `UNIQUE`.
+/// (LANG.RECORDS.STRUCTURE), so the counts carry what they count. `ENTRIES 1 GET`
+/// recovers the old answer exactly, and `ENTRIES 0 GET` is `UNIQUE`.
 pub fn op_tally(interp: &mut Interpreter) -> Result<()> {
     let value = take_operand(interp)?;
     if value.is_nil() {

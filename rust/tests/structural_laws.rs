@@ -1,7 +1,7 @@
 //! Structural data (vector / tensor) algebraic laws (executable).
 //!
 //! The vector vocabulary of LANG.COLLECTIONS.LIFT is a free monoid under `CONCAT` with an
-//! involutive `REVERSE`, and the shape vocabulary of LANG.COLLECTIONS.LIFT reads and
+//! involutive reversing `SLICE`, and the shape vocabulary of LANG.COLLECTIONS.LIFT reads and
 //! rewrites the index structure — `SHAPE` reads it, `RESHAPE` round-trips
 //! through it, `FLATTEN` collapses it and `DEPTH` measures it. `SORT` (canonical home `ALGO`, LANG.DICTIONARY.RESOLUTION) is idempotent and
 //! permutation-invariant on the decidable rational sub-domain (LANG.VALUES.TRUTH).
@@ -56,19 +56,19 @@ fn vec_ne() -> impl Strategy<Value = Vec<i64>> {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
 
-    /// `REVERSE` is an involution: `REVERSE ∘ REVERSE = id`.
+    /// Reversing (`[ NIL NIL -1 ] SLICE`) is an involution.
     #[test]
     fn reverse_is_involution(xs in vec_ne()) {
         let v = vlit(&xs);
-        assert_law("reverse-involution", &format!("{v} REVERSE REVERSE"), &v);
+        assert_law("reverse-involution", &format!("{v} [ NIL NIL -1 ] SLICE [ NIL NIL -1 ] SLICE"), &v);
     }
 
-    /// `TAKE n` of the whole length is the identity.
+    /// A slice over the whole length is the identity.
     #[test]
     fn take_full_is_identity(xs in vec_ne()) {
         let v = vlit(&xs);
         let n = xs.len();
-        assert_law("take-full", &format!("{v} {n} TAKE"), &v);
+        assert_law("take-full", &format!("{v} [ 0 {n} ] SLICE"), &v);
     }
 
     /// `SHAPE` of a flat Vector is its length; `RESHAPE` through that shape is
@@ -95,37 +95,38 @@ proptest! {
         assert_law("reshape-nested", &format!("{v} [ 1 {n} ] RESHAPE"), &format!("[ {v} ]"));
     }
 
-    /// `DROP 0` is the identity, and `DROP n` of the whole length is empty.
+    /// Slicing from 0 is the identity, and slicing from the length is empty.
     #[test]
     fn drop_none_is_identity_and_drop_all_is_empty(xs in vec_ne()) {
         let v = vlit(&xs);
         let n = xs.len();
-        assert_law("drop-none", &format!("{v} 0 DROP"), &v);
-        assert_law("drop-all", &format!("{v} {n} DROP"), "[ ]");
+        assert_law("drop-none", &format!("{v} [ 0 NIL ] SLICE"), &v);
+        assert_law("drop-all", &format!("{v} [ {n} NIL ] SLICE"), "[ ]");
     }
 
-    /// `TAKE k` and `DROP k` are the two halves of one cut: joined back with
+    /// `[ 0 k ]` and `[ k NIL ]` are the two halves of one cut: joined back with
     /// `CONCAT` they give the Vector they were cut from, for every `k` in
     /// range and from either end.
     #[test]
     fn take_and_drop_partition_the_vector(xs in vec_ne(), k in 0usize..=6) {
         let v = vlit(&xs);
         let k = k.min(xs.len());
+        let e = -(k as i64);
         assert_law(
             "take-drop-partition",
-            &format!("{v} {k} TAKE {v} {k} DROP CONCAT"),
+            &format!("{v} [ 0 {k} ] SLICE {v} [ {k} NIL ] SLICE CONCAT"),
             &v,
         );
         assert_law(
             "drop-take-partition-from-the-end",
-            &format!("{v} -{k} DROP {v} -{k} TAKE CONCAT"),
+            &format!("{v} [ 0 {e} ] SLICE {v} [ {e} NIL ] SLICE CONCAT"),
             &v,
         );
     }
 
 }
 
-// ── Free-monoid laws of CONCAT / REVERSE (fixed operands) ──
+// ── Free-monoid laws of CONCAT / reversal (fixed operands) ──
 
 #[test]
 fn concat_is_associative() {
@@ -148,8 +149,8 @@ fn reverse_is_anti_homomorphism() {
     // reverse(a ++ b) == reverse(b) ++ reverse(a).
     assert_law(
         "reverse-concat",
-        "[ 1 2 3 ] [ 4 5 ] CONCAT REVERSE",
-        "[ 4 5 ] REVERSE [ 1 2 3 ] REVERSE CONCAT",
+        "[ 1 2 3 ] [ 4 5 ] CONCAT [ NIL NIL -1 ] SLICE",
+        "[ 4 5 ] [ NIL NIL -1 ] SLICE [ 1 2 3 ] [ NIL NIL -1 ] SLICE CONCAT",
     );
 }
 
@@ -162,7 +163,7 @@ fn sort_is_idempotent_and_permutation_invariant() {
     assert_law(
         "sort-permutation-invariant",
         "[ 3 1 2 ] SORT",
-        "[ 3 1 2 ] REVERSE SORT",
+        "[ 3 1 2 ] [ NIL NIL -1 ] SLICE SORT",
     );
     assert_law("sort-rationals", "[ 3 1 2 ] SORT", "[ 1 2 3 ]");
 }
@@ -193,6 +194,6 @@ fn get_gathers_in_the_order_its_indices_name() {
     assert_law(
         "gather can reverse",
         "[ 10 20 30 ] [ -1 -2 -3 ] GET",
-        "[ 10 20 30 ] REVERSE",
+        "[ 10 20 30 ] [ NIL NIL -1 ] SLICE",
     );
 }
