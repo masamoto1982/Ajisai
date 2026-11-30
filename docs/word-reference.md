@@ -355,7 +355,7 @@ Part of a Vector by position: `V [ start end ] SLICE` is the elements from `star
 - **NIL policy:** `passthroughThenProject`; projection: indexOutOfBounds → indexOutOfBounds
 - **Purity / determinism:** `pure` / `deterministic`
 - **Effects:** none
-- **Clauses:** `LANG.VALUES.VECTOR`, `LANG.COLLECTIONS.LIFT`, `LANG.MACHINE.LIMITS`, `LANG.FAILURE.PROJECT`
+- **Clauses:** `LANG.VALUES.VECTOR`, `LANG.MACHINE.LIMITS`, `LANG.FAILURE.PROJECT`
 - **Syntax:** `[ 1 2 3 4 5 ] [ 1 4 ] SLICE`
 - **ERROR conditions:** `nonVector`, `invalidInteger`
 

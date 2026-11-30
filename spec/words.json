@@ -1523,7 +1523,6 @@
       },
       "clauses": [
         "LANG.VALUES.VECTOR",
-        "LANG.COLLECTIONS.LIFT",
         "LANG.MACHINE.LIMITS",
         "LANG.FAILURE.PROJECT"
       ],
