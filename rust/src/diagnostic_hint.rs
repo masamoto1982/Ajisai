@@ -124,10 +124,10 @@ pub(crate) const FOREIGN_IDIOMS: &[(&str, &str, &str)] = &[
 /// `diagnostic_hint_tests` like every other.
 pub(crate) const MISTAKEN_DOMAIN: &[(&str, &str, &str, &str)] = &[
     ("CONCAT", "nonVector", "String", "Strings are joined by JOIN over a Vector of them: `'a' 'b' 2 COLLECT JOIN`"),
-    ("JOIN", "nonVector", "String", "JOIN reads one Vector of Strings and takes no separator; put it between the parts first: `[ 'a' 'b' ] [ 'E' BIND ', ' E 2 COLLECT ] MAP FLATTEN 1 DROP JOIN`"),
+    ("JOIN", "nonVector", "String", "JOIN reads one Vector of Strings and takes no separator; put it between the parts first: `[ 'a' 'b' ] [ 'E' BIND ', ' E 2 COLLECT ] MAP FLATTEN [ 1 NIL ] SLICE JOIN`"),
     ("GET", "nonContainer", "String", "a String is not a Vector of characters; take them with CHARS first: `'abc' CHARS 1 GET`"),
     ("LENGTH", "nonVector", "String", "a String is not a Vector of characters; take them with CHARS first: `'abc' CHARS LENGTH`"),
-    ("REVERSE", "nonVector", "String", "a String is not a Vector of characters: `'abc' CHARS REVERSE JOIN`"),
+    ("SLICE", "nonVector", "String", "a String is not a Vector of characters; take them with CHARS first: `'abc' CHARS [ NIL NIL -1 ] SLICE JOIN`"),
 ];
 
 /// A Core Word refused for its operands' shapes, where the refusal usually

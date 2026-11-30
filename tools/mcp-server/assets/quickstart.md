@@ -18,15 +18,15 @@ which call to make.
 ## 0. What it does, in one table
 
 Ajisai is more than arithmetic, and a caller who assumes otherwise stops
-reaching for it exactly where it would have helped. The 77 Words are:
+reaching for it exactly where it would have helped. The 72 Words are:
 
 | you need | Words |
 |---|---|
 | arithmetic | `ADD` `SUB` `MUL` `DIV` `FLOOR` `ROUND` `MIN` `MAX` `SQRT` `POW` `GCD` `RATIO` (negate with `-1 MUL`) |
 | comparison and logic | `EQ` `LT` `GT` (not-equal is `EQ NOT`, at-most is `GT NOT`) · `AND` `NOT` (or is `a NOT b NOT AND NOT`) `SELECT` `TRUE` `FALSE` — SQL's three-valued logic, a NIL read as UNKNOWN · `RECONCILE` (two sources joined: agreement stays, NIL yields, any mismatch, TRUE with FALSE included, is a `conflict` NIL) |
 | vectors | arithmetic broadcasts element-wise; no separate vector Words |
-| collections | `SORT` `ORDER` `UNIQUE` `ZIP` `RANGE` `FILL` `TAKE` `DROP` `CONCAT` `REVERSE` `LENGTH` `GET` `PUT` `BSEARCH` `COLLECT` · `SHAPE` `RESHAPE` `FLATTEN` `DEPTH` |
-| records (keyed data) | `RECORD` `KEYS` `VALUES` `WITHOUT` `HAS?` `MERGE` · read and written by key with `GET` `PUT` · `TALLY` `GROUP` answer Records |
+| collections | `SORT` `ORDER` `UNIQUE` `ZIP` `RANGE` `FILL` `SLICE` `CONCAT` `LENGTH` `GET` `PUT` `BSEARCH` `COLLECT` · `SHAPE` `RESHAPE` `FLATTEN` `DEPTH` |
+| records (keyed data) | `RECORD` `ENTRIES` `MERGE` · read and written by key with `GET` `PUT` (a Record holds no NIL: `PUT` of NIL removes a key) · `TALLY` `GROUP` answer Records |
 | blocks over a collection | `MAP` `FILTER` `FOLD` `SCAN` |
 | text | `CHARS` `JOIN` `TOKENIZE` `TRIM` `UPPER` `LOWER` `SEARCH` `REPLACE` `NUM` `STR` · `FORMAT` (decimal text at a stated precision, the one place rounding happens) |
 | JSON in and out | `JSON-DECODE` (object → Record, array → Vector, numbers exact) `JSON-ENCODE` (no rounding: `1/3` travels as `"1/3"`, and so do `1/0` and `0/0`; decoding gives back the String, so apply `NUM`, or write `2 FORMAT NUM` first when the receiver needs a JSON number) |
@@ -487,7 +487,7 @@ cannot produce a value produces NIL (§4); a malformed one raises an error.
 - To choose one whole value by one truth, collect both and GET
   `[ 1 2 3 ] [ 9 ] 2 COLLECT 0 1 FALSE SELECT GET` → stack: `[ 9/1 ]`
 - Strings are bare '...' literals; CHARS/JOIN convert
-  `'hello' CHARS REVERSE JOIN` → stack: `'olleh'`
+  `'hello' CHARS [ NIL NIL -1 ] SLICE JOIN` → stack: `'olleh'`
 - Cast a string to an exact number
   `'42' NUM` → stack: `42/1`
 - PRINT pops and emits to output (not the stack)
@@ -556,8 +556,8 @@ than it looks like it answers, which is the harder kind to notice:
 ## 9. Word index
 
 Generated from `docs/word-manifest.json` — the complete inventory:
-77 canonical Words in one flat Core dictionary, of which
-49 form the Semantic Kernel and 28 are Standard Words. Both are
+72 canonical Words in one flat Core dictionary, of which
+47 form the Semantic Kernel and 25 are Standard Words. Both are
 ordinary Core Words called by their plain names; the split is a design
 classification, not a namespace. A word absent here does not exist. There is
 no module system and nothing to import. For a phrase you would otherwise
@@ -574,8 +574,8 @@ common ones at work.
 |---|---|
 | truthOrder | `TRUE` `FALSE` `AND` `NOT` `SELECT` `EQ` `LT` `GT` `MIN` `MAX` |
 | knowledgeOrder | `RECONCILE` `ADD` `SUB` `MUL` `DIV` `FLOOR` `ROUND` `SQRT` `POW` `GCD` `RATIO` |
-| collection | `GET` `LENGTH` `TAKE` `DROP` `CONCAT` `REVERSE` `COLLECT` `RANGE` `FILL` `SHAPE` `RESHAPE` `FLATTEN` `DEPTH` `SORT` `ORDER` `UNIQUE` `ZIP` `PUT` `BSEARCH` |
-| record | `TALLY` `GROUP` `RECORD` `KEYS` `VALUES` `WITHOUT` `HAS?` `MERGE` |
+| collection | `GET` `LENGTH` `SLICE` `CONCAT` `COLLECT` `RANGE` `FILL` `SHAPE` `RESHAPE` `FLATTEN` `DEPTH` `SORT` `ORDER` `UNIQUE` `ZIP` `PUT` `BSEARCH` |
+| record | `TALLY` `GROUP` `RECORD` `ENTRIES` `MERGE` |
 | higherOrder | `MAP` `FILTER` `FOLD` `SCAN` |
 | text | `CHARS` `JOIN` `TRIM` `UPPER` `LOWER` `TOKENIZE` `SEARCH` `REPLACE` `NUM` `STR` `FORMAT` `JSON-DECODE` `JSON-ENCODE` |
 | control | `EXEC` `FAIL` |

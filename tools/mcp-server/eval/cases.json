@@ -410,7 +410,7 @@
    },
    "expectedTool": "compute",
    "arguments": {
-    "source": "[ 1 2 3 4 5 ] 3 TAKE"
+    "source": "[ 1 2 3 4 5 ] [ 0 3 ] SLICE"
    },
    "expect": {
     "/status": "ok",
@@ -442,7 +442,7 @@
    },
    "expectedTool": "compute",
    "arguments": {
-    "source": "[ 1 2 3 ] REVERSE"
+    "source": "[ 1 2 3 ] [ NIL NIL -1 ] SLICE"
    },
    "expect": {
     "/status": "ok",

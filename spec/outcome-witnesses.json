@@ -108,7 +108,7 @@
     },
     {
       "id": "nonRecord",
-      "source": "5 KEYS",
+      "source": "5 ENTRIES",
       "expect": "error:nonRecord",
       "rationale": "Stated explicitly beside its registry entry even though the exhaustive table also reaches it: no domain representative is a Record, so every Record Word cell the table runs answers nonRecord, and a reader of this file should not have to infer that."
     },

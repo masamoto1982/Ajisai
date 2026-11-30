@@ -375,7 +375,7 @@ pub fn op_zip(interp: &mut Interpreter) -> Result<()> {
 /// by its length, so an index past the end projects `indexOutOfBounds`.
 ///
 /// The alternative was rebuilding the whole vector from an index mask and a
-/// `SELECT`, or the `TAKE`/`CONCAT` surgery that spells the same thing in
+/// `SELECT`, or the `SLICE`/`CONCAT` surgery that spells the same thing in
 /// three phrases. Updating one position is what a parameter step, a centroid
 /// move, a confusion-matrix increment and a histogram bin all do.
 pub fn op_put(interp: &mut Interpreter) -> Result<()> {
@@ -442,7 +442,7 @@ pub fn op_put(interp: &mut Interpreter) -> Result<()> {
     // `as usize` first truncated `2^32 + 1` to slot 1 on 32-bit wasm.
     let Some(position) = normalize_index(raw_index, items.len()) else {
         // A well-formed index over a well-formed Vector that names no slot is
-        // the question `GET` already projects for, and `TAKE` now projects for
+        // the question `GET` already projects for, and `SLICE` now projects for
         // too: data that did not work out, not a malformed program
         // (LANG.FAILURE.PROJECT). `PUT` used to raise here on the grounds that
         // it answers with the whole Vector and so has no single slot to empty

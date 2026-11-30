@@ -15,6 +15,13 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.14
+
+- **breaking** LANG.VALUES.VECTOR — `SLICE` takes the places of `TAKE`, `DROP` and `REVERSE`: `V [ start end ] SLICE` is the elements from `start` up to but not including `end`, `V [ start end step ] SLICE` every `step`-th of them, a negative bound counts from the end and a NIL bound is an open end. `[ 1 2 3 4 5 ] 3 TAKE` is now `[ 1 2 3 4 5 ] [ 0 3 ] SLICE`, `-2 TAKE` is `[ -2 NIL ] SLICE`, `2 DROP` is `[ 2 NIL ] SLICE`, `-2 DROP` is `[ 0 -2 ] SLICE` and `REVERSE` is `[ NIL NIL -1 ] SLICE`; the old names are `error:unknownWord` with the phrase in their place. A bound past either end projects NIL(indexOutOfBounds) as before; bounds that are not two or three integers or NILs, or a step of zero, are `error:invalidInteger`. (2026-11-30)
+- **breaking** LANG.RECORDS.STRUCTURE — A Record holds no NIL: a pair whose value is NIL is left out of `RECORD`, `PUT` of a NIL removes the key, a value `MAP` or a lifted Word answers NIL takes its key with it, and a JSON object's `null` member is left out. `[ 'x' 'y' ] [ 1 NIL ] RECORD` was a Record of two keys and is `[ 'x' ] [ 1 ] RECORD`. (2026-11-30)
+- **breaking** LANG.RECORDS.STRUCTURE — `ENTRIES` takes the places of `KEYS`, `VALUES`, `WITHOUT` and `HAS?`: `R ENTRIES` is `[ keys values ]`, so `KEYS` is `ENTRIES 0 GET` and `VALUES` is `ENTRIES 1 GET`; `R 'x' WITHOUT` is `R 'x' NIL PUT`, which changes nothing when the key is absent where `WITHOUT` projected `notFound`; and `R 'x' HAS?` is `R 'x' GET NIL? NOT`. The vocabulary goes from 77 Words to 72. (2026-11-30)
+- **compatible** LANG.CONTRACT.TYPES — The type check reads `SLICE` over `[int]` bounds as the Vector it slices, `ENTRIES` as its two Vectors with their own types, a position written right before `GET` on them as that Vector's type, and `PUT` of NIL as removing the field. (2026-11-30)
+
 ## 1.0.0-beta.13
 
 - **breaking** LANG.MACHINE.LIMITS — An exhausted step limit names the outermost walk it stopped, the elements it walks, the steps used before it began and, for a block of plain Words, the steps one element costs. With a limit of 1500, `1 1000 RANGE [ 3 MUL 7 ADD ] MAP` said `Execution step limit (1500) exceeded` and says `Execution step limit (1500) exceeded in MAP over 1000 elements, which began after 2 steps; its block costs 2 steps per element, 2000 for the walk`. The category and where the run stops are unchanged. (2026-11-29)

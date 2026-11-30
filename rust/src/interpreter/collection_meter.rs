@@ -121,7 +121,7 @@ pub(crate) fn element_cost_of_slice(items: &[Value]) -> ElementCost {
 /// The whole cost is known before the copy runs, so it is taken at the entry,
 /// exactly as the arithmetic meter's charge is. `count` is separate from
 /// `value.len()` for the Words that copy only a *part* of what they were handed
-/// (`TAKE` a prefix, `GET` a selection): pricing those by the operand's length
+/// (`SLICE` a prefix, `GET` a selection): pricing those by the operand's length
 /// would charge for elements they never touch.
 pub(crate) fn charge_copy_of(interp: &mut Interpreter, value: &Value, count: usize) -> Result<()> {
     let units = element_cost(value).copies(count);
@@ -131,7 +131,7 @@ pub(crate) fn charge_copy_of(interp: &mut Interpreter, value: &Value, count: usi
 /// Charge for copying every element of the vector on top of the stack.
 ///
 /// `portion` maps the vector's length to the number of elements the Word will
-/// actually copy: the identity for `REVERSE`, a clamped count for `TAKE`. A
+/// actually copy: the identity for a reversing `SLICE`, the walked count for a prefix. A
 /// non-vector top is not charged — that is a structure error, and the Word
 /// reports it for itself.
 pub(crate) fn charge_stacktop_copy(

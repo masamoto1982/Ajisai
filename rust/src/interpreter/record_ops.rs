@@ -1,5 +1,4 @@
-//! The Record Words: `RECORD`, `KEYS`, `VALUES`, `WITHOUT`, `HAS?`, `MERGE`
-//! (LANG.RECORDS.STRUCTURE). Reading and writing one key is `GET` and `PUT`,
+//! The Record Words: `RECORD`, `ENTRIES`, `MERGE` (LANG.RECORDS.STRUCTURE). Reading and writing one key is `GET` and `PUT`,
 //! the same two Words that read and write a Vector position.
 //!
 //! A Record is the seventh value domain: a keyed correspondence whose keys
@@ -7,14 +6,16 @@
 //! idiom could only imitate — `INDEX-OF` then `GET` scans every key where
 //! `GET` on a Record hashes one — and it is what structured data from a host arrives as.
 //! Nothing here converts a Vector to a Record or back on its own: `RECORD`
-//! and `KEYS`/`VALUES` are the only bridges, both explicit.
+//! and `ENTRIES` are the only bridges, both explicit. A Record holds no NIL
+//! (`RecordData`), so removing a key is `PUT` of a NIL and asking for one is
+//! `GET` then `NIL?`.
 //!
 //! Every Word puts its operands back before raising (the ERROR discipline of
 //! every Core Word), and every Record it hands back is a new value: a Record
 //! on the stack is never mutated in place.
 
 use super::ordering_ops::{elements_of, restore, take_operand};
-use crate::error::{AjisaiError, NilReason, Result};
+use crate::error::{AjisaiError, Result};
 use crate::interpreter::collection_meter::ScanMeter;
 use crate::interpreter::value_extraction_helpers::extract_operands;
 use crate::interpreter::Interpreter;
@@ -31,12 +32,6 @@ fn non_record(position: &str, got: &Value) -> AjisaiError {
         "nonRecord",
         format!("expected a Record as {position}, got {}", got.domain_name()),
     )
-}
-
-/// The `notFound` absence `WITHOUT` projects for a key the
-/// Record does not hold.
-fn not_found() -> Value {
-    Value::nil_with_reason(NilReason::NotFound)
 }
 
 /// Charge for hashing every key of a Record being built or rebuilt: one
@@ -82,61 +77,20 @@ pub fn op_record(interp: &mut Interpreter) -> Result<()> {
     }
 }
 
-/// `KEYS ( [ record ] -> [ keys ] )`.
-pub fn op_keys(interp: &mut Interpreter) -> Result<()> {
+/// `ENTRIES ( [ record ] -> [ [ keys ] [ values ] ] )`: the two sequences
+/// `RECORD` was given, so `R ENTRIES 0 GET R ENTRIES 1 GET RECORD` is `R`.
+pub fn op_entries(interp: &mut Interpreter) -> Result<()> {
     let operand = take_operand(interp)?;
     let Some(record) = operand.as_record() else {
         let err = non_record("its operand", &operand);
         restore(interp, operand);
         return Err(err);
     };
-    let keys = Value::from_vector(record.keys().to_vec());
-    interp.stack.push(keys);
-    Ok(())
-}
-
-/// `VALUES ( [ record ] -> [ values ] )`.
-pub fn op_values(interp: &mut Interpreter) -> Result<()> {
-    let operand = take_operand(interp)?;
-    let Some(record) = operand.as_record() else {
-        let err = non_record("its operand", &operand);
-        restore(interp, operand);
-        return Err(err);
-    };
-    let values = Value::from_vector(record.values().to_vec());
-    interp.stack.push(values);
-    Ok(())
-}
-
-/// `WITHOUT ( [ record ] [ key ] -> [ record ] )`: projects `notFound`.
-pub fn op_without(interp: &mut Interpreter) -> Result<()> {
-    let operands = extract_operands(interp, 2)?;
-    let Some(record) = operands[0].as_record() else {
-        let err = non_record("the first operand", &operands[0]);
-        interp.stack.extend(operands);
-        return Err(err);
-    };
-    match record.without(&operands[1]) {
-        Some(next) => {
-            push_record(interp, next);
-        }
-        None => {
-            interp.stack.push(not_found());
-        }
-    }
-    Ok(())
-}
-
-/// `HAS? ( [ record ] [ key ] -> [ TRUE | FALSE ] )`.
-pub fn op_has(interp: &mut Interpreter) -> Result<()> {
-    let operands = extract_operands(interp, 2)?;
-    let Some(record) = operands[0].as_record() else {
-        let err = non_record("the first operand", &operands[0]);
-        interp.stack.extend(operands);
-        return Err(err);
-    };
-    let present = record.has(&operands[1]);
-    interp.stack.push(Value::from_bool(present));
+    let entries = Value::from_vector(vec![
+        Value::from_vector(record.keys().to_vec()),
+        Value::from_vector(record.values().to_vec()),
+    ]);
+    interp.stack.push(entries);
     Ok(())
 }
 

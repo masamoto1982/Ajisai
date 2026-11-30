@@ -218,7 +218,7 @@
       "declared": 256,
       "under": {
         "kind": "source",
-        "source": "0 254 RANGE [ ] [ 2 COLLECT 1 TAKE ] FOLD DEPTH",
+        "source": "0 254 RANGE [ ] [ 2 COLLECT [ 0 1 ] SLICE ] FOLD DEPTH",
         "expect": {
           "/status": "ok",
           "/stackDisplay/0": "256/1"
@@ -226,7 +226,7 @@
       },
       "over": {
         "kind": "source",
-        "source": "0 255 RANGE [ ] [ 2 COLLECT 1 TAKE ] FOLD DEPTH",
+        "source": "0 255 RANGE [ ] [ 2 COLLECT [ 0 1 ] SLICE ] FOLD DEPTH",
         "expect": {
           "/status": "error",
           "/error/category": "resourceLimitExceeded",

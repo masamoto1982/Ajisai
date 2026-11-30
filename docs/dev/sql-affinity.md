@@ -19,7 +19,7 @@ NULL の伝わり方、`FILTER` と WHERE、NOT IN の罠）は SQL と一致し
 
 ## 何を変えたか
 
-新しい節 LANG.VALUES.ORDER に、順序とグループ化のキーをまとめて定めた。語は増やしていない（77 語のまま）。
+新しい節 LANG.VALUES.ORDER に、順序とグループ化のキーをまとめて定めた。語は増やしていない（当時の 77 語のまま）。
 
 1. **グループ化のキー。** `UNIQUE`・`TALLY`・`GROUP` は、すべての NIL を理由によらず、
    どの深さでも 1 つのキーとみなす。SQL の DISTINCT と GROUP BY が、すべての NULL を

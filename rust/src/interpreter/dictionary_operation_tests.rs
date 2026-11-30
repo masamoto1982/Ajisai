@@ -254,7 +254,7 @@ async fn test_body_store_gc() {
 async fn test_cannot_override_other_builtin_words() {
     let mut interp = Interpreter::new();
 
-    let builtin_words = vec!["TAKE", "REVERSE", "MAP", "FILTER", "PRINT"];
+    let builtin_words = vec!["SLICE", "ENTRIES", "MAP", "FILTER", "PRINT"];
 
     for word in builtin_words {
         let code = format!("[ [ 1 ] ADD ] '{}' DEF", word);

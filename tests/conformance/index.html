@@ -282,14 +282,14 @@
 
 <section class="ajisai-case" id="core-grouping-merges-nil-reasons" data-category="absence">
   <h3>UNIQUE, TALLY and GROUP make every NIL one key whatever its reason, as SQL's DISTINCT and GROUP BY make every NULL one group (LANG.VALUES.ORDER)</h3>
-  <pre class="ajisai-source">'[{"d":null,"v":1},{"v":2}]' JSON-DECODE 'T' BIND T [ 'd' GET ] MAP UNIQUE LENGTH T [ 'd' GET ] MAP T [ 'v' GET ] MAP GROUP VALUES</pre>
+  <pre class="ajisai-source">'[{"d":null,"v":1},{"v":2}]' JSON-DECODE 'T' BIND T [ 'd' GET ] MAP UNIQUE LENGTH T [ 'd' GET ] MAP T [ 'v' GET ] MAP GROUP ENTRIES 1 GET</pre>
   <pre class="ajisai-expect-result">1/1 [ [ 1/1 2/1 ] ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
 <section class="ajisai-case" id="core-grouping-merges-nested-nils" data-category="record">
   <h3>The grouping key ignores NIL reasons at any depth (LANG.VALUES.ORDER)</h3>
-  <pre class="ajisai-source">[ 1 NIL ] 1 -1 SQRT 2 COLLECT 2 COLLECT TALLY VALUES</pre>
+  <pre class="ajisai-source">[ 1 NIL ] 1 -1 SQRT 2 COLLECT 2 COLLECT TALLY ENTRIES 1 GET</pre>
   <pre class="ajisai-expect-result">[ 2/1 ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -303,7 +303,7 @@
 
 <section class="ajisai-case" id="core-record-nil-keys-are-one-key" data-category="record">
   <h3>A Record's keys are grouping keys: two NIL keys repeat whatever their reasons, and MERGE meets a NIL key across reasons (LANG.VALUES.ORDER)</h3>
-  <pre class="ajisai-source">[ 'k' NIL ] [ 1 2 ] RECORD -1 SQRT 1 COLLECT [ 9 ] RECORD MERGE VALUES 'a' ABSENT 'b' ABSENT 2 COLLECT [ 1 2 ] RECORD</pre>
+  <pre class="ajisai-source">[ 'k' NIL ] [ 1 2 ] RECORD -1 SQRT 1 COLLECT [ 9 ] RECORD MERGE ENTRIES 1 GET 'a' ABSENT 'b' ABSENT 2 COLLECT [ 1 2 ] RECORD</pre>
   <pre class="ajisai-expect-result">[ 1/1 9/1 ]</pre>
   <pre class="ajisai-expect-error">the key at position 1 repeats the key at position 0</pre>
   <div class="ajisai-expect-effects"></div>
@@ -453,9 +453,9 @@
   <div class="ajisai-expect-effects"></div>
 </section>
 
-<section class="ajisai-case" id="core-reverse" data-category="collection">
-  <h3>REVERSE reverses element order</h3>
-  <pre class="ajisai-source">[ 1 2 3 ] REVERSE</pre>
+<section class="ajisai-case" id="core-slice-reverse" data-category="collection">
+  <h3>SLICE with step -1 and open bounds reverses element order</h3>
+  <pre class="ajisai-source">[ 1 2 3 ] [ NIL NIL -1 ] SLICE</pre>
   <pre class="ajisai-expect-result">[ 3/1 2/1 1/1 ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -474,9 +474,31 @@
   <div class="ajisai-expect-effects"></div>
 </section>
 
-<section class="ajisai-case" id="core-take" data-category="collection">
-  <h3>TAKE keeps the first N elements</h3>
-  <pre class="ajisai-source">[ 1 2 3 4 5 ] 3 TAKE</pre>
+<section class="ajisai-case" id="core-slice-prefix" data-category="collection">
+  <h3>SLICE from 0 to N keeps the first N elements</h3>
+  <pre class="ajisai-source">[ 1 2 3 4 5 ] [ 0 3 ] SLICE</pre>
+  <pre class="ajisai-expect-result">[ 1/1 2/1 3/1 ]</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-slice-step" data-category="collection">
+  <h3>A step takes every step-th element, and a negative step walks down from start</h3>
+  <pre class="ajisai-source">[ 1 2 3 4 5 ] [ NIL NIL 2 ] SLICE [ 1 2 3 4 5 ] [ -1 0 -2 ] SLICE</pre>
+  <pre class="ajisai-expect-result">[ 1/1 3/1 5/1 ] [ 5/1 3/1 ]</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-slice-zero-step-raises" data-category="collection">
+  <h3>A step of zero is not a walk: the program is wrong</h3>
+  <pre class="ajisai-source">[ 1 2 3 ] [ 0 3 0 ] SLICE</pre>
+  <pre class="ajisai-expect-result"></pre>
+  <pre class="ajisai-expect-error">non-zero step</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-slice-prefix-again" data-category="collection">
+  <h3>The first N, written with the end alone open at the front</h3>
+  <pre class="ajisai-source">[ 1 2 3 4 5 ] [ NIL 3 ] SLICE</pre>
   <pre class="ajisai-expect-result">[ 1/1 2/1 3/1 ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -663,7 +685,7 @@
   <div class="ajisai-expect-effects"></div>
 </section>
 
-<!-- CONCAT, LENGTH, GET and REVERSE are the `collection` family, and each
+<!-- CONCAT, LENGTH, GET and SLICE are the `collection` family, and each
      registers `nonVector`. A String satisfied that only while it *was* a
      Vector of codepoints; now it is a domain of its own and they reject it.
      String concatenation has its own Word — `[ 'ab' 'cd' ] JOIN` — which is
@@ -856,7 +878,7 @@
 
 <section class="ajisai-case" id="core-map-block-preserves-nesting" data-category="higherOrder">
   <h3>MAP does not unwrap a nested one-element Vector result</h3>
-  <pre class="ajisai-source">[ [ 1 ] [ 2 3 ] ] [ REVERSE ] MAP</pre>
+  <pre class="ajisai-source">[ [ 1 ] [ 2 3 ] ] [ [ NIL NIL -1 ] SLICE ] MAP</pre>
   <pre class="ajisai-expect-result">[ [ 1/1 ] [ 3/1 2/1 ] ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -1268,9 +1290,9 @@
      made their registered `projection: never` false and put NIL to work as
      "empty collection", a job LANG.VALUES.NIL does not give it. -->
 
-<section class="ajisai-case" id="core-take-zero-is-empty-vector" data-category="collection">
-  <h3>TAKE 0 yields the empty vector, and does not project</h3>
-  <pre class="ajisai-source">[ 1 2 3 ] 0 TAKE</pre>
+<section class="ajisai-case" id="core-slice-empty-is-empty-vector" data-category="collection">
+  <h3>An empty slice yields the empty vector, and does not project</h3>
+  <pre class="ajisai-source">[ 1 2 3 ] [ 0 0 ] SLICE</pre>
   <pre class="ajisai-expect-result">[ ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -1727,18 +1749,18 @@
   <div class="ajisai-expect-effects"></div>
 </section>
 
-<section class="ajisai-case" id="core-take-exceeds-length-projects" data-category="collection">
-  <h3>TAKE beyond the vector length projects to NIL, not a shorter vector and not an error</h3>
-  <pre class="ajisai-source">[ 1 2 3 ] 5 TAKE NIL-REASON</pre>
+<section class="ajisai-case" id="core-slice-exceeds-length-projects" data-category="collection">
+  <h3>A bound beyond the vector length projects to NIL, not a shorter vector and not an error</h3>
+  <pre class="ajisai-source">[ 1 2 3 ] [ 0 5 ] SLICE NIL-REASON</pre>
   <pre class="ajisai-expect-result">'indexOutOfBounds'</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
-<section class="ajisai-case" id="core-take-malformed-count-still-raises" data-category="collection">
-  <h3>A count that is not a count at all is still an error: the program is wrong, not the data</h3>
-  <pre class="ajisai-source">[ 1 2 3 ] [ 'x' ] TAKE</pre>
+<section class="ajisai-case" id="core-slice-malformed-bound-still-raises" data-category="collection">
+  <h3>A bound that is not a position at all is still an error: the program is wrong, not the data</h3>
+  <pre class="ajisai-source">[ 1 2 3 ] [ 'x' NIL ] SLICE</pre>
   <pre class="ajisai-expect-result"></pre>
-  <pre class="ajisai-expect-error">TAKE: expected an integer count</pre>
+  <pre class="ajisai-expect-error">expected an integer or NIL bound</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
@@ -2881,49 +2903,49 @@ W</pre>
 <section class="ajisai-case" id="standard-order" data-category="collection"><h3>ORDER</h3><pre class="ajisai-source">[ 18 13 1 1 13 2 ] ORDER</pre><pre class="ajisai-expect-result">[ 2/1 3/1 5/1 1/1 4/1 0/1 ]</pre><div class="ajisai-expect-effects"></div></section>
 <section class="ajisai-case" id="standard-unique" data-category="collection"><h3>UNIQUE</h3><pre class="ajisai-source">[ 'b' 'a' 'b' 'c' ] UNIQUE</pre><pre class="ajisai-expect-result">[ 'b' 'a' 'c' ]</pre><div class="ajisai-expect-effects"></div></section>
 <section class="ajisai-case" id="standard-tally" data-category="record"><h3>TALLY answers a Record from each distinct element to its count, keys in UNIQUE order (LANG.RECORDS.STRUCTURE)</h3><pre class="ajisai-source">[ 'b' 'a' 'b' 'c' ] TALLY</pre><pre class="ajisai-expect-result">[ 'b' 'a' 'c' ] [ 2/1 1/1 1/1 ] RECORD</pre><div class="ajisai-expect-effects"></div></section>
-<section class="ajisai-case" id="record-vector-key-is-not-addressed-by-key" data-category="record"><h3>A key operand is a leaf, so a Vector names several keys rather than a Vector-valued key (LANG.RECORDS.STRUCTURE, LANG.COLLECTIONS.LIFT)</h3><pre class="ajisai-source">[ [ 1 2 ] [ 1 2 ] [ 3 ] ] TALLY [ 3 ] HAS?</pre><pre class="ajisai-expect-result">[ FALSE ]</pre><div class="ajisai-expect-effects"></div></section>
-<section class="ajisai-case" id="record-vector-key-read-through-keys-and-values" data-category="record"><h3>A Vector-valued key is read through KEYS and VALUES, EQ comparing each key whole and RECONCILE keeping the one match (LANG.RECORDS.STRUCTURE)</h3><pre class="ajisai-source">[ [ 1 2 ] [ 1 2 ] [ 3 ] ] TALLY 'T' BIND T VALUES NIL T KEYS [ [ 1 2 ] EQ ] MAP SELECT NIL [ RECONCILE ] FOLD</pre><pre class="ajisai-expect-result">2/1</pre><div class="ajisai-expect-effects"></div></section>
+<section class="ajisai-case" id="record-vector-key-is-not-addressed-by-key" data-category="record"><h3>A key operand is a leaf, so a Vector names several keys rather than a Vector-valued key (LANG.RECORDS.STRUCTURE, LANG.COLLECTIONS.LIFT)</h3><pre class="ajisai-source">[ [ 1 2 ] [ 1 2 ] [ 3 ] ] TALLY [ 3 ] GET</pre><pre class="ajisai-expect-result">[ NIL ]</pre><div class="ajisai-expect-effects"></div></section>
+<section class="ajisai-case" id="record-vector-key-read-through-keys-and-values" data-category="record"><h3>A Vector-valued key is read through ENTRIES, EQ comparing each key whole and RECONCILE keeping the one match (LANG.RECORDS.STRUCTURE)</h3><pre class="ajisai-source">[ [ 1 2 ] [ 1 2 ] [ 3 ] ] TALLY ENTRIES 'T' BIND T 1 GET NIL T 0 GET [ [ 1 2 ] EQ ] MAP SELECT NIL [ RECONCILE ] FOLD</pre><pre class="ajisai-expect-result">2/1</pre><div class="ajisai-expect-effects"></div></section>
 <section class="ajisai-case" id="standard-zip" data-category="collection"><h3>ZIP</h3><pre class="ajisai-source">[ [ 1 2 3 ] [ 4 5 6 ] ] ZIP</pre><pre class="ajisai-expect-result">[ [ 1/1 4/1 ] [ 2/1 5/1 ] [ 3/1 6/1 ] ]</pre><div class="ajisai-expect-effects"></div></section>
-<section class="ajisai-case" id="standard-drop" data-category="collection">
-  <h3>DROP answers everything after the first N</h3>
-  <pre class="ajisai-source">[ 1 2 3 4 5 ] 2 DROP</pre>
+<section class="ajisai-case" id="standard-slice-open-end" data-category="collection">
+  <h3>An open end answers everything after the first N</h3>
+  <pre class="ajisai-source">[ 1 2 3 4 5 ] [ 2 NIL ] SLICE</pre>
   <pre class="ajisai-expect-result">[ 3/1 4/1 5/1 ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
-<section class="ajisai-case" id="standard-drop-from-the-end" data-category="collection">
-  <h3>A negative count drops from the end</h3>
-  <pre class="ajisai-source">[ 1 2 3 4 5 ] -2 DROP</pre>
+<section class="ajisai-case" id="standard-slice-from-the-end" data-category="collection">
+  <h3>A negative end counts from the end</h3>
+  <pre class="ajisai-source">[ 1 2 3 4 5 ] [ 0 -2 ] SLICE</pre>
   <pre class="ajisai-expect-result">[ 1/1 2/1 3/1 ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
-<section class="ajisai-case" id="standard-drop-zero-is-identity" data-category="collection">
-  <h3>DROP 0 is the vector itself, and does not project</h3>
-  <pre class="ajisai-source">[ 1 2 3 ] 0 DROP</pre>
+<section class="ajisai-case" id="standard-slice-whole-is-identity" data-category="collection">
+  <h3>The whole slice is the vector itself, and does not project</h3>
+  <pre class="ajisai-source">[ 1 2 3 ] [ 0 NIL ] SLICE</pre>
   <pre class="ajisai-expect-result">[ 1/1 2/1 3/1 ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
-<section class="ajisai-case" id="standard-drop-all-is-empty-vector" data-category="collection">
-  <h3>Dropping the whole length leaves the empty vector</h3>
-  <pre class="ajisai-source">[ 1 2 3 ] 3 DROP</pre>
+<section class="ajisai-case" id="standard-slice-from-length-is-empty-vector" data-category="collection">
+  <h3>Slicing from the length leaves the empty vector</h3>
+  <pre class="ajisai-source">[ 1 2 3 ] [ 3 NIL ] SLICE</pre>
   <pre class="ajisai-expect-result">[ ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
-<section class="ajisai-case" id="standard-drop-exceeds-length-projects" data-category="collection">
-  <h3>DROP beyond the vector length projects to NIL, as TAKE does</h3>
-  <pre class="ajisai-source">[ 1 2 3 ] 5 DROP NIL-REASON</pre>
+<section class="ajisai-case" id="standard-slice-start-exceeds-length-projects" data-category="collection">
+  <h3>A start beyond the vector length projects to NIL, as an end beyond it does</h3>
+  <pre class="ajisai-source">[ 1 2 3 ] [ 5 NIL ] SLICE NIL-REASON</pre>
   <pre class="ajisai-expect-result">'indexOutOfBounds'</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
-<section class="ajisai-case" id="standard-drop-malformed-count-still-raises" data-category="collection">
-  <h3>A count that is not a count at all is still an error</h3>
-  <pre class="ajisai-source">[ 1 2 3 ] [ 'x' ] DROP</pre>
+<section class="ajisai-case" id="standard-slice-bounds-not-a-vector-raises" data-category="collection">
+  <h3>Bounds that are not a Vector of two or three are still an error</h3>
+  <pre class="ajisai-source">[ 1 2 3 ] 2 SLICE</pre>
   <pre class="ajisai-expect-result"></pre>
-  <pre class="ajisai-expect-error">DROP: expected an integer count</pre>
+  <pre class="ajisai-expect-error">expected bounds [ start end ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
-<section class="ajisai-case" id="standard-take-and-drop-partition" data-category="collection">
-  <h3>TAKE and DROP are the two halves of one cut</h3>
-  <pre class="ajisai-source">[ 1 2 3 4 5 ] 2 TAKE [ 1 2 3 4 5 ] 2 DROP CONCAT</pre>
+<section class="ajisai-case" id="standard-slice-halves-partition" data-category="collection">
+  <h3>[ 0 k ] and [ k NIL ] are the two halves of one cut</h3>
+  <pre class="ajisai-source">[ 1 2 3 4 5 ] [ 0 2 ] SLICE [ 1 2 3 4 5 ] [ 2 NIL ] SLICE CONCAT</pre>
   <pre class="ajisai-expect-result">[ 1/1 2/1 3/1 4/1 5/1 ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -3060,21 +3082,15 @@ W</pre>
   <pre class="ajisai-expect-error">length</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
-<section class="ajisai-case" id="core-keys-in-order" data-category="collection">
-  <h3>KEYS answers the key Vector in the Record's own order</h3>
-  <pre class="ajisai-source">[ 'x' 'y' ] [ 1 2 ] RECORD KEYS</pre>
-  <pre class="ajisai-expect-result">[ 'x' 'y' ]</pre>
+<section class="ajisai-case" id="core-entries-keys-and-values" data-category="record">
+  <h3>ENTRIES answers the key Vector in the Record's own order and the value Vector aligned with it</h3>
+  <pre class="ajisai-source">[ 'x' 'y' ] [ 1 2 ] RECORD ENTRIES</pre>
+  <pre class="ajisai-expect-result">[ [ 'x' 'y' ] [ 1/1 2/1 ] ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
-<section class="ajisai-case" id="core-values-aligned-with-keys" data-category="record">
-  <h3>VALUES answers the value Vector aligned with KEYS</h3>
-  <pre class="ajisai-source">[ 'x' 'y' ] [ 1 2 ] RECORD VALUES</pre>
-  <pre class="ajisai-expect-result">[ 1/1 2/1 ]</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-<section class="ajisai-case" id="core-record-roundtrips-through-keys-and-values" data-category="record">
-  <h3>RECORD over KEYS and VALUES rebuilds the same Record (LANG.VALUES.DENOTATION)</h3>
-  <pre class="ajisai-source">[ 'x' 'y' ] [ 1 2 ] RECORD [ 'x' 'y' ] [ 1 2 ] RECORD KEYS [ 'x' 'y' ] [ 1 2 ] RECORD VALUES RECORD EQ</pre>
+<section class="ajisai-case" id="core-record-roundtrips-through-entries" data-category="record">
+  <h3>RECORD over ENTRIES rebuilds the same Record (LANG.VALUES.DENOTATION)</h3>
+  <pre class="ajisai-source">[ 'x' 'y' ] [ 1 2 ] RECORD [ 'x' 'y' ] [ 1 2 ] RECORD ENTRIES 'E' BIND E 0 GET E 1 GET RECORD EQ</pre>
   <pre class="ajisai-expect-result">TRUE</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -3102,21 +3118,21 @@ W</pre>
   <pre class="ajisai-expect-result">[ 'x' 'y' 'z' ] [ 1/1 2/1 3/1 ] RECORD</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
-<section class="ajisai-case" id="core-without-removes-a-key" data-category="record">
-  <h3>WITHOUT answers a copy with the key removed</h3>
-  <pre class="ajisai-source">[ 'x' 'y' ] [ 1 2 ] RECORD 'x' WITHOUT</pre>
+<section class="ajisai-case" id="core-put-nil-removes-a-key" data-category="record">
+  <h3>PUT of NIL answers a copy with the key removed: a Record holds no NIL</h3>
+  <pre class="ajisai-source">[ 'x' 'y' ] [ 1 2 ] RECORD 'x' NIL PUT</pre>
   <pre class="ajisai-expect-result">[ 'y' ] [ 2/1 ] RECORD</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
-<section class="ajisai-case" id="core-without-missing-key-projects-missing-field" data-category="record">
-  <h3>WITHOUT projects notFound for an absent key</h3>
-  <pre class="ajisai-source">[ 'x' 'y' ] [ 1 2 ] RECORD 'z' WITHOUT NIL-REASON</pre>
-  <pre class="ajisai-expect-result">'notFound'</pre>
+<section class="ajisai-case" id="core-record-leaves-out-nil-pairs" data-category="record">
+  <h3>RECORD leaves out a pair whose value is NIL, and PUT of NIL under an absent key changes nothing</h3>
+  <pre class="ajisai-source">[ 'x' 'y' ] [ 1 NIL ] RECORD [ 'x' ] [ 1 ] RECORD 'z' NIL PUT</pre>
+  <pre class="ajisai-expect-result">[ 'x' ] [ 1/1 ] RECORD [ 'x' ] [ 1/1 ] RECORD</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
-<section class="ajisai-case" id="core-has-asks-presence" data-category="record">
-  <h3>HAS? answers presence alone: a stored NIL is present, an absent key is not</h3>
-  <pre class="ajisai-source">[ 'x' 'y' ] [ 1 2 ] RECORD 'n' NIL PUT 'n' HAS? [ 'x' 'y' ] [ 1 2 ] RECORD 'n' HAS?</pre>
+<section class="ajisai-case" id="core-presence-is-get-not-nil" data-category="record">
+  <h3>Presence is asked of GET's answer, since a Record holds no NIL value</h3>
+  <pre class="ajisai-source">[ 'x' 'y' ] [ 1 2 ] RECORD 'x' GET NIL? NOT [ 'x' 'y' ] [ 1 2 ] RECORD 'n' GET NIL? NOT</pre>
   <pre class="ajisai-expect-result">TRUE FALSE</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -3153,7 +3169,7 @@ W</pre>
 </section>
 <section class="ajisai-case" id="core-record-word-needs-a-record" data-category="record">
   <h3>A Record Word given a Vector raises nonRecord</h3>
-  <pre class="ajisai-source">[ 1 2 ] KEYS</pre>
+  <pre class="ajisai-source">[ 1 2 ] ENTRIES</pre>
   <pre class="ajisai-expect-result"></pre>
   <pre class="ajisai-expect-error">expected a Record</pre>
   <div class="ajisai-expect-effects"></div>
@@ -3434,7 +3450,7 @@ W</pre>
 
 <section class="ajisai-case" id="core-map-over-record" data-category="language">
   <h3>MAP over a Record applies the block to each value and keeps the keys (LANG.RECORDS.STRUCTURE)</h3>
-  <pre class="ajisai-source">[ 'price' 'qty' ] [ [ 120 80 300 ] [ 2 1 4 ] ] RECORD [ 2 TAKE ] MAP</pre>
+  <pre class="ajisai-source">[ 'price' 'qty' ] [ [ 120 80 300 ] [ 2 1 4 ] ] RECORD [ [ 0 2 ] SLICE ] MAP</pre>
   <pre class="ajisai-expect-result">[ 'price' 'qty' ] [ [ 120/1 80/1 ] [ 2/1 1/1 ] ] RECORD</pre>
   <div class="ajisai-expect-effects"></div>
 </section>

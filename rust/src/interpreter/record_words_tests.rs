@@ -1,5 +1,5 @@
 //! Behavioral probes for the Record domain (LANG.RECORDS.STRUCTURE): the
-//! eight Record Words, the two Words that now answer Records, the value
+//! five Record Words, the two Words that now answer Records, the value
 //! identity a Record carries, and the one way it lifts.
 
 use crate::interpreter::Interpreter;
@@ -10,14 +10,20 @@ const R: &str = "[ 'x' 'y' ] [ 1 2 ] RECORD";
 #[tokio::test]
 async fn record_builds_and_reads_back_in_order() {
     assert_eq!(top(R).await, "[ 'x' 'y' ] [ 1/1 2/1 ] RECORD");
-    assert_eq!(top(&format!("{R} KEYS")).await, "[ 'x' 'y' ]");
-    assert_eq!(top(&format!("{R} VALUES")).await, "[ 1/1 2/1 ]");
-    assert_eq!(top("[ ] [ ] RECORD").await, "[ ] [ ] RECORD");
-    // The two bridges compose to the identity.
     assert_eq!(
-        top(&format!("{R} {R} KEYS {R} VALUES RECORD EQ")).await,
+        top(&format!("{R} ENTRIES")).await,
+        "[ [ 'x' 'y' ] [ 1/1 2/1 ] ]"
+    );
+    assert_eq!(top("[ ] [ ] RECORD").await, "[ ] [ ] RECORD");
+    // ENTRIES and RECORD compose to the identity.
+    assert_eq!(
+        top(&format!(
+            "{R} {R} ENTRIES 'E' BIND E 0 GET E 1 GET RECORD EQ"
+        ))
+        .await,
         "TRUE"
     );
+    assert_eq!(error_of("[ 1 2 ] ENTRIES").await, "nonRecord");
 }
 
 /// A Record's keys may be any value, not only Text, and a Record nests in
@@ -68,9 +74,9 @@ async fn get_reads_a_record_by_key_and_projects_not_found() {
     // Neither container: the one condition GET and PUT share.
     assert_eq!(error_of("5 'x' GET").await, "nonContainer");
     assert_eq!(error_of("5 'x' 1 PUT").await, "nonContainer");
-    // A stored NIL is a value under its key: GET answers it, HAS? sees it.
-    assert_eq!(top(&format!("{R} 'n' NIL PUT 'n' HAS?")).await, "TRUE");
-    assert_eq!(top(&format!("{R} 'n' HAS?")).await, "FALSE");
+    // Presence is asked of GET's answer: a Record holds no NIL value.
+    assert_eq!(top(&format!("{R} 'x' GET NIL? NOT")).await, "TRUE");
+    assert_eq!(top(&format!("{R} 'n' GET NIL? NOT")).await, "FALSE");
 }
 
 #[tokio::test]
@@ -79,7 +85,10 @@ async fn put_sets_a_record_key_in_place_or_appends() {
         top(&format!("{R} 'x' 9 PUT")).await,
         "[ 'x' 'y' ] [ 9/1 2/1 ] RECORD"
     );
-    assert_eq!(top(&format!("{R} 'z' 3 PUT KEYS")).await, "[ 'x' 'y' 'z' ]");
+    assert_eq!(
+        top(&format!("{R} 'z' 3 PUT ENTRIES 0 GET")).await,
+        "[ 'x' 'y' 'z' ]"
+    );
     // The operand is a value: it is not changed by PUT, so the bound
     // Record reads unchanged after the answer.
     assert_eq!(
@@ -90,16 +99,29 @@ async fn put_sets_a_record_key_in_place_or_appends() {
     assert_eq!(top(&format!("{R} NIL 1 PUT NIL?")).await, "TRUE");
 }
 
+/// A Record holds no NIL value (LANG.RECORDS.STRUCTURE): putting NIL removes
+/// the key, a NIL pair is left out of RECORD, a block that answers NIL drops
+/// its key from MAP, and a JSON null member is left out.
 #[tokio::test]
-async fn without_removes_or_projects() {
+async fn a_record_holds_no_nil() {
     assert_eq!(
-        top(&format!("{R} 'x' WITHOUT")).await,
+        top(&format!("{R} 'x' NIL PUT")).await,
+        "[ 'y' ] [ 2/1 ] RECORD"
+    );
+    assert_eq!(top(&format!("{R} 'z' NIL PUT")).await, top(R).await);
+    assert_eq!(
+        top("[ 'x' 'y' ] [ 1 NIL ] RECORD").await,
+        "[ 'x' ] [ 1/1 ] RECORD"
+    );
+    assert_eq!(
+        top(&format!("{R} [ 'V' BIND NIL V V 1 EQ SELECT ] MAP")).await,
         "[ 'y' ] [ 2/1 ] RECORD"
     );
     assert_eq!(
-        reason(&format!("{R} 'z' WITHOUT")).await.as_deref(),
-        Some("notFound")
+        top("'{\"a\": 1, \"b\": null}' JSON-DECODE").await,
+        "[ 'a' ] [ 1/1 ] RECORD"
     );
+    assert_eq!(top("[ 'x' ] [ NIL ] RECORD").await, "[ ] [ ] RECORD");
 }
 
 #[tokio::test]
@@ -208,7 +230,7 @@ async fn tally_and_group_answer_records() {
         top("[ 3 1 3 ] TALLY").await,
         "[ 3/1 1/1 ] [ 2/1 1/1 ] RECORD"
     );
-    assert_eq!(top("[ 3 1 3 ] TALLY VALUES").await, "[ 2/1 1/1 ]");
+    assert_eq!(top("[ 3 1 3 ] TALLY ENTRIES 1 GET").await, "[ 2/1 1/1 ]");
     assert_eq!(
         top("[ 'b' 'a' 'b' 'a' ] [ 1 2 3 4 ] GROUP").await,
         "[ 'b' 'a' ] [ [ 1/1 3/1 ] [ 2/1 4/1 ] ] RECORD"
@@ -255,7 +277,7 @@ async fn every_nil_is_one_record_key() {
     // The key keeps the spelling it was given first.
     assert_eq!(
         top(
-            "[ 'k' NIL ] [ 1 2 ] RECORD -1 SQRT 1 COLLECT [ 9 ] RECORD MERGE KEYS 1 GET NIL-REASON"
+            "[ 'k' NIL ] [ 1 2 ] RECORD -1 SQRT 1 COLLECT [ 9 ] RECORD MERGE ENTRIES 0 GET 1 GET NIL-REASON"
         )
         .await,
         "'literal'"
@@ -270,7 +292,7 @@ async fn every_nil_is_one_record_key() {
     );
     // GROUP's answer is a Record under the same rule.
     assert_eq!(
-        top("'a' ABSENT 'b' ABSENT 2 COLLECT [ 1 2 ] GROUP VALUES").await,
+        top("'a' ABSENT 'b' ABSENT 2 COLLECT [ 1 2 ] GROUP ENTRIES 1 GET").await,
         "[ [ 1/1 2/1 ] ]"
     );
 }

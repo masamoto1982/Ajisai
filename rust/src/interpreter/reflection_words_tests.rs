@@ -92,7 +92,7 @@ async fn contract_answers_the_registered_record_of_a_core_word() {
     assert_eq!(top("[ DIV ] 0 GET CONTRACT 'field' GET").await, "'leaving'");
     assert_eq!(top("[ MAP ] 0 GET CONTRACT 'inputs' GET").await, "2/1");
     assert_eq!(
-        top("[ SORT ] 0 GET CONTRACT KEYS").await,
+        top("[ SORT ] 0 GET CONTRACT ENTRIES 0 GET").await,
         "[ 'inputs' 'outputs' 'field' ]"
     );
 }
@@ -108,7 +108,7 @@ async fn contract_infers_a_user_word_and_a_block_in_one_shape() {
         "CONTRACT of a User Word is CONTRACT of its body"
     );
     assert_eq!(
-        top("[ 42 PRINT ] CONTRACT KEYS").await,
+        top("[ 42 PRINT ] CONTRACT ENTRIES 0 GET").await,
         "[ 'inputs' 'outputs' 'field' ]"
     );
     // A key both carry is answered in one vocabulary, so a block compares

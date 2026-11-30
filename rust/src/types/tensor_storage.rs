@@ -245,23 +245,11 @@ impl DenseTensor {
         ))
     }
 
-    /// This flat buffer with its lanes in reverse order, columns and all.
-    ///
-    /// Rearranging lanes is a representation concern, so it happens here
-    /// rather than by unpacking the tensor into boxed `Value`s, reversing
-    /// those, and re-densifying: two columns of `i64` reverse in place.
-    ///
-    /// Flat buffers only: the caller checks rank, because reversing a rank-2
-    /// tensor reverses its *rows*, and a row is a stride rather than a lane.
-    pub fn reversed_lanes(&self) -> Self {
-        self.pick((0..self.len()).rev(), self.shape.clone())
-    }
-
     /// The lanes at `lanes`, in that order, under `shape`: numbers, truths
     /// and absent lanes alike.
-    pub(crate) fn pick(
+    pub(crate) fn pick<I: Iterator<Item = usize> + Clone>(
         &self,
-        lanes: impl Iterator<Item = usize> + Clone,
+        lanes: I,
         shape: impl Into<Dims>,
     ) -> Self {
         let absent = match self.absent.0 {
@@ -277,8 +265,13 @@ impl DenseTensor {
         let picked = match &self.truths {
             Some(codes) => Self::from_truth_codes(lanes.map(|i| codes[i]).collect(), shape),
             None => {
-                let numerators: Column = lanes.clone().map(|i| self.numerators[i]).collect();
-                let denominators: Column = lanes.map(|i| self.denominators[i]).collect();
+                // Through a `Vec`, whose collect sizes once for an exact-length
+                // walk where a `SmallVec`'s pushes check capacity per lane.
+                let column = |source: &Column, lanes: I| -> Column {
+                    Column::from_vec(lanes.map(|i| source[i]).collect())
+                };
+                let numerators = column(&self.numerators, lanes.clone());
+                let denominators = column(&self.denominators, lanes);
                 let integer = self.is_pure_integer || denominators.iter().all(|&d| d == 1);
                 Self::from_columns(numerators, denominators, shape, integer)
             }

@@ -356,7 +356,7 @@ async fn the_materialization_ceiling_is_still_what_bounds_a_bare_vector() {
     // bounding the wrong thing.
     for profile in [mcp_profile(), playground_profile()] {
         let max_element_index = profile.limits.max_materialized_elements - 1;
-        let source = format!("0 {max_element_index} RANGE REVERSE LENGTH");
+        let source = format!("0 {max_element_index} RANGE [ NIL NIL -1 ] SLICE LENGTH");
         let (resource, _, _) = refused_by(&profile, &source).await;
         assert_eq!(
             resource, "<none: the program succeeded>",

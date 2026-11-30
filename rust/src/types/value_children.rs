@@ -10,14 +10,14 @@ use std::sync::Arc;
 
 impl Value {
     /// Children `start..end` of a Vector or dense Tensor, as one Vector — the
-    /// answer `TAKE` and `DROP` give. The caller has already clamped the range
+    /// answer a step-1 `SLICE` gives. The caller has already clamped the range
     /// to `0..=self.len()`.
     ///
     /// A dense Tensor is cut as columns: the rows in the range are one run of
     /// lanes, so the slice is a copy of that run (`DenseTensor::lanes`) and
     /// nothing outside it is touched. The nested route materialized every lane
     /// of the operand as a boxed `Value` first and then copied the slice out of
-    /// *that*, so `10 TAKE` of a million-lane range cost what boxing a million
+    /// *that*, so `[ 0 10 ] SLICE` of a million-lane range cost what boxing a million
     /// numbers costs — 39 ms — and answered an AoS `Vector`, which threw the
     /// dense representation away for every Word downstream.
     ///
@@ -41,6 +41,38 @@ impl Value {
                 self.as_vector_view()
                     .map(|children| children[start..end].to_vec())
                     .unwrap_or_default(),
+            ),
+        }
+    }
+
+    /// The `count` children at `start`, `start + step`, … of a Vector or
+    /// dense Tensor, as one Vector — the answer `SLICE` gives for a step
+    /// other than 1. The caller has checked every position is in range.
+    pub fn children_stepped(&self, start: i128, step: i128, count: usize) -> Value {
+        // Every position is in range, so the walk fits `isize`; a `Range` of
+        // `usize` keeps the iterator's exact length for the columns' collect.
+        let (start, step) = (start as isize, step as isize);
+        let positions = (0..count).map(move |k| (start + k as isize * step) as usize);
+        match &self.data {
+            ValueData::Tensor { data, shape } if shape.len() == 1 => {
+                Self::from_dense_tensor(data.pick(positions, [count]), vec![count])
+            }
+            // A row of a rank-2-or-more Tensor is a stride of lanes, so the
+            // rows are picked whole and the answer stays dense.
+            ValueData::Tensor { data, shape } if !shape.is_empty() => {
+                let stride: usize = shape[1..].iter().product();
+                let mut picked_shape = shape.to_vec();
+                picked_shape[0] = count;
+                let lanes = positions.flat_map(move |p| p * stride..(p + 1) * stride);
+                Self::from_dense_tensor(data.pick(lanes, picked_shape.clone()), picked_shape)
+            }
+            ValueData::Vector(children) => {
+                Self::from_vector(positions.map(|i| children[i].clone()).collect())
+            }
+            _ => Self::from_vector(
+                positions
+                    .map(|i| self.child(i).expect("a position in range"))
+                    .collect(),
             ),
         }
     }

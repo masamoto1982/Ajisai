@@ -32281,31 +32281,31 @@
       "outcome": "value"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarOne",
         "scalarOne"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarOne",
         "scalarZero"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarOne",
         "scalarNegative"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarOne",
         "scalarNullity"
@@ -32313,15 +32313,15 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarOne",
         "scalarLarge"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarOne",
         "booleanTrue"
@@ -32329,7 +32329,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarOne",
         "textShort"
@@ -32337,7 +32337,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarOne",
         "vectorPair"
@@ -32345,7 +32345,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarOne",
         "vectorTriple"
@@ -32353,7 +32353,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarOne",
         "vectorHuge"
@@ -32361,7 +32361,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarOne",
         "nilLiteral"
@@ -32369,39 +32369,39 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarOne",
         "codeBlock"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarZero",
         "scalarOne"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarZero",
         "scalarZero"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarZero",
         "scalarNegative"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarZero",
         "scalarNullity"
@@ -32409,15 +32409,15 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarZero",
         "scalarLarge"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarZero",
         "booleanTrue"
@@ -32425,7 +32425,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarZero",
         "textShort"
@@ -32433,7 +32433,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarZero",
         "vectorPair"
@@ -32441,7 +32441,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarZero",
         "vectorTriple"
@@ -32449,7 +32449,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarZero",
         "vectorHuge"
@@ -32457,7 +32457,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarZero",
         "nilLiteral"
@@ -32465,39 +32465,39 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarZero",
         "codeBlock"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNegative",
         "scalarOne"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNegative",
         "scalarZero"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNegative",
         "scalarNegative"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNegative",
         "scalarNullity"
@@ -32505,15 +32505,15 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNegative",
         "scalarLarge"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNegative",
         "booleanTrue"
@@ -32521,7 +32521,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNegative",
         "textShort"
@@ -32529,7 +32529,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNegative",
         "vectorPair"
@@ -32537,7 +32537,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNegative",
         "vectorTriple"
@@ -32545,7 +32545,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNegative",
         "vectorHuge"
@@ -32553,7 +32553,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNegative",
         "nilLiteral"
@@ -32561,39 +32561,39 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNegative",
         "codeBlock"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNullity",
         "scalarOne"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNullity",
         "scalarZero"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNullity",
         "scalarNegative"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNullity",
         "scalarNullity"
@@ -32601,15 +32601,15 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNullity",
         "scalarLarge"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNullity",
         "booleanTrue"
@@ -32617,7 +32617,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNullity",
         "textShort"
@@ -32625,7 +32625,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNullity",
         "vectorPair"
@@ -32633,7 +32633,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNullity",
         "vectorTriple"
@@ -32641,7 +32641,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNullity",
         "vectorHuge"
@@ -32649,7 +32649,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNullity",
         "nilLiteral"
@@ -32657,39 +32657,39 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarNullity",
         "codeBlock"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarLarge",
         "scalarOne"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarLarge",
         "scalarZero"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarLarge",
         "scalarNegative"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarLarge",
         "scalarNullity"
@@ -32697,15 +32697,15 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarLarge",
         "scalarLarge"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarLarge",
         "booleanTrue"
@@ -32713,7 +32713,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarLarge",
         "textShort"
@@ -32721,7 +32721,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarLarge",
         "vectorPair"
@@ -32729,7 +32729,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarLarge",
         "vectorTriple"
@@ -32737,7 +32737,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarLarge",
         "vectorHuge"
@@ -32745,7 +32745,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarLarge",
         "nilLiteral"
@@ -32753,39 +32753,39 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "scalarLarge",
         "codeBlock"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "booleanTrue",
         "scalarOne"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "booleanTrue",
         "scalarZero"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "booleanTrue",
         "scalarNegative"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "booleanTrue",
         "scalarNullity"
@@ -32793,15 +32793,15 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "booleanTrue",
         "scalarLarge"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "booleanTrue",
         "booleanTrue"
@@ -32809,7 +32809,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "booleanTrue",
         "textShort"
@@ -32817,7 +32817,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "booleanTrue",
         "vectorPair"
@@ -32825,7 +32825,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "booleanTrue",
         "vectorTriple"
@@ -32833,7 +32833,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "booleanTrue",
         "vectorHuge"
@@ -32841,7 +32841,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "booleanTrue",
         "nilLiteral"
@@ -32849,39 +32849,39 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "booleanTrue",
         "codeBlock"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "textShort",
         "scalarOne"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "textShort",
         "scalarZero"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "textShort",
         "scalarNegative"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "textShort",
         "scalarNullity"
@@ -32889,15 +32889,15 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "textShort",
         "scalarLarge"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "textShort",
         "booleanTrue"
@@ -32905,7 +32905,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "textShort",
         "textShort"
@@ -32913,7 +32913,7 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "textShort",
         "vectorPair"
@@ -32921,7 +32921,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "textShort",
         "vectorTriple"
@@ -32929,7 +32929,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "textShort",
         "vectorHuge"
@@ -32937,7 +32937,7 @@
       "outcome": "error:nonVector"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "textShort",
         "nilLiteral"
@@ -32945,95 +32945,95 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "textShort",
         "codeBlock"
       ],
-      "outcome": "error:nonVector"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorPair",
         "scalarOne"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorPair",
+        "scalarZero"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorPair",
+        "scalarNegative"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorPair",
+        "scalarNullity"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorPair",
+        "scalarLarge"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorPair",
+        "booleanTrue"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorPair",
+        "textShort"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorPair",
+        "vectorPair"
       ],
       "outcome": "value"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorPair",
-        "scalarZero"
+        "vectorTriple"
       ],
       "outcome": "value"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorPair",
-        "scalarNegative"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorPair",
-        "scalarNullity"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorPair",
-        "scalarLarge"
+        "vectorHuge"
       ],
       "outcome": "nil:indexOutOfBounds"
     },
     {
-      "word": "TAKE",
-      "inputs": [
-        "vectorPair",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorPair",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorPair",
-        "vectorPair"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorPair",
-        "vectorTriple"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorPair",
-        "vectorHuge"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorPair",
         "nilLiteral"
@@ -33041,39 +33041,39 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorPair",
         "codeBlock"
       ],
-      "outcome": "value"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorTriple",
         "scalarOne"
       ],
-      "outcome": "value"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorTriple",
         "scalarZero"
       ],
-      "outcome": "value"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorTriple",
         "scalarNegative"
       ],
-      "outcome": "value"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorTriple",
         "scalarNullity"
@@ -33081,55 +33081,55 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorTriple",
         "scalarLarge"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorTriple",
+        "booleanTrue"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorTriple",
+        "textShort"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorTriple",
+        "vectorPair"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorTriple",
+        "vectorTriple"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorTriple",
+        "vectorHuge"
       ],
       "outcome": "nil:indexOutOfBounds"
     },
     {
-      "word": "TAKE",
-      "inputs": [
-        "vectorTriple",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorTriple",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorTriple",
-        "vectorPair"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorTriple",
-        "vectorTriple"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorTriple",
-        "vectorHuge"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorTriple",
         "nilLiteral"
@@ -33137,39 +33137,39 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorTriple",
         "codeBlock"
       ],
-      "outcome": "value"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorHuge",
         "scalarOne"
       ],
-      "outcome": "value"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorHuge",
         "scalarZero"
       ],
-      "outcome": "value"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorHuge",
         "scalarNegative"
       ],
-      "outcome": "value"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorHuge",
         "scalarNullity"
@@ -33177,55 +33177,55 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorHuge",
         "scalarLarge"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorHuge",
+        "booleanTrue"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorHuge",
+        "textShort"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorHuge",
+        "vectorPair"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorHuge",
+        "vectorTriple"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "vectorHuge",
+        "vectorHuge"
       ],
       "outcome": "nil:indexOutOfBounds"
     },
     {
-      "word": "TAKE",
-      "inputs": [
-        "vectorHuge",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorHuge",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorHuge",
-        "vectorPair"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorHuge",
-        "vectorTriple"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "vectorHuge",
-        "vectorHuge"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorHuge",
         "nilLiteral"
@@ -33233,15 +33233,15 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "vectorHuge",
         "codeBlock"
       ],
-      "outcome": "value"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "nilLiteral",
         "scalarOne"
@@ -33249,7 +33249,7 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "nilLiteral",
         "scalarZero"
@@ -33257,7 +33257,7 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "nilLiteral",
         "scalarNegative"
@@ -33265,7 +33265,7 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "nilLiteral",
         "scalarNullity"
@@ -33273,7 +33273,7 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "nilLiteral",
         "scalarLarge"
@@ -33281,7 +33281,7 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "nilLiteral",
         "booleanTrue"
@@ -33289,7 +33289,7 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "nilLiteral",
         "textShort"
@@ -33297,7 +33297,7 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "nilLiteral",
         "vectorPair"
@@ -33305,7 +33305,7 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "nilLiteral",
         "vectorTriple"
@@ -33313,7 +33313,7 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "nilLiteral",
         "vectorHuge"
@@ -33321,7 +33321,7 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "nilLiteral",
         "nilLiteral"
@@ -33329,7 +33329,7 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "nilLiteral",
         "codeBlock"
@@ -33337,31 +33337,31 @@
       "outcome": "nil:literal"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "codeBlock",
         "scalarOne"
       ],
-      "outcome": "value"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "codeBlock",
         "scalarZero"
       ],
-      "outcome": "value"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "codeBlock",
         "scalarNegative"
       ],
-      "outcome": "value"
+      "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "codeBlock",
         "scalarNullity"
@@ -33369,1222 +33369,70 @@
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "codeBlock",
         "scalarLarge"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "codeBlock",
+        "booleanTrue"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "codeBlock",
+        "textShort"
+      ],
+      "outcome": "error:invalidInteger"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "codeBlock",
+        "vectorPair"
       ],
       "outcome": "nil:indexOutOfBounds"
     },
     {
-      "word": "TAKE",
-      "inputs": [
-        "codeBlock",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "codeBlock",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "codeBlock",
-        "vectorPair"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "TAKE",
+      "word": "SLICE",
       "inputs": [
         "codeBlock",
         "vectorTriple"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "codeBlock",
-        "vectorHuge"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "codeBlock",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "TAKE",
-      "inputs": [
-        "codeBlock",
-        "codeBlock"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarOne",
-        "scalarOne"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarOne",
-        "scalarZero"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarOne",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarOne",
-        "scalarNullity"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarOne",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarOne",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarOne",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarOne",
-        "vectorPair"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarOne",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarOne",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarOne",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarOne",
-        "codeBlock"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarZero",
-        "scalarOne"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarZero",
-        "scalarZero"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarZero",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarZero",
-        "scalarNullity"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarZero",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarZero",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarZero",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarZero",
-        "vectorPair"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarZero",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarZero",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarZero",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarZero",
-        "codeBlock"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNegative",
-        "scalarOne"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNegative",
-        "scalarZero"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNegative",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNegative",
-        "scalarNullity"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNegative",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNegative",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNegative",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNegative",
-        "vectorPair"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNegative",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNegative",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNegative",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNegative",
-        "codeBlock"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNullity",
-        "scalarOne"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNullity",
-        "scalarZero"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNullity",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNullity",
-        "scalarNullity"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNullity",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNullity",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNullity",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNullity",
-        "vectorPair"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNullity",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNullity",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNullity",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarNullity",
-        "codeBlock"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarLarge",
-        "scalarOne"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarLarge",
-        "scalarZero"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarLarge",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarLarge",
-        "scalarNullity"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarLarge",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarLarge",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarLarge",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarLarge",
-        "vectorPair"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarLarge",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarLarge",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarLarge",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "scalarLarge",
-        "codeBlock"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "booleanTrue",
-        "scalarOne"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "booleanTrue",
-        "scalarZero"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "booleanTrue",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "booleanTrue",
-        "scalarNullity"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "booleanTrue",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "booleanTrue",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "booleanTrue",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "booleanTrue",
-        "vectorPair"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "booleanTrue",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "booleanTrue",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "booleanTrue",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "booleanTrue",
-        "codeBlock"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "textShort",
-        "scalarOne"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "textShort",
-        "scalarZero"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "textShort",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "textShort",
-        "scalarNullity"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "textShort",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "textShort",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "textShort",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "textShort",
-        "vectorPair"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "textShort",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "textShort",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "textShort",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "textShort",
-        "codeBlock"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorPair",
-        "scalarOne"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorPair",
-        "scalarZero"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorPair",
-        "scalarNegative"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorPair",
-        "scalarNullity"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorPair",
-        "scalarLarge"
       ],
       "outcome": "nil:indexOutOfBounds"
     },
     {
-      "word": "DROP",
+      "word": "SLICE",
       "inputs": [
-        "vectorPair",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorPair",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorPair",
-        "vectorPair"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorPair",
-        "vectorTriple"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorPair",
+        "codeBlock",
         "vectorHuge"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorPair",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorPair",
-        "codeBlock"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorTriple",
-        "scalarOne"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorTriple",
-        "scalarZero"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorTriple",
-        "scalarNegative"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorTriple",
-        "scalarNullity"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorTriple",
-        "scalarLarge"
       ],
       "outcome": "nil:indexOutOfBounds"
     },
     {
-      "word": "DROP",
+      "word": "SLICE",
       "inputs": [
-        "vectorTriple",
-        "booleanTrue"
+        "codeBlock",
+        "nilLiteral"
+      ],
+      "outcome": "nil:literal"
+    },
+    {
+      "word": "SLICE",
+      "inputs": [
+        "codeBlock",
+        "codeBlock"
       ],
       "outcome": "error:invalidInteger"
     },
     {
-      "word": "DROP",
-      "inputs": [
-        "vectorTriple",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorTriple",
-        "vectorPair"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorTriple",
-        "vectorTriple"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorTriple",
-        "vectorHuge"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorTriple",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorTriple",
-        "codeBlock"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorHuge",
-        "scalarOne"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorHuge",
-        "scalarZero"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorHuge",
-        "scalarNegative"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorHuge",
-        "scalarNullity"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorHuge",
-        "scalarLarge"
-      ],
-      "outcome": "nil:indexOutOfBounds"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorHuge",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorHuge",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorHuge",
-        "vectorPair"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorHuge",
-        "vectorTriple"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorHuge",
-        "vectorHuge"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorHuge",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "vectorHuge",
-        "codeBlock"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "nilLiteral",
-        "scalarOne"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "nilLiteral",
-        "scalarZero"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "nilLiteral",
-        "scalarNegative"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "nilLiteral",
-        "scalarNullity"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "nilLiteral",
-        "scalarLarge"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "nilLiteral",
-        "booleanTrue"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "nilLiteral",
-        "textShort"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "nilLiteral",
-        "vectorPair"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "nilLiteral",
-        "vectorTriple"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "nilLiteral",
-        "vectorHuge"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "nilLiteral",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "nilLiteral",
-        "codeBlock"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "codeBlock",
-        "scalarOne"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "codeBlock",
-        "scalarZero"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "codeBlock",
-        "scalarNegative"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "codeBlock",
-        "scalarNullity"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "codeBlock",
-        "scalarLarge"
-      ],
-      "outcome": "nil:indexOutOfBounds"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "codeBlock",
-        "booleanTrue"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "codeBlock",
-        "textShort"
-      ],
-      "outcome": "error:invalidInteger"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "codeBlock",
-        "vectorPair"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "codeBlock",
-        "vectorTriple"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "codeBlock",
-        "vectorHuge"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "codeBlock",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "DROP",
-      "inputs": [
-        "codeBlock",
-        "codeBlock"
-      ],
-      "outcome": "value"
-    },
-    {
       "word": "CONCAT",
       "inputs": [
         "scalarOne",
@@ -35732,90 +34580,6 @@
       "word": "CONCAT",
       "inputs": [
         "codeBlock",
-        "codeBlock"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "REVERSE",
-      "inputs": [
-        "scalarOne"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "REVERSE",
-      "inputs": [
-        "scalarZero"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "REVERSE",
-      "inputs": [
-        "scalarNegative"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "REVERSE",
-      "inputs": [
-        "scalarNullity"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "REVERSE",
-      "inputs": [
-        "scalarLarge"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "REVERSE",
-      "inputs": [
-        "booleanTrue"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "REVERSE",
-      "inputs": [
-        "textShort"
-      ],
-      "outcome": "error:nonVector"
-    },
-    {
-      "word": "REVERSE",
-      "inputs": [
-        "vectorPair"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "REVERSE",
-      "inputs": [
-        "vectorTriple"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "REVERSE",
-      "inputs": [
-        "vectorHuge"
-      ],
-      "outcome": "value"
-    },
-    {
-      "word": "REVERSE",
-      "inputs": [
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "REVERSE",
-      "inputs": [
         "codeBlock"
       ],
       "outcome": "value"
@@ -58957,2473 +57721,85 @@
       "outcome": "value"
     },
     {
-      "word": "KEYS",
+      "word": "ENTRIES",
       "inputs": [
         "scalarOne"
       ],
       "outcome": "error:nonRecord"
     },
     {
-      "word": "KEYS",
+      "word": "ENTRIES",
       "inputs": [
         "scalarZero"
       ],
       "outcome": "error:nonRecord"
     },
     {
-      "word": "KEYS",
+      "word": "ENTRIES",
       "inputs": [
         "scalarNegative"
       ],
       "outcome": "error:nonRecord"
     },
     {
-      "word": "KEYS",
+      "word": "ENTRIES",
       "inputs": [
         "scalarNullity"
       ],
       "outcome": "error:nonRecord"
     },
     {
-      "word": "KEYS",
+      "word": "ENTRIES",
       "inputs": [
         "scalarLarge"
       ],
       "outcome": "error:nonRecord"
     },
     {
-      "word": "KEYS",
+      "word": "ENTRIES",
       "inputs": [
         "booleanTrue"
       ],
       "outcome": "error:nonRecord"
     },
     {
-      "word": "KEYS",
+      "word": "ENTRIES",
       "inputs": [
         "textShort"
       ],
       "outcome": "error:nonRecord"
     },
     {
-      "word": "KEYS",
+      "word": "ENTRIES",
       "inputs": [
         "vectorPair"
       ],
       "outcome": "error:nonRecord"
     },
     {
-      "word": "KEYS",
+      "word": "ENTRIES",
       "inputs": [
         "vectorTriple"
       ],
       "outcome": "error:nonRecord"
     },
     {
-      "word": "KEYS",
+      "word": "ENTRIES",
       "inputs": [
         "vectorHuge"
       ],
       "outcome": "error:nonRecord"
     },
     {
-      "word": "KEYS",
+      "word": "ENTRIES",
       "inputs": [
         "nilLiteral"
       ],
       "outcome": "nil:literal"
     },
     {
-      "word": "KEYS",
+      "word": "ENTRIES",
       "inputs": [
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "VALUES",
-      "inputs": [
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "VALUES",
-      "inputs": [
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "VALUES",
-      "inputs": [
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "VALUES",
-      "inputs": [
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "VALUES",
-      "inputs": [
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "VALUES",
-      "inputs": [
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "VALUES",
-      "inputs": [
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "VALUES",
-      "inputs": [
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "VALUES",
-      "inputs": [
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "VALUES",
-      "inputs": [
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "VALUES",
-      "inputs": [
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "VALUES",
-      "inputs": [
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarOne",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarOne",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarOne",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarOne",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarOne",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarOne",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarOne",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarOne",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarOne",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarOne",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarOne",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarOne",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarZero",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarZero",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarZero",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarZero",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarZero",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarZero",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarZero",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarZero",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarZero",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarZero",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarZero",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarZero",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNegative",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNegative",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNegative",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNegative",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNegative",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNegative",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNegative",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNegative",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNegative",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNegative",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNegative",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNegative",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNullity",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNullity",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNullity",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNullity",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNullity",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNullity",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNullity",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNullity",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNullity",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNullity",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNullity",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarNullity",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarLarge",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarLarge",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarLarge",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarLarge",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarLarge",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarLarge",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarLarge",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarLarge",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarLarge",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarLarge",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarLarge",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "scalarLarge",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "booleanTrue",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "booleanTrue",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "booleanTrue",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "booleanTrue",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "booleanTrue",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "booleanTrue",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "booleanTrue",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "booleanTrue",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "booleanTrue",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "booleanTrue",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "booleanTrue",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "booleanTrue",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "textShort",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "textShort",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "textShort",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "textShort",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "textShort",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "textShort",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "textShort",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "textShort",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "textShort",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "textShort",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "textShort",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "textShort",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorPair",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorPair",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorPair",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorPair",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorPair",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorPair",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorPair",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorPair",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorPair",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorPair",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorPair",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorPair",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorTriple",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorTriple",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorTriple",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorTriple",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorTriple",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorTriple",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorTriple",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorTriple",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorTriple",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorTriple",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorTriple",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorTriple",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorHuge",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorHuge",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorHuge",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorHuge",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorHuge",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorHuge",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorHuge",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorHuge",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorHuge",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorHuge",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorHuge",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "vectorHuge",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "nilLiteral",
-        "scalarOne"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "nilLiteral",
-        "scalarZero"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "nilLiteral",
-        "scalarNegative"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "nilLiteral",
-        "scalarNullity"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "nilLiteral",
-        "scalarLarge"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "nilLiteral",
-        "booleanTrue"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "nilLiteral",
-        "textShort"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "nilLiteral",
-        "vectorPair"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "nilLiteral",
-        "vectorTriple"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "nilLiteral",
-        "vectorHuge"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "nilLiteral",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "nilLiteral",
-        "codeBlock"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "codeBlock",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "codeBlock",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "codeBlock",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "codeBlock",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "codeBlock",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "codeBlock",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "codeBlock",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "codeBlock",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "codeBlock",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "codeBlock",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "codeBlock",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "WITHOUT",
-      "inputs": [
-        "codeBlock",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarOne",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarOne",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarOne",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarOne",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarOne",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarOne",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarOne",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarOne",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarOne",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarOne",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarOne",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarOne",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarZero",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarZero",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarZero",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarZero",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarZero",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarZero",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarZero",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarZero",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarZero",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarZero",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarZero",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarZero",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNegative",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNegative",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNegative",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNegative",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNegative",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNegative",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNegative",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNegative",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNegative",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNegative",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNegative",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNegative",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNullity",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNullity",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNullity",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNullity",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNullity",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNullity",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNullity",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNullity",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNullity",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNullity",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNullity",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarNullity",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarLarge",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarLarge",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarLarge",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarLarge",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarLarge",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarLarge",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarLarge",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarLarge",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarLarge",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarLarge",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarLarge",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "scalarLarge",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "booleanTrue",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "booleanTrue",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "booleanTrue",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "booleanTrue",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "booleanTrue",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "booleanTrue",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "booleanTrue",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "booleanTrue",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "booleanTrue",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "booleanTrue",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "booleanTrue",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "booleanTrue",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "textShort",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "textShort",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "textShort",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "textShort",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "textShort",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "textShort",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "textShort",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "textShort",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "textShort",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "textShort",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "textShort",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "textShort",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorPair",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorPair",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorPair",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorPair",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorPair",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorPair",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorPair",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorPair",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorPair",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorPair",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorPair",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorPair",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorTriple",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorTriple",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorTriple",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorTriple",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorTriple",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorTriple",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorTriple",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorTriple",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorTriple",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorTriple",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorTriple",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorTriple",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorHuge",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorHuge",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorHuge",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorHuge",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorHuge",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorHuge",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorHuge",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorHuge",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorHuge",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorHuge",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorHuge",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "vectorHuge",
-        "codeBlock"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "nilLiteral",
-        "scalarOne"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "nilLiteral",
-        "scalarZero"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "nilLiteral",
-        "scalarNegative"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "nilLiteral",
-        "scalarNullity"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "nilLiteral",
-        "scalarLarge"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "nilLiteral",
-        "booleanTrue"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "nilLiteral",
-        "textShort"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "nilLiteral",
-        "vectorPair"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "nilLiteral",
-        "vectorTriple"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "nilLiteral",
-        "vectorHuge"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "nilLiteral",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "nilLiteral",
-        "codeBlock"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "codeBlock",
-        "scalarOne"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "codeBlock",
-        "scalarZero"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "codeBlock",
-        "scalarNegative"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "codeBlock",
-        "scalarNullity"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "codeBlock",
-        "scalarLarge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "codeBlock",
-        "booleanTrue"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "codeBlock",
-        "textShort"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "codeBlock",
-        "vectorPair"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "codeBlock",
-        "vectorTriple"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "codeBlock",
-        "vectorHuge"
-      ],
-      "outcome": "error:nonRecord"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "codeBlock",
-        "nilLiteral"
-      ],
-      "outcome": "nil:literal"
-    },
-    {
-      "word": "HAS?",
-      "inputs": [
-        "codeBlock",
         "codeBlock"
       ],
       "outcome": "error:nonRecord"

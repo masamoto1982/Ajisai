@@ -73,7 +73,9 @@ async fn scan_walks_in_index_order_and_answers_one_lane_per_element() {
     // The same answer, derived: fold each prefix from the start.
     let mut derived = Interpreter::new();
     derived
-        .execute("[ 3 1 2 ] 'V' BIND 1 3 RANGE [ 'K' BIND V K TAKE 0 [ ADD ] FOLD ] MAP")
+        .execute(
+            "[ 3 1 2 ] 'V' BIND 1 3 RANGE [ 'K' BIND V 0 K 2 COLLECT SLICE 0 [ ADD ] FOLD ] MAP",
+        )
         .await
         .unwrap();
     assert_eq!(rendered_stack(&derived), ["[ 3/1 4/1 6/1 ]"]);

@@ -183,15 +183,15 @@ async fn fill_accepts_ordinary_shape() {
 }
 
 // Regression tests for extreme integer indices and counts
-// (`compute_take_bounds`, `normalize_index`).
+// (`slice_positions`, `normalize_index`).
 //
 // `i64::MIN` has no positive i64 counterpart, so the old `(-count) as usize`
-// in `TAKE` panicked the moment a `-9223372036854775808` count reached it.
+// in the old `TAKE` panicked the moment a `-9223372036854775808` count reached it.
 // Index normalization additionally narrowed positive indices with a bare
 // `index as usize`, which truncates out-of-range values on 32-bit wasm. Every
 // case below must resolve to a clean error or `NIL` rather than crash or
 // silently alias an in-range slot. A well-formed count or index that simply
-// names a position past the end is `NIL`, whatever its magnitude: `TAKE`
+// names a position past the end is `NIL`, whatever its magnitude: `SLICE`
 // projects it the way `GET` always has (LANG.FAILURE.PROJECT).
 const I64_MIN: &str = "-9223372036854775808";
 
@@ -199,9 +199,9 @@ const I64_MIN: &str = "-9223372036854775808";
 async fn take_projects_i64_min_count_without_panicking() {
     let mut interp = Interpreter::new();
     interp
-        .execute(&format!("[ 1 2 3 ] {} TAKE", I64_MIN))
+        .execute(&format!("[ 1 2 3 ] [ 0 {} ] SLICE", I64_MIN))
         .await
-        .expect("i64::MIN TAKE count must project to NIL, not panic or error");
+        .expect("an i64::MIN SLICE bound must project to NIL, not panic or error");
     let stack = interp.get_stack();
     assert_eq!(stack.len(), 1);
     assert!(stack[0].is_nil(), "a count past the end projects to NIL");
@@ -211,9 +211,9 @@ async fn take_projects_i64_min_count_without_panicking() {
 async fn take_still_handles_ordinary_negative_count() {
     let mut interp = Interpreter::new();
     interp
-        .execute("[ 1 2 3 ] -2 TAKE")
+        .execute("[ 1 2 3 ] [ -2 NIL ] SLICE")
         .await
-        .expect("negative TAKE within range should succeed");
+        .expect("a negative SLICE start within range should succeed");
     // Tail two elements remain.
     assert_eq!(interp.get_stack().len(), 1);
 }

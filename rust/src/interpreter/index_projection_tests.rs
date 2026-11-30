@@ -1,12 +1,12 @@
 //! Past-the-end is one condition with one answer (LANG.FAILURE.PROJECT).
 //!
-//! `GET`, `TAKE`, `DROP` and `PUT` all address a position in a Vector, and all four
+//! `GET`, `SLICE` and `PUT` all address a position in a Vector, and all three
 //! can be handed a well-formed operand that names a position the Vector does
 //! not have. That is the trichotomy's middle case — data that did not work
 //! out, not a program that is wrong — so all three project NIL with the
 //! reason `indexOutOfBounds`.
 //!
-//! They did not always. `GET` projected while `TAKE` and `PUT` raised, which
+//! They did not always. `GET` projected while `TAKE` (now `SLICE`) and `PUT` raised, which
 //! made `indexOutOfBounds` the one condition the registry answered two ways
 //! and left a caller unable to ask "did this land?" without guarding the call
 //! first. The probes live together here, rather than beside each Word,
@@ -20,10 +20,10 @@ async fn raises(code: &str) -> bool {
     Interpreter::new().execute(code).await.is_err()
 }
 
-/// `GET`, `TAKE`, `DROP` and `PUT` all project a position past the end, and all
+/// `GET`, `SLICE` and `PUT` all project a position past the end, and all
 /// four name it `indexOutOfBounds`.
 ///
-/// `TAKE` and `PUT` used to raise instead, which made this the one condition
+/// `TAKE` (now `SLICE`) and `PUT` used to raise instead, which made this the one condition
 /// the registry answered two ways and left a caller unable to ask "did this
 /// land?" without guarding the call first. LANG.FAILURE.PROJECT reserves NIL
 /// for well-formed data that did not work out, and an index or count that is
@@ -33,12 +33,12 @@ async fn past_the_end_projects_the_same_reason_from_every_addressing_word() {
     for code in [
         "[ 1 2 3 ] 5 GET",
         "[ 1 2 3 ] -5 GET",
-        "[ 1 2 3 ] 5 TAKE",
-        "[ 1 2 3 ] -5 TAKE",
-        "[ ] 1 TAKE",
-        "[ 1 2 3 ] 5 DROP",
-        "[ 1 2 3 ] -5 DROP",
-        "[ ] 1 DROP",
+        "[ 1 2 3 ] [ 0 5 ] SLICE",
+        "[ 1 2 3 ] [ -5 NIL ] SLICE",
+        "[ ] [ 0 1 ] SLICE",
+        "[ 1 2 3 ] [ 5 NIL ] SLICE",
+        "[ 1 2 3 ] [ 0 -5 ] SLICE",
+        "[ ] [ 1 NIL ] SLICE",
         "[ 1 2 3 ] 9 5 PUT",
         "[ 1 2 3 ] -9 5 PUT",
     ] {
@@ -62,10 +62,10 @@ async fn an_address_past_i64_is_past_the_end() {
         "[ 1 2 3 ] -100000000000000000000 GET",
         "[ 1 2 3 ] 9223372036854775808 GET",
         "[ 1 2 3 ] -9223372036854775809 GET",
-        "[ 1 2 3 ] 100000000000000000000 TAKE",
-        "[ 1 2 3 ] -100000000000000000000 TAKE",
-        "[ 1 2 3 ] 100000000000000000000 DROP",
-        "[ 1 2 3 ] -100000000000000000000 DROP",
+        "[ 1 2 3 ] [ 0 100000000000000000000 ] SLICE",
+        "[ 1 2 3 ] [ -100000000000000000000 NIL ] SLICE",
+        "[ 1 2 3 ] [ 100000000000000000000 NIL ] SLICE",
+        "[ 1 2 3 ] [ 0 -100000000000000000000 ] SLICE",
         "[ 1 2 3 ] 100000000000000000000 9 PUT",
         "[ 1 2 3 ] -100000000000000000000 9 PUT",
         // 2^32 + 1: an `as usize` before the bounds check wrapped this to
@@ -87,12 +87,12 @@ async fn an_address_past_i64_is_past_the_end() {
 async fn an_address_that_lands_is_untouched() {
     for (code, want) in [
         ("[ 1 2 3 ] 2 GET", "3/1"),
-        ("[ 1 2 3 ] 2 TAKE", "[ 1/1 2/1 ]"),
-        ("[ 1 2 3 ] -2 TAKE", "[ 2/1 3/1 ]"),
-        ("[ 1 2 3 ] 2 DROP", "[ 3/1 ]"),
-        ("[ 1 2 3 ] -2 DROP", "[ 1/1 ]"),
-        ("[ 1 2 3 ] 3 DROP", "[ ]"),
-        ("[ 1 2 3 ] 0 DROP", "[ 1/1 2/1 3/1 ]"),
+        ("[ 1 2 3 ] [ 0 2 ] SLICE", "[ 1/1 2/1 ]"),
+        ("[ 1 2 3 ] [ -2 NIL ] SLICE", "[ 2/1 3/1 ]"),
+        ("[ 1 2 3 ] [ 2 NIL ] SLICE", "[ 3/1 ]"),
+        ("[ 1 2 3 ] [ 0 -2 ] SLICE", "[ 1/1 ]"),
+        ("[ 1 2 3 ] [ 3 NIL ] SLICE", "[ ]"),
+        ("[ 1 2 3 ] [ 0 NIL ] SLICE", "[ 1/1 2/1 3/1 ]"),
         ("[ 1 2 3 ] -1 9 PUT", "[ 1/1 2/1 9/1 ]"),
     ] {
         assert_eq!(format!("{}", top_of(code).await), want, "`{code}`");
@@ -116,7 +116,7 @@ async fn a_projected_address_is_recovered_in_one_phrase() {
     assert_eq!(
         format!(
             "{}",
-            top_of("[ 1 2 3 ] 5 TAKE 'S' BIND [ 1 2 3 ] S S NIL? SELECT").await
+            top_of("[ 1 2 3 ] [ 0 5 ] SLICE 'S' BIND [ 1 2 3 ] S S NIL? SELECT").await
         ),
         "[ 1/1 2/1 3/1 ]"
     );
@@ -127,8 +127,10 @@ async fn a_projected_address_is_recovered_in_one_phrase() {
 #[tokio::test]
 async fn an_operand_that_is_not_an_address_still_raises() {
     for code in [
-        "[ 1 2 3 ] [ 'x' ] TAKE",
-        "[ 1 2 3 ] [ 'x' ] DROP",
+        "[ 1 2 3 ] [ 'x' NIL ] SLICE",
+        "[ 1 2 3 ] 'x' SLICE",
+        "[ 1 2 3 ] [ 0 3 0 ] SLICE",
+        "[ 1 2 3 ] [ 0 ] SLICE",
         "[ 1 2 3 ] 'x' 5 PUT",
         "1 [ 1 2 ] GET",
     ] {

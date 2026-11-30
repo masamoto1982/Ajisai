@@ -181,7 +181,7 @@ pub fn broadcast_numeric_work(left: OperandWork, right: OperandWork, pair_units:
 /// Copying one element costs 80 ns at 4,000 elements and 389 ns at 100,000; the
 /// spread is the allocator and the cache, not the copy. 16 units (~96 ns) sits
 /// inside that range and is the smallest power of two that keeps the dearest
-/// measured copy — 100,000 elements through `REVERSE`, 38.9 ms — charging
+/// measured copy — 100,000 elements through a reversing `SLICE`, 38.9 ms — charging
 /// 43,700 units/ms, above the 30,800 units/ms floor of the scan family and well
 /// above the 14,465 units/ms floor the arithmetic meter already accepts on an
 /// unbounded path.

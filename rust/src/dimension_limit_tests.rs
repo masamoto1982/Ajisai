@@ -244,7 +244,7 @@ async fn test_moderate_vector_nesting_still_succeeds() {
 async fn a_value_built_past_the_nesting_ceiling_is_refused_not_aborted() {
     let mut interp = Interpreter::new();
     let err = interp
-        .execute("0 20000 RANGE [ ] [ 2 COLLECT 1 TAKE ] FOLD DEPTH")
+        .execute("0 20000 RANGE [ ] [ 2 COLLECT [ 0 1 ] SLICE ] FOLD DEPTH")
         .await
         .expect_err("a value nested 20,000 deep must be refused");
     assert!(matches!(
@@ -258,7 +258,7 @@ async fn a_value_built_past_the_nesting_ceiling_is_refused_not_aborted() {
     ));
     let mut interp = Interpreter::new();
     interp
-        .execute("0 254 RANGE [ ] [ 2 COLLECT 1 TAKE ] FOLD DEPTH")
+        .execute("0 254 RANGE [ ] [ 2 COLLECT [ 0 1 ] SLICE ] FOLD DEPTH")
         .await
         .expect("a value nested exactly to the ceiling is kept");
     assert_eq!(interp.get_stack()[0].to_string(), "256/1");

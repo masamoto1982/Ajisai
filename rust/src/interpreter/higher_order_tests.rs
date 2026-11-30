@@ -83,7 +83,7 @@ async fn map_keeps_a_one_element_vector_result_whole() {
 #[tokio::test]
 async fn map_keeps_a_nested_one_element_vector_whole() {
     assert_eq!(
-        run("[ [ 1 ] [ 2 3 ] ] [ REVERSE ] MAP").await,
+        run("[ [ 1 ] [ 2 3 ] ] [ [ NIL NIL -1 ] SLICE ] MAP").await,
         "[ [ 1/1 ] [ 3/1 2/1 ] ]"
     );
 }
@@ -94,7 +94,7 @@ async fn a_mapped_singleton_stays_a_singleton_downstream() {
     // read back as a scalar, so `5 ADD` answered `6/1` where `[ 6/1 ]` is
     // the answer and `[ 6 ] 6 EQ` is FALSE.
     assert_eq!(
-        run("[ [ 1 ] [ 2 3 ] ] [ REVERSE ] MAP 0 GET 5 ADD").await,
+        run("[ [ 1 ] [ 2 3 ] ] [ [ NIL NIL -1 ] SLICE ] MAP 0 GET 5 ADD").await,
         "[ 6/1 ]"
     );
 }

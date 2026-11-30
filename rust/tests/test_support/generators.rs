@@ -134,7 +134,7 @@ pub fn effect_free_src() -> impl Strategy<Value = String> {
         nil_src(),
         irrational_src(),
         vector_src(),
-        (small(), small()).prop_map(|(a, b)| format!("[ {a} {b} ] REVERSE")),
+        (small(), small()).prop_map(|(a, b)| format!("[ {a} {b} ] [ NIL NIL -1 ] SLICE")),
         (small(), small()).prop_map(|(a, b)| format!("[ 1 ADD ] 'INC' DEF {a} INC {b} ADD")),
     ]
 }
@@ -172,7 +172,7 @@ pub fn completing_block_body() -> impl Strategy<Value = String> {
     prop_oneof![
         (small(), small()).prop_map(|(a, b)| format!("{a} {b} ADD")),
         (small(), small()).prop_map(|(a, b)| format!("{a} {b} MUL")),
-        (small(), small()).prop_map(|(a, b)| format!("[ {a} {b} ] REVERSE")),
+        (small(), small()).prop_map(|(a, b)| format!("[ {a} {b} ] [ NIL NIL -1 ] SLICE")),
         small().prop_map(|a| format!("{a} [ 1 ADD ] EXEC")),
         small().prop_map(|a| format!("{a} 0 DIV")), // div-by-zero → a point over zero, still completes
         Just("TRUE FALSE AND".to_string()),

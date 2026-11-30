@@ -1,4 +1,4 @@
-//! The dense routes of `TAKE`, `DROP`, `CONCAT`, and
+//! The dense routes of `SLICE`, `CONCAT`, and
 //! `BSEARCH` answer exactly what the materializing route answers, at the same
 //! price.
 //!
@@ -90,11 +90,21 @@ const OPERANDS: [&str; 4] = [
 ];
 
 #[tokio::test]
-async fn take_and_drop_answer_alike_on_both_routes() {
+async fn slice_answers_alike_on_both_routes() {
     for operand in OPERANDS {
-        for count in ["0", "2", "-2", "3", "99", "-99"] {
-            routes_agree(operand, count, "TAKE").await;
-            routes_agree(operand, count, "DROP").await;
+        for bounds in [
+            "[ 0 0 ]",
+            "[ 0 2 ]",
+            "[ -2 NIL ]",
+            "[ 3 NIL ]",
+            "[ 0 -2 ]",
+            "[ 0 99 ]",
+            "[ -99 NIL ]",
+            "[ NIL NIL -1 ]",
+            "[ NIL NIL 2 ]",
+            "[ -1 0 -2 ]",
+        ] {
+            routes_agree(operand, bounds, "SLICE").await;
         }
     }
 }
@@ -102,7 +112,7 @@ async fn take_and_drop_answer_alike_on_both_routes() {
 #[tokio::test]
 async fn a_dense_slice_stays_dense() {
     let mut interp = Interpreter::new();
-    interp.execute("0 999 RANGE 10 TAKE").await.unwrap();
+    interp.execute("0 999 RANGE [ 0 10 ] SLICE").await.unwrap();
     assert!(is_dense(interp.get_stack().last().unwrap()));
     let mut interp = Interpreter::new();
     interp
@@ -116,7 +126,7 @@ async fn a_dense_slice_stays_dense() {
 async fn a_slice_keeps_the_reasons_of_its_absent_lanes() {
     let (top, _, _) = observe(
         "0 4 RANGE [ 'X' BIND 'x' NUM ] MAP",
-        "1 DROP 0 GET NIL-REASON",
+        "[ 1 NIL ] SLICE 0 GET NIL-REASON",
     )
     .await;
     assert_eq!(top.to_string(), "'invalidEncoding'");
@@ -163,7 +173,7 @@ async fn the_searches_answer_alike_on_both_routes() {
 async fn bsearch_refuses_an_unsorted_dense_operand() {
     let mut interp = Interpreter::new();
     let err = interp
-        .execute("0 9 RANGE REVERSE 3 BSEARCH")
+        .execute("0 9 RANGE [ NIL NIL -1 ] SLICE 3 BSEARCH")
         .await
         .expect_err("an unsorted operand is refused");
     assert!(err.to_string().contains("ascending"), "{err}");

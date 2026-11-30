@@ -42,8 +42,8 @@ async fn a_dense_scan_reports_distinct_lanes_in_first_occurrence_order() {
     }
 }
 
-/// `TALLY` counts in the order `UNIQUE` reports: its `KEYS` are `UNIQUE`'s
-/// answer and its `VALUES` the aligned counts (LANG.RECORDS.STRUCTURE).
+/// `TALLY` counts in the order `UNIQUE` reports: its keys are `UNIQUE`'s
+/// answer and its values the aligned counts (LANG.RECORDS.STRUCTURE).
 #[tokio::test]
 async fn a_dense_scan_counts_in_the_order_unique_reports() {
     for (source, expected) in [
@@ -61,12 +61,12 @@ async fn a_dense_scan_counts_in_the_order_unique_reports() {
     // The pairing itself: as many counts as distinct values, and they sum
     // back to the input length.
     assert_eq!(
-        equals("[ 3 1 3 1 2 ] TALLY KEYS", "[ 3 1 3 1 2 ] UNIQUE").await,
+        equals("[ 3 1 3 1 2 ] TALLY ENTRIES 0 GET", "[ 3 1 3 1 2 ] UNIQUE").await,
         Some(true),
         "TALLY's keys must be exactly what UNIQUE reports"
     );
     assert_eq!(
-        equals("[ 3 1 3 1 2 ] TALLY VALUES 0 [ ADD ] FOLD", "5").await,
+        equals("[ 3 1 3 1 2 ] TALLY ENTRIES 1 GET 0 [ ADD ] FOLD", "5").await,
         Some(true),
         "the counts must sum to the input length"
     );
@@ -119,7 +119,7 @@ async fn a_dense_scan_follows_the_inputs_order_not_a_canonical_one() {
     );
     assert_eq!(
         equals(
-            "0 9 RANGE [ 5 SUB 2 POW ] MAP REVERSE UNIQUE",
+            "0 9 RANGE [ 5 SUB 2 POW ] MAP [ NIL NIL -1 ] SLICE UNIQUE",
             "[ 16 9 4 1 0 25 ]"
         )
         .await,

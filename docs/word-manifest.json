@@ -6,12 +6,12 @@
   ],
   "semanticMetadataFrom": "docs/formalization-coverage.json",
   "counts": {
-    "canonicalWords": 77,
-    "semanticKernelWords": 49,
-    "standardWords": 28,
-    "corewords": 77,
+    "canonicalWords": 72,
+    "semanticKernelWords": 47,
+    "standardWords": 25,
+    "corewords": 72,
     "surface_forms": 4,
-    "manifestEntries": 81
+    "manifestEntries": 76
   },
   "entries": [
     {
@@ -437,31 +437,14 @@
       "classification": "Core"
     },
     {
-      "id": "core.take",
+      "id": "core.slice",
       "kind": "coreword",
-      "surface": "TAKE",
+      "surface": "SLICE",
       "family": "collection",
-      "vocabularyTier": "standard",
+      "vocabularyTier": "kernel",
       "source": "spec/words.json",
-      "canonical": "TAKE",
-      "coverage_entry_id": "core.take",
-      "semantic_role": "Derived",
-      "algebraic_family": "structure-lift",
-      "core_tier": "material",
-      "derived_from": [
-        "algebra.structure-lift.indexed-sequence"
-      ],
-      "classification": "Core"
-    },
-    {
-      "id": "core.drop",
-      "kind": "coreword",
-      "surface": "DROP",
-      "family": "collection",
-      "vocabularyTier": "standard",
-      "source": "spec/words.json",
-      "canonical": "DROP",
-      "coverage_entry_id": "core.drop",
+      "canonical": "SLICE",
+      "coverage_entry_id": "core.slice",
       "semantic_role": "Derived",
       "algebraic_family": "structure-lift",
       "core_tier": "material",
@@ -479,23 +462,6 @@
       "source": "spec/words.json",
       "canonical": "CONCAT",
       "coverage_entry_id": "core.concat",
-      "semantic_role": "Derived",
-      "algebraic_family": "structure-lift",
-      "core_tier": "material",
-      "derived_from": [
-        "algebra.structure-lift.indexed-sequence"
-      ],
-      "classification": "Core"
-    },
-    {
-      "id": "core.reverse",
-      "kind": "coreword",
-      "surface": "REVERSE",
-      "family": "collection",
-      "vocabularyTier": "standard",
-      "source": "spec/words.json",
-      "canonical": "REVERSE",
-      "coverage_entry_id": "core.reverse",
       "semantic_role": "Derived",
       "algebraic_family": "structure-lift",
       "core_tier": "material",
@@ -793,65 +759,14 @@
       "classification": "Core"
     },
     {
-      "id": "core.keys",
+      "id": "core.entries",
       "kind": "coreword",
-      "surface": "KEYS",
+      "surface": "ENTRIES",
       "family": "record",
       "vocabularyTier": "kernel",
       "source": "spec/words.json",
-      "canonical": "KEYS",
-      "coverage_entry_id": "core.keys",
-      "semantic_role": "Derived",
-      "algebraic_family": "record",
-      "core_tier": "identity",
-      "derived_from": [
-        "algebra.record.keyed-correspondence"
-      ],
-      "classification": "Core"
-    },
-    {
-      "id": "core.values",
-      "kind": "coreword",
-      "surface": "VALUES",
-      "family": "record",
-      "vocabularyTier": "kernel",
-      "source": "spec/words.json",
-      "canonical": "VALUES",
-      "coverage_entry_id": "core.values",
-      "semantic_role": "Derived",
-      "algebraic_family": "record",
-      "core_tier": "identity",
-      "derived_from": [
-        "algebra.record.keyed-correspondence"
-      ],
-      "classification": "Core"
-    },
-    {
-      "id": "core.without",
-      "kind": "coreword",
-      "surface": "WITHOUT",
-      "family": "record",
-      "vocabularyTier": "kernel",
-      "source": "spec/words.json",
-      "canonical": "WITHOUT",
-      "coverage_entry_id": "core.without",
-      "semantic_role": "Derived",
-      "algebraic_family": "record",
-      "core_tier": "identity",
-      "derived_from": [
-        "algebra.record.keyed-correspondence"
-      ],
-      "classification": "Core"
-    },
-    {
-      "id": "core.has",
-      "kind": "coreword",
-      "surface": "HAS?",
-      "family": "record",
-      "vocabularyTier": "kernel",
-      "source": "spec/words.json",
-      "canonical": "HAS?",
-      "coverage_entry_id": "core.has",
+      "canonical": "ENTRIES",
+      "coverage_entry_id": "core.entries",
       "semantic_role": "Derived",
       "algebraic_family": "record",
       "core_tier": "identity",

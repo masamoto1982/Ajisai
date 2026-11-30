@@ -3,7 +3,7 @@
 
 This reference is generated from [`spec/words.json`](../spec/words.json). Runtime catalogs are implementation-validation inputs, not documentation authorities.
 
-Canonical inventory: **77 Words**, of which **49** form the Semantic Kernel and **28** are Standard Words. Every entry below is an ordinary Core Word reached by its plain name; the tier is a design classification, and each Word carries the same contract detail regardless of it. Syntax surfaces are listed in [the generated manifest](word-manifest.json) and are not counted here.
+Canonical inventory: **72 Words**, of which **47** form the Semantic Kernel and **25** are Standard Words. Every entry below is an ordinary Core Word reached by its plain name; the tier is a design classification, and each Word carries the same contract detail regardless of it. Syntax surfaces are listed in [the generated manifest](word-manifest.json) and are not counted here.
 
 ## `TRUE`
 
@@ -316,7 +316,7 @@ A number opened into its reduced numerator and denominator, as a two-element Vec
 
 ## `GET`
 
-Read a container: the element of a Vector at an index, or the value of a Record under a key — `[ 10 20 30 ] 1 GET` is `20`, `R 'x' GET` is what R holds under `'x'`. A negative index counts from the end. The key is a leaf, so a Vector of indices or keys lifts to a Vector of answers in the order they were named: `[ 10 20 30 ] [ 2 0 ] GET` is `[ 30 10 ]`, a permutation or a gather in one call. A Vector of truths as long as the Vector it reads is a mask instead, keeping the elements it marks TRUE in order, as FILTER keeps what its predicate answers TRUE for: `[ 10 20 30 ] [ TRUE FALSE TRUE ] GET` is `[ 10 30 ]`, a NIL in the mask keeps nothing, a mask of another length is `shapeMismatch`, and `T [ M GET ] MAP` keeps the rows of a table of columns that M marks. A Vector holding no truth, only NILs, still lifts. For the same reason a Record key that is itself a Vector, a Record or NIL is not addressed by GET: it is read through `KEYS` and `VALUES`, comparing each key whole with EQ. What names nothing is a well-formed question with no answer, so it projects where it stands rather than raising: an index past either end is NIL(indexOutOfBounds), a key the Record does not hold is NIL(notFound), and `[ 10 20 30 ] [ 0 9 ] GET` is `[ 10/1 NIL ]`. HAS? asks presence alone, so a stored NIL is told apart from an absent key. PUT is the writing half. A first operand that is neither a Vector nor a Record is an ERROR (`nonContainer`); an index that is not an integer is `invalidInteger`.
+Read a container: the element of a Vector at an index, or the value of a Record under a key — `[ 10 20 30 ] 1 GET` is `20`, `R 'x' GET` is what R holds under `'x'`. A negative index counts from the end. The key is a leaf, so a Vector of indices or keys lifts to a Vector of answers in the order they were named: `[ 10 20 30 ] [ 2 0 ] GET` is `[ 30 10 ]`, a permutation or a gather in one call. A Vector of truths as long as the Vector it reads is a mask instead, keeping the elements it marks TRUE in order, as FILTER keeps what its predicate answers TRUE for: `[ 10 20 30 ] [ TRUE FALSE TRUE ] GET` is `[ 10 30 ]`, a NIL in the mask keeps nothing, a mask of another length is `shapeMismatch`, and `T [ M GET ] MAP` keeps the rows of a table of columns that M marks. A Vector holding no truth, only NILs, still lifts. For the same reason a Record key that is itself a Vector, a Record or NIL is not addressed by GET: it is read through `ENTRIES`, comparing each key whole with EQ. What names nothing is a well-formed question with no answer, so it projects where it stands rather than raising: an index past either end is NIL(indexOutOfBounds), a key the Record does not hold is NIL(notFound), and `[ 10 20 30 ] [ 0 9 ] GET` is `[ 10/1 NIL ]`. A Record holds no NIL (LANG.RECORDS.STRUCTURE), so `R 'x' GET NIL? NOT` is whether R holds `'x'`. PUT is the writing half. A first operand that is neither a Vector nor a Record is an ERROR (`nonContainer`); an index that is not an integer is `invalidInteger`.
 
 - **Vocabulary tier:** Semantic Kernel
 - **Family:** `collection`
@@ -344,34 +344,19 @@ How many elements a Vector holds: `[ 1 2 3 ] LENGTH` is `3` and `[ ] LENGTH` is 
 - **Syntax:** `[ 1 2 3 ] LENGTH`
 - **ERROR conditions:** `nonVector`
 
-## `TAKE`
+## `SLICE`
 
-Take the first N or last -N elements of a vector: `[ 1 2 3 ] 2 TAKE` is `[ 1 2 ]` and `[ 1 2 3 ] -2 TAKE` is `[ 2 3 ]`. A count larger than the vector projects to NIL(indexOutOfBounds): asking for more than there is names a position past the end, which is the same question `GET` answers past the end and is answered the same way — well-formed data that did not work out, not a malformed program (LANG.FAILURE.PROJECT). So `[ 1 2 3 ] 9 TAKE` is NIL, and a caller who wants something else writes it: `[ 1 2 3 ] 9 TAKE 'S' BIND [ 1 2 3 ] S S NIL? SELECT` answers the whole vector instead. A count that is not an integer at all is still `invalidInteger`, because that is the program being wrong.
+Part of a Vector by position: `V [ start end ] SLICE` is the elements from `start` up to but not including `end`, and `V [ start end step ] SLICE` takes every `step`-th of them. A negative bound counts from the end and a NIL bound is an open end, as an unbounded range endpoint is in SQL. Over `[ 1 2 3 4 5 ]`: `[ 1 2 3 4 5 ] [ 0 2 ] SLICE` is `[ 1 2 ]` (the first two), `[ 1 2 3 4 5 ] [ -2 NIL ] SLICE` is `[ 4 5 ]` (the last two), `[ 1 2 3 4 5 ] [ 2 NIL ] SLICE` is `[ 3 4 5 ]` (all but the first two), `[ 1 2 3 4 5 ] [ 0 -2 ] SLICE` is `[ 1 2 3 ]` (all but the last two), `[ 1 2 3 4 5 ] [ 0 NIL 2 ] SLICE` is `[ 1 3 5 ]`, and `[ 1 2 3 4 5 ] [ NIL NIL -1 ] SLICE` is `[ 5 4 3 2 1 ]`, the Vector reversed. A negative step walks down from `start`, which must then name an element, towards `end`, which an open end puts past the first. Only the outermost axis is sliced: `[ [ 1 2 ] 3 ] [ NIL NIL -1 ] SLICE` is `[ 3 [ 1 2 ] ]`. A bound past either end projects NIL(indexOutOfBounds), the same answer `GET` gives past the end (LANG.FAILURE.PROJECT): `[ 1 2 3 ] [ 0 9 ] SLICE` is NIL. Bounds that are not a Vector of two or three integers or NILs, or a step of zero, are `invalidInteger`, because that is the program being wrong. A non-Vector first operand is `nonVector`.
 
-- **Vocabulary tier:** Standard (`namedPattern`)
+- **Vocabulary tier:** Semantic Kernel
 - **Family:** `collection`
 - **Stack:** 2 input(s) → 1 output(s)
-- **Operands:** `data`, `leaf` (LANG.FAILURE.PASSTHROUGH)
+- **Operands:** `data`, `data` (LANG.FAILURE.PASSTHROUGH)
 - **NIL policy:** `passthroughThenProject`; projection: indexOutOfBounds → indexOutOfBounds
 - **Purity / determinism:** `pure` / `deterministic`
 - **Effects:** none
-- **Clauses:** `LANG.VALUES.VECTOR`, `LANG.COLLECTIONS.LIFT`, `LANG.MACHINE.LIMITS`, `LANG.FAILURE.PROJECT`
-- **Syntax:** `[ 1 2 3 4 5 ] 3 TAKE`
-- **ERROR conditions:** `nonVector`, `invalidInteger`
-
-## `DROP`
-
-Drop the first N or last -N elements of a vector and answer the rest. TAKE's counterpart: `[ 1 2 3 4 5 ] 2 DROP` is `[ 3 4 5 ]` and `[ 1 2 3 4 5 ] -2 DROP` is `[ 1 2 3 ]`, so `[ n ] TAKE` and `[ n ] DROP` split one vector into two halves that `CONCAT` joins back. A count larger than the vector projects to NIL(indexOutOfBounds), exactly as TAKE's does: it names a position past the end, which is well-formed data that did not work out (LANG.FAILURE.PROJECT). A count that is not an integer at all is still `invalidInteger`, because that is the program being wrong.
-
-- **Vocabulary tier:** Standard (`namedPattern`)
-- **Family:** `collection`
-- **Stack:** 2 input(s) → 1 output(s)
-- **Operands:** `data`, `leaf` (LANG.FAILURE.PASSTHROUGH)
-- **NIL policy:** `passthroughThenProject`; projection: indexOutOfBounds → indexOutOfBounds
-- **Purity / determinism:** `pure` / `deterministic`
-- **Effects:** none
-- **Clauses:** `LANG.VALUES.VECTOR`, `LANG.COLLECTIONS.LIFT`, `LANG.MACHINE.LIMITS`, `LANG.FAILURE.PROJECT`
-- **Syntax:** `[ 1 2 3 4 5 ] 2 DROP`
+- **Clauses:** `LANG.VALUES.VECTOR`, `LANG.MACHINE.LIMITS`, `LANG.FAILURE.PROJECT`
+- **Syntax:** `[ 1 2 3 4 5 ] [ 1 4 ] SLICE`
 - **ERROR conditions:** `nonVector`, `invalidInteger`
 
 ## `CONCAT`
@@ -387,21 +372,6 @@ Join two vectors end to end: `[ 1 2 ] [ 3 ] CONCAT` is `[ 1 2 3 ]`. Elements are
 - **Effects:** none
 - **Clauses:** `LANG.VALUES.VECTOR`, `LANG.MACHINE.LIMITS`
 - **Syntax:** `[ 1 2 ] [ 3 4 ] CONCAT`
-- **ERROR conditions:** `nonVector`
-
-## `REVERSE`
-
-The elements of a Vector in the opposite order: `[ 1 2 3 ] REVERSE` is `[ 3 2 1 ]`. Only the outermost axis is reversed: `[ [ 1 2 ] 3 ] REVERSE` is `[ 3 [ 1 2 ] ]`. A non-Vector is `nonVector`.
-
-- **Vocabulary tier:** Standard (`namedPattern`)
-- **Family:** `collection`
-- **Stack:** 1 input(s) → 1 output(s)
-- **Operands:** `data` (LANG.FAILURE.PASSTHROUGH)
-- **NIL policy:** `passthrough`; projection: none
-- **Purity / determinism:** `pure` / `deterministic`
-- **Effects:** none
-- **Clauses:** `LANG.VALUES.VECTOR`, `LANG.MACHINE.LIMITS`
-- **Syntax:** `[ 1 2 3 ] REVERSE`
 - **ERROR conditions:** `nonVector`
 
 ## `COLLECT`
@@ -508,7 +478,7 @@ How deeply Vectors nest: anything that is not a Vector — a number, a text, a t
 
 ## `SORT`
 
-A copy of a Vector in ascending order (LANG.VALUES.ORDER): `[ 3 1 2 ] SORT` is `[ 1 2 3 ]`, and `[ 'b' 'B' 'a' ] SORT` is `[ 'B' 'a' 'b' ]`. Numbers order exactly, irrationals included, and Strings by Unicode scalar value. Every NIL goes after every present element, in its original order, as SQL's ORDER BY puts NULLS LAST: `[ 3 NIL 1 ] SORT` is `[ 1 3 NIL ]`, nothing is dropped, and `SORT REVERSE` is the descending order with the NILs first. A Vector holding a point over zero, `1/0` or `0/0`, which has no order, has no sorted form and projects NIL(domainMiss) (LANG.VALUES.EXACT). An element neither a number, a String nor NIL, or numbers and Strings side by side, is `nonNumeric`, and a non-Vector is `nonVector`. ORDER answers the permutation instead.
+A copy of a Vector in ascending order (LANG.VALUES.ORDER): `[ 3 1 2 ] SORT` is `[ 1 2 3 ]`, and `[ 'b' 'B' 'a' ] SORT` is `[ 'B' 'a' 'b' ]`. Numbers order exactly, irrationals included, and Strings by Unicode scalar value. Every NIL goes after every present element, in its original order, as SQL's ORDER BY puts NULLS LAST: `[ 3 NIL 1 ] SORT` is `[ 1 3 NIL ]`, nothing is dropped, and `SORT [ NIL NIL -1 ] SLICE` is the descending order with the NILs first. A Vector holding a point over zero, `1/0` or `0/0`, which has no order, has no sorted form and projects NIL(domainMiss) (LANG.VALUES.EXACT). An element neither a number, a String nor NIL, or numbers and Strings side by side, is `nonNumeric`, and a non-Vector is `nonVector`. ORDER answers the permutation instead.
 
 - **Vocabulary tier:** Standard (`operational`)
 - **Family:** `collection`
@@ -553,7 +523,7 @@ The distinct elements of a Vector, each at its first occurrence: `[ 3 1 3 ] UNIQ
 
 ## `TALLY`
 
-How many times each distinct element occurs, as a Record from element to count: `[ 'b' 'a' 'b' ] TALLY` is `[ 'b' 'a' ] [ 2/1 1/1 ] RECORD`, keys in order of first appearance. `KEYS` is exactly what `UNIQUE` answers and `VALUES` is the aligned count Vector, so no separate `UNIQUE` call is needed to learn what each count counts. Works for every value, not only numbers, and counts every NIL under one key whatever its reason, as SQL's GROUP BY counts every NULL in one group (LANG.VALUES.ORDER). A non-Vector operand is an ERROR.
+How many times each distinct element occurs, as a Record from element to count: `[ 'b' 'a' 'b' ] TALLY` is `[ 'b' 'a' ] [ 2/1 1/1 ] RECORD`, keys in order of first appearance. `ENTRIES 0 GET` is exactly what `UNIQUE` answers and `ENTRIES 1 GET` is the aligned count Vector, so no separate `UNIQUE` call is needed to learn what each count counts. Works for every value, not only numbers, and counts every NIL under one key whatever its reason, as SQL's GROUP BY counts every NULL in one group (LANG.VALUES.ORDER). A non-Vector operand is an ERROR.
 
 - **Vocabulary tier:** Standard (`operational`)
 - **Family:** `record`
@@ -583,7 +553,7 @@ Vectors of equal length bundled position by position: `[ [ 1 2 ] [ 3 4 ] [ 5 6 ]
 
 ## `PUT`
 
-Write a container: a copy of a Vector with the element at an index replaced, or of a Record with a key set — `[ 1 2 3 ] 1 9 PUT` is `[ 1 9 3 ]`, `R 'z' 3 PUT` is R with `'z'` set to 3. A Record key already present keeps its position and takes the new value; an absent key is appended, so key order records the order keys arrived in. A Vector's positions are fixed by its length, so an index past either end names no slot and projects NIL(indexOutOfBounds), exactly as GET does — the Vector the caller wanted preserved is the one they wrote. The value is carried, so it may be anything, a NIL included (a stored absence). Neither operand is changed: containers are values. GET is the reading half. A first operand that is neither a Vector nor a Record is an ERROR (`nonContainer`); an index that is not an integer is `invalidInteger`.
+Write a container: a copy of a Vector with the element at an index replaced, or of a Record with a key set — `[ 1 2 3 ] 1 9 PUT` is `[ 1 9 3 ]`, `R 'z' 3 PUT` is R with `'z'` set to 3. A Record key already present keeps its position and takes the new value; an absent key is appended, so key order records the order keys arrived in. A Vector's positions are fixed by its length, so an index past either end names no slot and projects NIL(indexOutOfBounds), exactly as GET does — the Vector the caller wanted preserved is the one they wrote. The value is carried, so it may be anything; a Record holds no NIL, so putting a NIL under a key removes that key, and does nothing when the key is absent (LANG.RECORDS.STRUCTURE): `R 'z' NIL PUT` is R without `'z'`. Neither operand is changed: containers are values. GET is the reading half. A first operand that is neither a Vector nor a Record is an ERROR (`nonContainer`); an index that is not an integer is `invalidInteger`.
 
 - **Vocabulary tier:** Semantic Kernel
 - **Family:** `collection`
@@ -598,7 +568,7 @@ Write a container: a copy of a Vector with the element at an index replaced, or 
 
 ## `GROUP`
 
-Bundle values by the key at the same position, as a Record from key to the Vector of its values: `[ 'a' 'b' 'a' ] [ 1 2 3 ] GROUP` is `[ 'a' 'b' ] [ [ 1/1 3/1 ] [ 2/1 ] ] RECORD`, keys in order of first appearance and every value kept exactly once. Keys are one key exactly when UNIQUE calls them one element, so every NIL key, whatever its reason, bundles into one group, as SQL's GROUP BY makes one group of every NULL (LANG.VALUES.ORDER). The core of a per-class tally, a centroid update or a stratified partition; `R 'a' GET` reads one group by name, with no `UNIQUE` or search to find it — a key that is a Scalar, String, Boolean or Symbol; a group keyed by a Vector, a Record or NIL is read through `KEYS` and `VALUES` instead. Keys come first, as they do for RECORD; both operands must be Vectors of the same length.
+Bundle values by the key at the same position, as a Record from key to the Vector of its values: `[ 'a' 'b' 'a' ] [ 1 2 3 ] GROUP` is `[ 'a' 'b' ] [ [ 1/1 3/1 ] [ 2/1 ] ] RECORD`, keys in order of first appearance and every value kept exactly once. Keys are one key exactly when UNIQUE calls them one element, so every NIL key, whatever its reason, bundles into one group, as SQL's GROUP BY makes one group of every NULL (LANG.VALUES.ORDER). The core of a per-class tally, a centroid update or a stratified partition; `R 'a' GET` reads one group by name, with no `UNIQUE` or search to find it — a key that is a Scalar, String, Boolean or Symbol; a group keyed by a Vector, a Record or NIL is read through `ENTRIES` instead. Keys come first, as they do for RECORD; both operands must be Vectors of the same length.
 
 - **Vocabulary tier:** Standard (`operational`)
 - **Family:** `record`
@@ -628,7 +598,7 @@ The index of each key in an ascending vector, found by halving: `[ 1 3 5 7 ] [ 5
 
 ## `RECORD`
 
-Build a Record — a keyed correspondence, the seventh value domain — from a Vector of keys and a Vector of values paired position by position: `[ 'x' 'y' ] [ 1 2 ] RECORD 'y' GET` is `2`. Keys keep the order they were given, which KEYS and VALUES read back. Two lengths that differ, or a key that appears twice, is the program being wrong, so both are ERRORs rather than a silent last-one-wins. Keys are one key exactly when UNIQUE calls them one element (LANG.VALUES.ORDER), so two NIL keys repeat whatever their reasons.
+Build a Record — a keyed correspondence, the seventh value domain — from a Vector of keys and a Vector of values paired position by position: `[ 'x' 'y' ] [ 1 2 ] RECORD 'y' GET` is `2`. Keys keep the order they were given, which ENTRIES reads back. A Record holds no NIL — an absence is the absence of the key (LANG.RECORDS.STRUCTURE) — so a pair whose value is NIL is left out: `[ 'x' 'y' ] [ 1 NIL ] RECORD` is `[ 'x' ] [ 1 ] RECORD`. Two lengths that differ, or a key that appears twice, is the program being wrong, so both are ERRORs rather than a silent last-one-wins. Keys are one key exactly when UNIQUE calls them one element (LANG.VALUES.ORDER), so two NIL keys repeat whatever their reasons.
 
 - **Vocabulary tier:** Semantic Kernel
 - **Family:** `record`
@@ -641,24 +611,9 @@ Build a Record — a keyed correspondence, the seventh value domain — from a V
 - **Syntax:** `[ 'x' 'y' ] [ 1 2 ] RECORD`
 - **ERROR conditions:** `nonVector`, `shapeMismatch`, `duplicateKey`
 
-## `KEYS`
+## `ENTRIES`
 
-The keys of a Record as a Vector, in the Record's own order, so that `KEYS` and `VALUES` line up position by position: `[ 'x' 'y' ] [ 1 2 ] RECORD KEYS` is `[ 'x' 'y' ]`. Key order is part of a Record's observable structure, so this Vector is one exact thing, not a set in some arbitrary order. A Vector or any other non-Record operand is an ERROR: a Record is not a Vector and nothing converts between them implicitly.
-
-- **Vocabulary tier:** Semantic Kernel
-- **Family:** `record`
-- **Stack:** 1 input(s) → 1 output(s)
-- **Operands:** `data` (LANG.FAILURE.PASSTHROUGH)
-- **NIL policy:** `passthrough`; projection: none
-- **Purity / determinism:** `pure` / `deterministic`
-- **Effects:** none
-- **Clauses:** `LANG.RECORDS.STRUCTURE`, `LANG.VALUES.DISJOINT`
-- **Syntax:** `[ 'x' 'y' ] [ 1 2 ] RECORD KEYS`
-- **ERROR conditions:** `nonRecord`
-
-## `VALUES`
-
-The values of a Record as a Vector, aligned with `KEYS`: `[ 'x' 'y' ] [ 1 2 ] RECORD VALUES` is `[ 1/1 2/1 ]`. This is the bridge from the Record domain back to the Vector domain — from here every Vector Word applies — and `RECORD` is the bridge the other way, so `R KEYS R VALUES RECORD` rebuilds `R`. A non-Record operand is an ERROR.
+A Record opened into its two sequences, as a Vector of the keys and the values in the Record's own order, so they line up position by position: `[ 'x' 'y' ] [ 1 2 ] RECORD ENTRIES` is `[ [ 'x' 'y' ] [ 1/1 2/1 ] ]`. It is `RECORD` run backwards, the bridge from the Record domain to the Vector domain, so `R ENTRIES 0 GET` is the keys, `R ENTRIES 1 GET` the values, and the two given back to `RECORD` rebuild `R`. Key order is part of a Record's observable structure, so each Vector is one exact thing, not a set in some arbitrary order. A Vector or any other non-Record operand is an ERROR: a Record is not a Vector and nothing converts between them implicitly.
 
 - **Vocabulary tier:** Semantic Kernel
 - **Family:** `record`
@@ -668,42 +623,12 @@ The values of a Record as a Vector, aligned with `KEYS`: `[ 'x' 'y' ] [ 1 2 ] RE
 - **Purity / determinism:** `pure` / `deterministic`
 - **Effects:** none
 - **Clauses:** `LANG.RECORDS.STRUCTURE`, `LANG.VALUES.DISJOINT`
-- **Syntax:** `[ 'x' 'y' ] [ 1 2 ] RECORD VALUES`
-- **ERROR conditions:** `nonRecord`
-
-## `WITHOUT`
-
-A copy of a Record with one key removed: `[ 'x' 'y' ] [ 1 2 ] RECORD 'x' WITHOUT KEYS` is `[ 'y' ]`. Removing a key the Record does not hold is not an identity but the absence `notFound` — the same discipline `GET`, `TAKE` and `PUT` keep for a position outside the Vector, so a misspelled key cannot pass silently. The other keys keep their order. A non-Record first operand is an ERROR.
-
-- **Vocabulary tier:** Semantic Kernel
-- **Family:** `record`
-- **Stack:** 2 input(s) → 1 output(s)
-- **Operands:** `data`, `leaf` (LANG.FAILURE.PASSTHROUGH)
-- **NIL policy:** `passthroughThenProject`; projection: notFound → notFound
-- **Purity / determinism:** `pure` / `deterministic`
-- **Effects:** none
-- **Clauses:** `LANG.RECORDS.STRUCTURE`, `LANG.VALUES.DISJOINT`, `LANG.FAILURE.PROJECT`, `LANG.COLLECTIONS.LIFT`
-- **Syntax:** `[ 'x' 'y' ] [ 1 2 ] RECORD 'x' WITHOUT`
-- **ERROR conditions:** `nonRecord`
-
-## `HAS?`
-
-Whether a Record holds a key: `[ 'x' ] [ 1 ] RECORD 'x' HAS?` is `TRUE` and `[ 'x' ] [ 1 ] RECORD 'y' HAS?` is `FALSE`. It asks about presence without touching the value, so a program can tell a key that is absent from a key whose stored value is NIL — `GET` alone answers NIL for both. Like `NIL?`, it is a predicate and ends in `?`. A non-Record first operand is an ERROR.
-
-- **Vocabulary tier:** Semantic Kernel
-- **Family:** `record`
-- **Stack:** 2 input(s) → 1 output(s)
-- **Operands:** `data`, `leaf` (LANG.FAILURE.PASSTHROUGH)
-- **NIL policy:** `passthrough`; projection: none
-- **Purity / determinism:** `pure` / `deterministic`
-- **Effects:** none
-- **Clauses:** `LANG.RECORDS.STRUCTURE`, `LANG.VALUES.DISJOINT`, `LANG.COLLECTIONS.LIFT`
-- **Syntax:** `[ 'x' ] [ 1 ] RECORD 'x' HAS?`
+- **Syntax:** `[ 'x' 'y' ] [ 1 2 ] RECORD ENTRIES`
 - **ERROR conditions:** `nonRecord`
 
 ## `MERGE`
 
-The union of two Records, the right one winning: `[ 'x' 'y' ] [ 1 2 ] RECORD [ 'y' 'z' ] [ 9 3 ] RECORD MERGE VALUES` is `[ 1 9 3 ]`. The left Record's keys keep their order and take the right Record's value wherever both hold the key; keys only the right holds are appended in the right's order. A key is matched as UNIQUE matches elements, so a NIL key meets a NIL key of any reason and keeps the left one's spelling (LANG.VALUES.ORDER). Layering overrides on defaults is the shape this Word is for; swap the operands for the left to win. Either operand not a Record is an ERROR.
+The union of two Records, the right one winning: `[ 'x' 'y' ] [ 1 2 ] RECORD [ 'y' 'z' ] [ 9 3 ] RECORD MERGE ENTRIES 1 GET` is `[ 1 9 3 ]`. The left Record's keys keep their order and take the right Record's value wherever both hold the key; keys only the right holds are appended in the right's order. A key is matched as UNIQUE matches elements, so a NIL key meets a NIL key of any reason and keeps the left one's spelling (LANG.VALUES.ORDER). Layering overrides on defaults is the shape this Word is for; swap the operands for the left to win. Either operand not a Record is an ERROR.
 
 - **Vocabulary tier:** Semantic Kernel
 - **Family:** `record`
@@ -718,7 +643,7 @@ The union of two Records, the right one winning: `[ 'x' 'y' ] [ 1 2 ] RECORD [ '
 
 ## `MAP`
 
-A block applied to each element of a Vector, in order, answering a Vector of the results: `[ 1 2 3 ] [ 2 MUL ] MAP` is `[ 2 4 6 ]`. The block's result is the one value it leaves, a Vector included (LANG.COLLECTIONS.HIGHER): `[ 1 2 ] [ 1 COLLECT ] MAP` is `[ [ 1 ] [ 2 ] ]`. A Record maps value by value and keeps its keys: `[ 'a' 'b' ] [ 1 2 ] RECORD [ 10 MUL ] MAP` is `[ 'a' 'b' ] [ 10 20 ] RECORD`, so `[ IDX GET ] MAP` of a table of columns is its row at `IDX`. An absent Vector answers that absence. Any other non-Vector is `nonVector`, a non-block `notExecutable`, and a block that leaves other than exactly one value — nothing, or a surplus such as `[ 2 MUL 7 ]` — `blockContractViolation`.
+A block applied to each element of a Vector, in order, answering a Vector of the results: `[ 1 2 3 ] [ 2 MUL ] MAP` is `[ 2 4 6 ]`. The block's result is the one value it leaves, a Vector included (LANG.COLLECTIONS.HIGHER): `[ 1 2 ] [ 1 COLLECT ] MAP` is `[ [ 1 ] [ 2 ] ]`. A Record maps value by value and keeps its keys: `[ 'a' 'b' ] [ 1 2 ] RECORD [ 10 MUL ] MAP` is `[ 'a' 'b' ] [ 10 20 ] RECORD`, so `[ IDX GET ] MAP` of a table of columns is its row at `IDX`; a value the block answers NIL takes its key with it, since a Record holds no NIL. An absent Vector answers that absence. Any other non-Vector is `nonVector`, a non-block `notExecutable`, and a block that leaves other than exactly one value — nothing, or a surplus such as `[ 2 MUL 7 ]` — `blockContractViolation`.
 
 - **Vocabulary tier:** Semantic Kernel
 - **Family:** `higherOrder`
@@ -942,7 +867,7 @@ Render an exact scalar as decimal text with a stated number of digits after the 
 
 ## `JSON-DECODE`
 
-Read JSON text into a value: `'[1, 2]' JSON-DECODE` is `[ 1 2 ]`. An object becomes a Record keyed by its member names in order, an array a Vector, a string a String, a number the exact rational it spells (`'0.1' JSON-DECODE` is exactly `1/10`), `true`/`false` Booleans and `null` a NIL. Text that is not one JSON value — malformed, empty, trailing content, or an object naming one member twice — projects `invalidEncoding`, the reason `NUM` projects for text that spells no number. Nesting is bounded by the text rather than by any Word, so this Word cannot be written in the language, whose repetition is over a Vector that already exists; a value nested past the nesting ceiling, a number of more digits than the numeric-literal ceiling, or more members than the materialization ceiling admits is refused as ERROR(`resourceLimitExceeded`) by that ceiling's name, the outcome of every request past a host ceiling (LANG.MACHINE.LIMITS), never a value. A non-String operand is an ERROR (`nonText`).
+Read JSON text into a value: `'[1, 2]' JSON-DECODE` is `[ 1 2 ]`. An object becomes a Record keyed by its member names in order, an array a Vector, a string a String, a number the exact rational it spells (`'0.1' JSON-DECODE` is exactly `1/10`), `true`/`false` Booleans and `null` a NIL, except as an object member, which a `null` leaves out since a Record holds no NIL. Text that is not one JSON value — malformed, empty, trailing content, or an object naming one member twice — projects `invalidEncoding`, the reason `NUM` projects for text that spells no number. Nesting is bounded by the text rather than by any Word, so this Word cannot be written in the language, whose repetition is over a Vector that already exists; a value nested past the nesting ceiling, a number of more digits than the numeric-literal ceiling, or more members than the materialization ceiling admits is refused as ERROR(`resourceLimitExceeded`) by that ceiling's name, the outcome of every request past a host ceiling (LANG.MACHINE.LIMITS), never a value. A non-String operand is an ERROR (`nonText`).
 
 - **Vocabulary tier:** Standard (`algorithm`)
 - **Family:** `text`

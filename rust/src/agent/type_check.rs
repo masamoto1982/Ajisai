@@ -20,8 +20,8 @@ use records::{record_rule, zip_fields};
 #[path = "type_check_words.rs"]
 mod words;
 use words::{
-    arith, closing, decimal, lift1, lift2, number, numeric, product, scale, show_token, widen,
-    word_rule,
+    arith, closing, decimal, gets, lift1, lift2, number, numeric, position_of, product, scale,
+    show_token, widen, word_rule,
 };
 
 /// Where the walk finds the body of an untyped User Word a typed body calls.
@@ -231,6 +231,13 @@ impl Walk<'_> {
                     stack.push(Ty::Tuple(items));
                     at += 1;
                 }
+                // A position written right before `GET` on a Vector whose
+                // positions keep their own types (`COLLECT`'s, `ENTRIES`').
+                Token::Number(literal) if gets(body, at, &stack) => {
+                    let item = position_of(literal, stack.pop())?;
+                    stack.push(item);
+                    at += 1;
+                }
                 Token::Number(literal) => stack.push(number(literal)),
                 Token::String(text) => stack.push(Ty::Str(Some(text.to_string()))),
                 Token::VectorStart => {
@@ -348,25 +355,13 @@ impl Walk<'_> {
                 Ty::Vec(_) | Ty::Str(_) => stack.push(Ty::Int),
                 other => return Err(format!("LENGTH takes a Vector, not {}", other.show())),
             },
-            "GET" | "PUT" | "HAS?" | "WITHOUT" | "KEYS" | "VALUES" | "MERGE" | "RECORD"
-                if record_rule(w, stack)? => {}
-            "GET" | "TAKE" | "DROP" => {
-                let index = Self::pop_data(stack, w)?;
-                let many =
-                    w == "GET" && matches!(&index, Ty::Vec(i) if numeric(i) || **i == Ty::Bool);
-                if !(matches!(index, Ty::Int) || many) {
-                    return Err(format!("{w} takes an int position, not {}", index.show()));
-                }
-                let vector = Self::pop_data(stack, w)?;
-                let element = Self::element_of(&vector, w)?;
-                stack.push(if w == "GET" && !many { element } else { vector });
-            }
+            "GET" | "PUT" | "ENTRIES" | "MERGE" | "RECORD" if record_rule(w, stack)? => {}
             "COLLECT" => {
                 return Err(
                     "COLLECT in a typed Word takes its count written right before it".into(),
                 )
             }
-            "REVERSE" | "SORT" | "UNIQUE" => {
+            "SORT" | "UNIQUE" => {
                 let vector = Self::pop_data(stack, w)?;
                 Self::element_of(&vector, w)?;
                 stack.push(vector);

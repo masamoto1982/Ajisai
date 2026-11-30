@@ -83,7 +83,7 @@ const CHAINS = [
   '[ 2 ] ADD',
   '2 MUL',
   '2 ADD',
-  'REVERSE',
+  '[ NIL NIL -1 ] SLICE',
   '[ 1 1 ] ADD [ 1 1 ] MUL',
   '[ 1 ADD ] MAP',
   // Structural rebuilds. These add no absence and remove none, but they
@@ -92,7 +92,7 @@ const CHAINS = [
   // columns is lost exactly here, and nowhere the arithmetic chains above
   // would show it.
   '[ 3 4 ] CONCAT',
-  '[ 3 4 ] CONCAT REVERSE',
+  '[ 3 4 ] CONCAT [ NIL NIL -1 ] SLICE',
   '[ 1 1 ] ADD [ 3 4 ] CONCAT',
 ];
 

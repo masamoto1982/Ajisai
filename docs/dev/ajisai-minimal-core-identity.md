@@ -18,8 +18,8 @@
 >
 > 注記（2026-10-15）: §1〜§8 の語数・エントリ数（表層語彙 215、core 97、module 88 など）と
 > 語名（`OR-NIL` `KEEP` `IMPORT` `MOD` など）は本書を書いた 2026-09 時点のもので、その後の
-> 最小 Core への削減でモジュール・別名とともに消えた。現在の語彙は 77 語（Kernel 49・
-> Standard 28）で、数の記録は `docs/word-manifest.json` の `counts`。付録 B は現在の
+> 最小 Core への削減でモジュール・別名とともに消えた。現在の語彙は 72 語（Kernel 47・
+> Standard 25）で、数の記録は `docs/word-manifest.json` の `counts`。付録 B は現在の
 > 事実に合わせて改めた。
 
 ## 0. なぜ幹を定めるのか
@@ -224,7 +224,7 @@ B.1 は語を足すときの判断規則、B.2 はその規則の条件 2 が指
 
 **現在の事実（2026-10-15 時点。数と列はここではなくスクリプトが持つ）。**
 
-- 語彙は 77 語（Kernel 49・Standard 28）。数の記録は `docs/word-manifest.json` の
+- 語彙は 72 語（Kernel 47・Standard 25）。数の記録は `docs/word-manifest.json` の
   `counts`、検査は `scripts/check-minimal-core.mjs`（77・49・28 の一致）。
 - 語数の上限 100 を検査するのは `scripts/check-semantic-kernel.mjs` であって
   `check-minimal-core.mjs` ではない。
