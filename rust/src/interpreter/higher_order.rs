@@ -206,6 +206,9 @@ pub(super) fn block_arity_message(expected: &str, left: usize) -> String {
 }
 
 pub fn op_map(interp: &mut Interpreter) -> Result<()> {
+    if !record_below(interp, 1) {
+        return map_values(interp);
+    }
     match over_record_values(interp, 1, map_values)? {
         Some((record, answers)) => interp.stack.push(rekeyed(&record, &answers)),
         None => map_values(interp)?,
@@ -234,9 +237,10 @@ pub(crate) fn over_record_values(
     let Some(at) = interp.stack.len().checked_sub(above + 1) else {
         return Ok(None);
     };
-    let Some(record) = interp.stack[at].as_record().cloned() else {
+    if !is_record(&interp.stack[at]) {
         return Ok(None);
-    };
+    }
+    let record = interp.stack[at].as_record().cloned().expect("checked");
     let depth = interp.stack.len();
     interp.stack[at] = Value::from_vector(record.values().to_vec());
     if let Err(e) = walk(interp) {
@@ -247,6 +251,22 @@ pub(crate) fn over_record_values(
     }
     let answer = interp.stack.pop().expect("a walk answers one value");
     Ok(Some((record, answer)))
+}
+
+/// Whether the operand `above` values below the top is a Record: the one
+/// check a walk over a Vector pays.
+#[inline]
+pub(crate) fn record_below(interp: &Interpreter, above: usize) -> bool {
+    interp
+        .stack
+        .len()
+        .checked_sub(above + 1)
+        .is_some_and(|at| is_record(&interp.stack[at]))
+}
+
+#[inline]
+fn is_record(value: &Value) -> bool {
+    value.as_record().is_some()
 }
 
 /// One answer per value, put back under the Record's keys.
@@ -263,6 +283,9 @@ pub(crate) fn rekeyed(record: &crate::types::RecordData, answers: &Value) -> Val
 /// `FILTER` over a Record keeps the keys whose value the predicate holds
 /// for: the predicate runs as `MAP` runs it, and its truths pick the keys.
 fn filter_record(interp: &mut Interpreter) -> Result<bool> {
+    if !record_below(interp, 1) {
+        return Ok(false);
+    }
     let code = interp.stack.last().cloned();
     let Some((record, truths)) = over_record_values(interp, 1, map_values)? else {
         return Ok(false);

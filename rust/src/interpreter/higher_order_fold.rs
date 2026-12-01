@@ -52,6 +52,9 @@ impl Answer {
 
 pub fn op_fold(interp: &mut Interpreter) -> Result<()> {
     let fold = |interp: &mut Interpreter| run_accumulator_walk(interp, "FOLD", Answer::Last);
+    if !super::higher_order::record_below(interp, 2) {
+        return fold(interp);
+    }
     match super::higher_order::over_record_values(interp, 2, fold)? {
         Some((_, answer)) => interp.stack.push(answer),
         None => fold(interp)?,
@@ -77,6 +80,9 @@ pub fn op_fold(interp: &mut Interpreter) -> Result<()> {
 /// paying n² for it is paying it everywhere.
 pub fn op_scan(interp: &mut Interpreter) -> Result<()> {
     let scan = |interp: &mut Interpreter| run_accumulator_walk(interp, "SCAN", Answer::Every);
+    if !super::higher_order::record_below(interp, 2) {
+        return scan(interp);
+    }
     match super::higher_order::over_record_values(interp, 2, scan)? {
         Some((record, answers)) => interp
             .stack
