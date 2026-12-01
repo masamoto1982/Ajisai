@@ -61,6 +61,8 @@ export const checkHasSavedDictionary = (state: Pick<InterpreterStateSnapshot, 'u
 export interface UserSheetView {
     readonly userView: 'list' | 'sheet';
     readonly sheetLayout: SheetLayout;
+    /** Desktop: the Dictionary fills the page, Input and Output behind the Console control. */
+    readonly dictionaryWide: boolean;
 }
 
 interface RestoredSelection {
@@ -436,7 +438,8 @@ export const createPersistence = (
                     activeDictionarySheet: state.activeDictionarySheet,
                     sheetView: {
                         userView: state.userView === 'sheet' ? 'sheet' : 'list',
-                        sheetLayout: readSavedLayout(state.sheetLayout)
+                        sheetLayout: readSavedLayout(state.sheetLayout),
+                        dictionaryWide: state.dictionaryWide === true
                     }
                 };
             } else {
