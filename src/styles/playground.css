@@ -1395,6 +1395,29 @@ footer {
     overflow-wrap: anywhere;
 }
 
+.sheet-detail-exact {
+    overflow-wrap: anywhere;
+    color: var(--color-text-light);
+    font-family: var(--font-stack-mono);
+    font-size: 0.8rem;
+}
+
+.sheet-digits {
+    margin-left: 0.3rem;
+    padding: 0 0.2rem;
+    border-radius: var(--radius-word-button);
+    background: var(--color-light);
+    color: var(--color-text-light);
+    font-size: 0.65rem;
+
+    .sheet-cell & {
+        position: absolute;
+        top: 0.15rem;
+        right: 0.2rem;
+        margin: 0;
+    }
+}
+
 .sheet-type {
     white-space: nowrap;
     color: var(--color-text-light);
@@ -1465,6 +1488,7 @@ footer {
 }
 
 .sheet-cell {
+    position: relative;
     width: 7.5rem;
     max-width: 7.5rem;
     height: 2.4rem;

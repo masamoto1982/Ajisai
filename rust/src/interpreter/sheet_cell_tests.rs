@@ -33,7 +33,9 @@ fn evaluating_a_cell_leaves_the_session_as_it_was() {
     assert_eq!(
         value,
         CellValue::Value {
-            display: "[ 360/1 240/1 900/1 ]".to_string(),
+            display: "[ 360 240 900 ]".to_string(),
+            exact: "[ 360/1 240/1 900/1 ]".to_string(),
+            digits: None,
             suggested_type: Some("[int]".to_string()),
             table: None,
         }
@@ -58,7 +60,9 @@ fn a_cell_that_fails_shows_its_error_and_a_typed_one_suggests_nothing() {
     assert_eq!(
         block_on(interp.evaluate_sheet_cell("HALF")),
         CellValue::Value {
-            display: "1/2".to_string(),
+            display: "0.5".to_string(),
+            exact: "1/2".to_string(),
+            digits: None,
             suggested_type: None,
             table: None,
         }
@@ -108,12 +112,14 @@ fn a_record_of_columns_is_a_table_and_suggests_a_table_type() {
         block_on(interp.evaluate_sheet_cell("MENU")),
         CellValue::Value {
             display: "[ 'item' 'price' ] [ [ 'tea' 'cake' ] [ 120/1 1/2 ] ] RECORD".to_string(),
+            exact: "[ 'item' 'price' ] [ [ 'tea' 'cake' ] [ 120/1 1/2 ] ] RECORD".to_string(),
+            digits: None,
             suggested_type: Some("table{item:str price:dec1}".to_string()),
             table: Some(SheetTable {
                 columns: vec!["item".into(), "price".into()],
                 cells: vec![
-                    vec!["'tea'".into(), "120/1".into()],
-                    vec!["'cake'".into(), "1/2".into()],
+                    vec!["'tea'".into(), "120".into()],
+                    vec!["'cake'".into(), "0.5".into()],
                 ],
                 rows: 2,
             }),
@@ -126,7 +132,8 @@ fn a_record_of_columns_is_a_table_and_suggests_a_table_type() {
 }
 
 /// A typed cell reads as its type promises: `dec2` with two digits after the
-/// point, `int` without `/1`; an untyped one keeps the uniform display.
+/// point, `int` without `/1`; an untyped one is written by the `≈` rule,
+/// exactly when its decimal ends.
 #[test]
 fn a_typed_cell_reads_as_its_type_promises() {
     let interp = session(
@@ -139,5 +146,61 @@ fn a_typed_cell_reads_as_its_type_promises() {
     };
     assert_eq!(display("PRICE"), "78.75");
     assert_eq!(display("QTY"), "[ 3 4 ]");
-    assert_eq!(display("RAW"), "1433/20");
+    assert_eq!(display("RAW"), "71.65");
+}
+
+/// The `≈` rule: a finite decimal in full, any other number rounded to ten
+/// significant digits and marked, the points over zero as they are, and the
+/// exact value always beside it.
+#[test]
+fn an_untyped_cell_is_exact_or_marked_approximate() {
+    let interp = session(
+        "[ 1 3 DIV ] 'THIRD' DEF [ -2 3 DIV ] 'NEG' DEF [ 2 SQRT ] 'ROOT' DEF \
+         [ 1 1024 DIV ] 'TINY' DEF [ 1 0 DIV ] 'INF' DEF [ 0 0 DIV ] 'BOT' DEF \
+         [ 2 100 POW ] 'BIG' DEF [ 1 3 DIV 10 20 POW DIV ] 'SMALL' DEF \
+         [ 10 1 3 10 11 POW MUL DIV SUB ] 'NINES' DEF [ 0 ] 'ZERO' DEF \
+         [ 1 50 RANGE 1 [ 'K' BIND 3/2 MUL ] FOLD ] 'GROWN' DEF",
+    );
+    let value = |name: &str| match block_on(interp.evaluate_sheet_cell(name)) {
+        CellValue::Value {
+            display,
+            exact,
+            digits,
+            ..
+        } => (display, exact, digits),
+        CellValue::Error(error) => panic!("{name}: {error}"),
+    };
+    assert_eq!(value("THIRD"), ("≈0.3333333333".into(), "1/3".into(), None));
+    assert_eq!(value("NEG").0, "≈-0.6666666667");
+    assert_eq!(value("ROOT").0, "≈1.414213562");
+    assert_eq!(value("TINY").0, "0.0009765625");
+    assert_eq!(value("INF").0, "1/0");
+    assert_eq!(value("BOT").0, "0/0");
+    assert_eq!(value("BIG").0, "≈1.2676506e30");
+    assert_eq!(value("SMALL").0, "≈3.333333333e-21");
+    assert_eq!(value("NINES").0, "≈10");
+    assert_eq!(value("ZERO").0, "0");
+    // (3/2)^50: 717897987691852588770249 / 2^50, past 64 bits.
+    let (shown, _, digits) = value("GROWN");
+    assert_eq!(shown, "≈637621500.2");
+    assert_eq!(digits, Some(24));
+}
+
+/// A table's columns read as its declared type writes each field.
+#[test]
+fn a_typed_table_writes_each_column_as_its_field_type() {
+    let interp = session(
+        "#:contract MENU -> table{item:str price:dec2 qty:int}\n\
+         [ [ 'item' 'price' 'qty' ] [ [ 'tea' 'cake' ] [ 1.5 2.25 ] [ 3 1 ] ] RECORD ] 'MENU' DEF",
+    );
+    let CellValue::Value { table, .. } = block_on(interp.evaluate_sheet_cell("MENU")) else {
+        panic!("MENU answers a value");
+    };
+    assert_eq!(
+        table.unwrap().cells,
+        vec![
+            vec!["'tea'".to_string(), "1.50".into(), "3".into()],
+            vec!["'cake'".to_string(), "2.25".into(), "1".into()],
+        ]
+    );
 }

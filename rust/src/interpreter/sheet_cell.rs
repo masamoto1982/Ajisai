@@ -8,6 +8,8 @@
 //! no program of the session: its stack, output, meters and dictionary are
 //! as they were.
 
+use super::display_hints::{display_scale, write_scaled};
+use super::sheet_display::{readable, wide_digits};
 use super::word_types::{first_misfit, DeclaredType, MAX_SCALE};
 use super::Interpreter;
 use crate::types::{Value, ValueData};
@@ -30,7 +32,13 @@ pub struct SheetCell {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CellValue {
     Value {
+        /// The value as the sheet writes it: a typed Word's results as its
+        /// type writes them, anything else by the `≈` rule (`sheet_display`).
         display: String,
+        /// The value written exactly, as the Stack writes it.
+        exact: String,
+        /// The most decimal digits a number in it carries, when past 64 bits.
+        digits: Option<usize>,
         /// The narrowest declared type the value fits, offered when the
         /// Word declares none.
         suggested_type: Option<String>,
@@ -54,6 +62,25 @@ pub const TABLE_ROWS: usize = 100;
 
 /// `value` as a table, when it is a Record of columns of one length.
 pub fn table_of(value: &Value) -> Option<SheetTable> {
+    table_with(value, None)
+}
+
+/// The digits after the point each field of a declared Record or table type
+/// writes its numbers with, by key: `price:dec2` is two, `qty:int` none.
+fn field_scales(ty: Option<&DeclaredType>) -> Vec<(String, u8)> {
+    match ty {
+        Some(DeclaredType::Record(fields) | DeclaredType::Table(fields)) => fields
+            .iter()
+            .filter_map(|(name, ty)| Some((name.clone(), display_scale(ty)?)))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// [`table_of`], writing each column as its declared type writes it where
+/// `ty` declares one and by the `≈` rule otherwise.
+fn table_with(value: &Value, ty: Option<&DeclaredType>) -> Option<SheetTable> {
+    let scales = field_scales(ty);
     let record = value.as_record()?;
     let mut rows = None;
     for column in record.values() {
@@ -63,7 +90,7 @@ pub fn table_of(value: &Value) -> Option<SheetTable> {
         }
     }
     let rows = rows?;
-    let columns = record
+    let columns: Vec<String> = record
         .keys()
         .iter()
         .map(|key| {
@@ -71,15 +98,26 @@ pub fn table_of(value: &Value) -> Option<SheetTable> {
                 .map_or_else(|| key.to_string(), str::to_string)
         })
         .collect();
+    let column_scales: Vec<Option<u8>> = columns
+        .iter()
+        .map(|name: &String| {
+            scales
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, scale)| *scale)
+        })
+        .collect();
     let cells = (0..rows.min(TABLE_ROWS))
         .map(|row| {
             record
                 .values()
                 .iter()
-                .map(|column| {
-                    column
-                        .child(row)
-                        .map_or_else(String::new, |v| v.to_string())
+                .zip(&column_scales)
+                .map(|(column, scale)| {
+                    column.child(row).map_or_else(String::new, |v| match scale {
+                        Some(scale) => write_scaled(&v, *scale),
+                        None => readable(&v),
+                    })
                 })
                 .collect()
         })
@@ -194,22 +232,31 @@ impl Interpreter {
             ([value], None) => suggest_type(value).map(|ty| ty.to_string()),
             _ => None,
         };
+        let declared = match (stack, &def.signature) {
+            ([_], Some(signature)) => signature.outputs.first(),
+            _ => None,
+        };
+        let join = |write: &dyn Fn(&Value, Option<u8>) -> String| {
+            stack
+                .iter()
+                .zip(apart.stack_display_scales())
+                .map(|(value, scale)| write(value, scale))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
         CellValue::Value {
             table: match stack {
-                [value] => table_of(value),
+                [value] => table_with(value, declared),
                 _ => None,
             },
             // A typed Word's results read as on the Stack: `71.65`, not
-            // `1433/20` (`display_hints`).
-            display: stack
-                .iter()
-                .zip(apart.stack_display_scales())
-                .map(|(value, scale)| match scale {
-                    Some(scale) => super::display_hints::write_scaled(value, scale),
-                    None => value.to_string(),
-                })
-                .collect::<Vec<_>>()
-                .join(" "),
+            // `1433/20` (`display_hints`); any other by the `≈` rule.
+            display: join(&|value, scale| match scale {
+                Some(scale) => write_scaled(value, scale),
+                None => readable(value),
+            }),
+            exact: join(&|value, _| value.to_string()),
+            digits: stack.iter().filter_map(wide_digits).max(),
             suggested_type,
         }
     }

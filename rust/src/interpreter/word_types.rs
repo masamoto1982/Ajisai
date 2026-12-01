@@ -276,7 +276,11 @@ fn number_misfit(
                 return None;
             }
             let unit = num_bigint::BigInt::from(10i64.pow(u32::from(*scale)));
-            if (unit % f.denominator()) != num_bigint::BigInt::from(0) {
+            let denominator = f.denominator();
+            // A point over zero has no digits after the point to count.
+            if denominator == num_bigint::BigInt::from(0) {
+                format!("{ty} holds no point over zero")
+            } else if (unit % denominator) != num_bigint::BigInt::from(0) {
                 format!("it needs more than {scale} digits after the point")
             } else {
                 format!(

@@ -63,7 +63,7 @@ fn format_work(x: &ExactReal, digits: u64) -> u64 {
 }
 
 /// `x * 10^digits`, rounded to an integer with a tie away from zero.
-fn round_scaled(x: &ExactReal, digits: u64) -> BigInt {
+pub(crate) fn round_scaled(x: &ExactReal, digits: u64) -> BigInt {
     let scale = Fraction::new(BigInt::from(10).pow(digits as u32), BigInt::one());
     if let Some(f) = x.as_rational() {
         return f.mul(&scale).round().numerator();
@@ -88,7 +88,7 @@ fn round_scaled(x: &ExactReal, digits: u64) -> BigInt {
 /// Spell `n / 10^digits` in decimal: a sign only for a non-zero value, at
 /// least one digit before the point, exactly `digits` after it, and no
 /// point at all when `digits` is zero.
-fn spell(n: &BigInt, digits: u64) -> String {
+pub(crate) fn spell(n: &BigInt, digits: u64) -> String {
     let magnitude = n.abs().to_string();
     let digits = digits as usize;
     let mut body = if magnitude.len() <= digits {

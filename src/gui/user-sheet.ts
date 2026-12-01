@@ -86,6 +86,24 @@ const describeEffect = (inputs: number | null, outputs: number | null): string =
         ? 'variable stack effect'
         : `takes ${inputs}, leaves ${outputs}`;
 
+/** How many digits a number past 64 bits carries, as its cell says it. */
+export const digitsLabel = (digits: number): string => `${digits.toLocaleString('en-US')} digits`;
+
+/** An exact value past this many characters is folded until asked for. */
+const EXACT_SHOWN = 120;
+
+// The exact value beside a cell's text. One too long to read at a glance,
+// a fraction a thousand digits wide, waits behind a disclosure.
+const exactElement = (exact: string): HTMLElement => {
+    if (exact.length <= EXACT_SHOWN) return element('span', 'sheet-detail-exact', `= ${exact}`);
+    const folded = element('details', 'sheet-detail-exact');
+    folded.append(
+        element('summary', '', `= exact value (${exact.length.toLocaleString('en-US')} characters)`),
+        element('span', '', exact)
+    );
+    return folded;
+};
+
 /** A table's shape in a few words, for a cell too narrow to hold it. */
 export const describeTable = (table: SheetTable): string =>
     `${table.columns.join(', ')} · ${table.rows} row${table.rows === 1 ? '' : 's'}`;
@@ -321,6 +339,13 @@ export const createUserSheet = (
             target.textContent = tableAsShape && result.table
                 ? describeTable(result.table)
                 : result.error ?? result.value;
+            // A number past 64 bits says how wide it has grown, so a slow
+            // cell shows why.
+            // In a grid cell the mark sits in the cell's corner, clear of a
+            // value cut short.
+            if (result.digits) {
+                (target.closest('.sheet-cell') ?? target).append(element('span', 'sheet-digits', digitsLabel(result.digits)));
+            }
             onValue?.(result);
         });
     };
@@ -356,6 +381,9 @@ export const createUserSheet = (
             if (result.table) {
                 value.textContent = describeTable(result.table);
                 tableView.replaceChildren(tableElement(result.table));
+            } else if (result.exact !== undefined && result.exact !== result.value) {
+                // What the cell rounds or writes as a decimal, written exactly.
+                value.after(exactElement(result.exact));
             }
             if (result.error !== undefined || !result.suggestedType || info.signature) return;
             const suggest = element('button', 'sheet-type-suggestion', `${result.suggestedType}?`);
