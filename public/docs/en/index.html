@@ -1214,7 +1214,7 @@ FILTER</code></td>
                     <p>This is a design choice, not a gap in checking. Names are resolved at call time. This lets a Word call another Word defined after it, so you never have to reorder definitions to match their dependencies.</p>
                     <p class="ref-note">The price is that a typo in a body lies quietly in wait until something calls it. The headless CLI can catch it in advance: <code>ajisai check</code> resolves every name in a file without running anything and reports the unknown ones, and <code>ajisai check</code> also verifies declared Word contracts. The Playground has no equivalent; inside the app, calling a Word is itself the check.</p>
                     <h3 id="declare-contract">Declaring a Word's contract: <code>#:contract</code></h3>
-                    <p>A definition can state its own contract on a comment line, and the statement is checked against the body <strong>before anything runs</strong>. The line is <code>#:contract</code>, the Word's name, then any of the keys a contract Record carries (see <a href="#reflection"><code>CONTRACT</code></a>) with a value that key admits: <code>inputs=N</code> and <code>outputs=N</code>, which must equal what the body does, and <code>field=closed|leaving</code>, a bound the body must not exceed. A key left out is not checked; any other key makes the line malformed. To the tokenizer the line is an ordinary comment; to <code>ajisai check</code>, and to every host operation that would run the program — <code>ajisai agent compute</code>, the MCP server's <code>check</code> and <code>compute</code> tools, the Playground's Run — it is a declaration, and a program whose declaration the body contradicts is refused as an error (<code>contractViolation</code>) rather than run. A body the inference cannot read — a block taken out of data and passed to <code>EXEC</code>, say — is reported as <em>cannot verify</em>, never as a false violation.</p>
+                    <p>A definition can state its own contract on a comment line, and the statement is checked against the body <strong>before anything runs</strong>. The line is <code>#:contract</code>, the Word's name, then a signature with one type per value the Word takes and leaves, joined by <code>-&gt;</code> — <code>any</code> fits every value, so <code>#:contract DOUBLE any -&gt; any</code> is one in and one out, and the counts must equal what the body does — and <code>field=closed|leaving</code>, the key of a contract Record (see <a href="#reflection"><code>CONTRACT</code></a>) bounding what the body may do. A part left out is not checked; any other key makes the line malformed. To the tokenizer the line is an ordinary comment; to <code>ajisai check</code>, and to every host operation that would run the program — <code>ajisai agent compute</code>, the MCP server's <code>check</code> and <code>compute</code> tools, the Playground's Run — it is a declaration, and a program whose declaration the body contradicts is refused as an error (<code>contractViolation</code>) rather than run. A body the inference cannot read — a block taken out of data and passed to <code>EXEC</code>, say — is reported as <em>cannot verify</em>, never as a false violation.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -1223,11 +1223,11 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>#:contract DOUBLE inputs=1 outputs=1 field=closed
+                                    <td><code>#:contract DOUBLE any -&gt; any field=closed
 [ 2 MUL ] 'DOUBLE' DEF
 21 DOUBLE</code></td>
                                     <td><code>42/1</code></td>
-                                    <td class="notes">The declaration is verified, then the program runs. Declare <code>inputs=2</code> instead and nothing runs: the check reports <em>declared inputs=2 but inferred inputs=1</em>.</td>
+                                    <td class="notes">The declaration is verified, then the program runs. Declare <code>#:contract DOUBLE any any -&gt; any</code> instead and nothing runs: the check reports <em>declared takes 2 but inferred takes 1</em>.</td>
                                 </tr>
                             </tbody>
                         </table>

@@ -22,6 +22,25 @@ fn pop(stack: &mut Vec<Ty>, word: &str) -> Outcome<Ty> {
     )
 }
 
+/// A Core Word of fixed arity given an `any` operand: nothing is known
+/// of what it leaves but how many, so it takes its operands and leaves
+/// that many `any`.
+pub(super) fn reads_any(w: &str, stack: &mut Vec<Ty>) -> bool {
+    use crate::kernel::generated::{generated_word, Arity};
+    let Some((Arity::Fixed(takes), Arity::Fixed(leaves))) =
+        generated_word(w).map(|word| (word.stack_inputs, word.stack_outputs))
+    else {
+        return false;
+    };
+    let takes = usize::from(takes);
+    if stack.len() < takes || !stack[stack.len() - takes..].contains(&Ty::Any) {
+        return false;
+    }
+    stack.truncate(stack.len() - takes);
+    stack.extend(std::iter::repeat_n(Ty::Any, usize::from(leaves)));
+    true
+}
+
 /// `true` when `w` is one of these Words and its rule was applied.
 pub(super) fn word_rule(w: &str, stack: &mut Vec<Ty>) -> Outcome<bool> {
     let text = || Ty::Str(None);

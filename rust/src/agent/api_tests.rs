@@ -110,6 +110,6 @@ fn an_unresolved_word_leaves_the_arity_variable() {
     assert_eq!(resolved["contracts"][0]["inputs"], 1);
     assert_eq!(
         resolved["contracts"][0]["suggested"],
-        "#:contract W inputs=1 outputs=1 field=closed"
+        "#:contract W any -> any field=closed"
     );
 }

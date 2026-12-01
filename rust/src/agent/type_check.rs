@@ -20,8 +20,8 @@ use records::{record_rule, zip_fields};
 #[path = "type_check_words.rs"]
 mod words;
 use words::{
-    arith, closing, decimal, gets, lift1, lift2, number, numeric, position_of, product, scale,
-    show_token, widen, word_rule,
+    arith, closing, decimal, gets, lift1, lift2, number, numeric, position_of, product, reads_any,
+    scale, show_token, widen, word_rule,
 };
 
 /// Where the walk finds the body of an untyped User Word a typed body calls.
@@ -32,6 +32,8 @@ pub(crate) type Bodies<'a> = &'a dyn Fn(&str) -> Option<Arc<[Token]>>;
 /// which fits every type.
 #[derive(Debug, Clone, PartialEq)]
 enum Ty {
+    /// `any`: a value the check knows nothing about.
+    Any,
     Int,
     /// `decS`: at most S digits after the point. An `int` is the scale 0.
     Dec(u8),
@@ -51,6 +53,7 @@ enum Ty {
 impl Ty {
     fn of(declared: &DeclaredType) -> Ty {
         match declared {
+            DeclaredType::Any => Ty::Any,
             DeclaredType::Int => Ty::Int,
             DeclaredType::Dec(scale) => Ty::Dec(*scale),
             DeclaredType::Rat => Ty::Rat,
@@ -69,6 +72,7 @@ impl Ty {
 
     fn show(&self) -> String {
         match self {
+            Ty::Any => "any".into(),
             Ty::Int => "int".into(),
             Ty::Dec(scale) => format!("dec{scale}"),
             Ty::Rat => "rat".into(),
@@ -112,6 +116,7 @@ impl Ty {
 fn join(a: &Ty, b: &Ty) -> Option<Ty> {
     Some(match (a, b) {
         (Ty::Empty, other) | (other, Ty::Empty) => other.clone(),
+        (Ty::Any, _) | (_, Ty::Any) => Ty::Any,
         (Ty::Int | Ty::Dec(_), Ty::Int | Ty::Dec(_)) => decimal(scale(a)?.max(scale(b)?)),
         (Ty::Int | Ty::Dec(_) | Ty::Rat, Ty::Int | Ty::Dec(_) | Ty::Rat) => Ty::Rat,
         (Ty::Bool, Ty::Bool) => Ty::Bool,
@@ -309,6 +314,9 @@ impl Walk<'_> {
             return Ok(());
         }
         let w = word.as_ref();
+        if reads_any(w, stack) {
+            return Ok(());
+        }
         match w {
             "TRUE" | "FALSE" => stack.push(Ty::Bool),
             "NIL" => stack.push(Ty::Empty),

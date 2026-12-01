@@ -284,8 +284,9 @@ Two further rules:
 ## 8. Declare a contract, and have it checked before anything runs
 
 A Word you define can state its own contract on a `#:contract` comment line,
-in the keys `CONTRACT` answers in: `inputs=N` and `outputs=N` (must match the
-body) and `field=closed|leaving`. A key left out is not checked; any other
+as a signature with one type per value it takes and leaves (`any` fits every
+value, so `any -> any` is one in and one out; the counts must match the body)
+and `field=closed|leaving`. A part left out is not checked; any other
 term makes the directive malformed, which is a `contractViolation` error.
 `field=closed` promises the body never answers a point over zero (`1/0` or
 `0/0`) from operands holding none: only `DIV`, `POW`, `NUM` and a
@@ -297,7 +298,7 @@ and `infer_contracts` names a `leaving` body's exits under `fieldExits`
 `compute` runs the same check first:
 
 ```ajisai tool=check status=ok
-#:contract DOUBLE inputs=1 outputs=1 field=closed
+#:contract DOUBLE any -> any field=closed
 [ 2 MUL ] 'DOUBLE' DEF 21 DOUBLE
 ```
 
@@ -307,7 +308,7 @@ error:contractViolation` (from `compute`), `message` quoting the finding, and
 `contractDecls.findings` listing every one. Nothing runs and nothing prints:
 
 ```ajisai tool=compute status=error
-#:contract DOUBLE inputs=2 outputs=1
+#:contract DOUBLE any any -> any
 [ 2 MUL ] 'DOUBLE' DEF 5 DOUBLE PRINT
 ```
 

@@ -67,7 +67,7 @@ Both operations emit schema version 5:
 ```json
 {
   "schemaVersion": 5,
-  "specificationVersion": "1.0.0-beta.15",
+  "specificationVersion": "1.0.0-beta.16",
   "status": "ok",
   "stack": [],
   "stackDisplay": [],
@@ -166,13 +166,13 @@ module.
 
 ```json
 {
-  "findings": [ { "severity": "error", "message": "`#:contract W`: declared `inputs=2` but inferred `inputs=1`." } ],
+  "findings": [ { "severity": "error", "message": "`#:contract W`: declared `takes 2` but inferred `takes 1`." } ],
   "outcome": "error",
   "declarations": [ { "word": "W", "outcome": "error" } ]
 }
 ```
 
-A directive declares only `inputs=N`, `outputs=N` and `field=closed|leaving`;
+A directive declares only a signature (`any -> any` for one in, one out) and `field=closed|leaving`;
 any other term makes it malformed, which is a violation. Each declaration's
 `outcome` is the check-time trichotomy (LANG.CONTRACT.CHECK): `value` when
 verified, `nil` when the inference cannot verify it (a `note` finding — a
@@ -340,7 +340,7 @@ truncated continued fraction, and was removed once the two became the same.
 (`contract` prints the same entries for a person):
 
 ```json
-{ "name": "MEAN", "inputs": 1, "outputs": 1, "field": "leaving", "fieldExits": ["DIV"], "suggested": "#:contract MEAN inputs=1 outputs=1 field=leaving" }
+{ "name": "MEAN", "inputs": 1, "outputs": 1, "field": "leaving", "fieldExits": ["DIV"], "suggested": "#:contract MEAN any -> any field=leaving" }
 ```
 
 `inputs` and `outputs` are counts, or `"variable"` where the walk cannot state
@@ -374,7 +374,7 @@ Ajisai Words.
 `version --json` emits:
 
 ```json
-{ "schemaVersion": 5, "status": "ok", "version": "1.0.0-beta.15", "specificationVersion": "1.0.0-beta.15" }
+{ "schemaVersion": 5, "status": "ok", "version": "1.0.0-beta.16", "specificationVersion": "1.0.0-beta.16" }
 ```
 
 

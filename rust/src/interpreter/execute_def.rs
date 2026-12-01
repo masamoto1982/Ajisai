@@ -54,6 +54,7 @@ pub(crate) fn set_word_description(
         .as_deref()
         .and_then(|detail| crate::interpreter::word_types::split_signature(detail).ok())
         .and_then(|(signature, _)| signature)
+        .filter(|signature| !signature.counts_only())
         .map(Arc::new);
     let def = Arc::make_mut(arc_def);
     def.description = description;
@@ -401,7 +402,7 @@ pub(crate) fn op_def_inner(interp: &mut Interpreter, name: &str, tokens: &[Token
 /// A refusal names the words that lock a definition in one order every time.
 fn shown_effect(effect: Option<(u16, u16)>) -> String {
     match effect {
-        Some((i, o)) => format!("inputs={i} outputs={o}"),
+        Some((i, o)) => format!("takes {i}, leaves {o}"),
         None => "a variable stack effect".to_string(),
     }
 }

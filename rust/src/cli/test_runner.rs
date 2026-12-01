@@ -404,7 +404,7 @@ mod tests {
     /// before executing it, and the test runner runs what `run` runs.
     #[test]
     fn a_violated_contract_declaration_fails_like_run() {
-        let src = "#@ stack 2/1\n#:contract INC inputs=2 outputs=1 field=closed\n\
+        let src = "#@ stack 2/1\n#:contract INC any any -> any field=closed\n\
                    [ 1 ADD ] 'INC' DEF\n1 INC";
         let outcome = run_test_source("t", src);
         assert!(!outcome.passed());
@@ -413,8 +413,7 @@ mod tests {
             "{:?}",
             outcome.failures
         );
-        let src =
-            "#@ error inputs=2\n#:contract INC inputs=2 outputs=1\n[ 1 ADD ] 'INC' DEF\n1 INC";
+        let src = "#@ error takes\n#:contract INC any any -> any\n[ 1 ADD ] 'INC' DEF\n1 INC";
         let outcome = run_test_source("t", src);
         assert!(outcome.passed(), "failures: {:?}", outcome.failures);
     }

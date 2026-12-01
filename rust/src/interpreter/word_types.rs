@@ -26,6 +26,9 @@ use std::fmt;
 /// the two points over zero included.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeclaredType {
+    /// Every value fits. A signature of `any` alone declares how many values
+    /// a Word takes and leaves, and nothing about them.
+    Any,
     Int,
     /// `decS`: a number with at most S digits after the decimal point —
     /// a rational whose denominator divides 10^S and whose value times 10^S
@@ -58,6 +61,7 @@ impl DeclaredType {
 impl fmt::Display for DeclaredType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            DeclaredType::Any => f.write_str("any"),
             DeclaredType::Int => f.write_str("int"),
             DeclaredType::Dec(scale) => write!(f, "dec{scale}"),
             DeclaredType::Rat => f.write_str("rat"),
@@ -86,6 +90,17 @@ impl fmt::Display for DeclaredType {
 pub struct Signature {
     pub inputs: Vec<DeclaredType>,
     pub outputs: Vec<DeclaredType>,
+}
+
+impl Signature {
+    /// Whether every type is `any`: the signature declares counts only, so
+    /// the Word stays untyped and the check holds its body to the counts.
+    pub fn counts_only(&self) -> bool {
+        self.inputs
+            .iter()
+            .chain(&self.outputs)
+            .all(|ty| *ty == DeclaredType::Any)
+    }
 }
 
 impl fmt::Display for Signature {
@@ -169,6 +184,7 @@ fn parse_types(lexemes: &[&str]) -> std::result::Result<Vec<DeclaredType>, Strin
 
 fn parse_type(lexemes: &[&str], at: usize) -> std::result::Result<(DeclaredType, usize), String> {
     match lexemes.get(at).copied() {
+        Some("any") => Ok((DeclaredType::Any, at + 1)),
         Some("int") => Ok((DeclaredType::Int, at + 1)),
         Some("rat") => Ok((DeclaredType::Rat, at + 1)),
         Some("bool") => Ok((DeclaredType::Bool, at + 1)),
@@ -195,7 +211,7 @@ fn parse_type(lexemes: &[&str], at: usize) -> std::result::Result<(DeclaredType,
             Ok((DeclaredType::Table(fields), next))
         }
         Some(other) => Err(format!(
-            "unknown type `{other}` (expected `int`, `decS`, `rat`, `bool`, `str`, `[T]`, `{{name:T …}}` or `table{{name:T …}}`)"
+            "unknown type `{other}` (expected `any`, `int`, `decS`, `rat`, `bool`, `str`, `[T]`, `{{name:T …}}` or `table{{name:T …}}`)"
         )),
         None => Err("a `[` with no element type".to_string()),
     }
@@ -307,7 +323,7 @@ fn dec_column_fits(data: &crate::types::DenseTensor, scale: u8) -> bool {
 /// `None` when it fits.
 pub fn first_misfit(value: &Value, ty: &DeclaredType) -> Option<String> {
     match (&value.data, ty) {
-        (ValueData::Nil(_), _) => None,
+        (ValueData::Nil(_), _) | (_, DeclaredType::Any) => None,
         (ValueData::Scalar(f), DeclaredType::Int | DeclaredType::Dec(_) | DeclaredType::Rat) => {
             number_misfit(f, value, ty)
         }
