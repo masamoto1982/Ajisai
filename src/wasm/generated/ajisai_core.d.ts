@@ -42,7 +42,10 @@ export class AjisaiInterpreter {
     describe_sheet_cell(name: string): any;
     /**
      * What the User Word `name` leaves on an empty stack, run apart from the
-     * session: `{ value, suggestedType, table? }` or `{ error }`, `table`
+     * session: `{ value, exact, digits, suggestedType, table? }` or
+     * `{ error }`, `value` written by the sheet's `≈` rule, `exact` as the
+     * Stack writes it, `digits` the widest number's digit count past 64
+     * bits or null, and `table`
      * being `{ columns, cells, rows }` when the value is a Record of columns.
      */
     evaluate_sheet_cell(name: string): Promise<any>;

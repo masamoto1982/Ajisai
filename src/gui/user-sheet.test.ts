@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import * as wasm from '../wasm/generated/ajisai_core.js';
 import type { AjisaiInterpreter } from '../wasm-interpreter-types';
-import { describeTable, isSheetName, renameSheetWord, runSheetEdit, sheetDefinitionSource } from './user-sheet';
+import { describeTable, digitsLabel, isSheetName, renameSheetWord, runSheetEdit, sheetDefinitionSource } from './user-sheet';
 
 wasm.initSync({ module: readFileSync(new URL('../wasm/generated/ajisai_core_bg.wasm', import.meta.url)) });
 
@@ -30,12 +30,12 @@ it('reads a cell apart from the session, and an edited cell is read again', asyn
     const total = interpreter.describe_sheet_cell('TOTAL');
     expect(total).toMatchObject({ formula: 'PRICE 3 MUL', inputs: 0, outputs: 1, signature: null });
     expect(await interpreter.evaluate_sheet_cell('TOTAL'))
-        .toEqual({ value: '[ 360/1 240/1 900/1 ]', suggestedType: '[int]' });
+        .toEqual({ value: '[ 360 240 900 ]', exact: '[ 360/1 240/1 900/1 ]', digits: null, suggestedType: '[int]' });
 
     // The cell TOTAL reads is edited in place, and TOTAL's identity follows.
     expect((await runSheetEdit(interpreter, sheetDefinitionSource('PRICE', '[ 100 ]', null))).status).toBe('OK');
     expect(interpreter.describe_sheet_cell('TOTAL')?.identity).not.toBe(total?.identity);
-    expect((await interpreter.evaluate_sheet_cell('TOTAL')).value).toBe('[ 300/1 ]');
+    expect((await interpreter.evaluate_sheet_cell('TOTAL')).value).toBe('[ 300 ]');
 
     // Accepting the suggested type declares it. A typed body may call an
     // untyped Word, whose body is walked with the types it is given, so
@@ -80,10 +80,22 @@ it('lays a Record of columns out as a table and suggests its Record type', async
     await interpreter.execute("[ [ 'item' 'price' ] [ [ 'tea' 'cake' ] [ 120 80 ] ] RECORD ] 'MENU' DEF");
     const menu = await interpreter.evaluate_sheet_cell('MENU');
     expect(menu.suggestedType).toBe('table{item:str price:int}');
-    expect(menu.table).toEqual({ columns: ['item', 'price'], cells: [["'tea'", '120/1'], ["'cake'", '80/1']], rows: 2 });
+    expect(menu.table).toEqual({ columns: ['item', 'price'], cells: [["'tea'", '120'], ["'cake'", '80']], rows: 2 });
     expect(describeTable(menu.table!)).toBe('item, price · 2 rows');
     expect((await runSheetEdit(interpreter, sheetDefinitionSource(
         'MENU', "[ 'item' 'price' ] [ [ 'tea' 'cake' ] [ 120 80 ] ] RECORD", '-> table{item:str price:int}'
     ))).status).toBe('OK');
     expect(interpreter.describe_sheet_cell('MENU')?.signature).toBe('-> table{item:str price:int}');
+});
+
+it('writes a value exactly or marks it with ≈, and keeps the exact value beside it', async () => {
+    const interpreter = createInterpreter();
+    await interpreter.execute("[ 71.65 ] 'PRICE' DEF [ 1 3 DIV ] 'THIRD' DEF [ 1 50 RANGE 1 [ 'K' BIND 3/2 MUL ] FOLD ] 'GROWN' DEF");
+    expect(await interpreter.evaluate_sheet_cell('PRICE'))
+        .toMatchObject({ value: '71.65', exact: '1433/20', digits: null });
+    expect(await interpreter.evaluate_sheet_cell('THIRD'))
+        .toMatchObject({ value: '≈0.3333333333', exact: '1/3', digits: null });
+    expect(await interpreter.evaluate_sheet_cell('GROWN'))
+        .toMatchObject({ value: '≈637621500.2', digits: 24 });
+    expect(digitsLabel(1044)).toBe('1,044 digits');
 });

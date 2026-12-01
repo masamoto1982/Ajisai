@@ -99,6 +99,7 @@ mod shape_words_tests;
 pub mod sheet_cell;
 #[cfg(test)]
 mod sheet_cell_tests;
+mod sheet_display;
 pub mod sort;
 pub mod tensor_cmds;
 pub(crate) mod tensor_lane_ops;

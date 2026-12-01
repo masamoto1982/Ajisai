@@ -40,8 +40,25 @@ export interface SheetTable {
 }
 
 export type SheetCellValue =
-    | { value: string; suggestedType: string | null; table?: SheetTable; error?: undefined }
-    | { error: string; value?: undefined; suggestedType?: undefined; table?: undefined };
+    | {
+        /** The value as the sheet writes it: exactly, or marked `≈`. */
+        value: string;
+        /** The value written exactly, as the Stack writes it. */
+        exact: string;
+        /** The widest number's decimal digits, when past 64 bits. */
+        digits: number | null;
+        suggestedType: string | null;
+        table?: SheetTable;
+        error?: undefined;
+    }
+    | {
+        error: string;
+        value?: undefined;
+        exact?: undefined;
+        digits?: undefined;
+        suggestedType?: undefined;
+        table?: undefined;
+    };
 
 /** One term c·√r of an irrational's exact normal form (LANG.VALUES.EXACT). */
 export interface ExactTerm {

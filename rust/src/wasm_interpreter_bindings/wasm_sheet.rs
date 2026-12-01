@@ -38,7 +38,10 @@ impl AjisaiInterpreter {
     }
 
     /// What the User Word `name` leaves on an empty stack, run apart from the
-    /// session: `{ value, suggestedType, table? }` or `{ error }`, `table`
+    /// session: `{ value, exact, digits, suggestedType, table? }` or
+    /// `{ error }`, `value` written by the sheet's `≈` rule, `exact` as the
+    /// Stack writes it, `digits` the widest number's digit count past 64
+    /// bits or null, and `table`
     /// being `{ columns, cells, rows }` when the value is a Record of columns.
     #[wasm_bindgen]
     pub async fn evaluate_sheet_cell(&self, name: &str) -> JsValue {
@@ -46,10 +49,18 @@ impl AjisaiInterpreter {
         match self.interpreter.evaluate_sheet_cell(name).await {
             CellValue::Value {
                 display,
+                exact,
+                digits,
                 suggested_type,
                 table,
             } => {
                 set_js_prop(&obj, "value", &display.into());
+                set_js_prop(&obj, "exact", &exact.into());
+                set_js_prop(
+                    &obj,
+                    "digits",
+                    &digits.map_or(JsValue::NULL, |d| JsValue::from(d as u32)),
+                );
                 set_js_prop(
                     &obj,
                     "suggestedType",
