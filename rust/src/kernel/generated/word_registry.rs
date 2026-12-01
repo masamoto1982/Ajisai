@@ -7,7 +7,7 @@
 
 /// The specification version this registry was generated from
 /// (`spec/version-lock.json`), which every agent envelope names.
-pub const SPECIFICATION_VERSION: &str = "1.0.0-beta.16";
+pub const SPECIFICATION_VERSION: &str = "1.0.0-beta.17";
 
 /// Canonical identity of a Core Word, named by its executor key (unique across
 /// the registry).
@@ -1388,7 +1388,7 @@ pub const GENERATED_WORDS: &[GeneratedWord] = &[
         stack_inputs: Arity::Fixed(1),
         stack_outputs: Arity::Fixed(1),
         operand_roles: &[OperandRole::Data],
-        operand_domains: &[&[ValueDomain::Vector]],
+        operand_domains: &[&[ValueDomain::Vector, ValueDomain::Record]],
         result_domains: &[&[ValueDomain::Scalar]],
         nil_policy: NilPolicy::Passthrough,
         projection: &[],
@@ -1416,7 +1416,7 @@ pub const GENERATED_WORDS: &[GeneratedWord] = &[
         effects: &[],
         error_when: &["nonVector"],
         syntax: Some("[ 1 2 3 ] LENGTH"),
-        summary: "How many elements a Vector holds: `[ 1 2 3 ] LENGTH` is `3` and `[ ] LENGTH` is `0`. Only the outermost axis is counted — `[ [ 1 2 ] [ 3 ] ] LENGTH` is `2`; SHAPE answers every axis. A non-Vector is `nonVector`.",
+        summary: "How many elements a Vector holds: `[ 1 2 3 ] LENGTH` is `3` and `[ ] LENGTH` is `0`. Only the outermost axis is counted — `[ [ 1 2 ] [ 3 ] ] LENGTH` is `2`; SHAPE answers every axis. A Record counts its keys: `[ 'a' 'b' ] [ 1 2 ] RECORD LENGTH` is `2`. Anything else is `nonVector`.",
         stack_effect: "[ vec ] -> [ count ]",
         hover_summary: "LENGTH — return element count",
         hover_syntax: "[ 1 2 3 ] LENGTH",
@@ -2268,8 +2268,8 @@ pub const GENERATED_WORDS: &[GeneratedWord] = &[
         stack_inputs: Arity::Fixed(2),
         stack_outputs: Arity::Fixed(1),
         operand_roles: &[OperandRole::Data, OperandRole::Control],
-        operand_domains: &[&[ValueDomain::Vector], &[ValueDomain::Vector]],
-        result_domains: &[&[ValueDomain::Vector]],
+        operand_domains: &[&[ValueDomain::Vector, ValueDomain::Record], &[ValueDomain::Vector]],
+        result_domains: &[&[ValueDomain::Vector, ValueDomain::Record]],
         nil_policy: NilPolicy::Passthrough,
         projection: &[],
         projection_reasons: &[],
@@ -2296,7 +2296,7 @@ pub const GENERATED_WORDS: &[GeneratedWord] = &[
         effects: &[],
         error_when: &["nonVector", "notExecutable", "nestedDataBlock", "blockContractViolation", "nonTruthValue"],
         syntax: Some("[ 1 2 3 ] [ 2 EQ ] FILTER"),
-        summary: "The elements of a Vector for which a predicate block answers TRUE, in order: `[ 1 2 3 4 ] [ 2 GT ] FILTER` is `[ 3 4 ]`. The block's answer is read as a truth value, and an UNKNOWN drops the element as FALSE does, as an SQL WHERE clause drops a row whose condition is unknown: `[ 1 0/0 2 ] [ 0 GT ] FILTER` is `[ 1 2 ]`. A non-Vector is `nonVector`, a non-block `notExecutable`, a block that leaves other than exactly one value `blockContractViolation`, and an answer that is not a truth value `nonTruthValue`.",
+        summary: "The elements of a Vector for which a predicate block answers TRUE, in order: `[ 1 2 3 4 ] [ 2 GT ] FILTER` is `[ 3 4 ]`. The block's answer is read as a truth value, and an UNKNOWN drops the element as FALSE does, as an SQL WHERE clause drops a row whose condition is unknown: `[ 1 0/0 2 ] [ 0 GT ] FILTER` is `[ 1 2 ]`. A Record keeps the keys whose value the predicate holds for: `[ 'a' 'b' ] [ 1 2 ] RECORD [ 1 GT ] FILTER` is `[ 'b' ] [ 2 ] RECORD`. Anything else is `nonVector`, a non-block `notExecutable`, a block that leaves other than exactly one value `blockContractViolation`, and an answer that is not a truth value `nonTruthValue`.",
         stack_effect: "[ vec ] [ pred ] -> [ kept ]",
         hover_summary: "FILTER — keep elements matching predicate",
         hover_syntax: "[ 1 2 3 ] [ 2 EQ ] FILTER",
@@ -2308,7 +2308,7 @@ pub const GENERATED_WORDS: &[GeneratedWord] = &[
         stack_inputs: Arity::Fixed(3),
         stack_outputs: Arity::Fixed(1),
         operand_roles: &[OperandRole::Data, OperandRole::Element, OperandRole::Control],
-        operand_domains: &[&[ValueDomain::Vector], &[ValueDomain::Any], &[ValueDomain::Vector]],
+        operand_domains: &[&[ValueDomain::Vector, ValueDomain::Record], &[ValueDomain::Any], &[ValueDomain::Vector]],
         result_domains: &[&[ValueDomain::Any]],
         nil_policy: NilPolicy::Passthrough,
         projection: &[],
@@ -2336,7 +2336,7 @@ pub const GENERATED_WORDS: &[GeneratedWord] = &[
         effects: &[],
         error_when: &["nonVector", "notExecutable", "nestedDataBlock", "blockContractViolation"],
         syntax: Some("[ 1 2 3 ] 0 [ ADD ] FOLD"),
-        summary: "A Vector reduced to one value by a block that combines the accumulator with each element in turn, starting from a seed: `[ 1 2 3 ] 0 [ ADD ] FOLD` is `6`, and `[ 1 2 3 ] 10 [ SUB ] FOLD` is `4`. An empty Vector answers the seed: `[ ] 0 [ ADD ] FOLD` is `0`. SCAN answers every accumulator instead of the last. A non-Vector is `nonVector`, a non-block `notExecutable`, and a block that leaves other than exactly one value `blockContractViolation`.",
+        summary: "A Vector reduced to one value by a block that combines the accumulator with each element in turn, starting from a seed: `[ 1 2 3 ] 0 [ ADD ] FOLD` is `6`, and `[ 1 2 3 ] 10 [ SUB ] FOLD` is `4`. An empty Vector answers the seed: `[ ] 0 [ ADD ] FOLD` is `0`. A Record folds its values in key order: `[ 'a' 'b' ] [ 1 2 ] RECORD 0 [ ADD ] FOLD` is `3`. SCAN answers every accumulator instead of the last. Anything else is `nonVector`, a non-block `notExecutable`, and a block that leaves other than exactly one value `blockContractViolation`.",
         stack_effect: "[ vec ] [ init ] [ combine ] -> [ result ]",
         hover_summary: "FOLD — reduce with initial value",
         hover_syntax: "[ 1 2 3 ] 0 [ ADD ] FOLD",
@@ -2348,8 +2348,8 @@ pub const GENERATED_WORDS: &[GeneratedWord] = &[
         stack_inputs: Arity::Fixed(3),
         stack_outputs: Arity::Fixed(1),
         operand_roles: &[OperandRole::Data, OperandRole::Element, OperandRole::Control],
-        operand_domains: &[&[ValueDomain::Vector], &[ValueDomain::Any], &[ValueDomain::Vector]],
-        result_domains: &[&[ValueDomain::Vector]],
+        operand_domains: &[&[ValueDomain::Vector, ValueDomain::Record], &[ValueDomain::Any], &[ValueDomain::Vector]],
+        result_domains: &[&[ValueDomain::Vector, ValueDomain::Record]],
         nil_policy: NilPolicy::Passthrough,
         projection: &[],
         projection_reasons: &[],
@@ -2376,7 +2376,7 @@ pub const GENERATED_WORDS: &[GeneratedWord] = &[
         effects: &[],
         error_when: &["nonVector", "notExecutable", "nestedDataBlock", "blockContractViolation"],
         syntax: Some("[ 1 2 3 4 ] 0 [ ADD ] SCAN"),
-        summary: "Reduce a vector step by step, answering the accumulator after each element rather than only the last one: `[ 1 2 3 4 ] 0 [ ADD ] SCAN` is `[ 1/1 3/1 6/1 10/1 ]`. The answer has one lane per input lane — the initial accumulator is the seed, not a lane, so it is not among them — which is what lets a scan pair with the Vector it came from. The block sees the accumulator and the current element, exactly as FOLD's does, and the one value it leaves is both the next accumulator and that lane's answer; a block that leaves other than exactly one value is `blockContractViolation`. An empty Vector answers an empty Vector, and an absent Vector answers that same absence.",
+        summary: "Reduce a vector step by step, answering the accumulator after each element rather than only the last one: `[ 1 2 3 4 ] 0 [ ADD ] SCAN` is `[ 1/1 3/1 6/1 10/1 ]`. The answer has one lane per input lane — the initial accumulator is the seed, not a lane, so it is not among them — which is what lets a scan pair with the Vector it came from; a Record scans its values in key order and keeps its keys, so `[ 'a' 'b' ] [ 1 2 ] RECORD 0 [ ADD ] SCAN` is `[ 'a' 'b' ] [ 1 3 ] RECORD`. The block sees the accumulator and the current element, exactly as FOLD's does, and the one value it leaves is both the next accumulator and that lane's answer; a block that leaves other than exactly one value is `blockContractViolation`. An empty Vector answers an empty Vector, and an absent Vector answers that same absence.",
         stack_effect: "[ vec ] [ init ] [ combine ] -> [ steps ]",
         hover_summary: "SCAN — reduce, keeping every step",
         hover_syntax: "[ 1 2 3 4 ] 0 [ ADD ] SCAN",

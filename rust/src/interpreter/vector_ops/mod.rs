@@ -272,6 +272,9 @@ pub fn op_length(interp: &mut Interpreter) -> Result<()> {
             // `examples/collection_word_calibration`; a Word documented O(1)
             // was the third most expensive linear Word in the family.
             target_val.len()
+        } else if let Some(record) = target_val.as_record() {
+            // A Record counts its keys, as it walks its values.
+            record.len()
         } else {
             let got = target_val.domain_name();
             interp.stack.push(target_val);

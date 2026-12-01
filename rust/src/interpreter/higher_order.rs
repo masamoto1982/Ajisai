@@ -1,5 +1,6 @@
 //! The higher-order Words `MAP` and `FILTER`, and the block machinery they
-//! share with `higher_order_fold` (`FOLD`/`SCAN`).
+//! share with `higher_order_fold` (`FOLD`/`SCAN`). Each walks a Record as
+//! the Vector of its values (`over_record_values`).
 //!
 //! Each Word takes a `[ ... ]` code operand on top of the collection it walks,
 //! compiles the block once (`extract_executable_code`) and runs it per element
@@ -173,6 +174,9 @@ pub(crate) fn execute_executable_code(
 }
 
 pub fn op_filter(interp: &mut Interpreter) -> Result<()> {
+    if filter_record(interp)? {
+        return Ok(());
+    }
     run_element_walk::<FilterWalk>(
         interp,
         "FILTER",
@@ -202,45 +206,88 @@ pub(super) fn block_arity_message(expected: &str, left: usize) -> String {
 }
 
 pub fn op_map(interp: &mut Interpreter) -> Result<()> {
-    let map = |interp: &mut Interpreter| {
-        run_element_walk::<MapWalk>(
-            interp,
-            "MAP",
-            crate::interpreter::fused_block::FusedWalk::Map,
-        )
+    match over_record_values(interp, 1, map_values)? {
+        Some((record, answers)) => interp.stack.push(rekeyed(&record, &answers)),
+        None => map_values(interp)?,
+    }
+    Ok(())
+}
+
+fn map_values(interp: &mut Interpreter) -> Result<()> {
+    run_element_walk::<MapWalk>(
+        interp,
+        "MAP",
+        crate::interpreter::fused_block::FusedWalk::Map,
+    )
+}
+
+/// A Record walks as the Vector of its values (LANG.RECORDS.STRUCTURE), for
+/// every Word that walks: the Record `above` operands below the top is put
+/// in the place of its values, `walk` runs over them as over any Vector,
+/// and the Record comes back with the walk's one answer. `None` when that
+/// operand is not a Record; on a refusal the Record is put back where it was.
+pub(crate) fn over_record_values(
+    interp: &mut Interpreter,
+    above: usize,
+    walk: fn(&mut Interpreter) -> Result<()>,
+) -> Result<Option<(crate::types::RecordData, Value)>> {
+    let Some(at) = interp.stack.len().checked_sub(above + 1) else {
+        return Ok(None);
     };
-    let record = interp
-        .stack
-        .len()
-        .checked_sub(2)
-        .and_then(|at| interp.stack[at].as_record().cloned());
-    let Some(record) = record else {
-        return map(interp);
+    let Some(record) = interp.stack[at].as_record().cloned() else {
+        return Ok(None);
     };
-    // A Record maps value by value and keeps its keys (LANG.RECORDS.STRUCTURE):
-    // its values walk as the Vector they are, so a block runs over them as
-    // it runs over any Vector, and the answers are put back under the keys.
-    let code = interp.stack.pop().expect("two operands");
-    let target = interp.stack.pop().expect("two operands");
-    interp
-        .stack
-        .push(Value::from_vector(record.values().to_vec()));
-    interp.stack.push(code.clone());
-    if let Err(e) = map(interp) {
-        interp.stack.truncate(interp.stack.len().saturating_sub(2));
-        interp.stack.push(target);
-        interp.stack.push(code);
+    let depth = interp.stack.len();
+    interp.stack[at] = Value::from_vector(record.values().to_vec());
+    if let Err(e) = walk(interp) {
+        if interp.stack.len() == depth {
+            interp.stack[at] = Value::from_record(record);
+        }
         return Err(e);
     }
-    let answers = interp.stack.pop().expect("MAP answers one value");
+    let answer = interp.stack.pop().expect("a walk answers one value");
+    Ok(Some((record, answer)))
+}
+
+/// One answer per value, put back under the Record's keys.
+pub(crate) fn rekeyed(record: &crate::types::RecordData, answers: &Value) -> Value {
     let values = (0..record.len())
         .map(|i| answers.child(i).expect("one answer per value"))
         .collect();
-    interp.stack.push(Value::from_record(
+    Value::from_record(
         crate::types::RecordData::new(record.keys().to_vec(), values)
             .expect("the keys are the Record's own, so distinct and aligned"),
+    )
+}
+
+/// `FILTER` over a Record keeps the keys whose value the predicate holds
+/// for: the predicate runs as `MAP` runs it, and its truths pick the keys.
+fn filter_record(interp: &mut Interpreter) -> Result<bool> {
+    let code = interp.stack.last().cloned();
+    let Some((record, truths)) = over_record_values(interp, 1, map_values)? else {
+        return Ok(false);
+    };
+    let mut keys = Vec::new();
+    let mut values = Vec::new();
+    for (i, (key, value)) in record.keys().iter().zip(record.values()).enumerate() {
+        let truth = truths.child(i).expect("one truth per value");
+        match extract_predicate_boolean(truth) {
+            Ok(true) => {
+                keys.push(key.clone());
+                values.push(value.clone());
+            }
+            Ok(false) => {}
+            Err(e) => {
+                interp.stack.push(Value::from_record(record));
+                interp.stack.extend(code);
+                return Err(e);
+            }
+        }
+    }
+    interp.stack.push(Value::from_record(
+        crate::types::RecordData::new(keys, values).expect("a subset of the Record's own keys"),
     ));
-    Ok(())
+    Ok(true)
 }
 
 /// What one element-wise walk does with each element's answer, and what it

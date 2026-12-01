@@ -15,6 +15,11 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.17
+
+- **breaking** LANG.RECORDS.STRUCTURE — Every Word that walks a Vector walks a Record as the Vector of its values, in key order, as `MAP` already did. `FILTER` keeps the keys whose value the predicate holds for, `FOLD` answers its accumulator, `SCAN` keeps the keys, and `LENGTH` counts the keys. With `R` the Record `[ 'a' 'b' ] [ 1 2 ] RECORD`, `R [ 1 GT ] FILTER`, `R 0 [ ADD ] FOLD`, `R 0 [ ADD ] SCAN` and `R LENGTH` were `error:nonVector` and are `[ 'b' ] [ 2 ] RECORD`, `3`, `[ 'a' 'b' ] [ 1 3 ] RECORD` and `2`. (2026-12-01)
+- **breaking** LANG.CONTRACT.TYPES — The type check reads `FOLD`, `SCAN` and `LENGTH` over a typed Record as they run, and refuses `FILTER` of one, since a Record type names its keys and `FILTER` leaves the data to decide them. It no longer accepts `LENGTH` of a `str`, which the run refuses as `nonVector`: `#:contract Q str -> int [ LENGTH ] 'Q' DEF` was verified and is `contractViolation`. (2026-12-01)
+
 ## 1.0.0-beta.16
 
 - **breaking** LANG.CONTRACT.CHECK — A `#:contract` line declares its counts with a signature alone: the keys `inputs=` and `outputs=` are retired and make the directive malformed. `any`, a type every value fits, declares a count and nothing more, so `#:contract DOUBLE inputs=1 outputs=1 field=closed` is now `#:contract DOUBLE any -> any field=closed`, and `inputs=0 outputs=1` is `-> any`. A Word whose signature is all `any` stays untyped at run time. A finding names counts as `takes N` and `leaves N`, and the `suggested` line of `infer-contracts` is written the new way. (2026-12-01)
