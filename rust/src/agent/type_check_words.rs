@@ -41,6 +41,31 @@ pub(super) fn reads_any(w: &str, stack: &mut Vec<Ty>) -> bool {
     true
 }
 
+/// A Core Word with no rule of its own whose answer the data decides
+/// (`FILL`, `RESHAPE`, `TALLY`, `GROUP`, `JSON-DECODE`, `CONTRACT`), or that
+/// answers nothing (`PRINT`, `FAIL`, `DEF`, `DEL`): it takes its operands and
+/// leaves that many `any`. `false` for a Word of variable arity (`EXEC`,
+/// `COLLECT`), whose effect on the stack the data decides.
+pub(super) fn fixed_arity_rule(w: &str, stack: &mut Vec<Ty>) -> Outcome<bool> {
+    use crate::kernel::generated::{generated_word, Arity};
+    let Some(word) = generated_word(w) else {
+        return Ok(false);
+    };
+    let (Arity::Fixed(takes), Arity::Fixed(leaves)) = (word.stack_inputs, word.stack_outputs)
+    else {
+        return Err(format!(
+            "{w} leaves as many values as its data decides, so a typed body cannot write it"
+        ));
+    };
+    let base = stack
+        .len()
+        .checked_sub(usize::from(takes))
+        .ok_or_else(|| format!("{w} would find too few values on the stack"))?;
+    stack.truncate(base);
+    stack.extend(std::iter::repeat_n(Ty::Any, usize::from(leaves)));
+    Ok(true)
+}
+
 /// `true` when `w` is one of these Words and its rule was applied.
 pub(super) fn word_rule(w: &str, stack: &mut Vec<Ty>) -> Outcome<bool> {
     let text = || Ty::Str(None);
@@ -130,6 +155,82 @@ pub(super) fn word_rule(w: &str, stack: &mut Vec<Ty>) -> Outcome<bool> {
         "NIL?" => {
             pop(stack, w)?;
             Ty::Bool
+        }
+        "GCD" => {
+            let b = pop(stack, w)?;
+            let a = pop(stack, w)?;
+            let int = |t: &Ty| matches!(t, Ty::Int | Ty::Empty);
+            lift2(&a, &b, w, |x, y| (int(x) && int(y)).then_some(Ty::Int))?
+        }
+        "POW" => {
+            // An int exponent keeps the result rational; any other may make
+            // it irrational, which no declared type but `any` holds.
+            let b = pop(stack, w)?;
+            let a = pop(stack, w)?;
+            lift2(&a, &b, w, |x, y| {
+                (numeric(x) && numeric(y)).then(|| {
+                    if matches!(y, Ty::Int | Ty::Empty) {
+                        Ty::Rat
+                    } else {
+                        Ty::Any
+                    }
+                })
+            })?
+        }
+        "SQRT" => {
+            let a = pop(stack, w)?;
+            lift1(&a, w, |x| numeric(x).then_some(Ty::Any))?
+        }
+        "RATIO" => {
+            let a = pop(stack, w)?;
+            lift1(&a, w, |x| numeric(x).then(|| Ty::Vec(Box::new(Ty::Int))))?
+        }
+        "NUM" => {
+            let a = pop(stack, w)?;
+            lift1(&a, w, |x| str_like(x).then_some(Ty::Rat))?
+        }
+        "BSEARCH" => {
+            let key = pop(stack, w)?;
+            match pop(stack, w)? {
+                Ty::Vec(_) if matches!(key, Ty::Vec(_)) => Ty::Vec(Box::new(Ty::Int)),
+                Ty::Vec(_) => Ty::Int,
+                other => return Err(format!("BSEARCH takes a Vector, not {}", other.show())),
+            }
+        }
+        "ZIP" => match pop(stack, w)? {
+            rows @ Ty::Vec(_) if matches!(&rows, Ty::Vec(row) if matches!(**row, Ty::Vec(_))) => {
+                rows
+            }
+            other => {
+                return Err(format!(
+                    "ZIP takes a Vector of Vectors, not {}",
+                    other.show()
+                ))
+            }
+        },
+        "SHAPE" => match pop(stack, w)? {
+            Ty::Rec(fields) => Ty::Rec(
+                fields
+                    .into_iter()
+                    .map(|(k, _)| (k, Ty::Vec(Box::new(Ty::Int))))
+                    .collect(),
+            ),
+            _ => Ty::Vec(Box::new(Ty::Int)),
+        },
+        "JSON-ENCODE" | "DIGEST" | "NIL-REASON" => {
+            pop(stack, w)?;
+            text()
+        }
+        "ABSENT" => {
+            if !str_like(&pop(stack, w)?) {
+                return Err("ABSENT takes a str reason".into());
+            }
+            Ty::Empty
+        }
+        "RECONCILE" => {
+            let b = pop(stack, w)?;
+            let a = pop(stack, w)?;
+            join(&a, &b).unwrap_or(Ty::Any)
         }
         _ => return Ok(false),
     };

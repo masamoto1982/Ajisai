@@ -22,8 +22,8 @@ mod walks;
 #[path = "type_check_words.rs"]
 mod words;
 use words::{
-    arith, closing, decimal, gets, lift1, lift2, number, numeric, position_of, product, reads_any,
-    scale, show_token, widen, word_rule,
+    arith, closing, decimal, fixed_arity_rule, gets, lift1, lift2, number, numeric, position_of,
+    product, reads_any, scale, show_token, widen, word_rule,
 };
 
 /// Where the walk finds the body of an untyped User Word a typed body calls.
@@ -424,6 +424,7 @@ impl Walk<'_> {
                 }
             }
             _ if word_rule(w, stack)? => {}
+            _ if fixed_arity_rule(w, stack)? => {}
             _ => {
                 let Some(sig) = self.signatures.get(w) else {
                     return self.untyped_call(w, stack);
