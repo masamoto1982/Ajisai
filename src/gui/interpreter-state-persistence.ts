@@ -2,7 +2,7 @@ import type { AjisaiInterpreter, UserWord } from '../wasm-interpreter-types';
 import type { InterpreterStateSnapshot } from '../platform';
 import { getPlatform } from '../platform';
 import { collectUserWords, toError } from './interpreter-execution-utils';
-import { readSavedLayout, type SheetLayout } from './user-sheet-layout';
+import { readSavedLayout, readSavedTableColumns, type SheetLayout } from './user-sheet-layout';
 
 // These four words exist for one demonstration: a Word button's colour shows
 // that another Word calls it, and that is only visible once one seeded word
@@ -63,6 +63,8 @@ export interface UserSheetView {
     readonly sheetLayout: SheetLayout;
     /** Desktop: the Dictionary fills the page, Input and Output behind the Console control. */
     readonly dictionaryWide: boolean;
+    /** Each sheet table's columns in the order shown, by table name. */
+    readonly tableColumns: Readonly<Record<string, readonly string[]>>;
 }
 
 interface RestoredSelection {
@@ -439,7 +441,8 @@ export const createPersistence = (
                     sheetView: {
                         userView: state.userView === 'sheet' ? 'sheet' : 'list',
                         sheetLayout: readSavedLayout(state.sheetLayout),
-                        dictionaryWide: state.dictionaryWide === true
+                        dictionaryWide: state.dictionaryWide === true,
+                        tableColumns: readSavedTableColumns(state.tableColumns)
                     }
                 };
             } else {

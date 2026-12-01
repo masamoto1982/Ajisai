@@ -29,6 +29,18 @@ import {
     type CellArea,
     type SheetLayout
 } from './user-sheet-layout';
+import {
+    cellLiteral,
+    groupTables,
+    orderColumns,
+    padColumn,
+    readDataColumn,
+    removeRow,
+    setCell,
+    splitTableName,
+    tableKey,
+    writeDataColumn
+} from './user-sheet-table';
 import { deleteUserWord } from './vocabulary-state-controller';
 
 export interface UserSheetCallbacks {
@@ -46,7 +58,21 @@ export interface UserSheet {
     readonly render: (words: UserWordInfo[]) => void;
     readonly layout: () => SheetLayout;
     readonly restoreLayout: (layout: SheetLayout) => void;
+    /** Each table's columns in the order the sheet shows them, by table name. */
+    readonly tableColumns: () => Readonly<Record<string, readonly string[]>>;
+    readonly restoreTableColumns: (order: Readonly<Record<string, readonly string[]>>) => void;
 }
+
+/** One Word's edit in a batch the sheet runs as one: its new body, and the old one to put back. */
+interface ColumnEdit {
+    readonly name: string;
+    readonly formula: string;
+    readonly before: string;
+    readonly contract: string | null;
+}
+
+/** Rows of a table laid out on the grid before it scrolls inside its cell. */
+const TABLE_ROWS_SHOWN = 15;
 
 /** The source a sheet edit runs: the Word's `#:contract` line, then its DEF. */
 export const sheetDefinitionSource = (
@@ -220,6 +246,15 @@ export const createUserSheet = (
     const fitted = new Map<string, { readonly identity: string; readonly size: AreaSize }>();
     let selected = 'A1';
     let extent = { columns: 24, rows: 30 };
+    // Each table's columns, by table name, in the order they are shown.
+    let tableColumns: Record<string, string[]> = {};
+    // The column of each table the formula bar shows, by table key.
+    const focusedColumn = new Map<string, string>();
+    // A data cell to open for typing once its table is drawn again.
+    let resumeEdit: { readonly name: string; readonly row: number } | null = null;
+    // True while a redraw swaps the grid out: a field it takes away loses
+    // the focus then, which is not the reader leaving it.
+    let redrawing = false;
 
     // The formula bar: the name box, the formula, and what the cell holds.
     const bar = element('div', 'sheet-bar');
@@ -246,7 +281,19 @@ export const createUserSheet = (
 
     const wordOn = (at: CellAddress | null): string | undefined =>
         at === null ? undefined : owner.get(key(at.column, at.row));
+    // What stands on a square: a Word, or a table under its key (`T.`).
     const wordAt = (address: string): string | undefined => wordOn(parseAddress(address));
+    const tableOfKey = (unit: string | undefined): string | undefined =>
+        unit !== undefined && unit.endsWith('.') && tableColumns[unit.slice(0, -1)] ? unit.slice(0, -1) : undefined;
+    // The Word the formula bar edits: the Word on the square, or the
+    // focused column of the table there.
+    const editedWord = (unit: string | undefined = wordAt(selected)): string | undefined => {
+        const table = tableOfKey(unit);
+        if (table === undefined) return unit;
+        const columns = tableColumns[table] ?? [];
+        const focused = focusedColumn.get(unit!);
+        return focused !== undefined && columns.includes(focused) ? focused : columns[0];
+    };
     const infoOf = (name: string | undefined): SheetCellInfo | null => {
         if (name === undefined) return null;
         if (!infos.has(name)) infos.set(name, interpreter.describe_sheet_cell(name));
@@ -321,7 +368,7 @@ export const createUserSheet = (
     // Whether the cell now holds what the formula bar says.
     const commitFormula = async (): Promise<boolean> => {
         const address = selected;
-        const name = wordAt(address);
+        const name = editedWord();
         const formula = formulaInput.value;
         if (name !== undefined) {
             const info = infoOf(name);
@@ -348,7 +395,7 @@ export const createUserSheet = (
 
     const commitName = async (): Promise<void> => {
         const address = selected;
-        const from = wordAt(address);
+        const from = editedWord();
         const to = nameInput.value.trim().toUpperCase();
         if (from === undefined) {
             if (formulaInput.value.trim()) await commitFormula();
@@ -371,6 +418,10 @@ export const createUserSheet = (
         const area = areas[from];
         // The renamed Word stays where the old one stood, at the same size.
         layout = { ...rest, [to]: area && isFixed(from) ? formatArea(area) : address };
+        // A renamed column keeps its place among the table's columns.
+        const table = splitTableName(from)?.table;
+        const order = table === undefined ? undefined : tableColumns[table];
+        if (order) tableColumns = { ...tableColumns, [table!]: order.map((column) => (column === from ? to : column)) };
         const ok = await edit(
             () => renameSheetWord(interpreter, from, to, info.formula, contract),
             `Could not rename '${from}'.`
@@ -383,7 +434,7 @@ export const createUserSheet = (
     };
 
     const deleteSelected = async (): Promise<void> => {
-        const name = wordAt(selected);
+        const name = editedWord();
         if (name === undefined) return;
         if (await edit(() => deleteUserWord(interpreter, name), `Could not delete '${name}'.`)) {
             tell(`Word '${name}' deleted`, true);
@@ -411,12 +462,32 @@ export const createUserSheet = (
         if (area.columns !== size.columns || area.rows !== size.rows) refit();
     };
 
+    const tableIdentity = (table: string): string =>
+        (tableColumns[table] ?? []).map((name) => infoOf(name)?.identity ?? `name:${name}`).join('|');
+
     const sizeOf = (name: string): AreaSize => {
+        const table = tableOfKey(name);
+        if (table !== undefined) {
+            const fit = fitted.get(name);
+            if (fit && fit.identity === tableIdentity(table)) return fit.size;
+            return { columns: Math.min(1 + 3 * (tableColumns[table]?.length ?? 1), 24), rows: 5 };
+        }
         const info = infoOf(name);
         if (!info) return DEFAULT_SIZE;
         if (!(info.inputs === 0 && info.outputs === 1)) return fitText(name, describeEffect(info.inputs, info.outputs));
         const fit = fitted.get(name);
         return fit && fit.identity === (info.identity ?? `name:${name}`) ? fit.size : DEFAULT_SIZE;
+    };
+
+    // A Word's value, worked out once per content identity.
+    const valueOf = (name: string, info: SheetCellInfo): Promise<SheetCellValue> => {
+        const identity = info.identity ?? `name:${name}`;
+        let pending = values.get(identity);
+        if (!pending) {
+            pending = runExclusive(() => interpreter.evaluate_sheet_cell(name));
+            values.set(identity, pending);
+        }
+        return pending;
     };
 
     const showValue = (
@@ -432,14 +503,8 @@ export const createUserSheet = (
             return;
         }
         target.textContent = '…';
-        const identity = info.identity ?? `name:${name}`;
-        let pending = values.get(identity);
-        if (!pending) {
-            pending = runExclusive(() => interpreter.evaluate_sheet_cell(name));
-            values.set(identity, pending);
-        }
         const current = generation;
-        void pending.then((result) => {
+        void valueOf(name, info).then((result) => {
             if (current !== generation) return;
             target.classList.toggle('is-error', result.error !== undefined);
             target.textContent = tableAsShape && result.table
@@ -458,10 +523,11 @@ export const createUserSheet = (
     // The formula bar for the selected cell. A field being typed into is
     // left alone, so a redraw does not take the text from under the cursor.
     const refreshBar = (): void => {
-        const name = wordAt(selected);
+        const unit = wordAt(selected);
+        const name = editedWord(unit);
         const info = infoOf(name);
         const typing = document.activeElement;
-        const area = name === undefined ? undefined : areas[name];
+        const area = unit === undefined ? undefined : areas[unit];
         const shownAddress = area && (area.columns > 1 || area.rows > 1) ? formatArea(area) : selected;
         nameInput.placeholder = selected;
         if (typing !== nameInput) nameInput.value = name ?? '';
@@ -722,6 +788,273 @@ export const createUserSheet = (
         return holder;
     };
 
+    // Several Words redefined as one edit: if one is refused, the ones
+    // already redefined are put back, so a row is added or removed from
+    // every data column or from none.
+    const defineAll = (edits: readonly ColumnEdit[], fallback: string): Promise<boolean> => {
+        const changed = edits.filter((change) => change.formula.trim() !== change.before.trim());
+        if (changed.length === 0) return Promise.resolve(true);
+        return edit(async () => {
+            const done: ColumnEdit[] = [];
+            let last: ExecuteResult | null = null;
+            for (const change of changed) {
+                last = await runSheetEdit(interpreter, sheetDefinitionSource(change.name, change.formula, change.contract));
+                if (isFailure(last)) {
+                    for (const back of done.reverse()) {
+                        await runSheetEdit(interpreter, sheetDefinitionSource(back.name, back.before, back.contract));
+                    }
+                    return last;
+                }
+                done.push(change);
+            }
+            return last!;
+        }, fallback);
+    };
+
+    interface Column {
+        readonly name: string;
+        readonly head: string;
+        readonly formula: string;
+        /** The literals of a data column; null for a formula column. */
+        readonly data: string[] | null;
+        readonly value: SheetCellValue;
+    }
+
+    const columnEdit = (column: Column, cells: readonly string[]): ColumnEdit => ({
+        name: column.name,
+        formula: writeDataColumn(cells),
+        before: column.formula,
+        contract: interpreter.lookup_word_description(column.name)
+    });
+
+    // A typed cell: row `row` of a data column, or the row after the last,
+    // which adds a row to every data column.
+    const commitCell = async (columns: readonly Column[], rows: number, target: Column, row: number, typed: string): Promise<boolean> => {
+        const literal = cellLiteral(typed);
+        if (literal === null) {
+            tell(`'${typed}' cannot be a cell: a String cannot hold a quote followed by a space.`);
+            return false;
+        }
+        if (row < rows) {
+            const cells = target.data ?? [];
+            if (cells[row] === literal || (cells[row] === undefined && literal === 'NIL')) return true;
+            return defineAll([columnEdit(target, setCell(cells, row, literal))], `Could not change '${target.name}'.`);
+        }
+        if (literal === 'NIL') return true;
+        const edits = columns.flatMap((column) => column.data === null ? [] : [
+            columnEdit(column, [...padColumn(column.data, rows), column === target ? literal : 'NIL'])
+        ]);
+        return defineAll(edits, 'Could not add the row.');
+    };
+
+    const deleteTableRow = (columns: readonly Column[], row: number): Promise<boolean> =>
+        defineAll(
+            columns.flatMap((column) => column.data === null ? [] : [columnEdit(column, removeRow(column.data, row))]),
+            'Could not delete the row.'
+        );
+
+    // A data cell open for typing: Enter keeps it and opens the cell below,
+    // Tab the cell to the right, Escape leaves it as it was.
+    const openCell = (td: HTMLElement, columns: readonly Column[], rows: number, column: Column, row: number): void => {
+        if (td.querySelector('input')) return;
+        const shownText = td.textContent ?? '';
+        const input = textInput('sheet-inline', `${column.name} row ${row + 1}`);
+        input.value = column.data?.[row] ?? '';
+        td.replaceChildren(input);
+        input.focus();
+        input.select();
+        let done = false;
+        const finish = (next: { readonly name: string; readonly row: number } | null): void => {
+            if (done) return;
+            done = true;
+            // Leaving a cell by clicking another hands the turn to that one.
+            if (next !== null || (resumeEdit?.name === column.name && resumeEdit.row === row)) resumeEdit = next;
+            const drawn = generation;
+            void commitCell(columns, rows, column, row, input.value).then((ok) => {
+                if (!ok && resumeEdit === next) resumeEdit = null;
+                if (generation !== drawn) return;
+                // Text that changed nothing redraws nothing: the cell gets its
+                // text back, and a cell to move on to is opened here.
+                td.textContent = shownText;
+                if (next !== null) render(words);
+            });
+        };
+        input.addEventListener('keydown', (event) => {
+            event.stopPropagation();
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                finish({ name: column.name, row: row + 1 });
+            } else if (event.key === 'Tab') {
+                event.preventDefault();
+                const data = columns.filter((other) => other.data !== null);
+                const next = data[(data.indexOf(column) + (event.shiftKey ? data.length - 1 : 1)) % data.length];
+                finish(next ? { name: next.name, row } : null);
+            } else if (event.key === 'Escape') {
+                done = true;
+                resumeEdit = null;
+                td.textContent = shownText;
+                cellElement(selected)?.focus();
+            }
+        });
+        // A redraw takes the field away; the cell it was open on is opened
+        // again in the new drawing (`resumeEdit`), so that is no leaving.
+        input.addEventListener('blur', () => { if (!redrawing && input.isConnected) finish(null); });
+    };
+
+    // A table on the grid: its name, a row of column heads, one row of
+    // squares per row, an empty row to type a new one into, and under it
+    // every member that leaves no Vector.
+    const tableUnitElement = (table: string, key: string, area: CellArea): HTMLElement => {
+        const cell = squareElement(formatAddress(area), area);
+        cell.classList.add('sheet-word', 'sheet-table-unit', 'is-filled');
+        cell.setAttribute('aria-label', `table ${table}, ${formatArea(area)}`);
+        cell.addEventListener('pointerdown', (event) => {
+            if ((event.target as HTMLElement).closest('td, th, input, button')) return;
+            startMove(key, event);
+        });
+        cell.append(element('span', 'sheet-cell-name', table));
+        const body = element('div', 'sheet-word-table');
+        body.textContent = '…';
+        cell.append(body);
+        const names = tableColumns[table] ?? [];
+        const current = generation;
+        const identity = tableIdentity(table);
+        void Promise.all(names.map(async (name): Promise<Column | null> => {
+            const info = infoOf(name);
+            if (!info) return null;
+            const head = splitTableName(name)?.column ?? name;
+            const value: SheetCellValue = info.inputs === 0 && info.outputs === 1
+                ? await valueOf(name, info)
+                : { error: describeEffect(info.inputs, info.outputs) };
+            return { name, head, formula: info.formula, data: readDataColumn(info.formula), value };
+        })).then((found) => {
+            if (current !== generation) return;
+            const members = found.filter((column): column is Column => column !== null);
+            const columns = members.filter((column) => column.value.items !== undefined);
+            const footers = members.filter((column) => column.value.items === undefined);
+            const rows = Math.max(0, ...columns.map((column) => column.value.itemCount ?? 0));
+            const shown = Math.max(0, ...columns.map((column) => column.value.items?.length ?? 0));
+            const hasData = columns.some((column) => column.data !== null);
+            const widths = columns.map((column) => columnSquares(column.head, column.value.items ?? []));
+
+            const grid = document.createElement('table');
+            const colgroup = document.createElement('colgroup');
+            const gutter = document.createElement('col');
+            gutter.style.width = squares(1);
+            colgroup.append(gutter);
+            for (const width of widths) {
+                const col = document.createElement('col');
+                col.style.width = squares(width);
+                colgroup.append(col);
+            }
+            const focus = (name: string): void => {
+                focusedColumn.set(key, name);
+                if (selected === formatAddress(area)) refreshBar();
+                else select(formatAddress(area), false);
+            };
+            const headRow = document.createElement('tr');
+            headRow.append(element('th', 'sheet-row-gutter'));
+            for (const column of columns) {
+                const th = element('th', column.data === null ? 'is-formula' : 'is-data', column.head);
+                th.scope = 'col';
+                th.title = `${column.name}: ${column.formula}`;
+                th.addEventListener('mousedown', (event) => {
+                    if (document.activeElement !== formulaInput) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    formulaInput.setRangeText(`${column.name} `, formulaInput.selectionStart ?? 0, formulaInput.selectionEnd ?? 0, 'end');
+                });
+                th.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    focus(column.name);
+                });
+                headRow.append(th);
+            }
+            const thead = document.createElement('thead');
+            thead.append(headRow);
+            const tbody = document.createElement('tbody');
+            const pending: Array<() => void> = [];
+            const dataCell = (column: Column, row: number, text: string): HTMLTableCellElement => {
+                const td = element('td', column.data === null ? 'is-formula' : 'is-data', text);
+                td.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    focusedColumn.set(key, column.name);
+                    if (column.data === null) {
+                        focus(column.name);
+                        return;
+                    }
+                    if (selected !== formatAddress(area)) select(formatAddress(area), false);
+                    resumeEdit = { name: column.name, row };
+                    openCell(td, columns, rows, column, row);
+                });
+                if (column.data !== null && resumeEdit?.name === column.name && resumeEdit.row === row) {
+                    pending.push(() => openCell(td, columns, rows, column, row));
+                }
+                return td;
+            };
+            for (let row = 0; row < shown; row += 1) {
+                const tr = document.createElement('tr');
+                const number = element('th', 'sheet-row-gutter', String(row + 1));
+                number.scope = 'row';
+                if (hasData) {
+                    const remove = element('button', 'sheet-row-delete', '×');
+                    remove.type = 'button';
+                    remove.title = `Delete row ${row + 1} from every data column`;
+                    remove.setAttribute('aria-label', `Delete row ${row + 1} of ${table}`);
+                    remove.addEventListener('click', (event) => {
+                        event.stopPropagation();
+                        void deleteTableRow(columns, row);
+                    });
+                    number.append(remove);
+                }
+                tr.append(number);
+                for (const column of columns) tr.append(dataCell(column, row, column.value.items?.[row] ?? ''));
+                tbody.append(tr);
+            }
+            if (hasData && shown === rows) {
+                const tr = document.createElement('tr');
+                tr.className = 'sheet-new-row';
+                tr.append(element('th', 'sheet-row-gutter', '+'));
+                for (const column of columns) tr.append(dataCell(column, rows, ''));
+                tbody.append(tr);
+            }
+            grid.append(colgroup, thead, tbody);
+            body.replaceChildren(grid);
+            if (shown < rows) body.append(element('p', 'sheet-table-more', `${shown} of ${rows} rows`));
+            for (const footer of footers) {
+                const line = element('div', 'sheet-table-footer');
+                const label = element('span', 'sheet-cell-name', splitTableName(footer.name)?.column ?? footer.name);
+                const value = element('span', 'sheet-cell-value', footer.value.error ?? footer.value.value ?? '');
+                value.classList.toggle('is-error', footer.value.error !== undefined && footer.value.value === undefined);
+                line.append(label, value);
+                line.title = `${footer.name}: ${footer.formula}`;
+                line.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    focus(footer.name);
+                });
+                cell.append(line);
+            }
+            const lines = Math.min(shown, TABLE_ROWS_SHOWN) + (hasData && shown === rows ? 1 : 0);
+            noteFit(key, identity, {
+                columns: Math.min(Math.max(1 + widths.reduce((sum, width) => sum + width, 0), 3), 24),
+                rows: 2 + Math.max(lines, 1) + footers.length + (shown < rows ? 1 : 0)
+            });
+            for (const open of pending) open();
+        });
+        const handle = element('span', 'sheet-resize');
+        handle.title = 'Drag to size this table; double-click to fit it to its rows again';
+        handle.addEventListener('pointerdown', (event) => startResize(key, event));
+        handle.addEventListener('dblclick', (event) => {
+            event.stopPropagation();
+            if (!isFixed(key)) return;
+            layout = { ...layout, [key]: formatAddress(area) };
+            onLayoutChanged();
+            render(words);
+        });
+        cell.append(handle);
+        return cell;
+    };
+
     const wordElement = (name: string, area: CellArea): HTMLElement => {
         const address = formatAddress(area);
         const cell = squareElement(address, area);
@@ -761,7 +1094,25 @@ export const createUserSheet = (
         const kept = values;
         infos = new Map();
         const names = next.map(([name]) => name);
-        const placement = placeWords(names, layout, sizeOf);
+        // Words named `T.c` stand together as table `T`, under the key `T.`.
+        const groups = groupTables(names);
+        const keptOrder = tableColumns;
+        tableColumns = {};
+        let orderChanged = false;
+        for (const [table, members] of groups) {
+            const order = orderColumns(members, keptOrder[table]);
+            tableColumns[table] = order;
+            const before = keptOrder[table];
+            if (!before || before.length !== order.length || before.some((name, index) => name !== order[index])) orderChanged = true;
+        }
+        if (Object.keys(keptOrder).some((table) => !groups.has(table))) orderChanged = true;
+        const units: string[] = [];
+        for (const name of names) {
+            const split = splitTableName(name);
+            if (!split) units.push(name);
+            else if (!units.includes(tableKey(split.table))) units.push(tableKey(split.table));
+        }
+        const placement = placeWords(units, layout, sizeOf);
         layout = placement.layout;
         areas = placement.areas;
         owner = new Map();
@@ -791,12 +1142,21 @@ export const createUserSheet = (
                 nodes.push(squareElement(formatAddress({ column, row }), { column, row, columns: 1, rows: 1 }));
             }
         }
-        for (const [name, area] of Object.entries(areas)) nodes.push(wordElement(name, area));
+        for (const [name, area] of Object.entries(areas)) {
+            const table = tableOfKey(name);
+            nodes.push(table === undefined ? wordElement(name, area) : tableUnitElement(table, name, area));
+        }
         // A redraw under a selected cell keeps the keyboard on the grid.
         const hadFocus = grid.contains(document.activeElement);
-        grid.replaceChildren(...nodes);
+        redrawing = true;
+        try {
+            grid.replaceChildren(...nodes);
+        } finally {
+            redrawing = false;
+        }
         if (hadFocus) cellElement(selected)?.focus();
         // Only values and sizes a cell still asks for are kept.
+        if (orderChanged) onLayoutChanged();
         const used = new Set(names.map((name) => infoOf(name)?.identity ?? `name:${name}`));
         values = new Map([...kept].filter(([identity]) => used.has(identity)));
         for (const name of [...fitted.keys()]) if (!(name in areas)) fitted.delete(name);
@@ -806,7 +1166,7 @@ export const createUserSheet = (
     // Escape puts back what the cell holds and returns to the grid; the text
     // is put back first, so leaving the field commits nothing.
     const refreshBarFrom = (field: HTMLInputElement): void => {
-        const name = wordAt(selected);
+        const name = editedWord();
         nameInput.value = name ?? '';
         formulaInput.value = infoOf(name)?.formula ?? '';
         field.blur();
@@ -838,6 +1198,10 @@ export const createUserSheet = (
         layout: () => layout,
         restoreLayout: (saved) => {
             layout = { ...saved };
+        },
+        tableColumns: () => tableColumns,
+        restoreTableColumns: (order) => {
+            tableColumns = Object.fromEntries(Object.entries(order).map(([table, columns]) => [table, [...columns]]));
         }
     };
 };

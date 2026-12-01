@@ -49,6 +49,10 @@ export type SheetCellValue =
         digits: number | null;
         suggestedType: string | null;
         table?: SheetTable;
+        /** Each element as a cell writes it, when the value is one flat Vector (the first 100). */
+        items?: string[];
+        /** How many elements that Vector holds. */
+        itemCount?: number;
         error?: undefined;
     }
     | {
@@ -58,6 +62,8 @@ export type SheetCellValue =
         digits?: undefined;
         suggestedType?: undefined;
         table?: undefined;
+        items?: undefined;
+        itemCount?: undefined;
     };
 
 /** One term c·√r of an irrational's exact normal form (LANG.VALUES.EXACT). */

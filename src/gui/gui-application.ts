@@ -333,7 +333,10 @@ function bindInteractionEvents(context: GuiEventBindingContext): void {
             }
             executionController.abortExecution();
             e.preventDefault();
-            e.stopImmediatePropagation();
+            // A field of the sheet takes Escape too, to put back what it
+            // holds; everywhere else Abort is all Escape does.
+            const target = e.target instanceof Element ? e.target : null;
+            if (!target?.closest('.sheet-display input')) e.stopImmediatePropagation();
         }
         if (e.key === 'Enter' && e.ctrlKey && e.altKey) {
             if (confirm(RESET_CONFIRM_MESSAGE)) {
@@ -489,7 +492,8 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             readSheetView: () => ({
                 userView: sheetShown ? 'sheet' : 'list',
                 sheetLayout: sheet?.layout() ?? {},
-                dictionaryWide: layoutState.dictionaryWide
+                dictionaryWide: layoutState.dictionaryWide,
+                tableColumns: sheet?.tableColumns() ?? {}
             }),
             runExclusive: (task) => executionController.runExclusive(task)
         });
@@ -635,8 +639,9 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         // the User sheet as a sheet, across the page on desktop, and a session
         // left on the sheet comes back to it. Input and Output are one control
         // away (Console on desktop, the surface selector on mobile).
-        const view = restored.sheetView ?? { userView: 'sheet', sheetLayout: {}, dictionaryWide: true };
+        const view = restored.sheetView ?? { userView: 'sheet', sheetLayout: {}, dictionaryWide: true, tableColumns: {} };
         sheet.restoreLayout(view.sheetLayout);
+        sheet.restoreTableColumns(view.tableColumns);
         if (!restored.sheetView) showDictionarySheet('user');
         showUserView(view.userView === 'sheet');
         if (view.userView === 'sheet' && sheetSelect.value === 'user') {

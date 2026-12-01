@@ -44,6 +44,11 @@ pub enum CellValue {
         suggested_type: Option<String>,
         /// The value laid out as a table, when it is one.
         table: Option<SheetTable>,
+        /// Each element written as a cell writes it, when the value is one
+        /// flat Vector: a column of a table the sheet groups by name. Only
+        /// the first [`TABLE_ROWS`] are written; `items_count` counts them all.
+        items: Option<Vec<String>>,
+        items_count: usize,
     },
     Error(String),
 }
@@ -236,6 +241,15 @@ impl Interpreter {
             ([_], Some(signature)) => signature.outputs.first(),
             _ => None,
         };
+        let scales = apart.stack_display_scales();
+        let items = match (stack, scales.as_slice()) {
+            ([value], [scale]) => column_items(value, *scale),
+            _ => None,
+        };
+        let items_count = match stack {
+            [value] if items.is_some() => value.len(),
+            _ => 0,
+        };
         let join = |write: &dyn Fn(&Value, Option<u8>) -> String| {
             stack
                 .iter()
@@ -258,6 +272,33 @@ impl Interpreter {
             exact: join(&|value, _| value.to_string()),
             digits: stack.iter().filter_map(wide_digits).max(),
             suggested_type,
+            items,
+            items_count,
         }
     }
+}
+
+/// The elements of a flat Vector, each as a cell writes it (by `scale` for a
+/// typed Word), or `None` for any other value. A Vector holding a Vector is
+/// not a column.
+fn column_items(value: &Value, scale: Option<u8>) -> Option<Vec<String>> {
+    if !matches!(value.data, ValueData::Vector(_) | ValueData::Tensor { .. }) {
+        return None;
+    }
+    let mut items = Vec::new();
+    for index in 0..value.len() {
+        let child = value.child(index)?;
+        if matches!(child.data, ValueData::Vector(_) | ValueData::Tensor { .. })
+            || child.as_record().is_some()
+        {
+            return None;
+        }
+        if items.len() < TABLE_ROWS {
+            items.push(match scale {
+                Some(scale) => write_scaled(&child, scale),
+                None => readable(&child),
+            });
+        }
+    }
+    Some(items)
 }

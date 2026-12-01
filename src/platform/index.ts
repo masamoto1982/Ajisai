@@ -26,6 +26,8 @@ export interface InterpreterStateSnapshot {
     readonly sheetLayout?: Readonly<Record<string, string>>;
     // Desktop: whether the Dictionary was left filling the page.
     readonly dictionaryWide?: boolean;
+    // Each sheet table's columns in the order shown, by table name.
+    readonly tableColumns?: Readonly<Record<string, readonly string[]>>;
 }
 
 // The record as a store holds it: the snapshot under its key, dated. Read
@@ -41,6 +43,7 @@ export interface StoredInterpreterState {
     readonly userView?: unknown;
     readonly sheetLayout?: unknown;
     readonly dictionaryWide?: unknown;
+    readonly tableColumns?: unknown;
     readonly updatedAt: string;
 }
 
