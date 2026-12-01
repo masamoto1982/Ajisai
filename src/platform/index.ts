@@ -24,6 +24,8 @@ export interface InterpreterStateSnapshot {
     // view of the dictionary, kept with the session (spec/gui-semantics.md, Sheet).
     readonly userView?: string;
     readonly sheetLayout?: Readonly<Record<string, string>>;
+    // Desktop: whether the Dictionary was left filling the page.
+    readonly dictionaryWide?: boolean;
 }
 
 // The record as a store holds it: the snapshot under its key, dated. Read
@@ -38,6 +40,7 @@ export interface StoredInterpreterState {
     readonly activeDictionarySheet?: string;
     readonly userView?: unknown;
     readonly sheetLayout?: unknown;
+    readonly dictionaryWide?: unknown;
     readonly updatedAt: string;
 }
 

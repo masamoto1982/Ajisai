@@ -1,19 +1,32 @@
-// The Sheet view of the User dictionary (spec/gui-semantics.md, Sheet): a grid
-// of cells, A1 to whatever is used, where each User Word stands in a cell —
-// its value if it takes nothing and leaves one, its stack effect otherwise —
+// The Sheet view of the User dictionary (spec/gui-semantics.md, Sheet): grid
+// paper of small squares, A1 to whatever is used, where each User Word stands
+// on a rectangle of squares merged into one cell — its value if it takes
+// nothing and leaves one, its stack effect otherwise —
 // and the formula bar above the grid shows the selected cell's name, its
 // body as the formula and its type. The sheet keeps no dictionary of its own:
 // a cell is the dictionary's Word, editing a formula runs `DEF`, an empty cell
 // filled in is a new `DEF`, renaming is `DEF` then `DEL`. Where each Word
-// stands is the one thing the sheet holds, and it is a view (user-sheet-layout).
+// stands, and how large, is the one thing the sheet holds, and it is a view
+// (user-sheet-layout).
 
 import type { AjisaiInterpreter, ExecuteResult, SheetCellInfo, SheetCellValue, SheetTable, UserWordInfo } from '../wasm-interpreter-types';
 import { isFailure, toError } from './interpreter-execution-utils';
 import {
+    areaIsFree,
+    columnName,
+    columnSquares,
+    DEFAULT_SIZE,
+    fitTable,
+    fitText,
     formatAddress,
+    formatArea,
     gridExtent,
     parseAddress,
+    parsePlace,
     placeWords,
+    type AreaSize,
+    type CellAddress,
+    type CellArea,
     type SheetLayout
 } from './user-sheet-layout';
 import { deleteUserWord } from './vocabulary-state-controller';
@@ -170,6 +183,20 @@ const MOVES: Readonly<Record<string, readonly [number, number]>> = {
     ArrowDown: [0, 1]
 };
 
+/** Pointer travel, in pixels, before a press on a Word becomes a move. */
+const DRAG_SLOP = 4;
+
+const key = (column: number, row: number): string => `${column},${row}`;
+
+// Place an element on the grid paper: the first track is the row heads and
+// the first row the column heads, so square (0, 0) is grid line 2.
+const setArea = (node: HTMLElement, area: CellArea): void => {
+    node.style.gridColumn = `${area.column + 2} / span ${area.columns}`;
+    node.style.gridRow = `${area.row + 2} / span ${area.rows}`;
+};
+
+const squares = (count: number): string => `calc(var(--sheet-square) * ${count})`;
+
 export const createUserSheet = (
     interpreter: AjisaiInterpreter,
     container: HTMLElement,
@@ -181,12 +208,18 @@ export const createUserSheet = (
     // again when the sheet is redrawn.
     let values = new Map<string, Promise<SheetCellValue>>();
     let generation = 0;
+    // Where each Word was put, as saved; Words never put anywhere are absent.
     let layout: Record<string, string> = {};
+    // Where each Word stands, as the last render placed them.
+    let areas: Record<string, CellArea> = {};
+    // The Word on each square, by `column,row`.
+    let owner = new Map<string, string>();
     let words: UserWordInfo[] = [];
+    let infos = new Map<string, SheetCellInfo | null>();
+    // The size each value asked for, under the identity it was worked out for.
+    const fitted = new Map<string, { readonly identity: string; readonly size: AreaSize }>();
     let selected = 'A1';
-    // The Word in each cell, by address, as the last render placed them.
-    let byAddress = new Map<string, string>();
-    let extent = { columns: 6, rows: 12 };
+    let extent = { columns: 24, rows: 30 };
 
     // The formula bar: the name box, the formula, and what the cell holds.
     const bar = element('div', 'sheet-bar');
@@ -195,41 +228,72 @@ export const createUserSheet = (
     const details = element('div', 'sheet-details');
     // The selected cell's value laid out as a table, when it is one.
     const tableView = element('div', 'sheet-table-slot');
-    bar.append(nameInput, formulaInput, details, tableView);
+    // What the last edit of the sheet answered. The sheet can fill the page
+    // with Output out of sight, so it says itself why an edit was refused.
+    const message = element('div', 'sheet-message');
+    message.setAttribute('role', 'status');
+    bar.append(nameInput, formulaInput, details, tableView, message);
     const gridHolder = element('div', 'sheet-grid-holder');
+    const grid = element('div', 'sheet-grid');
+    gridHolder.append(grid);
     container.replaceChildren(bar, gridHolder);
 
-    const wordAt = (address: string): string | undefined => byAddress.get(address);
-    const infoOf = (name: string | undefined): SheetCellInfo | null =>
-        name === undefined ? null : interpreter.describe_sheet_cell(name);
+    const tell = (text: string, append = false): void => {
+        message.textContent = text;
+        message.classList.remove('is-quiet');
+        showInfo(text, append);
+    };
+
+    const wordOn = (at: CellAddress | null): string | undefined =>
+        at === null ? undefined : owner.get(key(at.column, at.row));
+    const wordAt = (address: string): string | undefined => wordOn(parseAddress(address));
+    const infoOf = (name: string | undefined): SheetCellInfo | null => {
+        if (name === undefined) return null;
+        if (!infos.has(name)) infos.set(name, interpreter.describe_sheet_cell(name));
+        return infos.get(name) ?? null;
+    };
+    // A square inside a Word is that Word's top-left.
+    const anchor = (address: string): string => {
+        const name = wordAt(address);
+        const area = name === undefined ? undefined : areas[name];
+        return area ? formatAddress(area) : address;
+    };
+    const isFixed = (name: string): boolean => {
+        const place = layout[name];
+        return place !== undefined && parsePlace(place)?.size != null;
+    };
 
     const report = (result: ExecuteResult, fallback: string): boolean => {
         if (!isFailure(result)) return true;
-        showInfo(result.message || fallback, false);
+        tell(result.message || fallback);
         return false;
     };
 
     const edit = async (task: () => Promise<ExecuteResult>, fallback: string): Promise<boolean> => {
+        message.classList.add('is-quiet');
         try {
             const ok = report(await runExclusive(task), fallback);
             if (ok) await onDictionaryChanged();
             return ok;
         } catch (error) {
-            showError(toError(error));
+            const failure = toError(error);
+            message.textContent = failure.message;
+            message.classList.remove('is-quiet');
+            showError(failure);
             return false;
         }
     };
 
     const checkName = (name: string): boolean => {
         if (isSheetName(name)) return true;
-        showInfo(`'${name}' cannot name a cell: a name is one word with no quote, bracket or #.`, false);
+        tell(`'${name}' cannot name a cell: a name is one word with no quote, bracket or #.`);
         return false;
     };
 
     const define = (name: string, formula: string, contract: string | null): Promise<boolean> => {
         if (!checkName(name)) return Promise.resolve(false);
         if (!formula.trim()) {
-            showInfo(`The formula of '${name}' is empty.`, false);
+            tell(`The formula of '${name}' is empty.`);
             return Promise.resolve(false);
         }
         return edit(
@@ -238,9 +302,20 @@ export const createUserSheet = (
         );
     };
 
-    const place = (name: string, address: string): void => {
-        layout = { ...layout, [name]: address };
+    // Put a Word somewhere else, or at another size, when nothing else is
+    // there. A Word whose size was drawn by hand keeps a drawn size; any
+    // other keeps following its value.
+    const relocate = (name: string, area: CellArea, fixed = isFixed(name)): boolean => {
+        const others = Object.entries(areas).filter(([other]) => other !== name).map(([, a]) => a);
+        if (!areaIsFree(area, others)) {
+            tell(`'${name}' cannot go to ${formatArea(area)}: another cell is there.`);
+            return false;
+        }
+        layout = { ...layout, [name]: fixed ? formatArea(area) : formatAddress(area) };
+        selected = formatAddress(area);
         onLayoutChanged();
+        render(words);
+        return true;
     };
 
     // Whether the cell now holds what the formula bar says.
@@ -257,9 +332,9 @@ export const createUserSheet = (
         }
         if (!formula.trim()) return true;
         const wanted = (nameInput.value.trim() || address).toUpperCase();
-        const elsewhere = layout[wanted];
-        if (infoOf(wanted) && elsewhere !== undefined && elsewhere !== address) {
-            showInfo(`'${wanted}' is already the cell at ${elsewhere}; edit it there or name this cell otherwise.`, false);
+        const elsewhere = areas[wanted];
+        if (infoOf(wanted) && elsewhere !== undefined && formatAddress(elsewhere) !== address) {
+            tell(`'${wanted}' is already the cell at ${formatAddress(elsewhere)}; edit it there or name this cell otherwise.`);
             return false;
         }
         // Placed first, so the redraw the DEF causes draws it here.
@@ -286,14 +361,16 @@ export const createUserSheet = (
         const info = infoOf(from);
         if (!info || !checkName(to)) return refreshBar();
         if (infoOf(to)) {
-            showInfo(`'${to}' already names a Word.`, false);
+            tell(`'${to}' already names a Word.`);
             return refreshBar();
         }
         const contract = interpreter.lookup_word_description(from);
         const before = layout;
         const rest = { ...layout };
         delete rest[from];
-        layout = { ...rest, [to]: address };
+        const area = areas[from];
+        // The renamed Word stays where the old one stood, at the same size.
+        layout = { ...rest, [to]: area && isFixed(from) ? formatArea(area) : address };
         const ok = await edit(
             () => renameSheetWord(interpreter, from, to, info.formula, contract),
             `Could not rename '${from}'.`
@@ -309,8 +386,37 @@ export const createUserSheet = (
         const name = wordAt(selected);
         if (name === undefined) return;
         if (await edit(() => deleteUserWord(interpreter, name), `Could not delete '${name}'.`)) {
-            showInfo(`Word '${name}' deleted`, true);
+            tell(`Word '${name}' deleted`, true);
         }
+    };
+
+    // A value can ask for more squares than it was given before it was
+    // known; one redraw takes every such answer at once.
+    let refitPending = false;
+    const refit = (): void => {
+        if (refitPending) return;
+        refitPending = true;
+        setTimeout(() => {
+            refitPending = false;
+            render(words);
+        }, 0);
+    };
+
+    const noteFit = (name: string, identity: string, size: AreaSize): void => {
+        const before = fitted.get(name);
+        fitted.set(name, { identity, size });
+        const area = areas[name];
+        if (isFixed(name) || !area) return;
+        if (before?.identity === identity && before.size.columns === size.columns && before.size.rows === size.rows) return;
+        if (area.columns !== size.columns || area.rows !== size.rows) refit();
+    };
+
+    const sizeOf = (name: string): AreaSize => {
+        const info = infoOf(name);
+        if (!info) return DEFAULT_SIZE;
+        if (!(info.inputs === 0 && info.outputs === 1)) return fitText(name, describeEffect(info.inputs, info.outputs));
+        const fit = fitted.get(name);
+        return fit && fit.identity === (info.identity ?? `name:${name}`) ? fit.size : DEFAULT_SIZE;
     };
 
     const showValue = (
@@ -326,11 +432,11 @@ export const createUserSheet = (
             return;
         }
         target.textContent = '…';
-        const key = info.identity ?? `name:${name}`;
-        let pending = values.get(key);
+        const identity = info.identity ?? `name:${name}`;
+        let pending = values.get(identity);
         if (!pending) {
             pending = runExclusive(() => interpreter.evaluate_sheet_cell(name));
-            values.set(key, pending);
+            values.set(identity, pending);
         }
         const current = generation;
         void pending.then((result) => {
@@ -340,11 +446,10 @@ export const createUserSheet = (
                 ? describeTable(result.table)
                 : result.error ?? result.value;
             // A number past 64 bits says how wide it has grown, so a slow
-            // cell shows why.
-            // In a grid cell the mark sits in the cell's corner, clear of a
-            // value cut short.
+            // cell shows why. On the grid the mark sits in the Word's
+            // corner, clear of a value cut short.
             if (result.digits) {
-                (target.closest('.sheet-cell') ?? target).append(element('span', 'sheet-digits', digitsLabel(result.digits)));
+                (target.closest('.sheet-word') ?? target).append(element('span', 'sheet-digits', digitsLabel(result.digits)));
             }
             onValue?.(result);
         });
@@ -356,6 +461,8 @@ export const createUserSheet = (
         const name = wordAt(selected);
         const info = infoOf(name);
         const typing = document.activeElement;
+        const area = name === undefined ? undefined : areas[name];
+        const shownAddress = area && (area.columns > 1 || area.rows > 1) ? formatArea(area) : selected;
         nameInput.placeholder = selected;
         if (typing !== nameInput) nameInput.value = name ?? '';
         if (typing !== formulaInput) formulaInput.value = info?.formula ?? '';
@@ -374,13 +481,15 @@ export const createUserSheet = (
         insert.addEventListener('click', () => onWordClick(name));
         const value = element('span', 'sheet-detail-value');
         const type = element('span', 'sheet-type', info.signature ?? '');
-        details.append(element('span', 'sheet-address', selected), value, type, insert);
+        details.append(element('span', 'sheet-address', shownAddress), value, type, insert);
         const shownFor = selected;
         showValue(value, name, info, (result) => {
             if (selected !== shownFor) return;
             if (result.table) {
                 value.textContent = describeTable(result.table);
-                tableView.replaceChildren(tableElement(result.table));
+                // A table its rectangle shows whole needs no second copy.
+                const whole = area && area.rows >= 2 + result.table.cells.length && result.table.cells.length === result.table.rows;
+                if (!whole) tableView.replaceChildren(tableElement(result.table));
             } else if (result.exact !== undefined && result.exact !== result.value) {
                 // What the cell rounds or writes as a decimal, written exactly.
                 value.after(exactElement(result.exact));
@@ -397,29 +506,56 @@ export const createUserSheet = (
     };
 
     const cellElement = (address: string): HTMLElement | null =>
-        gridHolder.querySelector<HTMLElement>(`[data-address="${address}"]`);
+        grid.querySelector<HTMLElement>(`[data-address="${address}"]`);
 
     const select = (address: string, focus = true): void => {
+        const target = anchor(address);
         cellElement(selected)?.classList.remove('is-selected');
         cellElement(selected)?.setAttribute('tabindex', '-1');
-        selected = address;
-        const target = cellElement(address);
-        target?.classList.add('is-selected');
-        target?.setAttribute('tabindex', '0');
-        if (focus) target?.focus();
+        selected = target;
+        const now = cellElement(target);
+        now?.classList.add('is-selected');
+        now?.setAttribute('tabindex', '0');
+        if (focus) now?.focus();
         refreshBar();
     };
 
-    const move = (dx: number, dy: number): void => {
+    const selectedArea = (): CellArea => {
+        const name = wordAt(selected);
         const at = parseAddress(selected) ?? { column: 0, row: 0 };
-        const column = Math.min(Math.max(at.column + dx, 0), extent.columns - 1);
-        const row = Math.min(Math.max(at.row + dy, 0), extent.rows - 1);
-        select(formatAddress({ column, row }));
+        return (name === undefined ? undefined : areas[name]) ?? { ...at, columns: 1, rows: 1 };
+    };
+
+    // An arrow leaves a Word from its edge, so a merged rectangle is one step.
+    const move = (dx: number, dy: number): void => {
+        const area = selectedArea();
+        const column = dx > 0 ? area.column + area.columns : dx < 0 ? area.column - 1 : area.column;
+        const row = dy > 0 ? area.row + area.rows : dy < 0 ? area.row - 1 : area.row;
+        select(formatAddress({
+            column: Math.min(Math.max(column, 0), extent.columns - 1),
+            row: Math.min(Math.max(row, 0), extent.rows - 1)
+        }));
+    };
+
+    // Alt+arrow moves the selected Word a square; Alt+Shift+arrow grows or
+    // shrinks it from its bottom-right corner, as the handle does.
+    const shift = (dx: number, dy: number, resize: boolean): void => {
+        const name = wordAt(selected);
+        const area = name === undefined ? undefined : areas[name];
+        if (name === undefined || !area) return;
+        const next = resize
+            ? { ...area, columns: area.columns + dx, rows: area.rows + dy }
+            : { ...area, column: area.column + dx, row: area.row + dy };
+        if (next.columns < 1 || next.rows < 1) return;
+        if (relocate(name, next, resize || isFixed(name))) cellElement(selected)?.focus();
     };
 
     const onCellKey = (event: KeyboardEvent): void => {
         const step = MOVES[event.key];
-        if (step) {
+        if (step && event.altKey) {
+            event.preventDefault();
+            shift(step[0], step[1], event.shiftKey);
+        } else if (step) {
             event.preventDefault();
             move(step[0], step[1]);
         } else if (event.key === 'Enter' || event.key === 'F2') {
@@ -436,90 +572,234 @@ export const createUserSheet = (
         }
     };
 
-    const gridCell = (address: string): HTMLTableCellElement => {
-        const td = element('td', 'sheet-cell');
-        td.dataset.address = address;
-        td.tabIndex = address === selected ? 0 : -1;
-        td.classList.toggle('is-selected', address === selected);
-        const name = wordAt(address);
-        const info = infoOf(name);
-        // While a formula is being written, a click on a cell writes that
-        // cell's name into it, and the formula keeps the focus.
-        td.addEventListener('mousedown', (event) => {
-            const other = wordAt(address);
-            if (document.activeElement === formulaInput && other !== undefined && address !== selected) {
-                event.preventDefault();
-                const at = formulaInput.selectionStart ?? formulaInput.value.length;
-                const end = formulaInput.selectionEnd ?? at;
-                const before = formulaInput.value.slice(0, at);
-                const pad = before === '' || before.endsWith(' ') ? '' : ' ';
-                formulaInput.setRangeText(`${pad}${other} `, at, end, 'end');
+    // ── Pointer geometry: which square lies under a point ──────────────────
+
+    const squareUnder = (clientX: number, clientY: number): CellAddress => {
+        const corner = grid.querySelector<HTMLElement>('.sheet-corner');
+        const head = grid.querySelector<HTMLElement>('.sheet-column');
+        const rect = grid.getBoundingClientRect();
+        const left = corner?.offsetWidth ?? 0;
+        const top = corner?.offsetHeight ?? 0;
+        const size = head?.offsetWidth || 24;
+        return {
+            column: Math.min(Math.max(Math.floor((clientX - rect.left - left) / size), 0), extent.columns - 1),
+            row: Math.min(Math.max(Math.floor((clientY - rect.top - top) / size), 0), extent.rows - 1)
+        };
+    };
+
+    // The outline a move or a resize would land on, while the pointer is down.
+    const ghost = element('div', 'sheet-ghost');
+    const showGhost = (name: string, area: CellArea): boolean => {
+        const others = Object.entries(areas).filter(([other]) => other !== name).map(([, a]) => a);
+        const free = areaIsFree(area, others);
+        setArea(ghost, area);
+        ghost.classList.toggle('is-refused', !free);
+        if (!ghost.isConnected) grid.append(ghost);
+        return free;
+    };
+
+    // Drag a Word by its body to move it, by its corner handle to size it.
+    const track = (
+        name: string,
+        start: PointerEvent,
+        landing: (at: CellAddress) => CellArea,
+        land: (area: CellArea) => void
+    ): void => {
+        const target = start.currentTarget as HTMLElement;
+        let moved = false;
+        const onMove = (event: PointerEvent): void => {
+            if (!moved && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < DRAG_SLOP) return;
+            moved = true;
+            showGhost(name, landing(squareUnder(event.clientX, event.clientY)));
+        };
+        const onUp = (event: PointerEvent): void => {
+            target.removeEventListener('pointermove', onMove);
+            target.removeEventListener('pointerup', onUp);
+            target.removeEventListener('pointercancel', onUp);
+            ghost.remove();
+            if (moved && event.type === 'pointerup') land(landing(squareUnder(event.clientX, event.clientY)));
+        };
+        target.setPointerCapture(start.pointerId);
+        target.addEventListener('pointermove', onMove);
+        target.addEventListener('pointerup', onUp);
+        target.addEventListener('pointercancel', onUp);
+    };
+
+    const startMove = (name: string, event: PointerEvent): void => {
+        const area = areas[name];
+        if (!area || event.button !== 0 || event.pointerType !== 'mouse') return;
+        if (document.activeElement === formulaInput) return;
+        const grabbed = squareUnder(event.clientX, event.clientY);
+        const dx = grabbed.column - area.column;
+        const dy = grabbed.row - area.row;
+        track(
+            name,
+            event,
+            (at) => ({ ...area, column: Math.max(at.column - dx, 0), row: Math.max(at.row - dy, 0) }),
+            (next) => {
+                if (next.column !== area.column || next.row !== area.row) relocate(name, next);
             }
-        });
-        td.addEventListener('click', () => { if (document.activeElement !== formulaInput) select(address); });
-        td.addEventListener('dblclick', () => formulaInput.focus());
-        td.addEventListener('keydown', onCellKey);
-        td.addEventListener('dragover', (event) => {
-            if (wordAt(address) === undefined) event.preventDefault();
-        });
-        td.addEventListener('drop', (event) => {
-            event.preventDefault();
-            const moved = event.dataTransfer?.getData('text/plain');
-            if (!moved || layout[moved] === undefined || wordAt(address) !== undefined) return;
-            place(moved, address);
-            selected = address;
+        );
+    };
+
+    const startResize = (name: string, event: PointerEvent): void => {
+        const area = areas[name];
+        if (!area) return;
+        event.preventDefault();
+        event.stopPropagation();
+        track(
+            name,
+            event,
+            (at) => ({
+                ...area,
+                columns: Math.max(at.column - area.column + 1, 1),
+                rows: Math.max(at.row - area.row + 1, 1)
+            }),
+            (next) => {
+                if (next.columns !== area.columns || next.rows !== area.rows) relocate(name, next, true);
+            }
+        );
+    };
+
+    // ── Drawing the grid paper ─────────────────────────────────────────────
+
+    // While a formula is being written, a press on a cell writes that cell's
+    // name into it, and the formula keeps the focus.
+    const writeNameIntoFormula = (event: MouseEvent, name: string | undefined, address: string): void => {
+        if (document.activeElement !== formulaInput || name === undefined || anchor(address) === selected) return;
+        event.preventDefault();
+        const at = formulaInput.selectionStart ?? formulaInput.value.length;
+        const end = formulaInput.selectionEnd ?? at;
+        const before = formulaInput.value.slice(0, at);
+        const pad = before === '' || before.endsWith(' ') ? '' : ' ';
+        formulaInput.setRangeText(`${pad}${name} `, at, end, 'end');
+    };
+
+    const squareElement = (address: string, area: CellArea): HTMLElement => {
+        const cell = element('div', 'sheet-cell');
+        cell.dataset.address = address;
+        cell.setAttribute('aria-label', address);
+        setArea(cell, area);
+        cell.tabIndex = address === selected ? 0 : -1;
+        cell.classList.toggle('is-selected', address === selected);
+        cell.addEventListener('mousedown', (event) => writeNameIntoFormula(event, wordAt(address), address));
+        cell.addEventListener('click', () => { if (document.activeElement !== formulaInput) select(address); });
+        cell.addEventListener('dblclick', () => formulaInput.focus());
+        cell.addEventListener('keydown', onCellKey);
+        return cell;
+    };
+
+    // A table on the grid: one row of squares for its heads and one for each
+    // row, each column as many squares wide as it needs.
+    const gridTable = (table: SheetTable): HTMLElement => {
+        const holder = element('div', 'sheet-word-table');
+        const inner = document.createElement('table');
+        const colgroup = document.createElement('colgroup');
+        for (const [index, head] of table.columns.entries()) {
+            const col = document.createElement('col');
+            col.style.width = squares(columnSquares(head, table.cells.map((row) => row[index] ?? '')));
+            colgroup.append(col);
+        }
+        const tr = document.createElement('tr');
+        for (const column of table.columns) {
+            const th = element('th', '', column);
+            th.scope = 'col';
+            tr.append(th);
+        }
+        const thead = document.createElement('thead');
+        thead.append(tr);
+        const tbody = document.createElement('tbody');
+        for (const row of table.cells) {
+            const line = document.createElement('tr');
+            for (const text of row) line.append(element('td', '', text));
+            tbody.append(line);
+        }
+        inner.append(colgroup, thead, tbody);
+        holder.append(inner);
+        if (table.cells.length < table.rows) {
+            holder.append(element('p', 'sheet-table-more', `${table.cells.length} of ${table.rows} rows`));
+        }
+        return holder;
+    };
+
+    const wordElement = (name: string, area: CellArea): HTMLElement => {
+        const address = formatAddress(area);
+        const cell = squareElement(address, area);
+        cell.classList.add('sheet-word', 'is-filled');
+        cell.setAttribute('aria-label', `${name}, ${formatArea(area)}`);
+        const info = infoOf(name);
+        if (!info) return cell;
+        cell.title = `${name}: ${info.formula}`;
+        cell.addEventListener('pointerdown', (event) => startMove(name, event));
+        // One row holds the value alone; the name is in the tooltip and the
+        // name box.
+        if (area.rows > 1 && name !== address) cell.append(element('span', 'sheet-cell-name', name));
+        const value = element('span', 'sheet-cell-value');
+        cell.append(value);
+        const identity = info.identity ?? `name:${name}`;
+        showValue(value, name, info, (result) => {
+            noteFit(name, identity, result.table ? fitTable(name, result.table) : fitText(name, result.error ?? result.value));
+            if (result.table && area.rows >= 3) value.replaceWith(gridTable(result.table));
+        }, true);
+        const handle = element('span', 'sheet-resize');
+        handle.title = 'Drag to size this cell; double-click to fit it to its value again';
+        handle.addEventListener('pointerdown', (event) => startResize(name, event));
+        handle.addEventListener('dblclick', (event) => {
+            event.stopPropagation();
+            if (!isFixed(name)) return;
+            layout = { ...layout, [name]: address };
+            onLayoutChanged();
             render(words);
         });
-        if (name === undefined || !info) return td;
-        td.classList.add('is-filled');
-        td.draggable = true;
-        td.addEventListener('dragstart', (event) => event.dataTransfer?.setData('text/plain', name));
-        td.title = `${name}: ${info.formula}`;
-        if (name !== address) td.append(element('span', 'sheet-cell-name', name));
-        const value = element('span', 'sheet-cell-value');
-        td.append(value);
-        showValue(value, name, info, undefined, true);
-        return td;
+        cell.append(handle);
+        return cell;
     };
 
     const render = (next: UserWordInfo[]): void => {
         words = next;
         generation += 1;
         const kept = values;
-        layout = placeWords(next.map(([name]) => name), layout);
-        byAddress = new Map(Object.entries(layout).map(([name, address]) => [address, name]));
-        extent = gridExtent(layout);
-        if (!parseAddress(selected)) selected = 'A1';
-
-        const table = element('table', 'sheet-grid');
-        const head = document.createElement('tr');
-        head.append(element('th', 'sheet-corner'));
-        for (let column = 0; column < extent.columns; column += 1) {
-            const th = element('th', 'sheet-column', formatAddress({ column, row: 0 }).replace(/\d+$/, ''));
-            th.scope = 'col';
-            head.append(th);
-        }
-        const thead = document.createElement('thead');
-        thead.append(head);
-        const tbody = document.createElement('tbody');
-        for (let row = 0; row < extent.rows; row += 1) {
-            const tr = document.createElement('tr');
-            const th = element('th', 'sheet-row', String(row + 1));
-            th.scope = 'row';
-            tr.append(th);
-            for (let column = 0; column < extent.columns; column += 1) {
-                tr.append(gridCell(formatAddress({ column, row })));
+        infos = new Map();
+        const names = next.map(([name]) => name);
+        const placement = placeWords(names, layout, sizeOf);
+        layout = placement.layout;
+        areas = placement.areas;
+        owner = new Map();
+        for (const [name, area] of Object.entries(areas)) {
+            for (let column = area.column; column < area.column + area.columns; column += 1) {
+                for (let row = area.row; row < area.row + area.rows; row += 1) owner.set(key(column, row), name);
             }
-            tbody.append(tr);
         }
-        table.append(thead, tbody);
+        extent = gridExtent(Object.values(areas));
+        if (!parseAddress(selected)) selected = 'A1';
+        selected = anchor(selected);
+
+        grid.style.gridTemplateColumns = `var(--sheet-row-head) repeat(${extent.columns}, var(--sheet-square))`;
+        grid.style.gridTemplateRows = `var(--sheet-square) repeat(${extent.rows}, var(--sheet-square))`;
+        const nodes: HTMLElement[] = [element('div', 'sheet-corner')];
+        for (let column = 0; column < extent.columns; column += 1) {
+            const head = element('div', 'sheet-column', columnName(column));
+            head.style.gridColumn = String(column + 2);
+            nodes.push(head);
+        }
+        for (let row = 0; row < extent.rows; row += 1) {
+            const head = element('div', 'sheet-row', String(row + 1));
+            head.style.gridRow = String(row + 2);
+            nodes.push(head);
+            for (let column = 0; column < extent.columns; column += 1) {
+                if (owner.has(key(column, row))) continue;
+                nodes.push(squareElement(formatAddress({ column, row }), { column, row, columns: 1, rows: 1 }));
+            }
+        }
+        for (const [name, area] of Object.entries(areas)) nodes.push(wordElement(name, area));
         // A redraw under a selected cell keeps the keyboard on the grid.
-        const hadFocus = gridHolder.contains(document.activeElement);
-        gridHolder.replaceChildren(table);
+        const hadFocus = grid.contains(document.activeElement);
+        grid.replaceChildren(...nodes);
         if (hadFocus) cellElement(selected)?.focus();
-        // Only values a cell still asks for are kept.
-        const used = new Set(next.map(([name]) => infoOf(name)?.identity ?? `name:${name}`));
-        values = new Map([...kept].filter(([key]) => used.has(key)));
+        // Only values and sizes a cell still asks for are kept.
+        const used = new Set(names.map((name) => infoOf(name)?.identity ?? `name:${name}`));
+        values = new Map([...kept].filter(([identity]) => used.has(identity)));
+        for (const name of [...fitted.keys()]) if (!(name in areas)) fitted.delete(name);
         refreshBar();
     };
 

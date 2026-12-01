@@ -640,6 +640,23 @@ footer {
     }
 }
 
+/* Desktop, the Dictionary across the page: the left column waits behind the
+   Console control. */
+@media (width >= 769px) {
+    body[data-dictionary-wide] #editor-panel {
+        display: none;
+    }
+}
+
+/* Mobile shows one surface already, so there is nothing to widen. */
+.dictionary-wide-btn {
+    flex: none;
+
+    @media (width <= 768px) {
+        display: none;
+    }
+}
+
 /* Mobile shows one surface: the column that does not hold it is gone. */
 @media (width <= 768px) {
     body:is([data-active-area="input"], [data-active-area="output"]) #state-panel,
@@ -1410,7 +1427,7 @@ footer {
     color: var(--color-text-light);
     font-size: 0.65rem;
 
-    .sheet-cell & {
+    .sheet-word & {
         position: absolute;
         top: 0.15rem;
         right: 0.2rem;
@@ -1450,69 +1467,86 @@ footer {
     scrollbar-width: thin;
 }
 
+/* Grid paper: every square the same small size, and a Word on a rectangle
+   of them merged into one cell. */
 .sheet-grid {
-    border-collapse: separate;
-    border-spacing: 0;
-    table-layout: fixed;
+    --sheet-square: 1.5rem;
+    --sheet-row-head: 2.2rem;
 
-    & th {
+    display: grid;
+    position: relative;
+    width: max-content;
+
+    & .sheet-corner,
+    & .sheet-column,
+    & .sheet-row {
         position: sticky;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         background: var(--color-light);
         color: var(--color-text-light);
-        font-weight: normal;
-        font-size: 0.75rem;
-        text-align: center;
+        font-size: 0.65rem;
         border-right: 1px solid var(--color-medium);
         border-bottom: 1px solid var(--color-medium);
     }
 
-    & .sheet-column {
+    & .sheet-corner {
+        grid-area: 1 / 1;
         top: 0;
-        z-index: 1;
-        min-width: 7.5rem;
-        padding: 0.1rem 0;
+        left: 0;
+        z-index: 3;
+    }
+
+    & .sheet-column {
+        grid-row: 1;
+        top: 0;
     }
 
     & .sheet-row {
+        grid-column: 1;
         left: 0;
-        z-index: 1;
-        min-width: 2.2rem;
-        padding: 0 0.3rem;
-    }
-
-    & .sheet-corner {
-        top: 0;
-        left: 0;
-        z-index: 2;
     }
 }
 
 .sheet-cell {
     position: relative;
-    width: 7.5rem;
-    max-width: 7.5rem;
-    height: 2.4rem;
-    padding: 0.1rem 0.3rem;
-    border-right: 1px solid var(--color-medium);
-    border-bottom: 1px solid var(--color-medium);
-    vertical-align: top;
+    min-width: 0;
+    min-height: 0;
+    border-right: 1px solid var(--color-light);
+    border-bottom: 1px solid var(--color-light);
     overflow: hidden;
     cursor: cell;
-
-    &.is-filled {
-        cursor: grab;
-    }
 
     &.is-selected,
     &:focus-visible {
         outline: 2px solid var(--color-non-dependency);
         outline-offset: -2px;
+        z-index: 1;
+    }
+}
+
+.sheet-word {
+    display: flex;
+    flex-direction: column;
+    padding: 0 0.25rem;
+    border: 1px solid var(--color-medium);
+    border-radius: 2px;
+    background: var(--color-white);
+    cursor: grab;
+    line-height: var(--sheet-square);
+
+    &:active {
+        cursor: grabbing;
     }
 }
 
 .sheet-cell-name,
 .sheet-cell-value {
     display: block;
+    flex: none;
+    height: var(--sheet-square);
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -1525,6 +1559,8 @@ footer {
 }
 
 .sheet-cell-value {
+    font-size: 0.8rem;
+
     &.is-error {
         color: var(--color-output-error);
     }
@@ -1532,7 +1568,95 @@ footer {
     &.is-muted {
         color: var(--color-text-light);
         font-style: italic;
+        font-size: 0.7rem;
+    }
+}
+
+/* A table value on the grid: one row of squares per row, each column as
+   many squares wide as it needs. */
+.sheet-word-table {
+    flex: 1;
+    min-height: 0;
+    margin-inline: -0.25rem;
+    overflow: auto;
+    scrollbar-width: thin;
+
+    & table {
+        border-collapse: collapse;
+        table-layout: fixed;
         font-size: 0.75rem;
+    }
+
+    /* Lines drawn as shadows, so a row stays exactly one square high. */
+    & th,
+    & td {
+        box-sizing: border-box;
+        height: var(--sheet-square);
+        padding: 0 0.25rem;
+        line-height: var(--sheet-square);
+        box-shadow: inset 0 1px var(--color-light), inset -1px 0 var(--color-light);
+        text-align: right;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    & th {
+        background: var(--color-light);
+        color: var(--color-text-light);
+        font-weight: bold;
+    }
+
+    & .sheet-table-more {
+        padding: 0 0.25rem;
+        line-height: var(--sheet-square);
+    }
+}
+
+/* Drag this corner to size the cell. */
+.sheet-resize {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 0.7rem;
+    height: 0.7rem;
+    cursor: nwse-resize;
+    touch-action: none;
+    background: linear-gradient(135deg, transparent 50%, var(--color-medium) 50%);
+    opacity: 0;
+
+    .sheet-word:hover &,
+    .sheet-word.is-selected & {
+        opacity: 1;
+    }
+
+    @media (pointer: coarse) {
+        width: 1rem;
+        height: 1rem;
+        opacity: 1;
+    }
+}
+
+/* Where a move or a resize would land. */
+.sheet-ghost {
+    z-index: 2;
+    pointer-events: none;
+    border: 2px dashed var(--color-non-dependency);
+    border-radius: 2px;
+
+    &.is-refused {
+        border-color: var(--color-output-error);
+    }
+}
+
+.sheet-message {
+    grid-column: 1 / -1;
+    color: var(--color-text);
+    font-size: 0.8rem;
+
+    &:empty,
+    &.is-quiet {
+        display: none;
     }
 }
 

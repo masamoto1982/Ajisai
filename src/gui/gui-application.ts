@@ -63,6 +63,7 @@ const cacheElements = (): GUIElements => ({
     userWordsDisplay: requireElement('#user-words-display', HTMLElement),
     userSheetDisplay: requireElement('#user-sheet-display', HTMLElement),
     userViewToggleBtn: requireElement('#user-view-toggle-btn', HTMLButtonElement),
+    dictionaryWideBtn: requireElement('#dictionary-wide-btn', HTMLButtonElement),
     dictionarySearch: requireElement('#dictionary-search', HTMLInputElement),
     dictionarySearchClearBtn: requireElement('#dictionary-search-clear-btn', HTMLButtonElement),
     dictionarySheetSelect: requireElement('#dictionary-sheet-select', HTMLSelectElement),
@@ -424,7 +425,17 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         updateEditorPlaceholder(elements, mobile);
         syncEditorHintScroll(elements.codeInput, elements.editorHint);
 
-        const layoutDeps: ApplyAreaStateDeps = { elements, state: layoutState, mobile, showDictionarySheet };
+        // The Dictionary across the page says so on its control, which then
+        // reads Console: what it brings back.
+        const showWide = (wide: boolean): void => {
+            const button = elements.dictionaryWideBtn;
+            button.textContent = wide ? 'Console' : 'Wide';
+            button.setAttribute('aria-pressed', String(wide));
+            button.title = wide
+                ? 'Show Input and Output beside the Dictionary'
+                : 'Let the Dictionary fill the page; Console brings Input and Output back';
+        };
+        const layoutDeps: ApplyAreaStateDeps = { elements, state: layoutState, mobile, showDictionarySheet, onWideChange: showWide };
         const layoutController = createLayoutController(layoutDeps);
 
         // The full word list only changes when the vocabulary changes (after an
@@ -477,7 +488,8 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             readActiveDictionarySheet: () => sheetSelect.value,
             readSheetView: () => ({
                 userView: sheetShown ? 'sheet' : 'list',
-                sheetLayout: sheet?.layout() ?? {}
+                sheetLayout: sheet?.layout() ?? {},
+                dictionaryWide: layoutState.dictionaryWide
             }),
             runExclusive: (task) => executionController.runExclusive(task)
         });
@@ -502,7 +514,11 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         });
 
         sheet = createUserSheet(interpreter, elements.userSheetDisplay, {
-            onWordClick: (word) => editor.insertWord(word),
+            // Writing into Input asks for Input, which a wide Dictionary hides.
+            onWordClick: (word) => {
+                if (layoutState.dictionaryWide) layoutController.setArea('input');
+                editor.insertWord(word);
+            },
             onDictionaryChanged: async () => {
                 updateAllDisplays();
                 await persistence.saveCurrentState();
@@ -525,6 +541,10 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         };
         elements.userViewToggleBtn.addEventListener('click', () => {
             showUserView(!sheetShown);
+            void persistence.saveCurrentState();
+        });
+        elements.dictionaryWideBtn.addEventListener('click', () => {
+            layoutController.setWide(!layoutState.dictionaryWide);
             void persistence.saveCurrentState();
         });
 
@@ -611,9 +631,17 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         if (isDictionarySheetId(restored.activeDictionarySheet)) {
             showDictionarySheet(restored.activeDictionarySheet);
         }
-        if (restored.sheetView) {
-            sheet.restoreLayout(restored.sheetView.sheetLayout);
-            showUserView(restored.sheetView.userView === 'sheet');
+        // The sheet is the page the Playground opens on: a first visit opens
+        // the User sheet as a sheet, across the page on desktop, and a session
+        // left on the sheet comes back to it. Input and Output are one control
+        // away (Console on desktop, the surface selector on mobile).
+        const view = restored.sheetView ?? { userView: 'sheet', sheetLayout: {}, dictionaryWide: true };
+        sheet.restoreLayout(view.sheetLayout);
+        if (!restored.sheetView) showDictionarySheet('user');
+        showUserView(view.userView === 'sheet');
+        if (view.userView === 'sheet' && sheetSelect.value === 'user') {
+            layoutState.dictionaryWide = view.dictionaryWide;
+            layoutController.setArea('dictionary');
         }
 
         // Appended, not written over: restoring the session above may already
