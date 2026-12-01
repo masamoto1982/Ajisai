@@ -105,9 +105,12 @@ fn an_unresolved_word_leaves_the_arity_variable() {
     let response = infer_contracts("[ FOO ] 'W' DEF").to_json();
     let contract = &response["contracts"][0];
     assert_eq!(contract["name"], "W");
-    assert_eq!(contract["inputs"], "variable");
+    assert_eq!(contract["takes"], "variable");
     let resolved = infer_contracts("[ 1 ADD ] 'W' DEF").to_json();
-    assert_eq!(resolved["contracts"][0]["inputs"], 1);
+    assert_eq!(
+        resolved["contracts"][0]["takes"],
+        serde_json::json!(["any"])
+    );
     assert_eq!(
         resolved["contracts"][0]["suggested"],
         "#:contract W any -> any field=closed"

@@ -97,19 +97,23 @@ async fn contract_answers_one_record_shape_for_core_user_and_block() {
     for (code, expected) in [
         (
             "[ ADD ] 0 GET CONTRACT",
-            "[ 'inputs' 'outputs' 'field' ] [ 2/1 1/1 'closed' ] RECORD",
+            "[ 'takes' 'leaves' 'field' ] [ [ 'any' 'any' ] [ 'any' ] 'closed' ] RECORD",
         ),
         (
             "[ DIV ] CONTRACT",
-            "[ 'inputs' 'outputs' 'field' ] [ 2/1 1/1 'leaving' ] RECORD",
+            "[ 'takes' 'leaves' 'field' ] [ [ 'any' 'any' ] [ 'any' ] 'leaving' ] RECORD",
         ),
         (
             "[ 2 DIV ] 'H' DEF [ H ] 0 GET CONTRACT",
-            "[ 'inputs' 'outputs' 'field' ] [ 1/1 1/1 'closed' ] RECORD",
+            "[ 'takes' 'leaves' 'field' ] [ [ 'any' ] [ 'any' ] 'closed' ] RECORD",
         ),
         (
             "[ COLLECT ] CONTRACT",
-            "[ 'inputs' 'outputs' 'field' ] [ 'variable' 'variable' 'closed' ] RECORD",
+            "[ 'takes' 'leaves' 'field' ] [ 'variable' 'variable' 'closed' ] RECORD",
+        ),
+        (
+            "#:contract SQ [int] -> int\n[ 0 [ ADD ] FOLD ] 'SQ' DEF [ SQ ] 0 GET CONTRACT",
+            "[ 'takes' 'leaves' 'field' ] [ [ '[int]' ] [ 'int' ] 'closed' ] RECORD",
         ),
         ("[ NOPE ] 0 GET CONTRACT NIL-REASON", "'notFound'"),
     ] {

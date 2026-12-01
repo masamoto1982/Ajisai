@@ -44,7 +44,7 @@ fn a_body_that_does_not_fit_is_violated_before_running() {
         ),
         (
             "#:contract R [int] -> int\n[ SQRT ] 'R' DEF",
-            "SQRT has no type rule",
+            "output 1 is [any]",
         ),
         (
             "#:contract B int -> bool\n[ 1 ADD ] 'B' DEF",
@@ -56,8 +56,8 @@ fn a_body_that_does_not_fit_is_violated_before_running() {
         ),
         ("#:contract C [int] -> int\n[ 1 2 ] 'C' DEF", "takes 1"),
         (
-            "#:contract U int -> int\n[ OTHER ] 'U' DEF [ SQRT ] 'OTHER' DEF",
-            "OTHER, walked with the types it is given: SQRT has no type rule",
+            "#:contract U int -> int\n[ OTHER ] 'U' DEF [ 'a' ADD ] 'OTHER' DEF",
+            "OTHER, walked with the types it is given: ADD has no rule",
         ),
     ] {
         let decls = contract_decls(source);

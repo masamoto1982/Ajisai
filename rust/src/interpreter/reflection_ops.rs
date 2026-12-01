@@ -131,7 +131,7 @@ pub(crate) fn op_contract(interp: &mut Interpreter) -> Result<()> {
             }
         };
         let contract = interp.infer_contract_for_block(&tokens);
-        interp.stack.push(contract_record(&contract));
+        interp.stack.push(contract_record(&contract, None));
         return Ok(());
     }
     let Some(name) = word_name(&operand) else {
@@ -142,9 +142,13 @@ pub(crate) fn op_contract(interp: &mut Interpreter) -> Result<()> {
     let canonical = canonical_name(&name);
     let answer = match resolve(interp, &canonical) {
         Some(Resolved::Core) => core_contract_record(&canonical),
-        Some(Resolved::User) => interp
-            .infer_word_contract(&canonical)
-            .map(|contract| contract_record(&contract)),
+        Some(Resolved::User) => interp.infer_word_contract(&canonical).map(|contract| {
+            let signature = interp
+                .user_words
+                .get(&canonical)
+                .and_then(|def| def.signature.clone());
+            contract_record(&contract, signature.as_deref())
+        }),
         None => None,
     };
     match answer {

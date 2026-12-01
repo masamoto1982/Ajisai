@@ -17,11 +17,13 @@ use std::sync::Arc;
 #[path = "type_check_records.rs"]
 mod records;
 use records::{record_rule, zip_fields};
+#[path = "type_check_walks.rs"]
+mod walks;
 #[path = "type_check_words.rs"]
 mod words;
 use words::{
-    arith, closing, decimal, gets, lift1, lift2, number, numeric, position_of, product, reads_any,
-    scale, show_token, widen, word_rule,
+    arith, closing, decimal, fixed_arity_rule, gets, lift1, lift2, number, numeric, position_of,
+    product, reads_any, scale, show_token, widen, word_rule,
 };
 
 /// Where the walk finds the body of an untyped User Word a typed body calls.
@@ -360,8 +362,13 @@ impl Walk<'_> {
                 stack.push(Ty::wrap(scalar.clone(), depth.max(mask_depth)));
             }
             "LENGTH" => match Self::pop_data(stack, w)? {
-                Ty::Vec(_) | Ty::Str(_) => stack.push(Ty::Int),
-                other => return Err(format!("LENGTH takes a Vector, not {}", other.show())),
+                Ty::Vec(_) | Ty::Rec(_) | Ty::Any => stack.push(Ty::Int),
+                other => {
+                    return Err(format!(
+                        "LENGTH takes a Vector or a Record, not {}",
+                        other.show()
+                    ))
+                }
             },
             "GET" | "PUT" | "ENTRIES" | "MERGE" | "RECORD" if record_rule(w, stack)? => {}
             "COLLECT" => {
@@ -391,59 +398,7 @@ impl Walk<'_> {
                 }
                 stack.push(Ty::Vec(Box::new(Ty::Int)));
             }
-            "MAP" | "FILTER" => {
-                let block = Self::pop_block(stack, w)?;
-                let vector = Self::pop_data(stack, w)?;
-                if let (Ty::Rec(fields), "MAP") = (&vector, w) {
-                    let mut mapped = Vec::with_capacity(fields.len());
-                    for (name, ty) in fields {
-                        mapped.push((name.clone(), self.block(&block, vec![ty.clone()], w)?));
-                    }
-                    stack.push(Ty::Rec(mapped));
-                    return Ok(());
-                }
-                let element = Self::element_of(&vector, w)?;
-                let result = self.block(&block, vec![element], w)?;
-                if w == "MAP" {
-                    stack.push(Ty::Vec(Box::new(result)));
-                } else if matches!(result, Ty::Bool | Ty::Empty) {
-                    stack.push(vector);
-                } else {
-                    return Err(format!(
-                        "FILTER's block answers {}, not bool",
-                        result.show()
-                    ));
-                }
-            }
-            "FOLD" | "SCAN" => {
-                let block = Self::pop_block(stack, w)?;
-                let mut acc = Self::pop_data(stack, w)?;
-                let vector = Self::pop_data(stack, w)?;
-                let element = Self::element_of(&vector, w)?;
-                // A scale that keeps growing (a product of decimals) settles
-                // on `rat` the third time round.
-                for round in 0..3 {
-                    let next = self.block(&block, vec![acc.clone(), element.clone()], w)?;
-                    if fits(&next, &acc) {
-                        break;
-                    }
-                    acc = join(&acc, &next).ok_or_else(|| {
-                        format!("{w}'s block turns {} into {}", acc.show(), next.show())
-                    })?;
-                    if round == 1 {
-                        acc = widen(&acc);
-                    }
-                }
-                let settled = self.block(&block, vec![acc.clone(), element], w)?;
-                if !fits(&settled, &acc) {
-                    return Err(format!("{w}'s accumulator does not settle on one type"));
-                }
-                stack.push(if w == "SCAN" {
-                    Ty::Vec(Box::new(acc))
-                } else {
-                    acc
-                });
-            }
+            "MAP" | "FILTER" | "FOLD" | "SCAN" => self.walk_rule(w, stack)?,
             "BIND" => {
                 let names = Self::pop(stack, w)?;
                 let value = match Self::pop(stack, w)? {
@@ -469,6 +424,7 @@ impl Walk<'_> {
                 }
             }
             _ if word_rule(w, stack)? => {}
+            _ if fixed_arity_rule(w, stack)? => {}
             _ => {
                 let Some(sig) = self.signatures.get(w) else {
                     return self.untyped_call(w, stack);

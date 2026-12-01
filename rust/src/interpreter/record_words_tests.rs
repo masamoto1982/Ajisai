@@ -208,14 +208,13 @@ async fn arithmetic_and_comparison_lift_over_values() {
     );
 }
 
-/// Containment rule 2: no other Word takes a Record.
+/// Containment rule 2: no other Word takes a Record. The walking Words and
+/// LENGTH take it as the Vector of its values; ordering a Record is not
+/// theirs to answer.
 #[tokio::test]
 async fn no_other_family_accepts_a_record() {
-    assert_eq!(error_of(&format!("{R} LENGTH")).await, "nonVector");
-    assert_eq!(
-        error_of(&format!("{R} [ 1 ADD ] FILTER")).await,
-        "nonVector"
-    );
+    assert_eq!(error_of(&format!("{R} SORT")).await, "nonVector");
+    assert_eq!(error_of(&format!("{R} [ 0 1 ] SLICE")).await, "nonVector");
     assert_eq!(error_of(&format!("{R} TRUE AND")).await, "nonTruthValue");
     assert_eq!(error_of(&format!("{R} CHARS")).await, "nonText");
 }
@@ -314,5 +313,38 @@ async fn a_record_inside_a_vector_lifts_in_every_family() {
         ("[ 2 ] LT", "[ 'a' ] [ TRUE ] RECORD 1 COLLECT"),
     ] {
         assert_eq!(top(&format!("{r} {tail}")).await, expected, "{tail}");
+    }
+}
+
+/// Every Word that walks a Vector walks a Record as the Vector of its values,
+/// in key order (LANG.RECORDS.STRUCTURE). Only `MAP` used to, and `FILTER`,
+/// `FOLD`, `SCAN` and `LENGTH` refused a Record as `nonVector`.
+#[tokio::test]
+async fn every_walking_word_walks_a_record_by_its_values() {
+    let r = "[ 'a' 'b' 'c' ] [ 1 2 3 ] RECORD";
+    for (tail, expected) in [
+        ("[ 1 GT ] FILTER", "[ 'b' 'c' ] [ 2/1 3/1 ] RECORD"),
+        ("[ 9 GT ] FILTER", "[ ] [ ] RECORD"),
+        ("0 [ ADD ] FOLD", "6/1"),
+        ("0 [ ADD ] SCAN", "[ 'a' 'b' 'c' ] [ 1/1 3/1 6/1 ] RECORD"),
+        ("LENGTH", "3/1"),
+        ("[ 1 ADD ] MAP", "[ 'a' 'b' 'c' ] [ 2/1 3/1 4/1 ] RECORD"),
+    ] {
+        assert_eq!(top(&format!("{r} {tail}")).await, expected, "{tail}");
+    }
+}
+
+/// A refused walk over a Record leaves its operands as they were.
+#[tokio::test]
+async fn a_refused_walk_over_a_record_puts_the_record_back() {
+    for tail in ["[ 1 ADD ] FILTER", "0 [ ADD ADD ] FOLD", "[ 1 2 ] MAP"] {
+        let mut interp = Interpreter::new();
+        let source = format!("[ 'a' ] [ 1 ] RECORD {tail}");
+        assert!(interp.execute(&source).await.is_err(), "{tail}");
+        assert_eq!(
+            format!("{}", interp.stack[0]),
+            "[ 'a' ] [ 1/1 ] RECORD",
+            "{tail}"
+        );
     }
 }

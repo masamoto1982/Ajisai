@@ -858,10 +858,10 @@ if (compute.structuredContent?.error?.code === "backendUnavailable") {
     JSON.stringify(inferred.structuredContent?.contracts) === JSON.stringify([{
       field: "closed",
       fieldExits: [],
-      inputs: 1,
+      leaves: ["any"],
       name: "INC",
-      outputs: 1,
       suggested: "#:contract INC any -> any field=closed",
+      takes: ["any"],
     }]),
   );
   check(

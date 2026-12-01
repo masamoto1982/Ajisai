@@ -51,7 +51,15 @@ impl Answer {
 }
 
 pub fn op_fold(interp: &mut Interpreter) -> Result<()> {
-    run_accumulator_walk(interp, "FOLD", Answer::Last)
+    let fold = |interp: &mut Interpreter| run_accumulator_walk(interp, "FOLD", Answer::Last);
+    if !super::higher_order::record_below(interp, 2) {
+        return fold(interp);
+    }
+    match super::higher_order::over_record_values(interp, 2, fold)? {
+        Some((_, answer)) => interp.stack.push(answer),
+        None => fold(interp)?,
+    }
+    Ok(())
 }
 
 /// `SCAN` — `FOLD` that keeps its working.
@@ -71,7 +79,17 @@ pub fn op_fold(interp: &mut Interpreter) -> Result<()> {
 /// one element to the next is the only shape a running computation has, so
 /// paying n² for it is paying it everywhere.
 pub fn op_scan(interp: &mut Interpreter) -> Result<()> {
-    run_accumulator_walk(interp, "SCAN", Answer::Every)
+    let scan = |interp: &mut Interpreter| run_accumulator_walk(interp, "SCAN", Answer::Every);
+    if !super::higher_order::record_below(interp, 2) {
+        return scan(interp);
+    }
+    match super::higher_order::over_record_values(interp, 2, scan)? {
+        Some((record, answers)) => interp
+            .stack
+            .push(super::higher_order::rekeyed(&record, &answers)),
+        None => scan(interp)?,
+    }
+    Ok(())
 }
 
 fn run_accumulator_walk(

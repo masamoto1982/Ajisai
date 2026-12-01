@@ -1428,7 +1428,10 @@
         ],
         "domains": {
           "operands": [
-            "vector"
+            [
+              "vector",
+              "record"
+            ]
           ],
           "results": [
             "scalar"
@@ -1464,7 +1467,7 @@
         "LANG.MACHINE.LIMITS"
       ],
       "documentation": {
-        "summary": "How many elements a Vector holds: `[ 1 2 3 ] LENGTH` is `3` and `[ ] LENGTH` is `0`. Only the outermost axis is counted — `[ [ 1 2 ] [ 3 ] ] LENGTH` is `2`; SHAPE answers every axis. A non-Vector is `nonVector`.",
+        "summary": "How many elements a Vector holds: `[ 1 2 3 ] LENGTH` is `3` and `[ ] LENGTH` is `0`. Only the outermost axis is counted — `[ [ 1 2 ] [ 3 ] ] LENGTH` is `2`; SHAPE answers every axis. A Record counts its keys: `[ 'a' 'b' ] [ 1 2 ] RECORD LENGTH` is `2`. Anything else is `nonVector`.",
         "hover": "LENGTH — return element count",
         "syntax": "[ 1 2 3 ] LENGTH",
         "stackEffect": "[ vec ] -> [ count ]"
@@ -2814,11 +2817,17 @@
         ],
         "domains": {
           "operands": [
-            "vector",
+            [
+              "vector",
+              "record"
+            ],
             "vector"
           ],
           "results": [
-            "vector"
+            [
+              "vector",
+              "record"
+            ]
           ]
         }
       },
@@ -2854,7 +2863,7 @@
         "LANG.COLLECTIONS.HIGHER"
       ],
       "documentation": {
-        "summary": "The elements of a Vector for which a predicate block answers TRUE, in order: `[ 1 2 3 4 ] [ 2 GT ] FILTER` is `[ 3 4 ]`. The block's answer is read as a truth value, and an UNKNOWN drops the element as FALSE does, as an SQL WHERE clause drops a row whose condition is unknown: `[ 1 0/0 2 ] [ 0 GT ] FILTER` is `[ 1 2 ]`. A non-Vector is `nonVector`, a non-block `notExecutable`, a block that leaves other than exactly one value `blockContractViolation`, and an answer that is not a truth value `nonTruthValue`.",
+        "summary": "The elements of a Vector for which a predicate block answers TRUE, in order: `[ 1 2 3 4 ] [ 2 GT ] FILTER` is `[ 3 4 ]`. The block's answer is read as a truth value, and an UNKNOWN drops the element as FALSE does, as an SQL WHERE clause drops a row whose condition is unknown: `[ 1 0/0 2 ] [ 0 GT ] FILTER` is `[ 1 2 ]`. A Record keeps the keys whose value the predicate holds for: `[ 'a' 'b' ] [ 1 2 ] RECORD [ 1 GT ] FILTER` is `[ 'b' ] [ 2 ] RECORD`. Anything else is `nonVector`, a non-block `notExecutable`, a block that leaves other than exactly one value `blockContractViolation`, and an answer that is not a truth value `nonTruthValue`.",
         "hover": "FILTER — keep elements matching predicate",
         "syntax": "[ 1 2 3 ] [ 2 EQ ] FILTER",
         "stackEffect": "[ vec ] [ pred ] -> [ kept ]"
@@ -2879,7 +2888,10 @@
         ],
         "domains": {
           "operands": [
-            "vector",
+            [
+              "vector",
+              "record"
+            ],
             "any",
             "vector"
           ],
@@ -2919,7 +2931,7 @@
         "LANG.COLLECTIONS.HIGHER"
       ],
       "documentation": {
-        "summary": "A Vector reduced to one value by a block that combines the accumulator with each element in turn, starting from a seed: `[ 1 2 3 ] 0 [ ADD ] FOLD` is `6`, and `[ 1 2 3 ] 10 [ SUB ] FOLD` is `4`. An empty Vector answers the seed: `[ ] 0 [ ADD ] FOLD` is `0`. SCAN answers every accumulator instead of the last. A non-Vector is `nonVector`, a non-block `notExecutable`, and a block that leaves other than exactly one value `blockContractViolation`.",
+        "summary": "A Vector reduced to one value by a block that combines the accumulator with each element in turn, starting from a seed: `[ 1 2 3 ] 0 [ ADD ] FOLD` is `6`, and `[ 1 2 3 ] 10 [ SUB ] FOLD` is `4`. An empty Vector answers the seed: `[ ] 0 [ ADD ] FOLD` is `0`. A Record folds its values in key order: `[ 'a' 'b' ] [ 1 2 ] RECORD 0 [ ADD ] FOLD` is `3`. SCAN answers every accumulator instead of the last. Anything else is `nonVector`, a non-block `notExecutable`, and a block that leaves other than exactly one value `blockContractViolation`.",
         "hover": "FOLD — reduce with initial value",
         "syntax": "[ 1 2 3 ] 0 [ ADD ] FOLD",
         "stackEffect": "[ vec ] [ init ] [ combine ] -> [ result ]"
@@ -2943,12 +2955,18 @@
         ],
         "domains": {
           "operands": [
-            "vector",
+            [
+              "vector",
+              "record"
+            ],
             "any",
             "vector"
           ],
           "results": [
-            "vector"
+            [
+              "vector",
+              "record"
+            ]
           ]
         }
       },
@@ -2983,7 +3001,7 @@
         "LANG.COLLECTIONS.HIGHER"
       ],
       "documentation": {
-        "summary": "Reduce a vector step by step, answering the accumulator after each element rather than only the last one: `[ 1 2 3 4 ] 0 [ ADD ] SCAN` is `[ 1/1 3/1 6/1 10/1 ]`. The answer has one lane per input lane — the initial accumulator is the seed, not a lane, so it is not among them — which is what lets a scan pair with the Vector it came from. The block sees the accumulator and the current element, exactly as FOLD's does, and the one value it leaves is both the next accumulator and that lane's answer; a block that leaves other than exactly one value is `blockContractViolation`. An empty Vector answers an empty Vector, and an absent Vector answers that same absence.",
+        "summary": "Reduce a vector step by step, answering the accumulator after each element rather than only the last one: `[ 1 2 3 4 ] 0 [ ADD ] SCAN` is `[ 1/1 3/1 6/1 10/1 ]`. The answer has one lane per input lane — the initial accumulator is the seed, not a lane, so it is not among them — which is what lets a scan pair with the Vector it came from; a Record scans its values in key order and keeps its keys, so `[ 'a' 'b' ] [ 1 2 ] RECORD 0 [ ADD ] SCAN` is `[ 'a' 'b' ] [ 1 3 ] RECORD`. The block sees the accumulator and the current element, exactly as FOLD's does, and the one value it leaves is both the next accumulator and that lane's answer; a block that leaves other than exactly one value is `blockContractViolation`. An empty Vector answers an empty Vector, and an absent Vector answers that same absence.",
         "hover": "SCAN — reduce, keeping every step",
         "syntax": "[ 1 2 3 4 ] 0 [ ADD ] SCAN",
         "stackEffect": "[ vec ] [ init ] [ combine ] -> [ steps ]"
@@ -3906,7 +3924,7 @@
         "LANG.FAILURE.PROJECT"
       ],
       "documentation": {
-        "summary": "The contract of a Word or of a block, as a Record keyed `inputs` `outputs` `field`: `'SQRT' CONTRACT 'inputs' GET` is `1`. `inputs` and `outputs` are counts, or `'variable'` where the arity is decided by the data — `[ COLLECT ] CONTRACT 'inputs' GET` is `'variable'`, while a count written right before it fixes the arity, so `[ 2 COLLECT ] CONTRACT 'inputs' GET` is `2`; `field` names `'closed'` or `'leaving'` (LANG.CONTRACT.FIELD), so `[ 0 DIV ] CONTRACT 'field' GET` is `'leaving'`: whether code can answer a point over zero from operands holding none is read before it runs. A Word is named the way DEF, BIND and DEL name one, by a String, or by a Symbol (`[ SQRT ] 0 GET`); both read the same entry. For a name of a Core Word it is the registered contract of `spec/words.json` (LANG.CONTRACT.REGISTRY); for a name of a User Word, or for a block of code, it is the contract inferred without running anything — the same inference `ajisai check` runs from outside the language — in the same keys and the same vocabulary, so the two compare directly. Reading a contract calls nothing, so a String here names a Word without ever becoming a call (LANG.SOURCE.CODE). A block is never evaluated, so `[ 42 PRINT ] CONTRACT` prints nothing. A name of no Word projects `notFound`; an operand that is neither a name nor a block is an ERROR (`notASymbol`).",
+        "summary": "The contract of a Word or of a block, as a Record keyed `takes` `leaves` `field`, the vocabulary of a `#:contract` signature: `'SQRT' CONTRACT 'takes' GET` is `[ 'any' ]`. `takes` and `leaves` are Vectors of one type name per value, `'any'` where no type is declared and the declared type where a signature names one, or `'variable'` where the data decides how many — `[ COLLECT ] CONTRACT 'takes' GET` is `'variable'`, while a count written right before it fixes the arity, so `[ 2 COLLECT ] CONTRACT 'takes' GET LENGTH` is `2`; `field` names `'closed'` or `'leaving'` (LANG.CONTRACT.FIELD), so `[ 0 DIV ] CONTRACT 'field' GET` is `'leaving'`: whether code can answer a point over zero from operands holding none is read before it runs. A Word is named the way DEF, BIND and DEL name one, by a String, or by a Symbol (`[ SQRT ] 0 GET`); both read the same entry. For a name of a Core Word it is the registered contract of `spec/words.json` (LANG.CONTRACT.REGISTRY); for a name of a User Word, or for a block of code, it is the contract inferred without running anything — the same inference `ajisai check` runs from outside the language — in the same keys and the same vocabulary, so the two compare directly. Reading a contract calls nothing, so a String here names a Word without ever becoming a call (LANG.SOURCE.CODE). A block is never evaluated, so `[ 42 PRINT ] CONTRACT` prints nothing. A name of no Word projects `notFound`; an operand that is neither a name nor a block is an ERROR (`notASymbol`).",
         "hover": "CONTRACT — the contract of a Word or a block, as a Record",
         "syntax": "'ADD' CONTRACT",
         "stackEffect": "[ name | code ] -> [ record ]"

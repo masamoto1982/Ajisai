@@ -126,29 +126,33 @@
      "name": {
       "type": "string"
      },
-     "inputs": {
+     "takes": {
       "oneOf": [
        {
-        "type": "integer",
-        "minimum": 0
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
        },
        {
         "const": "variable"
        }
       ],
-      "description": "Values the Word consumes, or `variable` where the data decides."
+      "description": "The values the Word takes, one type name each as a `#:contract` signature writes it (`any` where no type is declared), or `variable` where the data decides how many."
      },
-     "outputs": {
+     "leaves": {
       "oneOf": [
        {
-        "type": "integer",
-        "minimum": 0
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
        },
        {
         "const": "variable"
        }
       ],
-      "description": "Values the Word leaves, or `variable` where the data decides."
+      "description": "The values the Word leaves, one type name each (`any` where no type is declared), or `variable` where the data decides how many."
      },
      "field": {
       "enum": [
@@ -172,14 +176,14 @@
     "additionalProperties": false,
     "required": [
      "name",
-     "inputs",
-     "outputs",
+     "takes",
+     "leaves",
      "field",
      "fieldExits",
      "suggested"
     ]
    },
-   "description": "Inferred contracts for the user-defined Words in the submitted source (`infer_contracts` only). `inputs`, `outputs` and `field` are spelled as in the Record `CONTRACT` answers inside the language, so an inferred and a registered contract compare directly."
+   "description": "Inferred contracts for the user-defined Words in the submitted source (`infer_contracts` only). `takes`, `leaves` and `field` are spelled as in the Record `CONTRACT` answers inside the language, so an inferred and a registered contract compare directly."
   },
   "prelude": {
    "type": "array",

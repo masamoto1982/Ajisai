@@ -78,8 +78,8 @@ fn a_typed_word_walks_an_untyped_word_it_calls() {
     let decls = contract_decls(misfits);
     assert_eq!(decls["outcome"], "error", "{decls}");
 
-    let untypable = "[ CONTRACT ] 'ASK' DEF\n\
-                     #:contract A int -> int\n[ ASK ] 'A' DEF";
+    let untypable = "[ EXEC ] 'ASK' DEF\n\
+                     #:contract A [int] -> int\n[ ASK ] 'A' DEF";
     let decls = contract_decls(untypable).to_string();
     assert!(decls.contains("ASK, walked with the types"), "{decls}");
 }
@@ -145,4 +145,33 @@ async fn get_by_a_truth_mask_keeps_the_marked_elements() {
     }
     let uneven = run("[ 10 20 ] [ TRUE FALSE TRUE ] GET").await;
     assert_eq!(uneven["error"]["category"], "shapeMismatch", "{uneven}");
+}
+
+/// Every Core Word of fixed arity can be written in a typed body
+/// (LANG.CONTRACT.TYPES): a Word whose answer the data decides answers
+/// `any`, and the numbers keep their types where the Word promises one.
+#[test]
+fn every_fixed_arity_word_has_a_type_rule() {
+    for (source, verified) in [
+        ("#:contract G int int -> int\n[ GCD ] 'G' DEF", true),
+        ("#:contract P int int -> rat\n[ POW ] 'P' DEF", true),
+        ("#:contract P int int -> int\n[ POW ] 'P' DEF", false),
+        ("#:contract S int -> any\n[ SQRT ] 'S' DEF", true),
+        ("#:contract S int -> rat\n[ SQRT ] 'S' DEF", false),
+        ("#:contract R rat -> [int]\n[ RATIO ] 'R' DEF", true),
+        ("#:contract N str -> rat\n[ NUM ] 'N' DEF", true),
+        ("#:contract B [int] int -> int\n[ BSEARCH ] 'B' DEF", true),
+        ("#:contract Z [[int]] -> [[int]]\n[ ZIP ] 'Z' DEF", true),
+        ("#:contract H [int] -> [int]\n[ SHAPE ] 'H' DEF", true),
+        ("#:contract E [int] -> str\n[ JSON-ENCODE ] 'E' DEF", true),
+        ("#:contract D int -> str\n[ DIGEST ] 'D' DEF", true),
+        ("#:contract C int int -> int\n[ RECONCILE ] 'C' DEF", true),
+        ("#:contract T [str] -> any\n[ TALLY ] 'T' DEF", true),
+        ("#:contract F [int] int -> any\n[ FILL ] 'F' DEF", true),
+        ("#:contract O int ->\n[ PRINT ] 'O' DEF", true),
+    ] {
+        let decls = contract_decls(source);
+        let expected = if verified { "value" } else { "error" };
+        assert_eq!(decls["outcome"], expected, "{source}: {decls}");
+    }
 }

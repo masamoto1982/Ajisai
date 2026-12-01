@@ -42,6 +42,7 @@ fn samples(domain: ValueDomain) -> Vec<&'static str> {
             "[ 'x' ] [ 5 ] RECORD",
             "[ 1 TRUE ] [ 'one' 'yes' ] RECORD",
             "[ ADD ] [ 9 ] RECORD",
+            "[ ] [ ] RECORD",
         ],
         ValueDomain::Nil => vec!["NIL"],
         ValueDomain::Symbol => vec!["[ ADD ] 0 GET"],

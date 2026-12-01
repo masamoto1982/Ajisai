@@ -167,3 +167,43 @@ async fn a_table_with_columns_of_two_lengths_is_outside_its_type() {
     let uneven = run(&format!("{table}[ 'a' 'b' ] [ [ 1 2 ] [ 3 ] ] RECORD N")).await;
     assert_eq!(uneven["error"]["category"], "typeViolation", "{uneven}");
 }
+
+/// The walking Words read a typed Record as they run over it: its values in
+/// key order. `FILTER` is refused, since a Record type names its keys and
+/// `FILTER` leaves the data to decide them; and `LENGTH` of a `str` is
+/// refused as the run refuses it.
+#[tokio::test]
+async fn the_walking_words_type_a_record_as_they_run_over_it() {
+    for (source, says) in [
+        (
+            "#:contract T {a:int b:int} -> int\n[ 0 [ ADD ] FOLD ] 'T' DEF",
+            None,
+        ),
+        (
+            "#:contract S {a:int b:int} -> {a:int b:int}\n[ 0 [ ADD ] SCAN ] 'S' DEF",
+            None,
+        ),
+        ("#:contract L {a:int} -> int\n[ LENGTH ] 'L' DEF", None),
+        (
+            "#:contract F {a:int} -> {a:int}\n[ [ 1 GT ] FILTER ] 'F' DEF",
+            Some("FILTER of a typed Record"),
+        ),
+        (
+            "#:contract Q str -> int\n[ LENGTH ] 'Q' DEF",
+            Some("LENGTH takes a Vector or a Record, not str"),
+        ),
+    ] {
+        let decls = contract_decls(source);
+        match says {
+            None => assert_eq!(decls["outcome"], "value", "{source}: {decls}"),
+            Some(says) => {
+                let message = decls["findings"][0]["message"].as_str().unwrap_or_default();
+                assert!(message.contains(says), "{source}: {message}");
+            }
+        }
+    }
+    let json = run("#:contract S {a:int b:int} -> {a:int b:int}\n\
+                    [ 0 [ ADD ] SCAN ] 'S' DEF [ 'a' 'b' ] [ 1 2 ] RECORD S")
+    .await;
+    assert_eq!(json["stackDisplay"][0], "[ 'a' 'b' ] [ 1/1 3/1 ] RECORD");
+}
