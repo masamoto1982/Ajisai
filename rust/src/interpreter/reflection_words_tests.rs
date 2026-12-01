@@ -87,13 +87,22 @@ async fn digest_is_a_word_identity_or_a_denotation_digest() {
 
 #[tokio::test]
 async fn contract_answers_the_registered_record_of_a_core_word() {
-    assert_eq!(top("[ DIV ] 0 GET CONTRACT 'inputs' GET").await, "2/1");
-    assert_eq!(top("[ DIV ] 0 GET CONTRACT 'outputs' GET").await, "1/1");
+    assert_eq!(
+        top("[ DIV ] 0 GET CONTRACT 'takes' GET").await,
+        "[ 'any' 'any' ]"
+    );
+    assert_eq!(
+        top("[ DIV ] 0 GET CONTRACT 'leaves' GET").await,
+        "[ 'any' ]"
+    );
     assert_eq!(top("[ DIV ] 0 GET CONTRACT 'field' GET").await, "'leaving'");
-    assert_eq!(top("[ MAP ] 0 GET CONTRACT 'inputs' GET").await, "2/1");
+    assert_eq!(
+        top("[ MAP ] 0 GET CONTRACT 'takes' GET LENGTH").await,
+        "2/1"
+    );
     assert_eq!(
         top("[ SORT ] 0 GET CONTRACT ENTRIES 0 GET").await,
-        "[ 'inputs' 'outputs' 'field' ]"
+        "[ 'takes' 'leaves' 'field' ]"
     );
 }
 
@@ -109,11 +118,11 @@ async fn contract_infers_a_user_word_and_a_block_in_one_shape() {
     );
     assert_eq!(
         top("[ 42 PRINT ] CONTRACT ENTRIES 0 GET").await,
-        "[ 'inputs' 'outputs' 'field' ]"
+        "[ 'takes' 'leaves' 'field' ]"
     );
     // A key both carry is answered in one vocabulary, so a block compares
     // directly with the Core Word it calls.
-    for key in ["inputs", "outputs", "field"] {
+    for key in ["takes", "leaves", "field"] {
         assert_eq!(
             top(&format!("[ DIV ] 0 GET CONTRACT '{key}' GET")).await,
             top(&format!("[ DIV ] CONTRACT '{key}' GET")).await,
@@ -125,8 +134,8 @@ async fn contract_infers_a_user_word_and_a_block_in_one_shape() {
 #[tokio::test]
 async fn contract_reads_the_block_and_restores_a_bad_operand() {
     assert_eq!(
-        top("[ 1 ] 'B' BIND B B CONTRACT 'inputs' GET").await,
-        "[ 1/1 ] 0/1"
+        top("[ 1 ] 'B' BIND B B CONTRACT 'takes' GET").await,
+        "[ 1/1 ] [ ]"
     );
     for source in ["1 CONTRACT", "NIL CONTRACT"] {
         let mut interp = Interpreter::new();

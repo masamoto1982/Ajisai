@@ -41,7 +41,7 @@ const phrasebookPath = process.env.AJISAI_PHRASEBOOK
 // numbering separately. The selftest compares a `word_contract` envelope
 // against a backend report, not this constant, so a bump in report.rs is
 // mirrored here by hand.
-const ENVELOPE_SCHEMA_VERSION = 5;
+const ENVELOPE_SCHEMA_VERSION = 6;
 
 export const LIMITS = Object.freeze({
   sourceBytes: 64 * 1024,
@@ -270,7 +270,7 @@ export const TOOLS = [
   },
   {
     name: "infer_contracts",
-    description: "Infer each user-defined Word's stack contract without executing its body: `inputs` and `outputs` (a count, or `variable`), `field` (`closed`, or `leaving` with the `fieldExits` that leave it) and a paste-ready `#:contract` line in `suggested`. Source that does not parse is the same `malformedSource` error check reports.",
+    description: "Infer each user-defined Word's stack contract without executing its body: `takes` and `leaves` (one type name per value, `any` where none is declared, or `variable`), `field` (`closed`, or `leaving` with the `fieldExits` that leave it) and a paste-ready `#:contract` line in `suggested`. Source that does not parse is the same `malformedSource` error check reports.",
     inputSchema: sourceSchema,
     outputSchema: envelopeSchema,
     annotations: READ_ONLY_ANNOTATIONS,

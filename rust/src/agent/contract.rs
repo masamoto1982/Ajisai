@@ -14,6 +14,7 @@
 use super::report::{ErrorInfo, Report};
 use crate::coreword_registry::FieldClosure;
 use crate::error::ErrorCategory;
+use crate::interpreter::contract_record::contract_sides_json;
 use crate::interpreter::word_contract::{ContractFlow, WordContract};
 use crate::interpreter::word_types::{split_signature, Signature};
 use crate::interpreter::Interpreter;
@@ -407,20 +408,20 @@ fn suggested_directive(name: &str, contract: &WordContract) -> String {
 /// `infer-contracts` reports it.
 pub(crate) fn contracts_json(source: &str) -> serde_json::Value {
     let (interp, names, _) = build_definitions_interpreter(source);
-    let count = |n: Option<u16>| n.map_or_else(|| serde_json::json!("variable"), |n| n.into());
     serde_json::Value::Array(
         names
             .iter()
             .filter_map(|name| {
                 let contract = interp.infer_word_contract(name)?;
-                let counts = match contract.flow {
-                    ContractFlow::Fixed { consumes, produces } => (Some(consumes), Some(produces)),
-                    ContractFlow::Dynamic => (None, None),
-                };
+                let signature = interp
+                    .user_words
+                    .get(name)
+                    .and_then(|d| d.signature.clone());
+                let (takes, leaves) = contract_sides_json(&contract, signature.as_deref());
                 Some(serde_json::json!({
                     "name": name,
-                    "inputs": count(counts.0),
-                    "outputs": count(counts.1),
+                    "takes": takes,
+                    "leaves": leaves,
                     "field": contract.field.as_spec_str(),
                     "fieldExits": contract.field_exits,
                     "suggested": suggested_directive(name, &contract),

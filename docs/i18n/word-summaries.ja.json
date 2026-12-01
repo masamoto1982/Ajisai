@@ -246,8 +246,8 @@
       "summary": "ブロックをその場で実行し、結果をスタックに残す。`[ 1 2 ADD ] EXEC`は`3`。他のコードと同じくスタックを読み書きするので、`2 [ 3 MUL ] EXEC`は`6`。ブロックでないものは`notExecutable`、データから組み立てたブロックを、同じくデータから組み立てた別のブロックの実行中に走らせると`nestedDataBlock`(LANG.SOURCE.CODE)。ブロックは中に書かれたブロックを走らせられるが、自分の複製は走らせられない。"
     },
     "CONTRACT": {
-      "source": "36babfb673f842ac",
-      "summary": "ワードまたはブロックの契約を、キー `inputs` `outputs` `field` のRecordで答える。`'SQRT' CONTRACT 'inputs' GET`は`1`。`inputs`と`outputs`は個数、データで決まる引数なら`'variable'`(`[ COLLECT ] CONTRACT 'inputs' GET`は`'variable'`だが、直前に書いた数が引数を固定するので`[ 2 COLLECT ] CONTRACT 'inputs' GET`は`2`)。`field`は`'closed'`か`'leaving'`を名指す（LANG.CONTRACT.FIELD）ので、`[ 0 DIV ] CONTRACT 'field' GET`は`'leaving'`：零の上の点を零の上の点を含まない被演算子から答えうるかを実行前に読む。ワードは、DEF・BIND・DELと同じくStringで、またはSymbol（`[ SQRT ] 0 GET`）で名指し、どちらも同じ項目を読む。Coreワードの名前なら`spec/words.json`の登録された契約（LANG.CONTRACT.REGISTRY）、Userワードの名前やコードのブロックなら何も実行せずに推論した契約——外から`ajisai check`が行うのと同じ推論——を、同じキーと同じ語彙で答えるので、両者は直接比べられる。契約を読むことは何も呼ばないので、ここでのStringはワードを名指すだけで、呼び出しにはならない（LANG.SOURCE.CODE）。ブロックは評価されないので、`[ 42 PRINT ] CONTRACT`は何も印字しない。どのワードも名指さない名前は`notFound`を射影し、名前でもブロックでもないオペランドはERROR（`notASymbol`）。"
+      "source": "c10894436db53d99",
+      "summary": "ワードまたはブロックの契約を、`#:contract`のシグネチャと同じ語彙で、キー `takes` `leaves` `field` のRecordで答える。`'SQRT' CONTRACT 'takes' GET`は`[ 'any' ]`。`takes`と`leaves`は値1つにつき型名1つのベクトルで、型を宣言していなければ`'any'`、シグネチャが型を名指していればその型、データで個数が決まるなら`'variable'`(`[ COLLECT ] CONTRACT 'takes' GET`は`'variable'`だが、直前に書いた数が引数を固定するので`[ 2 COLLECT ] CONTRACT 'takes' GET LENGTH`は`2`)。`field`は`'closed'`か`'leaving'`を名指す（LANG.CONTRACT.FIELD）ので、`[ 0 DIV ] CONTRACT 'field' GET`は`'leaving'`：零の上の点を零の上の点を含まない被演算子から答えうるかを実行前に読む。ワードは、DEF・BIND・DELと同じくStringで、またはSymbol（`[ SQRT ] 0 GET`）で名指し、どちらも同じ項目を読む。Coreワードの名前なら`spec/words.json`の登録された契約（LANG.CONTRACT.REGISTRY）、Userワードの名前やコードのブロックなら何も実行せずに推論した契約——外から`ajisai check`が行うのと同じ推論——を、同じキーと同じ語彙で答えるので、両者は直接比べられる。契約を読むことは何も呼ばないので、ここでのStringはワードを名指すだけで、呼び出しにはならない（LANG.SOURCE.CODE）。ブロックは評価されないので、`[ 42 PRINT ] CONTRACT`は何も印字しない。どのワードも名指さない名前は`notFound`を射影し、名前でもブロックでもないオペランドはERROR（`notASymbol`）。"
     },
     "FAIL": {
       "source": "a5802c10ab833aaf",

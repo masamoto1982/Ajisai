@@ -285,11 +285,19 @@ fn cmd_contract(path: &str) -> i32 {
             println!("{}: no user words defined", path);
         }
         for r in reports {
+            let side = |v: &serde_json::Value| match v.as_array() {
+                Some(types) => types
+                    .iter()
+                    .filter_map(|t| t.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                None => "variable".to_string(),
+            };
             println!(
-                "{} : takes {} leaves {} field={}",
+                "{} : {} -> {} field={}",
                 r["name"].as_str().unwrap_or(""),
-                r["inputs"],
-                r["outputs"],
+                side(&r["takes"]),
+                side(&r["leaves"]),
                 r["field"].as_str().unwrap_or("")
             );
             if let Some(exits) = r["fieldExits"].as_array().filter(|e| !e.is_empty()) {

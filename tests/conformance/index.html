@@ -2065,7 +2065,7 @@ W</pre>
 <section class="ajisai-case" id="core-contract-block-pure" data-category="dictionary">
   <h3>CONTRACT infers a block's arity and field as a contract Record</h3>
   <pre class="ajisai-source">[ 1 2 ADD ] CONTRACT</pre>
-  <pre class="ajisai-expect-result">[ 'inputs' 'outputs' 'field' ] [ 0/1 1/1 'closed' ] RECORD</pre>
+  <pre class="ajisai-expect-result">[ 'takes' 'leaves' 'field' ] [ [ ] [ 'any' ] 'closed' ] RECORD</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
@@ -2172,7 +2172,7 @@ W</pre>
 
 <section class="ajisai-case" id="core-contract-one-vocabulary" data-category="dictionary">
   <h3>A block's contract and a Core Word's answer in one vocabulary (LANG.CONTRACT.REGISTRY)</h3>
-  <pre class="ajisai-source">[ DIV ] 0 GET CONTRACT 'field' GET [ 1 0 DIV ] CONTRACT 'field' GET EQ [ DIV ] 0 GET CONTRACT 'outputs' GET [ 1 0 DIV ] CONTRACT 'outputs' GET EQ</pre>
+  <pre class="ajisai-source">[ DIV ] 0 GET CONTRACT 'field' GET [ 1 0 DIV ] CONTRACT 'field' GET EQ [ DIV ] 0 GET CONTRACT 'leaves' GET [ 1 0 DIV ] CONTRACT 'leaves' GET EQ</pre>
   <pre class="ajisai-expect-result">TRUE TRUE</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -2182,8 +2182,8 @@ W</pre>
 
 <section class="ajisai-case" id="core-contract-block-never-runs" data-category="dictionary">
   <h3>CONTRACT reads a block without ever running it</h3>
-  <pre class="ajisai-source">[ 42 PRINT ] CONTRACT 'outputs' GET</pre>
-  <pre class="ajisai-expect-result">0/1</pre>
+  <pre class="ajisai-source">[ 42 PRINT ] CONTRACT 'leaves' GET</pre>
+  <pre class="ajisai-expect-result">[ ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
@@ -2193,7 +2193,7 @@ W</pre>
 
 <section class="ajisai-case" id="core-contract-block-gap" data-category="dictionary">
   <h3>CONTRACT reports an unresolved name as a variable arity, not an error</h3>
-  <pre class="ajisai-source">[ UNDEFINED-WORD ] CONTRACT 'inputs' GET</pre>
+  <pre class="ajisai-source">[ UNDEFINED-WORD ] CONTRACT 'takes' GET</pre>
   <pre class="ajisai-expect-result">'variable'</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -2245,15 +2245,15 @@ W</pre>
 
 <section class="ajisai-case" id="core-contract-core-word-record" data-category="dictionary">
   <h3>CONTRACT answers a Core Word's registered record as a Record</h3>
-  <pre class="ajisai-source">[ DIV ] 0 GET CONTRACT 'inputs' GET [ DIV ] 0 GET CONTRACT 'field' GET [ COLLECT ] 0 GET CONTRACT 'inputs' GET</pre>
-  <pre class="ajisai-expect-result">2/1 'leaving' 'variable'</pre>
+  <pre class="ajisai-source">[ DIV ] 0 GET CONTRACT 'takes' GET [ DIV ] 0 GET CONTRACT 'field' GET [ COLLECT ] 0 GET CONTRACT 'takes' GET</pre>
+  <pre class="ajisai-expect-result">[ 'any' 'any' ] 'leaving' 'variable'</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
 <section class="ajisai-case" id="core-contract-core-word-mixed-arity" data-category="dictionary">
   <h3>CONTRACT keeps the fixed half of a registered arity: COLLECT answers one Vector and EXEC reads one block, whatever the data decides on the other side (LANG.CONTRACT.REGISTRY)</h3>
-  <pre class="ajisai-source">[ COLLECT ] 0 GET CONTRACT 'outputs' GET [ EXEC ] 0 GET CONTRACT 'inputs' GET [ EXEC ] 0 GET CONTRACT 'outputs' GET</pre>
-  <pre class="ajisai-expect-result">1/1 1/1 'variable'</pre>
+  <pre class="ajisai-source">[ COLLECT ] 0 GET CONTRACT 'leaves' GET [ EXEC ] 0 GET CONTRACT 'takes' GET [ EXEC ] 0 GET CONTRACT 'leaves' GET</pre>
+  <pre class="ajisai-expect-result">[ 'any' ] [ 'any' ] 'variable'</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
@@ -2273,8 +2273,8 @@ W</pre>
 
 <section class="ajisai-case" id="core-contract-string-name" data-category="dictionary">
   <h3>CONTRACT names a Word by a String, as DEF, BIND and DEL do, and reads the same entry the Symbol does</h3>
-  <pre class="ajisai-source">'SQRT' CONTRACT 'inputs' GET [ 1 ADD ] 'INC' DEF 'inc' CONTRACT [ INC ] 0 GET CONTRACT EQ</pre>
-  <pre class="ajisai-expect-result">1/1 TRUE</pre>
+  <pre class="ajisai-source">'SQRT' CONTRACT 'takes' GET [ 1 ADD ] 'INC' DEF 'inc' CONTRACT [ INC ] 0 GET CONTRACT EQ</pre>
+  <pre class="ajisai-expect-result">[ 'any' ] TRUE</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 

@@ -9,7 +9,7 @@ pub(crate) mod collection_meter;
 pub mod comparison;
 #[cfg(test)]
 mod comparison_tests;
-mod contract_record;
+pub(crate) mod contract_record;
 pub mod control;
 pub(crate) mod declared_nil_contract;
 pub(crate) mod dense_kernels;

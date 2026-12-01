@@ -66,7 +66,7 @@ Both operations emit schema version 5:
 
 ```json
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "specificationVersion": "1.0.0-beta.17",
   "status": "ok",
   "stack": [],
@@ -340,11 +340,12 @@ truncated continued fraction, and was removed once the two became the same.
 (`contract` prints the same entries for a person):
 
 ```json
-{ "name": "MEAN", "inputs": 1, "outputs": 1, "field": "leaving", "fieldExits": ["DIV"], "suggested": "#:contract MEAN any -> any field=leaving" }
+{ "name": "MEAN", "takes": ["any"], "leaves": ["any"], "field": "leaving", "fieldExits": ["DIV"], "suggested": "#:contract MEAN any -> any field=leaving" }
 ```
 
-`inputs` and `outputs` are counts, or `"variable"` where the walk cannot state
-one (a Word of variable arity, a name nothing defines); `field` is
+`takes` and `leaves` list one type name per value, as a signature writes it
+(`"any"` where the Word declares no type), or are `"variable"` where the walk
+cannot state a count (a Word of variable arity, a name nothing defines); `field` is
 `"closed"`/`"leaving"` (LANG.CONTRACT.FIELD) with `fieldExits` naming where a
 `leaving` body leaves, in body order; `suggested` is a paste-ready declaration.
 Inference registers definitions without executing their bodies. Source that
@@ -374,7 +375,7 @@ Ajisai Words.
 `version --json` emits:
 
 ```json
-{ "schemaVersion": 5, "status": "ok", "version": "1.0.0-beta.17", "specificationVersion": "1.0.0-beta.17" }
+{ "schemaVersion": 6, "status": "ok", "version": "1.0.0-beta.17", "specificationVersion": "1.0.0-beta.17" }
 ```
 
 
@@ -389,7 +390,10 @@ object.
 
 Additive fields do not change `schemaVersion`; consumers must ignore fields
 they do not recognize. Removing or renaming fields, changing their types, or
-changing exit-code meaning requires a schema-version increment. Version 5
+changing exit-code meaning requires a schema-version increment. Version 6
+renamed `infer-contracts`' `inputs` and `outputs` to `takes` and `leaves`, each a
+list of one type name per value or `"variable"`, as the `CONTRACT` Record
+answers them. Version 5
 removed `observationDigest` and `receipt`: no host verified either, and a
 value's digest is the `DIGEST` Word's.
 
