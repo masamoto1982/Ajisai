@@ -1599,9 +1599,10 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     }
 }
 
-/* A card: its grid, with a tab above for its name, to move it and to turn it
-   over. The tab floats outside the grid, so cards joined edge to edge read as
-   one sheet. */
+/* A card: its grid, and an edge just outside it that takes the card to move
+   it. Nothing else is drawn on a card, so cards joined edge to edge read as
+   one sheet. A grid lies over every edge, so where two cards meet a press on
+   a square is a press on that square. */
 .card {
     position: absolute;
     background: var(--color-white);
@@ -1609,9 +1610,8 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     font-family: var(--font-stack-mono);
     font-size: var(--text-xs);
 
-    /* The active card's tab lies over the cards beside it. */
     &.is-active {
-        z-index: 2;
+        box-shadow: 0 0 0 1px var(--color-non-dependency);
     }
 
     &.is-moving {
@@ -1620,41 +1620,25 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     }
 }
 
-.card-tab {
+.card-edge {
     position: absolute;
-    bottom: 100%;
-    left: -1px;
-    display: none;
-    align-items: center;
-    gap: var(--space-3xs);
-    padding: 0 var(--space-3xs) 0 var(--space-2xs);
-    background: var(--color-white);
-    border: var(--border-main);
-    border-bottom: none;
-    border-radius: var(--radius-button) var(--radius-button) 0 0;
-    z-index: 3;
-    white-space: nowrap;
-
-    .card:hover &,
-    .card.is-active &,
-    .card.is-moving & {
-        display: flex;
-    }
-}
-
-.card-handle {
-    cursor: grab;
-    padding: var(--space-3xs) 0;
-    font-weight: var(--weight-bold);
-    color: var(--color-text);
+    inset: -6px;
+    z-index: 0;
+    cursor: move;
     touch-action: none;
-    user-select: none;
+
+    .card:hover > &,
+    .card.is-moving > & {
+        outline: 1px dashed var(--color-border);
+        outline-offset: -3px;
+    }
 }
 
 /* Grid paper: squares of one size, merged into cells. */
 .card-grid {
     display: grid;
     position: relative;
+    z-index: 1;
     user-select: none;
 }
 

@@ -17,7 +17,7 @@ specification to each other (scripts/lib/spec-version.mjs states the rule).
 
 ## 1.0.0-beta.18
 
-- **compatible** Presentation Profile — A card no longer turns over: the selected card's name, rows and columns are edited in fields above the canvas, beside its delete control, so a card carries nothing but its grid paper; taking a card by its tab selects it. A new card is two squares by two. No program's answer changes. (2026-12-02)
+- **compatible** Presentation Profile — A card no longer turns over: the selected card's name, rows and columns are edited in fields above the canvas, beside its delete control, so a card carries nothing but its grid paper. The tab above a card is gone too: a card is moved and selected by its edge, a thin band just outside its grid. A new card is two squares by two. No program's answer changes. (2026-12-02)
 - **breaking** Presentation Profile — The Sheet is a page of its own: a canvas of cards of grid paper, placed freely and snapping edge to edge, each card a named sheet whose squares merge into cells and whose back holds its name and size. A cell holds Ajisai — a value (`120`) or a formula (`B2 B3 MUL`) — and reads other cells by address (`B3`, `B2:B10`, `calculator.B3`); cells are worked out in the order their references need, apart from the session. The Dictionary is a list of Words again: the User Words are no longer shown as cells, `T.c` tables and the Wide control are gone, and the host's `describe_sheet_cell` and `evaluate_sheet_cell` give way to `evaluate_book`. No program's answer changes. (2026-12-02)
 
 ## 1.0.0-beta.17

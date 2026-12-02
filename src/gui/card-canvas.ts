@@ -274,14 +274,14 @@ export const createCardCanvas = (
         element.style.left = `${card.x}px`;
         element.style.top = `${card.y}px`;
         element.classList.toggle('is-active', selection?.cardId === card.id);
-        const tab = el('div', 'card-tab');
-        const handle = el('span', 'card-handle', card.name);
-        handle.title = 'Drag to move; hold Alt to place without snapping';
-        tab.append(handle);
-        element.append(tab, frontOf(card));
-        handle.addEventListener('pointerdown', (event) => {
-            // Taking a card by its tab selects it, so its name and size show
-            // above; the card is drawn again, and the move takes the new one.
+        // A card is taken by its edge, a thin band just outside its grid, as
+        // a shape is in a drawing program: the grid's squares are for cells.
+        const edge = el('div', 'card-edge');
+        edge.title = `${card.name}: drag the edge to move; hold Alt to place without snapping`;
+        element.append(edge, frontOf(card));
+        edge.addEventListener('pointerdown', (event) => {
+            // Taking a card selects it, so its name and size show above; the
+            // card is drawn again, and the move takes the new one.
             if (selection?.cardId !== card.id) {
                 selection = { cardId: card.id, anchor: { column: 0, row: 0 }, focus: { column: 0, row: 0 } };
                 draw();
@@ -540,7 +540,7 @@ export const createCardCanvas = (
         // A press elsewhere finishes the edit in progress first.
         editor?.blur();
         const target = event.target as HTMLElement;
-        if (target.closest('.card-tab')) return;
+        if (target.closest('.card-edge')) return;
         const hit = cellUnder(event.clientX, event.clientY);
         if (!hit) {
             if (!target.closest('.card')) select(null);
