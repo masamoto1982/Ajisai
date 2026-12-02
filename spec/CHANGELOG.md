@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.18
+
+- **breaking** Presentation Profile — The Sheet is a page of its own: a canvas of cards of grid paper, placed freely and snapping edge to edge, each card a named sheet whose squares merge into cells and whose back holds its name and size. A cell holds Ajisai — a value (`120`) or a formula (`B2 B3 MUL`) — and reads other cells by address (`B3`, `B2:B10`, `calculator.B3`); cells are worked out in the order their references need, apart from the session. The Dictionary is a list of Words again: the User Words are no longer shown as cells, `T.c` tables and the Wide control are gone, and the host's `describe_sheet_cell` and `evaluate_sheet_cell` give way to `evaluate_book`. No program's answer changes. (2026-12-02)
+
 ## 1.0.0-beta.17
 
 - **compatible** Presentation Profile — Words named `T.c` stand together on the sheet as table `T`: a member leaving a flat Vector is a column, any other its footer. A data column (a literal Vector) is typed into in place, the empty row under the table adds a row to every data column and a row's delete control removes it from every one, each as `DEF` of the columns, all or none; a formula column follows. The sheet cell value of a flat Vector carries its elements as cells write them (`items`, `itemCount`). No program's answer changes. (2026-12-01)

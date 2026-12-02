@@ -35,17 +35,12 @@ export class AjisaiInterpreter {
      */
     collect_word_identities(): any;
     /**
-     * `{ formula, inputs, outputs, signature, identity }` for the User Word
-     * `name`, `inputs` and `outputs` being `null` where inference cannot
-     * fix them; `null` when no User Word holds the name.
+     * Every filled cell of the cards in `cards` (JSON: `[{ name, rows,
+     * columns, cells: [{ address, text }] }]`), worked out apart from the
+     * session: `[{ card, address, value, exact, digits, items?, table? }]`
+     * or `{ card, address, error }` per cell, `card` the card's index.
      */
-    describe_sheet_cell(name: string): any;
-    /**
-     * What the User Word `name` leaves on an empty stack, run apart from the
-     * session: `{ value, suggestedType, table? }` or `{ error }`, `table`
-     * being `{ columns, cells, rows }` when the value is a Record of columns.
-     */
-    evaluate_sheet_cell(name: string): Promise<any>;
+    evaluate_book(cards: string): any;
     execute(code: string): Promise<any>;
     /**
      * The resource ceilings this interpreter is actually running under, as

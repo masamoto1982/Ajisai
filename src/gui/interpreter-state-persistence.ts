@@ -2,7 +2,6 @@ import type { AjisaiInterpreter, UserWord } from '../wasm-interpreter-types';
 import type { InterpreterStateSnapshot } from '../platform';
 import { getPlatform } from '../platform';
 import { collectUserWords, toError } from './interpreter-execution-utils';
-import { readSavedLayout, readSavedTableColumns, type SheetLayout } from './user-sheet-layout';
 
 // These four words exist for one demonstration: a Word button's colour shows
 // that another Word calls it, and that is only visible once one seeded word
@@ -57,19 +56,19 @@ const STATE_FORMAT_VERSION = 5;
 export const checkHasSavedDictionary = (state: Pick<InterpreterStateSnapshot, 'userWords'>): boolean =>
     Array.isArray(state.userWords);
 
-/** How the User sheet is shown: a view, saved with the session. */
-export interface UserSheetView {
-    readonly userView: 'list' | 'sheet';
-    readonly sheetLayout: SheetLayout;
-    /** Desktop: the Dictionary fills the page, Input and Output behind the Console control. */
-    readonly dictionaryWide: boolean;
-    /** Each sheet table's columns in the order shown, by table name. */
-    readonly tableColumns: Readonly<Record<string, readonly string[]>>;
+/**
+ * The Sheet, saved with the session: its cards, as `card-model.ts` saves
+ * them (read back as untrusted by `readSavedCards`), and whether the page was
+ * left on it.
+ */
+export interface SheetView {
+    readonly cards: unknown;
+    readonly sheetOpen: boolean;
 }
 
 interface RestoredSelection {
     readonly activeDictionarySheet?: string;
-    readonly sheetView?: UserSheetView;
+    readonly sheetView?: SheetView;
 }
 
 export interface PersistenceCallbacks {
@@ -78,8 +77,8 @@ export interface PersistenceCallbacks {
     readonly showInfo?: (text: string, append: boolean) => void;
     /** The dictionary sheet currently selected, saved with the session. */
     readonly readActiveDictionarySheet?: () => string;
-    /** The User sheet's view, saved with the session. */
-    readonly readSheetView?: () => UserSheetView;
+    /** The Sheet, saved with the session. */
+    readonly readSheetView?: () => SheetView;
     // Takes an import in turn with runs, so a run in flight cannot undo it.
     readonly runExclusive?: <T>(task: () => Promise<T>) => Promise<T>;
 }
@@ -96,7 +95,7 @@ export interface Persistence {
 const collectCurrentState = (
     interpreter: AjisaiInterpreter,
     activeDictionarySheet: string | undefined,
-    sheetView: UserSheetView | undefined
+    sheetView: SheetView | undefined
 ): InterpreterStateSnapshot => ({
     stateVersion: STATE_FORMAT_VERSION,
     // The lossless snapshot is what restore reads. The observation-format
@@ -438,12 +437,7 @@ export const createPersistence = (
 
                 return {
                     activeDictionarySheet: state.activeDictionarySheet,
-                    sheetView: {
-                        userView: state.userView === 'sheet' ? 'sheet' : 'list',
-                        sheetLayout: readSavedLayout(state.sheetLayout),
-                        dictionaryWide: state.dictionaryWide === true,
-                        tableColumns: readSavedTableColumns(state.tableColumns)
-                    }
+                    sheetView: { cards: state.cards, sheetOpen: state.sheetOpen === true }
                 };
             } else {
                 await loadExampleWords();

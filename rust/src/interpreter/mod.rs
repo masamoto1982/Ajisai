@@ -96,6 +96,9 @@ mod session_lifecycle;
 mod shape_words;
 #[cfg(test)]
 mod shape_words_tests;
+pub mod sheet_book;
+#[cfg(test)]
+mod sheet_book_tests;
 pub mod sheet_cell;
 #[cfg(test)]
 mod sheet_cell_tests;

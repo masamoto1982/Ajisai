@@ -10,8 +10,6 @@ import {
     type ApplyAreaStateDeps,
     type LayoutState,
     createLayoutState,
-    isDictionaryWide,
-    setDictionaryWide,
     updateDesktopModes,
     resolveNextViewMode,
     VIEW_ORDER,
@@ -43,36 +41,6 @@ const makeDeps = (mobileMode: boolean, state: LayoutState): ApplyAreaStateDeps =
     showDictionarySheet: vi.fn(),
 });
 
-describe('the wide Dictionary', () => {
-    beforeEach(() => {
-        vi.stubGlobal('document', { body: { dataset: {} } });
-    });
-
-    it('shows the Dictionary alone, keeps the wish while Stack shows, and gives the left column back for Input', () => {
-        const state = createLayoutState();
-        setDictionaryWide(state, true);
-        expect(isDictionaryWide(state)).toBe(true);
-        expect(state.currentRightMode).toBe('dictionary');
-        updateDesktopModes(state, 'stack');
-        expect(isDictionaryWide(state)).toBe(false);
-        updateDesktopModes(state, 'dictionary');
-        expect(isDictionaryWide(state)).toBe(true);
-        updateDesktopModes(state, 'input');
-        expect(isDictionaryWide(state)).toBe(false);
-        expect(state.dictionaryWide).toBe(false);
-    });
-
-    it('gives the left column back when a run changes Output', () => {
-        const state = createLayoutState();
-        setDictionaryWide(state, true);
-        const deps = makeDeps(false, state);
-        applyExecutionAreaState(deps, { outputChanged: true, stackChanged: false, dictionaryChanged: true });
-        expect(isDictionaryWide(state)).toBe(false);
-        expect(state.currentLeftMode).toBe('output');
-        expect(document.body.dataset.dictionaryWide).toBeUndefined();
-    });
-});
-
 describe('applyExecutionAreaState', () => {
     beforeEach(() => {
         vi.stubGlobal('document', { body: { dataset: {} } });
@@ -83,7 +51,6 @@ describe('applyExecutionAreaState', () => {
             currentMode: 'dictionary',
             currentLeftMode: 'input',
             currentRightMode: 'dictionary',
-            dictionaryWide: false,
         };
         const deps = makeDeps(false, state);
 
@@ -105,7 +72,6 @@ describe('applyExecutionAreaState', () => {
             currentMode: 'dictionary',
             currentLeftMode: 'input',
             currentRightMode: 'dictionary',
-            dictionaryWide: false,
         };
         const deps = makeDeps(false, state);
 
@@ -124,7 +90,6 @@ describe('applyExecutionAreaState', () => {
             currentMode: 'stack',
             currentLeftMode: 'input',
             currentRightMode: 'stack',
-            dictionaryWide: false,
         };
         const deps = makeDeps(false, state);
 
@@ -145,7 +110,6 @@ describe('applyExecutionAreaState', () => {
             currentMode: 'dictionary',
             currentLeftMode: 'input',
             currentRightMode: 'dictionary',
-            dictionaryWide: false,
         };
         const deps = makeDeps(false, state);
 
@@ -164,7 +128,6 @@ describe('applyExecutionAreaState', () => {
             currentMode: 'stack',
             currentLeftMode: 'input',
             currentRightMode: 'stack',
-            dictionaryWide: false,
         };
         const deps = makeDeps(false, state);
 
@@ -183,7 +146,6 @@ describe('applyExecutionAreaState', () => {
             currentMode: 'input',
             currentLeftMode: 'input',
             currentRightMode: 'stack',
-            dictionaryWide: false,
         };
         const deps = makeDeps(false, state);
 
@@ -202,7 +164,6 @@ describe('applyExecutionAreaState', () => {
             currentMode: 'input',
             currentLeftMode: 'input',
             currentRightMode: 'stack',
-            dictionaryWide: false,
         };
         const deps = makeDeps(true, state);
 
@@ -222,7 +183,6 @@ describe('applyExecutionAreaState', () => {
             currentMode: 'input',
             currentLeftMode: 'input',
             currentRightMode: 'stack',
-            dictionaryWide: false,
         };
         const deps = makeDeps(true, state);
 
@@ -318,25 +278,18 @@ const sortedConfig = <S>(lts: PresentationLTS<S>, state: S): string =>
     [...lts.visible(state)].sort().join(',');
 
 // --- Model 1: desktop presentation profile (two columns) --------------------
-// State = the full LayoutState; configuration = { left, right }, or the
-// Dictionary alone while it is wide. Selecting a surface runs the shipped
-// `updateDesktopModes` coupling core; Wide and Console run `setDictionaryWide`.
+// State = the full LayoutState; configuration = { left, right }. Selecting a
+// surface runs the shipped `updateDesktopModes` coupling core.
 const desktopProfile: PresentationLTS<LayoutState> = {
     name: 'desktop',
     initial: createLayoutState(),
-    key: (s) => `${s.currentLeftMode}|${s.currentRightMode}|${s.dictionaryWide}`,
-    visible: (s) => isDictionaryWide(s)
-        ? new Set<ViewMode>(['dictionary'])
-        : new Set<ViewMode>([s.currentLeftMode, s.currentRightMode]),
-    operations: ['show:input', 'show:output', 'show:stack', 'show:dictionary', 'run', 'wide', 'console'],
+    key: (s) => `${s.currentLeftMode}|${s.currentRightMode}`,
+    visible: (s) => new Set<ViewMode>([s.currentLeftMode, s.currentRightMode]),
+    operations: ['show:input', 'show:output', 'show:stack', 'show:dictionary', 'run'],
     show: (surface) => `show:${surface}`,
     run: 'run',
     step: (s, op) => {
         const next: LayoutState = { ...s };
-        if (op === 'wide' || op === 'console') {
-            setDictionaryWide(next, op === 'wide');
-            return next;
-        }
         // Running surfaces Output (which the coupling core pins next to Stack).
         const mode = op === 'run' ? 'output' : (op.slice('show:'.length) as ViewMode);
         updateDesktopModes(next, mode);
@@ -460,7 +413,6 @@ describe('Desktop coupling carves out the conflicting configuration', () => {
         expect(configs).not.toContain('dictionary,output');
         // The three reachable desktop configurations, for the record.
         expect([...new Set(configs)].sort()).toEqual([
-            'dictionary',
             'dictionary,input',
             'input,stack',
             'output,stack',
@@ -563,7 +515,7 @@ describe('createMultiTapRecognizer', () => {
 });
 
 describe('canScrollToward', () => {
-    // A grid 755px wide in a 578px frame, as the User sheet is on a phone.
+    // A grid 755px wide in a 578px frame, as a wide value is on a phone.
     const at = (scrollLeft: number) => ({ scrollLeft, scrollWidth: 755, clientWidth: 578 });
 
     it('keeps a leftward drag while the right side is still out of view', () => {

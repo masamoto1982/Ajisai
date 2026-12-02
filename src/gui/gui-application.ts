@@ -1,7 +1,7 @@
 import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 import { createDisplay, type Display } from './output-display-renderer';
 import { createVocabularyManager, type VocabularyManager } from './vocabulary-state-controller';
-import { createUserSheet, type UserSheet } from './user-sheet';
+import { createCardCanvas, type CardCanvas } from './card-canvas';
 import { createEditor, createEditorHistory, type Editor } from './code-input-editor';
 import { createPersistence, type Persistence } from './interpreter-state-persistence';
 import { createExecutionController, type ExecutionController } from './execution-controller';
@@ -61,9 +61,8 @@ const cacheElements = (): GUIElements => ({
     stackDisplay: requireElement('#stack-display', HTMLElement),
     coreWordsDisplay: requireElement('#core-words-display', HTMLElement),
     userWordsDisplay: requireElement('#user-words-display', HTMLElement),
-    userSheetDisplay: requireElement('#user-sheet-display', HTMLElement),
-    userViewToggleBtn: requireElement('#user-view-toggle-btn', HTMLButtonElement),
-    dictionaryWideBtn: requireElement('#dictionary-wide-btn', HTMLButtonElement),
+    sheetPage: requireElement('#sheet-page', HTMLElement),
+    sheetBtn: requireElement('#sheet-btn', HTMLButtonElement),
     dictionarySearch: requireElement('#dictionary-search', HTMLInputElement),
     dictionarySearchClearBtn: requireElement('#dictionary-search-clear-btn', HTMLButtonElement),
     dictionarySheetSelect: requireElement('#dictionary-sheet-select', HTMLSelectElement),
@@ -333,10 +332,10 @@ function bindInteractionEvents(context: GuiEventBindingContext): void {
             }
             executionController.abortExecution();
             e.preventDefault();
-            // A field of the sheet takes Escape too, to put back what it
-            // holds; everywhere else Abort is all Escape does.
+            // The Sheet takes Escape too, to put back what a field holds or
+            // to drop the selection; everywhere else Abort is all Escape does.
             const target = e.target instanceof Element ? e.target : null;
-            if (!target?.closest('.sheet-display input')) e.stopImmediatePropagation();
+            if (!target?.closest('.sheet-page')) e.stopImmediatePropagation();
         }
         if (e.key === 'Enter' && e.ctrlKey && e.altKey) {
             if (confirm(RESET_CONFIRM_MESSAGE)) {
@@ -428,17 +427,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         updateEditorPlaceholder(elements, mobile);
         syncEditorHintScroll(elements.codeInput, elements.editorHint);
 
-        // The Dictionary across the page says so on its control, which then
-        // reads Console: what it brings back.
-        const showWide = (wide: boolean): void => {
-            const button = elements.dictionaryWideBtn;
-            button.textContent = wide ? 'Console' : 'Wide';
-            button.setAttribute('aria-pressed', String(wide));
-            button.title = wide
-                ? 'Show Input and Output beside the Dictionary'
-                : 'Let the Dictionary fill the page; Console brings Input and Output back';
-        };
-        const layoutDeps: ApplyAreaStateDeps = { elements, state: layoutState, mobile, showDictionarySheet, onWideChange: showWide };
+        const layoutDeps: ApplyAreaStateDeps = { elements, state: layoutState, mobile, showDictionarySheet };
         const layoutController = createLayoutController(layoutDeps);
 
         // The full word list only changes when the vocabulary changes (after an
@@ -462,11 +451,10 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         // drawn from the interpreter; a run passes the view it has already
         // read back and what it changed, so only the changed panel is rebuilt
         // and the stack is not collected a second time for the drawing.
-        // The User sheet shows the same Words as a list of buttons or as a
-        // grid of cells (`showUserView`); which one, and where each cell
-        // stands, is a view saved with the session, not dictionary state.
-        let sheetShown = false;
-        let sheet: UserSheet | null = null;
+        // The Sheet's formulas call the session's Words, so a change to the
+        // dictionary works its cells out again.
+        let canvas: CardCanvas | null = null;
+        let sheetOpen = false;
         const updateAllDisplays = (after?: ExecutionStateView, changes?: ExecutionSurfaceChanges): void => {
             const redrawStack = changes?.stackChanged ?? true;
             const redrawDictionary = changes?.dictionaryChanged ?? true;
@@ -476,7 +464,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                 if (redrawDictionary) {
                     const words = interpreter.collect_user_words_info();
                     vocabulary.updateUserWords(words);
-                    if (sheetShown) sheet?.render(words);
+                    canvas?.refresh();
                 }
             } catch (error) {
                 console.error('Failed to update display:', error);
@@ -489,12 +477,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             updateDisplays: updateAllDisplays,
             showInfo,
             readActiveDictionarySheet: () => sheetSelect.value,
-            readSheetView: () => ({
-                userView: sheetShown ? 'sheet' : 'list',
-                sheetLayout: sheet?.layout() ?? {},
-                dictionaryWide: layoutState.dictionaryWide,
-                tableColumns: sheet?.tableColumns() ?? {}
-            }),
+            readSheetView: () => ({ cards: canvas?.save() ?? [], sheetOpen }),
             runExclusive: (task) => executionController.runExclusive(task)
         });
         await persistence.init();
@@ -517,38 +500,26 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             runExclusive: (task) => executionController.runExclusive(task)
         });
 
-        sheet = createUserSheet(interpreter, elements.userSheetDisplay, {
-            // Writing into Input asks for Input, which a wide Dictionary hides.
-            onWordClick: (word) => {
-                if (layoutState.dictionaryWide) layoutController.setArea('input');
-                editor.insertWord(word);
+        // The Sheet covers the four surfaces (spec/gui-semantics.md, Sheet):
+        // the header's Sheet control opens it, its Console control brings the
+        // surfaces back, and which of the two the page was left on is saved.
+        const showSheet = (open: boolean): void => {
+            sheetOpen = open;
+            elements.sheetPage.hidden = !open;
+            if (open) document.body.dataset.page = 'sheet';
+            else delete document.body.dataset.page;
+            elements.sheetBtn.setAttribute('aria-pressed', String(open));
+        };
+        canvas = createCardCanvas(interpreter, requireElement('#sheet-canvas', HTMLElement), {
+            onChanged: () => { void persistence.saveCurrentState(); },
+            onConsole: () => {
+                showSheet(false);
+                void persistence.saveCurrentState();
             },
-            onDictionaryChanged: async () => {
-                updateAllDisplays();
-                await persistence.saveCurrentState();
-            },
-            onLayoutChanged: () => { void persistence.saveCurrentState(); },
-            showInfo,
-            showError,
             runExclusive: (task) => executionController.runExclusive(task)
         });
-        const showUserView = (asSheet: boolean): void => {
-            sheetShown = asSheet;
-            elements.userWordsDisplay.hidden = asSheet;
-            elements.userSheetDisplay.hidden = !asSheet;
-            elements.userViewToggleBtn.textContent = asSheet ? 'List' : 'Sheet';
-            elements.userViewToggleBtn.setAttribute('aria-pressed', String(asSheet));
-            elements.userViewToggleBtn.title = asSheet
-                ? 'Show the User Words as a list of buttons'
-                : 'Show the User Words as a sheet of cells';
-            if (asSheet) sheet?.render(interpreter.collect_user_words_info());
-        };
-        elements.userViewToggleBtn.addEventListener('click', () => {
-            showUserView(!sheetShown);
-            void persistence.saveCurrentState();
-        });
-        elements.dictionaryWideBtn.addEventListener('click', () => {
-            layoutController.setWide(!layoutState.dictionaryWide);
+        elements.sheetBtn.addEventListener('click', () => {
+            showSheet(!sheetOpen);
             void persistence.saveCurrentState();
         });
 
@@ -635,19 +606,10 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         if (isDictionarySheetId(restored.activeDictionarySheet)) {
             showDictionarySheet(restored.activeDictionarySheet);
         }
-        // The sheet is the page the Playground opens on: a first visit opens
-        // the User sheet as a sheet, across the page on desktop, and a session
-        // left on the sheet comes back to it. Input and Output are one control
-        // away (Console on desktop, the surface selector on mobile).
-        const view = restored.sheetView ?? { userView: 'sheet', sheetLayout: {}, dictionaryWide: true, tableColumns: {} };
-        sheet.restoreLayout(view.sheetLayout);
-        sheet.restoreTableColumns(view.tableColumns);
-        if (!restored.sheetView) showDictionarySheet('user');
-        showUserView(view.userView === 'sheet');
-        if (view.userView === 'sheet' && sheetSelect.value === 'user') {
-            layoutState.dictionaryWide = view.dictionaryWide;
-            layoutController.setArea('dictionary');
-        }
+        // The Sheet is the page the Playground opens on: a first visit opens
+        // it on one blank card, and a session left on it comes back to it.
+        canvas.restore(restored.sheetView?.cards);
+        showSheet(restored.sheetView?.sheetOpen ?? true);
 
         // Appended, not written over: restoring the session above may already
         // have said something the reader needs — the Example Words a first

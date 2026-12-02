@@ -640,23 +640,6 @@ footer {
     }
 }
 
-/* Desktop, the Dictionary across the page: the left column waits behind the
-   Console control. */
-@media (width >= 769px) {
-    body[data-dictionary-wide] #editor-panel {
-        display: none;
-    }
-}
-
-/* Mobile shows one surface already, so there is nothing to widen. */
-.dictionary-wide-btn {
-    flex: none;
-
-    @media (width <= 768px) {
-        display: none;
-    }
-}
-
 /* Mobile shows one surface: the column that does not hold it is gone. */
 @media (width <= 768px) {
     body:is([data-active-area="input"], [data-active-area="output"]) #state-panel,
@@ -1291,375 +1274,6 @@ footer {
     }
 }
 
-/* The User Words as a sheet of cells (spec/gui-semantics.md, Sheet): the
-   formula bar above a grid that scrolls in both directions. */
-.sheet-display {
-    flex: 1;
-    min-height: 9rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    font-family: var(--font-stack-mono);
-    font-size: 0.85rem;
-
-    &[hidden] {
-        display: none;
-    }
-}
-
-.sheet-bar {
-    display: grid;
-    grid-template-columns: 7rem 1fr;
-    gap: 0.3rem;
-    align-items: center;
-}
-
-.sheet-name-box,
-.sheet-formula {
-    min-width: 0;
-    padding: 0.2rem 0.35rem;
-    border: var(--border-main);
-    border-radius: var(--radius-main);
-    background: var(--color-white);
-    color: var(--color-text);
-    font: inherit;
-}
-
-.sheet-name-box,
-.sheet-formula,
-.vocabulary-search-input {
-    /* iOS Safari zooms into a field under 16px and does not zoom back. */
-    @media (width <= 768px) {
-        font-size: 1rem;
-    }
-}
-
-.sheet-name-box {
-    font-weight: bold;
-    text-transform: uppercase;
-}
-
-.sheet-details {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.6rem;
-    align-items: center;
-    min-height: 1.5rem;
-    color: var(--color-text);
-
-    & .is-error {
-        color: var(--color-output-error);
-    }
-
-    & .is-muted {
-        color: var(--color-text-light);
-        font-style: italic;
-    }
-}
-
-.sheet-address {
-    color: var(--color-text-light);
-}
-
-/* A table value (a Record of columns) laid out under the formula bar. */
-.sheet-table-slot {
-    grid-column: 1 / -1;
-
-    &:empty {
-        display: none;
-    }
-}
-
-.sheet-table-view {
-    max-height: 11rem;
-    overflow: auto;
-    border: var(--border-main);
-    border-radius: var(--radius-main);
-    background: var(--color-white);
-
-    & table {
-        border-collapse: collapse;
-        min-width: 100%;
-    }
-
-    & th,
-    & td {
-        padding: 0.1rem 0.5rem;
-        border-bottom: 1px solid var(--color-medium);
-        text-align: right;
-        white-space: nowrap;
-    }
-
-    & th {
-        position: sticky;
-        top: 0;
-        background: var(--color-light);
-        color: var(--color-text-light);
-        font-weight: bold;
-        text-align: right;
-    }
-}
-
-.sheet-table-more {
-    margin: 0;
-    padding: 0.1rem 0.5rem;
-    color: var(--color-text-light);
-    font-size: 0.75rem;
-}
-
-.sheet-detail-value {
-    overflow-wrap: anywhere;
-}
-
-.sheet-detail-exact {
-    overflow-wrap: anywhere;
-    color: var(--color-text-light);
-    font-family: var(--font-stack-mono);
-    font-size: 0.8rem;
-}
-
-.sheet-digits {
-    margin-left: 0.3rem;
-    padding: 0 0.2rem;
-    border-radius: var(--radius-word-button);
-    background: var(--color-light);
-    color: var(--color-text-light);
-    font-size: 0.65rem;
-
-    .sheet-word & {
-        position: absolute;
-        top: 0.15rem;
-        right: 0.2rem;
-        margin: 0;
-    }
-}
-
-.sheet-type {
-    white-space: nowrap;
-    color: var(--color-text-light);
-}
-
-.sheet-insert,
-.sheet-type-suggestion {
-    padding: 0 0.3rem;
-    border: 1px dashed var(--color-border);
-    border-radius: var(--radius-word-button);
-    background: var(--color-white);
-    color: var(--color-text-light);
-    font: inherit;
-    cursor: pointer;
-}
-
-.sheet-insert {
-    margin-left: auto;
-    border-style: solid;
-    color: var(--color-non-dependency);
-}
-
-.sheet-grid-holder {
-    flex: 1;
-    min-height: 6rem;
-    overflow: auto;
-    border: var(--border-main);
-    border-radius: var(--radius-panel);
-    background: var(--color-white);
-    scrollbar-width: thin;
-}
-
-/* Grid paper: every square the same small size, and a Word on a rectangle
-   of them merged into one cell. */
-.sheet-grid {
-    --sheet-square: 1.5rem;
-    --sheet-row-head: 2.2rem;
-
-    display: grid;
-    position: relative;
-    width: max-content;
-
-    & .sheet-corner,
-    & .sheet-column,
-    & .sheet-row {
-        position: sticky;
-        z-index: 2;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: var(--color-light);
-        color: var(--color-text-light);
-        font-size: 0.65rem;
-        border-right: 1px solid var(--color-medium);
-        border-bottom: 1px solid var(--color-medium);
-    }
-
-    & .sheet-corner {
-        grid-area: 1 / 1;
-        top: 0;
-        left: 0;
-        z-index: 3;
-    }
-
-    & .sheet-column {
-        grid-row: 1;
-        top: 0;
-    }
-
-    & .sheet-row {
-        grid-column: 1;
-        left: 0;
-    }
-}
-
-.sheet-cell {
-    position: relative;
-    min-width: 0;
-    min-height: 0;
-    border-right: 1px solid var(--color-light);
-    border-bottom: 1px solid var(--color-light);
-    overflow: hidden;
-    cursor: cell;
-
-    &.is-selected,
-    &:focus-visible {
-        outline: 2px solid var(--color-non-dependency);
-        outline-offset: -2px;
-        z-index: 1;
-    }
-}
-
-.sheet-word {
-    display: flex;
-    flex-direction: column;
-    padding: 0 0.25rem;
-    border: 1px solid var(--color-medium);
-    border-radius: 2px;
-    background: var(--color-white);
-    cursor: grab;
-    line-height: var(--sheet-square);
-
-    &:active {
-        cursor: grabbing;
-    }
-}
-
-.sheet-cell-name,
-.sheet-cell-value {
-    display: block;
-    flex: none;
-    height: var(--sheet-square);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.sheet-cell-name {
-    color: var(--color-non-dependency);
-    font-size: 0.7rem;
-    font-weight: bold;
-}
-
-.sheet-cell-value {
-    font-size: 0.8rem;
-
-    &.is-error {
-        color: var(--color-output-error);
-    }
-
-    &.is-muted {
-        color: var(--color-text-light);
-        font-style: italic;
-        font-size: 0.7rem;
-    }
-}
-
-/* A table value on the grid: one row of squares per row, each column as
-   many squares wide as it needs. */
-.sheet-word-table {
-    flex: 1;
-    min-height: 0;
-    margin-inline: -0.25rem;
-    overflow: auto;
-    scrollbar-width: thin;
-
-    & table {
-        border-collapse: collapse;
-        table-layout: fixed;
-        font-size: 0.75rem;
-    }
-
-    /* Lines drawn as shadows, so a row stays exactly one square high. */
-    & th,
-    & td {
-        box-sizing: border-box;
-        height: var(--sheet-square);
-        padding: 0 0.25rem;
-        line-height: var(--sheet-square);
-        box-shadow: inset 0 1px var(--color-light), inset -1px 0 var(--color-light);
-        text-align: right;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    & th {
-        background: var(--color-light);
-        color: var(--color-text-light);
-        font-weight: bold;
-    }
-
-    & .sheet-table-more {
-        padding: 0 0.25rem;
-        line-height: var(--sheet-square);
-    }
-}
-
-/* Drag this corner to size the cell. */
-.sheet-resize {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: 0.7rem;
-    height: 0.7rem;
-    cursor: nwse-resize;
-    touch-action: none;
-    background: linear-gradient(135deg, transparent 50%, var(--color-medium) 50%);
-    opacity: 0;
-
-    .sheet-word:hover &,
-    .sheet-word.is-selected & {
-        opacity: 1;
-    }
-
-    @media (pointer: coarse) {
-        width: 1rem;
-        height: 1rem;
-        opacity: 1;
-    }
-}
-
-/* Where a move or a resize would land. */
-.sheet-ghost {
-    z-index: 2;
-    pointer-events: none;
-    border: 2px dashed var(--color-non-dependency);
-    border-radius: 2px;
-
-    &.is-refused {
-        border-color: var(--color-output-error);
-    }
-}
-
-.sheet-message {
-    grid-column: 1 / -1;
-    color: var(--color-text);
-    font-size: 0.8rem;
-
-    &:empty,
-    &.is-quiet {
-        display: none;
-    }
-}
-
 .no-results-message,
 .empty-words-message {
     width: 100%;
@@ -1815,87 +1429,319 @@ footer {
     }
 }
 
-/* A table of Words `T.c` on the grid: a gutter of row numbers, the column
-   heads, and data cells typed into in place. */
-.sheet-table-unit {
-    cursor: default;
-
-    & .sheet-word-table th.is-data,
-    & .sheet-word-table th.is-formula {
-        cursor: pointer;
+.vocabulary-search-input,
+.canvas-formula,
+.card-cell-editor,
+.card-back input {
+    /* iOS Safari zooms into a field under 16px and does not zoom back. */
+    @media (width <= 768px) {
+        font-size: 1rem;
     }
+}
 
-    & .sheet-word-table th.is-formula {
-        font-style: italic;
+/* ── The Sheet (spec/gui-semantics.md, Sheet) ─────────────────────────────
+   Cards of grid paper on a canvas, as shapes on a drawing program's page.
+   It covers the four surfaces; its Console control brings them back. */
+
+body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) {
+    display: none;
+}
+
+.sheet-page {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+
+    &[hidden] {
+        display: none;
     }
+}
 
-    & .sheet-word-table td.is-data {
-        cursor: text;
+#sheet-btn[aria-pressed="true"] {
+    background: var(--color-medium);
+}
+
+.sheet-canvas {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+    padding: var(--space-xs) var(--space-sm);
+}
+
+.canvas-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2xs);
+
+    & .btn {
+        flex: none;
     }
+}
 
-    & .sheet-word-table td.is-formula {
+.canvas-name-box {
+    flex: none;
+    min-width: 7rem;
+    padding: 0.2rem 0.35rem;
+    font-family: var(--font-stack-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-bold);
+    color: var(--color-text);
+}
+
+.canvas-formula {
+    flex: 1 1 12rem;
+    min-width: 0;
+    padding: 0.25rem 0.4rem;
+    border: var(--border-main);
+    border-radius: var(--radius-main);
+    background: var(--color-white);
+    color: var(--color-text);
+    font-family: var(--font-stack-mono);
+    font-size: var(--text-sm);
+
+    &:disabled {
         background: var(--color-light);
     }
 }
 
-.sheet-row-gutter {
-    position: relative;
-    text-align: center !important;
-    color: var(--color-text-light);
-    font-weight: normal !important;
+.canvas-console-btn {
+    margin-inline-start: auto;
 }
 
-.sheet-row-delete {
+.canvas-message {
+    min-height: 1.2em;
+    font-size: var(--text-xs);
+    color: var(--color-text-light);
+}
+
+.canvas-scroll {
+    flex: 1;
+    min-height: 12rem;
+    overflow: auto;
+    border: var(--border-main);
+    border-radius: var(--radius-panel);
+    background: var(--color-light);
+    scrollbar-width: thin;
+
+    &:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: -2px;
+    }
+}
+
+.canvas-surface {
+    position: relative;
+}
+
+.canvas-guides {
     position: absolute;
     inset: 0;
-    padding: 0;
-    border: none;
-    background: var(--color-light);
-    color: var(--color-output-error);
-    font: inherit;
-    cursor: pointer;
-    opacity: 0;
+    pointer-events: none;
+}
 
-    tr:hover &,
-    &:focus-visible {
-        opacity: 1;
+.canvas-guide {
+    position: absolute;
+    background: var(--color-core);
+
+    &.canvas-guide-x {
+        width: 1px;
     }
 
-    @media (pointer: coarse) {
-        position: static;
-        opacity: 1;
-        background: none;
+    &.canvas-guide-y {
+        height: 1px;
     }
 }
 
-.sheet-new-row td {
+/* A card: its grid, with a tab above for its name, to move it and to turn it
+   over. The tab floats outside the grid, so cards joined edge to edge read as
+   one sheet. */
+.card {
+    position: absolute;
     background: var(--color-white);
-    box-shadow: inset 0 1px var(--color-medium);
+    box-shadow: 0 0 0 1px var(--color-border);
+    font-family: var(--font-stack-mono);
+    font-size: var(--text-xs);
+
+    /* The active card's tab and a card's back, which can be larger than its
+       front, lie over the cards beside them. */
+    &.is-active {
+        z-index: 2;
+    }
+
+    &.is-flipped {
+        z-index: 4;
+    }
+
+    &.is-moving {
+        z-index: 5;
+        box-shadow: 0 0 0 1px var(--color-border), var(--shadow-popover);
+    }
 }
 
-.sheet-inline {
-    width: 100%;
-    height: 100%;
-    padding: 0 0.2rem;
+.card-tab {
+    position: absolute;
+    bottom: 100%;
+    left: -1px;
+    display: none;
+    align-items: center;
+    gap: var(--space-3xs);
+    padding: 0 var(--space-3xs) 0 var(--space-2xs);
+    background: var(--color-white);
+    border: var(--border-main);
+    border-bottom: none;
+    border-radius: var(--radius-button) var(--radius-button) 0 0;
+    z-index: 3;
+    white-space: nowrap;
+
+    .card:hover &,
+    .card.is-active &,
+    .card.is-flipped &,
+    .card.is-moving & {
+        display: flex;
+    }
+}
+
+.card-handle {
+    cursor: grab;
+    padding: var(--space-3xs) 0;
+    font-weight: var(--weight-bold);
+    color: var(--color-text);
+    touch-action: none;
+    user-select: none;
+}
+
+.card-flip {
     border: none;
+    background: none;
+    color: var(--color-text-light);
+    cursor: pointer;
+    font-size: var(--text-sm);
+    padding: 0 var(--space-3xs);
+}
+
+/* Grid paper: squares of one size, merged into cells. */
+.card-grid {
+    display: grid;
+    position: relative;
+    user-select: none;
+}
+
+.card-cell {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 0.2rem;
+    border-right: 1px solid var(--color-medium);
+    border-bottom: 1px solid var(--color-medium);
+    overflow: hidden;
+    cursor: cell;
+    color: var(--color-text);
+
+    &.is-merged {
+        justify-content: center;
+    }
+
+    &.is-number {
+        justify-content: flex-end;
+    }
+
+    &.is-error {
+        justify-content: center;
+        color: var(--color-output-error);
+        font-weight: var(--weight-bold);
+    }
+
+    /* A value wider than its cell runs on over the empty squares beside it,
+       as a spreadsheet lets it: text to the right, a number to the left. */
+    &.spills {
+        overflow: visible;
+        z-index: 1;
+    }
+
+    &.spills-right {
+        justify-content: flex-start;
+    }
+}
+
+.card-cell-value {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    .spills > & {
+        flex: none;
+        overflow: visible;
+        background: var(--color-white);
+    }
+}
+
+.card-selection {
+    pointer-events: none;
     outline: 2px solid var(--color-non-dependency);
-    outline-offset: -2px;
+    outline-offset: -1px;
+    background: oklch(52.5% 0.135 161.2 / 0.08);
+    z-index: 1;
+}
+
+.card-cell-editor {
+    z-index: 2;
+    min-width: 0;
+    padding: 0 0.2rem;
+    border: 2px solid var(--color-non-dependency);
     background: var(--color-white);
     color: var(--color-text);
     font: inherit;
-    text-align: right;
 }
 
-.sheet-table-footer {
+/* The back of a card: its name and its size. */
+.card-back {
     display: flex;
-    flex: none;
-    gap: 0.5rem;
-    height: var(--sheet-square);
-    overflow: hidden;
-    white-space: nowrap;
-    cursor: pointer;
+    flex-direction: column;
+    gap: var(--space-2xs);
+    min-width: 13rem;
+    padding: var(--space-xs);
+    font-family: var(--font-stack-primary);
+    font-size: var(--text-sm);
 
-    & .sheet-cell-name {
-        flex: none;
+    & input {
+        min-width: 0;
+        width: 100%;
+        padding: 0.2rem 0.35rem;
+        border: var(--border-main);
+        border-radius: var(--radius-main);
+        background: var(--color-white);
+        color: var(--color-text);
+        font-family: var(--font-stack-mono);
     }
+}
+
+.card-back-field {
+    display: grid;
+    grid-template-columns: 4.5rem 1fr;
+    align-items: center;
+    gap: var(--space-2xs);
+    color: var(--color-text-light);
+}
+
+.card-back-note {
+    font-size: var(--text-xs);
+    color: var(--color-output-error);
+
+    &:empty {
+        display: none;
+    }
+}
+
+.card-back-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2xs);
 }

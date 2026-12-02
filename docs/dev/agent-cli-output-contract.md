@@ -67,7 +67,7 @@ Both operations emit schema version 5:
 ```json
 {
   "schemaVersion": 6,
-  "specificationVersion": "1.0.0-beta.17",
+  "specificationVersion": "1.0.0-beta.18",
   "status": "ok",
   "stack": [],
   "stackDisplay": [],
@@ -375,7 +375,7 @@ Ajisai Words.
 `version --json` emits:
 
 ```json
-{ "schemaVersion": 6, "status": "ok", "version": "1.0.0-beta.17", "specificationVersion": "1.0.0-beta.17" }
+{ "schemaVersion": 6, "status": "ok", "version": "1.0.0-beta.18", "specificationVersion": "1.0.0-beta.18" }
 ```
 
 
