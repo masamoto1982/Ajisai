@@ -25,6 +25,7 @@ import {
     resizeCard,
     saveCards,
     setCellText,
+    sizeOverlaps,
     snapRect,
     SQUARE,
     toBook,
@@ -277,7 +278,7 @@ export const createCardCanvas = (
         // A card is taken by its edge, a thin band just outside its grid, as
         // a shape is in a drawing program: the grid's squares are for cells.
         const edge = el('div', 'card-edge');
-        edge.title = `${card.name}: drag the edge to move; hold Alt to place without snapping`;
+        edge.title = `${card.name}: drag the edge to move`;
         element.append(edge, frontOf(card));
         edge.addEventListener('pointerdown', (event) => {
             // Taking a card selects it, so its name and size show above; the
@@ -337,6 +338,13 @@ export const createCardCanvas = (
             return;
         }
         if (rows === card.rows && columns === card.columns) return;
+        if (sizeOverlaps(cards, card, rows, columns)) {
+            cardRows.value = String(card.rows);
+            cardColumns.value = String(card.columns);
+            say(`${card.name} cannot grow to ${rows} × ${columns}: it would lie over another card.`);
+            return;
+        }
+        say('');
         resizeCard(card, rows, columns);
         if (selection && (selection.anchor.row >= card.rows || selection.anchor.column >= card.columns
             || selection.focus.row >= card.rows || selection.focus.column >= card.columns)) {
@@ -579,21 +587,31 @@ export const createCardCanvas = (
         const others = cards.filter((other) => other !== card).map(cardRect);
         element.classList.add('is-moving');
         let placed = origin;
+        let blocked = false;
         const onMove = (move: PointerEvent): void => {
             const moving = { ...cardRect(card), x: origin.x + move.clientX - startX, y: origin.y + move.clientY - startY };
-            const snapped = move.altKey
-                ? { x: Math.max(0, moving.x), y: Math.max(0, moving.y), guides: [] }
-                : snapRect(moving, others);
+            const snapped = snapRect(moving, others);
+            // A card over another is shown where it would go, marked, and
+            // goes back where it was if let go there.
+            blocked = snapped.overlaps;
             placed = { x: snapped.x, y: snapped.y };
             element.style.left = `${placed.x}px`;
             element.style.top = `${placed.y}px`;
-            drawGuides(snapped.guides);
+            element.classList.toggle('is-blocked', blocked);
+            drawGuides(blocked ? [] : snapped.guides);
         };
         const onUp = (): void => {
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
-            element.classList.remove('is-moving');
+            element.classList.remove('is-moving', 'is-blocked');
             drawGuides([]);
+            if (blocked) {
+                element.style.left = `${origin.x}px`;
+                element.style.top = `${origin.y}px`;
+                say('Cards cannot overlap: drop a card where it lies over no other.');
+                return;
+            }
+            say('');
             if (placed.x !== origin.x || placed.y !== origin.y) {
                 card.x = placed.x;
                 card.y = placed.y;

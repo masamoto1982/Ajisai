@@ -1,8 +1,8 @@
 // The Sheet's cards (spec/gui-semantics.md, Sheet): each card is a named
 // sheet of grid paper, its squares merged into cells as freely as the author
 // likes, and each cell holds a value or a formula written in Ajisai itself.
-// Cards stand anywhere on the canvas, as shapes do in a drawing program, and
-// their edges snap to one another when brought close.
+// Cards stand on the canvas as shapes do in a drawing program, on a grid of
+// the same squares as their own, and never over one another.
 //
 // This module is the model and nothing else: no DOM, so every rule here is
 // tested on its own. What a cell's formula works out to is the
@@ -284,45 +284,28 @@ export const cardRect = (card: Card): Rect => ({
     height: card.rows * SQUARE
 });
 
-/** How close, in pixels, an edge must come to another before it snaps. */
-export const SNAP_DISTANCE = 8;
+/** Whether two rectangles share any area; rectangles that only touch do not. */
+export const rectsOverlap = (a: Rect, b: Rect): boolean =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** The nearest point of the canvas grid, whose squares are a card's squares. */
+export const snapToGrid = (at: number): number => Math.max(0, Math.round(at / SQUARE) * SQUARE);
 
 /**
- * Where a card dragged to `moving` comes to rest: each axis moved by the
- * smallest shift (within `distance`) that lays one of its edges on an edge of
- * another card, so cards brought side by side join edge to edge and cards
- * brought into line align; and the guides that show which edges met.
+ * Where a card dragged to `moving` comes to rest: on the nearest point of the
+ * grid, so its squares line up with every other card's and cards brought
+ * side by side join edge to edge; whether it would lie over another card,
+ * which it may not; and the guides that show which edges met.
  */
 export const snapRect = (
     moving: Rect,
-    others: readonly Rect[],
-    distance: number = SNAP_DISTANCE
-): { x: number; y: number; guides: Guide[] } => {
-    const axis = (
-        start: number,
-        size: number,
-        edges: (other: Rect) => readonly number[]
-    ): number | null => {
-        let best: number | null = null;
-        for (const other of others) {
-            for (const edge of edges(other)) {
-                for (const own of [start, start + size]) {
-                    const shift = edge - own;
-                    if (Math.abs(shift) <= distance && (best === null || Math.abs(shift) < Math.abs(best))) best = shift;
-                }
-            }
-        }
-        return best;
-    };
-    const dx = axis(moving.x, moving.width, (o) => [o.x, o.x + o.width]);
-    const dy = axis(moving.y, moving.height, (o) => [o.y, o.y + o.height]);
-    const x = Math.max(0, moving.x + (dx ?? 0));
-    const y = Math.max(0, moving.y + (dy ?? 0));
-    const placed: Rect = { x, y, width: moving.width, height: moving.height };
+    others: readonly Rect[]
+): { x: number; y: number; overlaps: boolean; guides: Guide[] } => {
+    const placed: Rect = { ...moving, x: snapToGrid(moving.x), y: snapToGrid(moving.y) };
     const guides: Guide[] = [];
     for (const other of others) {
         for (const at of [placed.x, placed.x + placed.width]) {
-            if (dx !== null && (at === other.x || at === other.x + other.width)) {
+            if (at === other.x || at === other.x + other.width) {
                 guides.push({
                     axis: 'x',
                     at,
@@ -332,7 +315,7 @@ export const snapRect = (
             }
         }
         for (const at of [placed.y, placed.y + placed.height]) {
-            if (dy !== null && (at === other.y || at === other.y + other.height)) {
+            if (at === other.y || at === other.y + other.height) {
                 guides.push({
                     axis: 'y',
                     at,
@@ -342,7 +325,18 @@ export const snapRect = (
             }
         }
     }
-    return { x, y, guides };
+    return { x: placed.x, y: placed.y, overlaps: others.some((other) => rectsOverlap(placed, other)), guides };
+};
+
+/** Whether `card` at `rows` × `columns` would lie over another of `cards`. */
+export const sizeOverlaps = (cards: readonly Card[], card: Card, rows: number, columns: number): boolean => {
+    const grown: Rect = {
+        x: card.x,
+        y: card.y,
+        width: Math.min(Math.max(1, Math.floor(columns)), MAX_COLUMNS) * SQUARE,
+        height: Math.min(Math.max(1, Math.floor(rows)), MAX_ROWS) * SQUARE
+    };
+    return cards.some((other) => other !== card && rectsOverlap(grown, cardRect(other)));
 };
 
 /** Where a new card goes: right of every card, level with the highest. */
@@ -392,7 +386,8 @@ const finite = (value: unknown, fallback: number): number =>
 /**
  * Saved cards read back as untrusted: a card keeps what is well formed (a
  * name no other card has, a size, merges that fit and meet no other, cells
- * inside it) and anything else is dropped.
+ * inside it, a place on the grid over no other card) and anything else is
+ * dropped or, for a place, put right.
  */
 export const readSavedCards = (value: unknown, makeId: () => string): Card[] => {
     if (!Array.isArray(value)) return [];
@@ -405,8 +400,8 @@ export const readSavedCards = (value: unknown, makeId: () => string): Card[] => 
         const card: Card = {
             id: makeId(),
             name,
-            x: Math.max(0, finite(saved.x, 0)),
-            y: Math.max(0, finite(saved.y, 0)),
+            x: snapToGrid(finite(saved.x, 0)),
+            y: snapToGrid(finite(saved.y, 0)),
             rows: DEFAULT_CARD.rows,
             columns: DEFAULT_CARD.columns,
             merges: [],
@@ -428,6 +423,8 @@ export const readSavedCards = (value: unknown, makeId: () => string): Card[] => 
             const text = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).text : undefined;
             if (typeof text === 'string') setCellText(card, at, text);
         }
+        // A card saved over another goes where a new card would.
+        if (cards.some((other) => rectsOverlap(cardRect(card), cardRect(other)))) Object.assign(card, freshCardPlace(cards));
         cards.push(card);
     }
     return cards;
