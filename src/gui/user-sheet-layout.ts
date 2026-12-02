@@ -199,6 +199,16 @@ export const readSavedLayout = (value: unknown): Record<string, string> => {
     return layout;
 };
 
+/** Saved table column orders read back as untrusted: only names in lists of names survive. */
+export const readSavedTableColumns = (value: unknown): Record<string, string[]> => {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
+    const order: Record<string, string[]> = {};
+    for (const [table, columns] of Object.entries(value as Record<string, unknown>)) {
+        if (Array.isArray(columns)) order[table] = columns.filter((name): name is string => typeof name === 'string');
+    }
+    return order;
+};
+
 // ── How many squares a value asks for ───────────────────────────────────────
 
 /** Characters a square holds at the sheet's type size, with the cell's padding. */

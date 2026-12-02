@@ -53,7 +53,15 @@ impl AjisaiInterpreter {
                 digits,
                 suggested_type,
                 table,
+                items,
+                items_count,
             } => {
+                if let Some(items) = items {
+                    let shown: js_sys::Array =
+                        items.iter().map(|item| JsValue::from_str(item)).collect();
+                    set_js_prop(&obj, "items", &shown.into());
+                    set_js_prop(&obj, "itemCount", &JsValue::from(items_count as u32));
+                }
                 set_js_prop(&obj, "value", &display.into());
                 set_js_prop(&obj, "exact", &exact.into());
                 set_js_prop(

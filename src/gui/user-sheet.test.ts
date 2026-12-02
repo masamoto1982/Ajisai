@@ -30,7 +30,10 @@ it('reads a cell apart from the session, and an edited cell is read again', asyn
     const total = interpreter.describe_sheet_cell('TOTAL');
     expect(total).toMatchObject({ formula: 'PRICE 3 MUL', inputs: 0, outputs: 1, signature: null });
     expect(await interpreter.evaluate_sheet_cell('TOTAL'))
-        .toEqual({ value: '[ 360 240 900 ]', exact: '[ 360/1 240/1 900/1 ]', digits: null, suggestedType: '[int]' });
+        .toEqual({
+            value: '[ 360 240 900 ]', exact: '[ 360/1 240/1 900/1 ]', digits: null, suggestedType: '[int]',
+            items: ['360', '240', '900'], itemCount: 3
+        });
 
     // The cell TOTAL reads is edited in place, and TOTAL's identity follows.
     expect((await runSheetEdit(interpreter, sheetDefinitionSource('PRICE', '[ 100 ]', null))).status).toBe('OK');
