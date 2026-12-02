@@ -35,6 +35,9 @@ const EXAMPLE_NAMES = new Set([
   'EXAMPLE', 'AUDIOLIB', 'DICT@WORD', 'EXAMPLE@ADD10', 'EXAMPLE@GREET', 'AUDIOLIB@GREET',
   // literal string contents shown on the stack
   'TEST', "T'ES'T", 'AB', 'CD',
+  // cell addresses in the Sheet's formulas (spec/gui-semantics.md, Sheet),
+  // and the key that edits a cell
+  'B2', 'B3', 'F2',
   // placeholder names, introduced by the Vector clause to show that `[ FOO ]`
   // holds the text FOO whether or not FOO is a defined Word
   'FOO', 'BAR',

@@ -16,21 +16,6 @@ export type UserWordInfo = [name: string, hasDependents: boolean];
  */
 export type CoreWordInfo = [name: string, hoverSummary: string, hoverSyntax: string];
 
-/**
- * A User Word as a sheet cell: its body as the formula, how many values it
- * takes and leaves (`null` where inference cannot fix them), its declared
- * signature, and its content identity, which changes when it or anything it
- * calls does.
- */
-export interface SheetCellInfo {
-    formula: string;
-    inputs: number | null;
-    outputs: number | null;
-    signature: string | null;
-    identity: string | null;
-}
-
-/** A cell's value, with the narrowest type it fits when none is declared. */
 /** A value laid out as a table: a Record of columns of one length. */
 export interface SheetTable {
     readonly columns: string[];
@@ -39,6 +24,7 @@ export interface SheetTable {
     readonly rows: number;
 }
 
+/** A cell's value as the Sheet writes it, or the error that stopped it. */
 export type SheetCellValue =
     | {
         /** The value as the sheet writes it: exactly, or marked `≈`. */
@@ -47,7 +33,6 @@ export type SheetCellValue =
         exact: string;
         /** The widest number's decimal digits, when past 64 bits. */
         digits: number | null;
-        suggestedType: string | null;
         table?: SheetTable;
         /** Each element as a cell writes it, when the value is one flat Vector (the first 100). */
         items?: string[];
@@ -60,11 +45,13 @@ export type SheetCellValue =
         value?: undefined;
         exact?: undefined;
         digits?: undefined;
-        suggestedType?: undefined;
         table?: undefined;
         items?: undefined;
         itemCount?: undefined;
     };
+
+/** One filled cell of the Sheet: its card's index in the cards sent, its address, and its value. */
+export type BookCellValue = SheetCellValue & { readonly card: number; readonly address: string };
 
 /** One term c·√r of an irrational's exact normal form (LANG.VALUES.EXACT). */
 export interface ExactTerm {
@@ -150,12 +137,12 @@ export interface AjisaiInterpreter {
     // side ignores non-positive values and falls back to its own
     // `DEFAULT_MAX_EXECUTION_STEPS`.
     set_max_execution_steps(steps: number): void;
-    // The sheet view of the User dictionary (spec/gui-semantics.md, Sheet).
-    // `null` when no User Word holds the name.
-    describe_sheet_cell(name: string): SheetCellInfo | null;
-    // What the Word leaves on an empty stack, run apart from the session: no
-    // stack, output, meter or dictionary of the session changes.
-    evaluate_sheet_cell(name: string): Promise<SheetCellValue>;
+    // The Sheet's cards (spec/gui-semantics.md, Sheet), JSON as
+    // `card-model.ts` `toBook` writes them: every filled cell worked out in
+    // the order its references need, apart from the session (no stack,
+    // output, meter or dictionary of the session changes). Throws when the
+    // JSON cannot be read.
+    evaluate_book(cards: string): BookCellValue[];
 
 }
 

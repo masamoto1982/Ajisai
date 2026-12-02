@@ -1,4 +1,4 @@
-//! How the User sheet writes a cell's numbers (spec/gui-semantics.md, Sheet).
+//! How the Sheet writes a cell's numbers (spec/gui-semantics.md, Sheet).
 //!
 //! The Stack writes a number as its reduced `numerator/denominator`, which is
 //! exact and hard to read in a spreadsheet. The sheet writes it as a decimal

@@ -129,7 +129,7 @@ export const detectSwipeDirection = (
 // the one the app opens on.
 //
 // The one thing that keeps a drag is an element that can still scroll
-// sideways in the drag's direction: the User sheet's grid, a table value, a
+// sideways in the drag's direction: a table value, a
 // wide rendering on the Stack. There a sideways drag is how the rest is
 // reached, so the layout yields; once the element is at its edge, the same
 // drag is the layout's swipe again. The editor wraps its lines, so it never
@@ -182,9 +182,8 @@ export interface GUIElements {
     readonly stackDisplay: HTMLElement;
     readonly coreWordsDisplay: HTMLElement;
     readonly userWordsDisplay: HTMLElement;
-    readonly userSheetDisplay: HTMLElement;
-    readonly userViewToggleBtn: HTMLButtonElement;
-    readonly dictionaryWideBtn: HTMLButtonElement;
+    readonly sheetPage: HTMLElement;
+    readonly sheetBtn: HTMLButtonElement;
     readonly dictionarySearch: HTMLInputElement;
     readonly dictionarySearchClearBtn: HTMLButtonElement;
     readonly dictionarySheetSelect: HTMLSelectElement;
@@ -303,34 +302,14 @@ export interface LayoutState {
     currentLeftMode: ViewMode;
     /** Desktop right column state. Always 'stack' or 'dictionary'. Mobile does not read this. */
     currentRightMode: ViewMode;
-    /**
-     * Desktop only: the Dictionary, when it shows, fills the page and the
-     * left column waits behind the Console control. Kept while Stack is
-     * shown, so returning to the Dictionary returns to the wide page.
-     */
-    dictionaryWide: boolean;
 }
 
 /** The initial configuration c0. */
 export const createLayoutState = (): LayoutState => ({
     currentMode: 'input',
     currentLeftMode: 'input',
-    currentRightMode: 'stack',
-    dictionaryWide: false
+    currentRightMode: 'stack'
 });
-
-/** Whether the desktop shows the Dictionary alone, across the page. */
-export const isDictionaryWide = (state: LayoutState): boolean =>
-    state.dictionaryWide && state.currentRightMode === 'dictionary';
-
-/**
- * The Wide and Console controls: widening shows the Dictionary across the
- * page; narrowing gives the left column back beside it.
- */
-export const setDictionaryWide = (state: LayoutState, wide: boolean): void => {
-    state.dictionaryWide = wide;
-    if (wide) updateDesktopModes(state, 'dictionary');
-};
 
 // LANG.OBSERVATION.PROJECTIONS (Observation surfaces) / Portability Profiles "Presentation Profile".
 // Pure transition core of the desktop presentation profile: it maps a selection
@@ -343,9 +322,6 @@ export const setDictionaryWide = (state: LayoutState, wide: boolean): void => {
 // the Presentation Profile LTS.
 export const updateDesktopModes = (state: LayoutState, mode: ViewMode): void => {
     if (LEFT_TAB_MODES.includes(mode)) {
-        // Asking for Input or Output is asking for the left column, so a wide
-        // Dictionary gives it back (Invariant 6.i: editing is observable).
-        state.dictionaryWide = false;
         state.currentLeftMode = mode;
         if (mode === 'output') {
             // Running code surfaces Output on the left, so pull the right column to Stack so execution results are immediately visible (Presentation Profile Invariant 6.ii: execution is observable).
@@ -380,14 +356,11 @@ export interface ApplyAreaStateDeps {
     readonly mobile: MobileHandler;
     /** Select a dictionary sheet in the selector and show it. */
     readonly showDictionarySheet: (sheetId: DictionarySheetId) => void;
-    /** The desktop view was drawn, wide or not, so the Wide/Console control can say which. */
-    readonly onWideChange?: (wide: boolean) => void;
 }
 
 const applyMobileAreaState = (deps: ApplyAreaStateDeps, mode: ViewMode): void => {
     deps.mobile.updateView(mode);
     document.body.dataset.activeArea = mode;
-    delete document.body.dataset.dictionaryWide;
     deps.elements.mobilePanelSelect.value = mode;
 };
 
@@ -397,11 +370,6 @@ const syncDesktopView = (deps: ApplyAreaStateDeps): void => {
     const { elements, state } = deps;
     applyAreaVisibility(elements, state.currentLeftMode, state.currentRightMode);
     document.body.dataset.activeArea = state.currentRightMode;
-    // The left column is concealed, not destroyed: the flag hides it, and
-    // the Console control or any choice of Input or Output brings it back.
-    if (isDictionaryWide(state)) document.body.dataset.dictionaryWide = 'true';
-    else delete document.body.dataset.dictionaryWide;
-    deps.onWideChange?.(isDictionaryWide(state));
     elements.leftPanelSelect.value = state.currentLeftMode;
     elements.rightPanelSelect.value = state.currentRightMode;
 };
@@ -455,7 +423,6 @@ export const applyExecutionAreaState = (
 
     if (changes.outputChanged) {
         deps.state.currentLeftMode = 'output';
-        deps.state.dictionaryWide = false;
     }
     if (changes.stackChanged) {
         deps.state.currentRightMode = 'stack';
@@ -479,8 +446,6 @@ export const updateEditorPlaceholder = (elements: GUIElements, mobile: MobileHan
 
 export type LayoutController = {
     readonly setArea: (mode: ViewMode) => void;
-    /** Desktop: the Dictionary across the page, or the two columns again. */
-    readonly setWide: (wide: boolean) => void;
     readonly handleResize: () => void;
 };
 
@@ -491,11 +456,6 @@ export const createLayoutController = (deps: ApplyAreaStateDeps): LayoutControll
     setArea: (mode) => {
         deps.state.currentMode = mode;
         applyAreaState(deps, mode);
-    },
-    setWide: (wide) => {
-        setDictionaryWide(deps.state, wide);
-        if (wide) deps.state.currentMode = 'dictionary';
-        if (!deps.mobile.isMobile()) syncDesktopView(deps);
     },
     handleResize: () => {
         applyAreaState(deps, deps.state.currentMode);

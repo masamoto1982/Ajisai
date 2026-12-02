@@ -50,7 +50,7 @@ fn still_holds(noted: &Value, slot: &Value) -> bool {
 
 /// `value` written with its numbers at `scale` digits after the point
 /// (`71.65`, `3`), where each number fits; any other part is written as the
-/// display writes it. For the User sheet's cells, read like the Stack.
+/// display writes it. For the Sheet's cells, read like the Stack.
 pub(crate) fn write_scaled(value: &Value, scale: u8) -> String {
     match &value.data {
         ValueData::Scalar(f) => scaled_number(f, scale).unwrap_or_else(|| value.to_string()),

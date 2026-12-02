@@ -78,30 +78,21 @@ class AjisaiInterpreter {
         return ret;
     }
     /**
-     * `{ formula, inputs, outputs, signature, identity }` for the User Word
-     * `name`, `inputs` and `outputs` being `null` where inference cannot
-     * fix them; `null` when no User Word holds the name.
-     * @param {string} name
+     * Every filled cell of the cards in `cards` (JSON: `[{ name, rows,
+     * columns, cells: [{ address, text }] }]`), worked out apart from the
+     * session: `[{ card, address, value, exact, digits, items?, table? }]`
+     * or `{ card, address, error }` per cell, `card` the card's index.
+     * @param {string} cards
      * @returns {any}
      */
-    describe_sheet_cell(name) {
-        const ptr0 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    evaluate_book(cards) {
+        const ptr0 = passStringToWasm0(cards, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.ajisaiinterpreter_describe_sheet_cell(this.__wbg_ptr, ptr0, len0);
-        return ret;
-    }
-    /**
-     * What the User Word `name` leaves on an empty stack, run apart from the
-     * session: `{ value, suggestedType, table? }` or `{ error }`, `table`
-     * being `{ columns, cells, rows }` when the value is a Record of columns.
-     * @param {string} name
-     * @returns {Promise<any>}
-     */
-    evaluate_sheet_cell(name) {
-        const ptr0 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.ajisaiinterpreter_evaluate_sheet_cell(this.__wbg_ptr, ptr0, len0);
-        return ret;
+        const ret = wasm.ajisaiinterpreter_evaluate_book(this.__wbg_ptr, ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
     }
     /**
      * @param {string} code
@@ -726,7 +717,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 288, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 292, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_413a9fa07f7179f1___convert__closures_____invoke___wasm_bindgen_413a9fa07f7179f1___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_413a9fa07f7179f1___JsError___true_);
             return ret;
         },

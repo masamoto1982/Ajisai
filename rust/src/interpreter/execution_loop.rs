@@ -5,6 +5,18 @@ use super::Interpreter;
 
 impl Interpreter {
     pub async fn execute(&mut self, code: &str) -> Result<()> {
+        self.execute_rewritten(code, |_| Ok(()))
+    }
+
+    /// [`Self::execute`], with `rewrite` given the program's tokens once
+    /// they are read and before any of them runs: the sheet puts the value a
+    /// cell reference names in place of the reference (`sheet_book`). A
+    /// rewrite keeps the tokens index-aligned with their spans.
+    pub(crate) fn execute_rewritten(
+        &mut self,
+        code: &str,
+        rewrite: impl FnOnce(&mut crate::tokenizer::SourceTokens) -> Result<()>,
+    ) -> Result<()> {
         // CS5: bound the input before it is expanded into values. Source bytes
         // are checked before tokenization allocates per-character buffers; each
         // numeric literal's digit count is checked after tokenization but
@@ -37,8 +49,9 @@ impl Interpreter {
         // A lexical failure is a fault in the writing, not in any value, so it
         // is classified as one rather than arriving as an uncategorized
         // `Custom` whose only next check was "read the message".
-        let source =
+        let mut source =
             crate::tokenizer::tokenize_source(code).map_err(AjisaiError::MalformedSource)?;
+        rewrite(&mut source)?;
         self.source_spans = source.spans;
         self.current_source_span = None;
         // The ceiling depends on a literal's lexeme alone, and every other

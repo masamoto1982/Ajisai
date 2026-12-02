@@ -20,14 +20,10 @@ export interface InterpreterStateSnapshot {
     readonly stackSnapshot: string;
     readonly userWords: UserWord[];
     readonly activeDictionarySheet?: string;
-    // How the User sheet is shown, and where the Sheet puts each Word: a
-    // view of the dictionary, kept with the session (spec/gui-semantics.md, Sheet).
-    readonly userView?: string;
-    readonly sheetLayout?: Readonly<Record<string, string>>;
-    // Desktop: whether the Dictionary was left filling the page.
-    readonly dictionaryWide?: boolean;
-    // Each sheet table's columns in the order shown, by table name.
-    readonly tableColumns?: Readonly<Record<string, readonly string[]>>;
+    // The Sheet's cards, as `card-model.ts` saves them, and whether the
+    // page was left on the Sheet (spec/gui-semantics.md, Sheet).
+    readonly cards?: unknown;
+    readonly sheetOpen?: boolean;
 }
 
 // The record as a store holds it: the snapshot under its key, dated. Read
@@ -40,10 +36,8 @@ export interface StoredInterpreterState {
     readonly stackSnapshot?: unknown;
     readonly userWords: unknown;
     readonly activeDictionarySheet?: string;
-    readonly userView?: unknown;
-    readonly sheetLayout?: unknown;
-    readonly dictionaryWide?: unknown;
-    readonly tableColumns?: unknown;
+    readonly cards?: unknown;
+    readonly sheetOpen?: unknown;
     readonly updatedAt: string;
 }
 

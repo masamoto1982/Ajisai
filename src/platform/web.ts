@@ -29,10 +29,8 @@ export const readInterpreterStateSnapshot = (
         userWords: result.userWords as InterpreterStateSnapshot['userWords'],
         activeDictionarySheet: result.activeDictionarySheet,
         // Passed on as stored; the GUI checks both where it reads them.
-        userView: result.userView as InterpreterStateSnapshot['userView'],
-        sheetLayout: result.sheetLayout as InterpreterStateSnapshot['sheetLayout'],
-        dictionaryWide: result.dictionaryWide as InterpreterStateSnapshot['dictionaryWide'],
-        tableColumns: result.tableColumns as InterpreterStateSnapshot['tableColumns']
+        cards: result.cards,
+        sheetOpen: result.sheetOpen === true
     };
 };
 
