@@ -1432,7 +1432,7 @@ footer {
 .vocabulary-search-input,
 .canvas-formula,
 .card-cell-editor,
-.card-back input {
+.canvas-card-bar input {
     /* iOS Safari zooms into a field under 16px and does not zoom back. */
     @media (width <= 768px) {
         font-size: 1rem;
@@ -1513,7 +1513,49 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     margin-inline-start: auto;
 }
 
+/* The selected card's name and size, edited in place. */
+.canvas-card-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2xs) var(--space-xs);
+    font-size: var(--text-sm);
+
+    & .btn {
+        flex: none;
+    }
+
+    & input {
+        padding: 0.2rem 0.35rem;
+        border: var(--border-main);
+        border-radius: var(--radius-main);
+        background: var(--color-white);
+        color: var(--color-text);
+        font-family: var(--font-stack-mono);
+
+        &:disabled {
+            background: var(--color-light);
+        }
+    }
+}
+
+.canvas-card-field {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    color: var(--color-text-light);
+}
+
+.canvas-card-name {
+    width: 9rem;
+}
+
+.canvas-card-size {
+    width: 4.5rem;
+}
+
 .canvas-message {
+    flex: 1 1 12rem;
     min-height: 1.2em;
     font-size: var(--text-xs);
     color: var(--color-text-light);
@@ -1567,14 +1609,9 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     font-family: var(--font-stack-mono);
     font-size: var(--text-xs);
 
-    /* The active card's tab and a card's back, which can be larger than its
-       front, lie over the cards beside them. */
+    /* The active card's tab lies over the cards beside it. */
     &.is-active {
         z-index: 2;
-    }
-
-    &.is-flipped {
-        z-index: 4;
     }
 
     &.is-moving {
@@ -1600,7 +1637,6 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
 
     .card:hover &,
     .card.is-active &,
-    .card.is-flipped &,
     .card.is-moving & {
         display: flex;
     }
@@ -1613,15 +1649,6 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     color: var(--color-text);
     touch-action: none;
     user-select: none;
-}
-
-.card-flip {
-    border: none;
-    background: none;
-    color: var(--color-text-light);
-    cursor: pointer;
-    font-size: var(--text-sm);
-    padding: 0 var(--space-3xs);
 }
 
 /* Grid paper: squares of one size, merged into cells. */
@@ -1699,49 +1726,4 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     background: var(--color-white);
     color: var(--color-text);
     font: inherit;
-}
-
-/* The back of a card: its name and its size. */
-.card-back {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2xs);
-    min-width: 13rem;
-    padding: var(--space-xs);
-    font-family: var(--font-stack-primary);
-    font-size: var(--text-sm);
-
-    & input {
-        min-width: 0;
-        width: 100%;
-        padding: 0.2rem 0.35rem;
-        border: var(--border-main);
-        border-radius: var(--radius-main);
-        background: var(--color-white);
-        color: var(--color-text);
-        font-family: var(--font-stack-mono);
-    }
-}
-
-.card-back-field {
-    display: grid;
-    grid-template-columns: 4.5rem 1fr;
-    align-items: center;
-    gap: var(--space-2xs);
-    color: var(--color-text-light);
-}
-
-.card-back-note {
-    font-size: var(--text-xs);
-    color: var(--color-output-error);
-
-    &:empty {
-        display: none;
-    }
-}
-
-.card-back-actions {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-2xs);
 }

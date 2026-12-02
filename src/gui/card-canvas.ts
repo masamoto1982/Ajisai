@@ -110,15 +110,37 @@ export const createCardCanvas = (
     formula.autocomplete = 'off';
     formula.placeholder = 'Select a cell, then type a value or a formula';
     formula.setAttribute('aria-label', 'Formula');
+    // The selected card's name and size, edited in place: the card itself
+    // stays grid paper, with nothing on it but its cells.
+    const cardBar = el('div', 'canvas-card-bar');
+    const field = (label: string, input: HTMLInputElement): HTMLLabelElement => {
+        const wrap = el('label', 'canvas-card-field');
+        wrap.append(el('span', undefined, label), input);
+        return wrap;
+    };
+    const cardName = el('input', 'canvas-card-name');
+    cardName.spellcheck = false;
+    cardName.autocomplete = 'off';
+    const cardRows = el('input', 'canvas-card-size');
+    const cardColumns = el('input', 'canvas-card-size');
+    for (const input of [cardRows, cardColumns]) {
+        input.type = 'number';
+        input.min = '1';
+    }
+    cardRows.max = '9999';
+    cardColumns.max = String(26 * 27);
+    const deleteCardBtn = el('button', 'btn', 'Delete card');
+    deleteCardBtn.type = 'button';
     const message = el('div', 'canvas-message');
     message.setAttribute('aria-live', 'polite');
+    cardBar.append(field('Card', cardName), field('Rows', cardRows), field('Columns', cardColumns), deleteCardBtn, message);
     toolbar.append(newCardBtn, mergeBtn, unmergeBtn, nameBox, formula, consoleBtn);
     const scroller = el('div', 'canvas-scroll');
     scroller.tabIndex = 0;
     scroller.setAttribute('aria-label', 'Cards');
     const surface = el('div', 'canvas-surface');
     scroller.append(surface);
-    root.append(toolbar, message, scroller);
+    root.append(toolbar, cardBar, scroller);
 
     const say = (text: string): void => { message.textContent = text; };
 
@@ -246,90 +268,27 @@ export const createCardCanvas = (
         return grid;
     };
 
-    const backOf = (card: Card): HTMLElement => {
-        const back = el('form', 'card-back');
-        const field = (label: string, input: HTMLInputElement): HTMLLabelElement => {
-            const wrap = el('label', 'card-back-field');
-            wrap.append(el('span', undefined, label), input);
-            return wrap;
-        };
-        const name = el('input');
-        name.value = card.name;
-        name.spellcheck = false;
-        name.autocomplete = 'off';
-        const rows = el('input');
-        const columns = el('input');
-        for (const [input, value] of [[rows, card.rows], [columns, card.columns]] as const) {
-            input.type = 'number';
-            input.min = '1';
-            input.value = String(value);
-        }
-        rows.max = '9999';
-        columns.max = String(26 * 27);
-        const done = el('button', 'btn', 'Done');
-        done.type = 'submit';
-        const remove = el('button', 'btn card-delete', 'Delete card');
-        remove.type = 'button';
-        const note = el('div', 'card-back-note');
-        back.append(
-            field('Name', name),
-            field('Rows', rows),
-            field('Columns', columns),
-            note,
-            el('div', 'card-back-actions')
-        );
-        back.lastElementChild?.append(remove, done);
-        back.addEventListener('submit', (event) => {
-            event.preventDefault();
-            const newName = name.value.trim();
-            if (newName !== card.name && !renameCard(cards, card, newName)) {
-                note.textContent = `'${newName}' cannot name a card: use one word with no . or :, not shaped like an address, and not the name of another card.`;
-                name.focus();
-                return;
-            }
-            const wantRows = Number(rows.value);
-            const wantColumns = Number(columns.value);
-            if (Number.isFinite(wantRows) && Number.isFinite(wantColumns)
-                && (wantRows !== card.rows || wantColumns !== card.columns)) {
-                resizeCard(card, wantRows, wantColumns);
-                if (selection?.cardId === card.id) selection = null;
-            }
-            card.flipped = false;
-            draw();
-            changed();
-        });
-        remove.addEventListener('click', () => {
-            cards = cards.filter((other) => other !== card);
-            if (selection?.cardId === card.id) selection = null;
-            say(`Deleted ${card.name}; a formula that read it now says so.`);
-            draw();
-            changed();
-        });
-        return back;
-    };
-
     const cardElement = (card: Card): HTMLElement => {
         const element = el('div', 'card');
         element.dataset.card = card.id;
         element.style.left = `${card.x}px`;
         element.style.top = `${card.y}px`;
-        element.classList.toggle('is-flipped', card.flipped);
         element.classList.toggle('is-active', selection?.cardId === card.id);
         const tab = el('div', 'card-tab');
         const handle = el('span', 'card-handle', card.name);
         handle.title = 'Drag to move; hold Alt to place without snapping';
-        const flip = el('button', 'card-flip', '↻');
-        flip.type = 'button';
-        flip.title = card.flipped ? 'Show the cells' : 'Show the back: name and size';
-        flip.setAttribute('aria-label', flip.title);
-        tab.append(handle, flip);
-        element.append(tab, card.flipped ? backOf(card) : frontOf(card));
-        flip.addEventListener('click', () => {
-            card.flipped = !card.flipped;
-            draw();
-            onChanged();
+        tab.append(handle);
+        element.append(tab, frontOf(card));
+        handle.addEventListener('pointerdown', (event) => {
+            // Taking a card by its tab selects it, so its name and size show
+            // above; the card is drawn again, and the move takes the new one.
+            if (selection?.cardId !== card.id) {
+                selection = { cardId: card.id, anchor: { column: 0, row: 0 }, focus: { column: 0, row: 0 } };
+                draw();
+            }
+            const drawn = surface.querySelector<HTMLElement>(`.card[data-card="${card.id}"]`) ?? element;
+            startMove(event, card, drawn);
         });
-        handle.addEventListener('pointerdown', (event) => startMove(event, card, element));
         return element;
     };
 
@@ -337,7 +296,83 @@ export const createCardCanvas = (
         surface.replaceChildren(...cards.map(cardElement), guidesLayer);
         sizeSurface();
         paintValues();
+        paintCardBar();
     };
+
+    // ── The selected card's name and size ───────────────────────────────────
+    const paintCardBar = (): void => {
+        const card = selectedCard();
+        for (const control of [cardName, cardRows, cardColumns, deleteCardBtn]) control.disabled = !card;
+        const fill = (input: HTMLInputElement, value: string): void => {
+            if (document.activeElement !== input) input.value = value;
+        };
+        fill(cardName, card?.name ?? '');
+        fill(cardRows, card ? String(card.rows) : '');
+        fill(cardColumns, card ? String(card.columns) : '');
+    };
+
+    const commitName = (): void => {
+        const card = selectedCard();
+        if (!card) return;
+        const name = cardName.value.trim();
+        if (name === card.name) return;
+        if (!renameCard(cards, card, name)) {
+            say(`'${name}' cannot name a card: use one word with no . or :, not shaped like an address, and not the name of another card.`);
+            cardName.value = card.name;
+            return;
+        }
+        say('');
+        draw();
+        changed();
+    };
+
+    const commitSize = (): void => {
+        const card = selectedCard();
+        if (!card) return;
+        const rows = Number(cardRows.value);
+        const columns = Number(cardColumns.value);
+        if (!Number.isFinite(rows) || !Number.isFinite(columns) || rows < 1 || columns < 1) {
+            cardRows.value = String(card.rows);
+            cardColumns.value = String(card.columns);
+            return;
+        }
+        if (rows === card.rows && columns === card.columns) return;
+        resizeCard(card, rows, columns);
+        if (selection && (selection.anchor.row >= card.rows || selection.anchor.column >= card.columns
+            || selection.focus.row >= card.rows || selection.focus.column >= card.columns)) {
+            selection = { cardId: card.id, anchor: { column: 0, row: 0 }, focus: { column: 0, row: 0 } };
+        }
+        draw();
+        changed();
+    };
+
+    cardName.addEventListener('change', commitName);
+    cardRows.addEventListener('change', commitSize);
+    cardColumns.addEventListener('change', commitSize);
+    for (const input of [cardName, cardRows, cardColumns]) {
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                input.blur();
+                scroller.focus({ preventScroll: true });
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                const card = selectedCard();
+                input.value = !card ? '' : input === cardName ? card.name
+                    : String(input === cardRows ? card.rows : card.columns);
+                scroller.focus({ preventScroll: true });
+            }
+        });
+    }
+    deleteCardBtn.addEventListener('click', () => {
+        const card = selectedCard();
+        if (!card) return;
+        cards = cards.filter((other) => other !== card);
+        selection = null;
+        say(`Deleted ${card.name}; a formula that read it now says so.`);
+        draw();
+        changed();
+    });
 
     // ── The formula bar ──────────────────────────────────────────────────────
     const paintFormulaBar = (): void => {
@@ -407,7 +442,7 @@ export const createCardCanvas = (
 
     const startEdit = (initial?: string): void => {
         const card = selectedCard();
-        if (!card || !selection || card.flipped) return;
+        if (!card || !selection) return;
         const area = cellAt(card, selection.anchor);
         const grid = surface.querySelector<HTMLElement>(`.card[data-card="${card.id}"] .card-grid`);
         if (!grid) return;
@@ -505,7 +540,7 @@ export const createCardCanvas = (
         // A press elsewhere finishes the edit in progress first.
         editor?.blur();
         const target = event.target as HTMLElement;
-        if (target.closest('.card-tab, .card-back')) return;
+        if (target.closest('.card-tab')) return;
         const hit = cellUnder(event.clientX, event.clientY);
         if (!hit) {
             if (!target.closest('.card')) select(null);
@@ -572,6 +607,7 @@ export const createCardCanvas = (
 
     // ── The toolbar ──────────────────────────────────────────────────────────
     newCardBtn.addEventListener('click', () => {
+        say('');
         const card = newCard(cards, makeId());
         cards.push(card);
         selection = { cardId: card.id, anchor: { column: 0, row: 0 }, focus: { column: 0, row: 0 } };

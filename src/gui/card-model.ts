@@ -46,15 +46,17 @@ export interface Card {
     merges: CellArea[];
     /** What each cell holds, by the address of its top-left square. */
     cells: Record<string, CardCell>;
-    /** Whether the back (name and size) is showing. */
-    flipped: boolean;
 }
 
 /** One square's side, in pixels: the grid paper's pitch. */
 export const SQUARE = 28;
 export const MAX_COLUMNS = 26 * 27; // A..ZZ
 export const MAX_ROWS = 9999;
-export const DEFAULT_CARD = { rows: 12, columns: 8 } as const;
+/**
+ * A new card's size: two by two, four squares, as the hydrangea (紫陽花) is
+ * also called 四葩, four petals, and as Ajisai descends from Forth.
+ */
+export const DEFAULT_CARD = { rows: 2, columns: 2 } as const;
 
 // ── Addresses ───────────────────────────────────────────────────────────────
 
@@ -357,8 +359,7 @@ export const newCard = (cards: readonly Card[], id: string): Card => ({
     ...freshCardPlace(cards),
     ...DEFAULT_CARD,
     merges: [],
-    cells: {},
-    flipped: false
+    cells: {}
 });
 
 // ── Saving and working out ──────────────────────────────────────────────────
@@ -372,7 +373,6 @@ export interface SavedCard {
     readonly columns: number;
     readonly merges: readonly string[];
     readonly cells: Readonly<Record<string, CardCell>>;
-    readonly flipped?: boolean;
 }
 
 export const saveCards = (cards: readonly Card[]): SavedCard[] =>
@@ -383,8 +383,7 @@ export const saveCards = (cards: readonly Card[]): SavedCard[] =>
         rows: card.rows,
         columns: card.columns,
         merges: card.merges.map(formatArea),
-        cells: { ...card.cells },
-        ...(card.flipped ? { flipped: true } : {})
+        cells: { ...card.cells }
     }));
 
 const finite = (value: unknown, fallback: number): number =>
@@ -411,8 +410,7 @@ export const readSavedCards = (value: unknown, makeId: () => string): Card[] => 
             rows: DEFAULT_CARD.rows,
             columns: DEFAULT_CARD.columns,
             merges: [],
-            cells: {},
-            flipped: saved.flipped === true
+            cells: {}
         };
         resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         for (const text of Array.isArray(saved.merges) ? saved.merges as unknown[] : []) {
