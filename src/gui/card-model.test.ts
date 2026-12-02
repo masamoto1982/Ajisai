@@ -103,6 +103,8 @@ describe('placing cards', () => {
         const first = blank();
         const second = newCard([first], makeId());
         expect(second.name).toBe('card2');
+        // Four squares, as 四葩, the hydrangea's other name, has four petals.
+        expect([second.rows, second.columns]).toEqual([2, 2]);
         expect(second.x).toBe(first.x + first.columns * SQUARE + SQUARE);
         expect(second.y).toBe(first.y);
     });
