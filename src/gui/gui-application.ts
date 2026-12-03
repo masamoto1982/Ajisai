@@ -528,6 +528,9 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             {
                 label: 'Edit',
                 entries: [
+                    { label: 'Undo', shortcut: 'Ctrl+Z', run: commands.undo },
+                    { label: 'Redo', shortcut: 'Ctrl+Y', run: commands.redo },
+                    'separator',
                     { label: 'Clear cells', shortcut: 'Delete', run: commands.clearCells },
                     'separator',
                     { label: 'Delete card', run: commands.deleteCard }

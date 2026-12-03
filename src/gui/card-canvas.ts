@@ -41,6 +41,7 @@ import {
     type SavedBook,
     type Sheet
 } from './card-model';
+import { createHistory } from './card-history';
 import { showPopupMenu } from './menu-bar';
 
 export interface CardCanvasCallbacks {
@@ -61,6 +62,8 @@ export interface CardCanvas {
 }
 
 export interface CardCommands {
+    readonly undo: () => void;
+    readonly redo: () => void;
     readonly newCard: () => void;
     readonly newSheet: () => void;
     readonly merge: () => void;
@@ -101,6 +104,8 @@ const ICONS = {
     unmerge: '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M12 5v14M10 12H6M6 12l2-2M6 12l2 2M14 12h4M18 12l-2-2M18 12l-2 2"/>',
     deleteCard: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
     add: '<path d="M12 5v14M5 12h14"/>',
+    undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
     list: '<path d="M4 6h16M4 12h16M4 18h16"/>'
 } as const;
 
@@ -122,7 +127,7 @@ export const createCardCanvas = (
     root: HTMLElement,
     callbacks: CardCanvasCallbacks
 ): CardCanvas => {
-    const { onChanged, runExclusive } = callbacks;
+    const { onChanged: saveSession, runExclusive } = callbacks;
     // The workbook: its sheets in tab order, and the one shown.
     let sheets: Sheet[] = [];
     let active = 0;
@@ -133,6 +138,15 @@ export const createCardCanvas = (
     // Each filled cell's value, by card id and address.
     let values = new Map<string, BookCellValue>();
     let generation = 0;
+    // Undo and redo: the workbook's sheets as saved, after each change.
+    const history = createHistory();
+    const snapshot = (): string => JSON.stringify(saveBook(sheets, 0).sheets);
+    /** A change: recorded for undo, then saved with the session. */
+    const onChanged = (): void => {
+        history.record(snapshot());
+        paintUndo();
+        saveSession();
+    };
 
     // ── The page: a toolbar, the formula bar, and the canvas ─────────────────
     // As a spreadsheet lays it out: a row of tools with the selected card's
@@ -142,6 +156,8 @@ export const createCardCanvas = (
     const toolbar = el('div', 'canvas-toolbar');
     toolbar.setAttribute('role', 'toolbar');
     toolbar.setAttribute('aria-label', 'Sheet tools');
+    const undoBtn = iconButton('Undo', 'Undo (Ctrl+Z)', ICONS.undo);
+    const redoBtn = iconButton('Redo', 'Redo (Ctrl+Y)', ICONS.redo);
     const newCardBtn = iconButton('New card', 'Add a card of grid paper', ICONS.newCard);
     const mergeBtn = iconButton('Merge', 'Merge the selected squares into one cell', ICONS.merge);
     const unmergeBtn = iconButton('Unmerge', 'Split the selected merged cells back into squares', ICONS.unmerge);
@@ -176,7 +192,7 @@ export const createCardCanvas = (
     message.setAttribute('aria-live', 'polite');
     const cardBar = el('div', 'canvas-card-bar');
     cardBar.append(field('Card', cardName), field('Rows', cardRows), field('Columns', cardColumns), deleteCardBtn);
-    toolbar.append(newCardBtn, el('span', 'canvas-toolbar-divider'), mergeBtn, unmergeBtn, el('span', 'canvas-toolbar-divider'), cardBar, message);
+    toolbar.append(undoBtn, redoBtn, el('span', 'canvas-toolbar-divider'), newCardBtn, el('span', 'canvas-toolbar-divider'), mergeBtn, unmergeBtn, el('span', 'canvas-toolbar-divider'), cardBar, message);
     const fx = el('span', 'canvas-fx', 'fx');
     fx.setAttribute('aria-hidden', 'true');
     formulaBar.append(nameBox, fx, formula);
@@ -685,6 +701,48 @@ export const createCardCanvas = (
         };
     };
 
+    // ── Undo and redo ────────────────────────────────────────────────────────
+    function paintUndo(): void {
+        undoBtn.disabled = !history.canUndo();
+        redoBtn.disabled = !history.canRedo();
+    }
+
+    /**
+     * Puts the workbook back as `state` holds it, showing the first sheet the
+     * step changed, so an undo is never out of sight.
+     */
+    const applyState = (state: string | null): void => {
+        if (state === null) return;
+        editor?.blur();
+        const before = saveBook(sheets, 0).sheets.map((each) => JSON.stringify(each));
+        const target = JSON.parse(state) as unknown[];
+        const changedAt = target.findIndex((each, index) => JSON.stringify(each) !== before[index]);
+        ({ sheets } = readSavedBook({ sheets: target, active: 0 }, makeId));
+        active = Math.min(changedAt === -1 ? active : changedAt, sheets.length - 1);
+        selection = null;
+        say('');
+        draw();
+        recompute();
+        paintUndo();
+        saveSession();
+    };
+    const undo = (): void => applyState(history.undo());
+    const redo = (): void => applyState(history.redo());
+    undoBtn.addEventListener('click', undo);
+    redoBtn.addEventListener('click', redo);
+    // Ctrl+Z and Ctrl+Y (Ctrl+Shift+Z too) anywhere on the Sheet but in a
+    // field, which keeps its own undo for the text being typed.
+    root.addEventListener('keydown', (event) => {
+        if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+        const target = event.target as HTMLElement;
+        if (target.closest('input, textarea, [contenteditable="true"]')) return;
+        const key = event.key.toLowerCase();
+        if (key === 'z' && !event.shiftKey) undo();
+        else if (key === 'y' || (key === 'z' && event.shiftKey)) redo();
+        else return;
+        event.preventDefault();
+    });
+
     // ── Sheets and their tabs ────────────────────────────────────────────────
     const showSheetAt = (index: number): void => {
         if (index === active) return;
@@ -846,10 +904,12 @@ export const createCardCanvas = (
         save: () => saveBook(sheets, active),
         restore: (saved) => {
             ({ sheets, active } = readSavedBook(saved, makeId));
+            history.reset(snapshot());
+            paintUndo();
             selection = null;
             draw();
             recompute();
         },
-        commands: { newCard: addCard, newSheet: addSheet, merge, unmerge, clearCells: clearSelected, deleteCard }
+        commands: { undo, redo, newCard: addCard, newSheet: addSheet, merge, unmerge, clearCells: clearSelected, deleteCard }
     };
 };

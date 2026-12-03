@@ -1578,8 +1578,13 @@ body:not([data-page="sheet"]) .menu-bar {
     color: var(--color-text);
     cursor: pointer;
 
-    &:hover {
+    &:hover:not(:disabled) {
         background: oklch(0% 0 0 / 0.07);
+    }
+
+    &:disabled {
+        opacity: 0.35;
+        cursor: default;
     }
 }
 
