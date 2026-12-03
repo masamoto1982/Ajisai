@@ -1729,18 +1729,21 @@ body:not([data-page="sheet"]) .menu-bar {
    one sheet. */
 .card {
     position: absolute;
+    /* The outline is drawn as the lines between its squares are, so cards
+       joined edge to edge read as one sheet; the selected card is told by
+       its gradient, not by its outline. */
+    box-shadow: 0 0 0 1px var(--color-medium);
+    font-family: var(--font-stack-mono);
+    font-size: var(--text-xs);
 
     &:not(.utsuroi) {
         background: var(--color-white);
     }
-    box-shadow: 0 0 0 1px var(--color-border);
-    font-family: var(--font-stack-mono);
-    font-size: var(--text-xs);
 
     &.is-moving {
         z-index: 5;
         cursor: grabbing;
-        box-shadow: 0 0 0 1px var(--color-border), var(--shadow-popover);
+        box-shadow: 0 0 0 1px var(--color-medium), var(--shadow-popover);
     }
 
     /* Over another card: let go here and it goes back where it was. */
