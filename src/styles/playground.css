@@ -1567,7 +1567,15 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     overflow: auto;
     border: var(--border-main);
     border-radius: var(--radius-panel);
-    background: var(--color-light);
+    /* The canvas is ruled in the cards' own squares, all the way across and
+       scrolling with the cards: a card comes to rest on these lines, so
+       every card's squares line up with every other's. */
+    background-color: var(--color-light);
+    background-image:
+        linear-gradient(to right, var(--color-medium) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--color-medium) 1px, transparent 1px);
+    background-size: 28px 28px;
+    background-attachment: local;
     scrollbar-width: thin;
 
     &:focus-visible {
@@ -1617,6 +1625,12 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     &.is-moving {
         z-index: 5;
         box-shadow: 0 0 0 1px var(--color-border), var(--shadow-popover);
+    }
+
+    /* Over another card: let go here and it goes back where it was. */
+    &.is-moving.is-blocked {
+        opacity: 0.6;
+        box-shadow: 0 0 0 2px var(--color-output-error), var(--shadow-popover);
     }
 }
 
