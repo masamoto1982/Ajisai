@@ -20,10 +20,8 @@ export interface InterpreterStateSnapshot {
     readonly stackSnapshot: string;
     readonly userWords: UserWord[];
     readonly activeDictionarySheet?: string;
-    // The Sheet's cards, as `card-model.ts` saves them, and whether the
-    // page was left on the Sheet (spec/gui-semantics.md, Sheet).
+    // The Sheet's cards, as `card-model.ts` saves them (spec/gui-semantics.md, Sheet).
     readonly cards?: unknown;
-    readonly sheetOpen?: boolean;
 }
 
 // The record as a store holds it: the snapshot under its key, dated. Read
@@ -37,7 +35,6 @@ export interface StoredInterpreterState {
     readonly userWords: unknown;
     readonly activeDictionarySheet?: string;
     readonly cards?: unknown;
-    readonly sheetOpen?: unknown;
     readonly updatedAt: string;
 }
 

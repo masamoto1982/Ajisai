@@ -28,9 +28,8 @@ export const readInterpreterStateSnapshot = (
         stackSnapshot: result.stackSnapshot as InterpreterStateSnapshot['stackSnapshot'],
         userWords: result.userWords as InterpreterStateSnapshot['userWords'],
         activeDictionarySheet: result.activeDictionarySheet,
-        // Passed on as stored; the GUI checks both where it reads them.
-        cards: result.cards,
-        sheetOpen: result.sheetOpen === true
+        // Passed on as stored; the GUI checks it where it reads it.
+        cards: result.cards
     };
 };
 
