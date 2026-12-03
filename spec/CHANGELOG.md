@@ -17,6 +17,7 @@ specification to each other (scripts/lib/spec-version.mjs states the rule).
 
 ## 1.0.0-beta.18
 
+- **compatible** Presentation Profile — On a phone the Sheet follows a spreadsheet's phone layout: a slim title bar with ⋮ for all the menus' commands, one row of tools that scrolls sideways, the formula bar only while a cell is selected, and the sheet tabs at the foot in place of the footer. No program's answer changes. (2026-12-03)
 - **compatible** Presentation Profile — The Sheet has undo and redo: every change to the workbook steps back and forth from Edit, the toolbar's first two tools, or `Ctrl+Z` and `Ctrl+Y` outside a text field, and an undo shows the sheet it changed. No program's answer changes. (2026-12-03)
 - **compatible** Presentation Profile — The Sheet is a workbook of sheets, each a canvas of cards shown by its tab under the canvas: a sheet is added, listed, renamed and deleted there (and added from Insert). Card names are unique across the workbook, so `calculator.B3` reads the same card from any sheet. A session saved before sheets comes back as one sheet, `Sheet1`. No program's answer changes. (2026-12-03)
 - **compatible** Presentation Profile — The selected card, not the selected cells, takes the header's moving gradient (移ろい); its selected cells show as plain paper on it. The canvas no longer draws its grid, and a moved card still comes to rest on it. No program's answer changes. (2026-12-03)

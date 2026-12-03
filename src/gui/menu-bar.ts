@@ -5,7 +5,14 @@
 // the arrow keys walk the items and the menus.
 
 export type MenuEntry =
-    | { readonly label: string; readonly run: () => void; readonly shortcut?: string; readonly title?: string }
+    | {
+          readonly label: string;
+          readonly run: () => void;
+          readonly shortcut?: string;
+          readonly title?: string;
+          /** The label where the item stands outside its menu, as in the one list a phone shows. */
+          readonly fullLabel?: string;
+      }
     | 'separator';
 
 export interface Menu {
@@ -175,4 +182,20 @@ export const createMenuBar = (root: HTMLElement, menus: readonly Menu[]): void =
         document.body.append(list);
     });
     window.addEventListener('resize', close);
+};
+
+/**
+ * Every menu's commands as one list, each menu's apart from the next, for a
+ * screen with no room for the row of menus. An item takes its full label,
+ * since its menu's name is not shown, and no key, since a phone has none.
+ */
+export const foldMenus = (menus: readonly Menu[]): MenuEntry[] => {
+    const entries: MenuEntry[] = [];
+    for (const menu of menus) {
+        if (entries.length > 0) entries.push('separator');
+        for (const entry of menu.entries) {
+            entries.push(entry === 'separator' ? entry : { label: entry.fullLabel ?? entry.label, run: entry.run, ...(entry.title ? { title: entry.title } : {}) });
+        }
+    }
+    return entries;
 };

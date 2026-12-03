@@ -229,6 +229,9 @@ export const createCardCanvas = (
 
     // ── Working the cells out ────────────────────────────────────────────────
     const recompute = (): void => {
+        // A refresh can come before the saved book is restored; there is
+        // nothing to work out until it is.
+        if (sheets.length === 0) return;
         const run = (generation += 1);
         // Every sheet's cards are worked out together: a formula reads a
         // card by its name from any sheet.
@@ -447,6 +450,8 @@ export const createCardCanvas = (
     const paintFormulaBar = (): void => {
         const card = selectedCard();
         const area = selectedArea();
+        // A phone shows the formula bar only while there is a cell to edit.
+        root.classList.toggle('has-selection', Boolean(card && area && selection));
         if (!card || !area || !selection) {
             nameBox.textContent = '';
             if (document.activeElement !== formula) formula.value = '';

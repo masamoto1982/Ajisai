@@ -1,7 +1,7 @@
 import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 import { createDisplay, type Display } from './output-display-renderer';
 import { createVocabularyManager, type VocabularyManager } from './vocabulary-state-controller';
-import { createMenuBar } from './menu-bar';
+import { createMenuBar, foldMenus, showPopupMenu, type Menu } from './menu-bar';
 import { createCardCanvas, type CardCanvas } from './card-canvas';
 import { createEditor, createEditorHistory, type Editor } from './code-input-editor';
 import { createPersistence, type Persistence } from './interpreter-state-persistence';
@@ -517,7 +517,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         elements.sheetBtn.addEventListener('click', () => showSheet(true));
         const openLink = (link: HTMLAnchorElement): void => { window.open(link.href, '_blank', 'noopener'); };
         const { commands } = canvas;
-        createMenuBar(requireElement('#menu-bar', HTMLElement), [
+        const menus: readonly Menu[] = [
             {
                 label: 'File',
                 entries: [
@@ -536,7 +536,13 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                     { label: 'Delete card', run: commands.deleteCard }
                 ]
             },
-            { label: 'Insert', entries: [{ label: 'Card', run: commands.newCard }, { label: 'Sheet', run: commands.newSheet }] },
+            {
+                label: 'Insert',
+                entries: [
+                    { label: 'Card', fullLabel: 'Insert card', run: commands.newCard },
+                    { label: 'Sheet', fullLabel: 'Insert sheet', run: commands.newSheet }
+                ]
+            },
             {
                 label: 'Format',
                 entries: [
@@ -559,7 +565,11 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                     { label: 'Connect an AI agent (MCP)', run: () => openLink(requireElement('#mcp-link', HTMLAnchorElement)) }
                 ]
             }
-        ]);
+        ];
+        createMenuBar(requireElement('#menu-bar', HTMLElement), menus);
+        // A phone has no room for the row of menus, so ⋮ opens them as one list.
+        const moreButton = requireElement('#menu-more', HTMLButtonElement);
+        moreButton.addEventListener('click', () => showPopupMenu(moreButton, 'Menu', foldMenus(menus)));
 
         // Shown only once a run has taken long enough to be noticed, so the
         // everyday run that answers at once does not flash a line over the
