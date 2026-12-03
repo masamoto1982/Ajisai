@@ -76,6 +76,9 @@ const gridArea = (area: CellArea): string =>
 
 // A value reads as a number when it starts as one does; numbers sit right,
 // as a spreadsheet sets them.
+/** How far, in pixels, a press must travel before it moves the card it took. */
+const MOVE_THRESHOLD = 4;
+
 const looksNumeric = (text: string): boolean => /^(≈?-?[0-9]|-?[0-9])/.test(text);
 
 export const createCardCanvas = (
@@ -262,7 +265,7 @@ export const createCardCanvas = (
         }
         const area = selection?.cardId === card.id ? selectedArea() : null;
         if (area) {
-            const mark = el('div', 'card-selection');
+            const mark = el('div', 'card-selection utsuroi');
             mark.style.gridArea = gridArea(area);
             grid.append(mark);
         }
@@ -274,22 +277,7 @@ export const createCardCanvas = (
         element.dataset.card = card.id;
         element.style.left = `${card.x}px`;
         element.style.top = `${card.y}px`;
-        element.classList.toggle('is-active', selection?.cardId === card.id);
-        // A card is taken by its edge, a thin band just outside its grid, as
-        // a shape is in a drawing program: the grid's squares are for cells.
-        const edge = el('div', 'card-edge');
-        edge.title = `${card.name}: drag the edge to move`;
-        element.append(edge, frontOf(card));
-        edge.addEventListener('pointerdown', (event) => {
-            // Taking a card selects it, so its name and size show above; the
-            // card is drawn again, and the move takes the new one.
-            if (selection?.cardId !== card.id) {
-                selection = { cardId: card.id, anchor: { column: 0, row: 0 }, focus: { column: 0, row: 0 } };
-                draw();
-            }
-            const drawn = surface.querySelector<HTMLElement>(`.card[data-card="${card.id}"]`) ?? element;
-            startMove(event, card, drawn);
-        });
+        element.append(frontOf(card));
         return element;
     };
 
@@ -548,7 +536,6 @@ export const createCardCanvas = (
         // A press elsewhere finishes the edit in progress first.
         editor?.blur();
         const target = event.target as HTMLElement;
-        if (target.closest('.card-edge')) return;
         const hit = cellUnder(event.clientX, event.clientY);
         if (!hit) {
             if (!target.closest('.card')) select(null);
@@ -558,8 +545,25 @@ export const createCardCanvas = (
         scroller.focus({ preventScroll: true });
         const extend = event.shiftKey && selection?.cardId === hit.card.id;
         select({ cardId: hit.card.id, anchor: extend && selection ? selection.anchor : hit.at, focus: hit.at });
-        // Dragging across squares selects the rectangle between, on this card.
+        // A card is taken by any of its cells, as a shape is in a drawing
+        // program: a press selects the cell, and moving on from it moves the
+        // card. With Shift held, dragging selects the rectangle between.
+        const startX = event.clientX;
+        const startY = event.clientY;
+        let moving: ((move: PointerEvent | null) => void) | null = null;
         const onMove = (move: PointerEvent): void => {
+            if (moving) {
+                moving(move);
+                return;
+            }
+            if (!event.shiftKey) {
+                if (Math.hypot(move.clientX - startX, move.clientY - startY) < MOVE_THRESHOLD) return;
+                const element = surface.querySelector<HTMLElement>(`.card[data-card="${hit.card.id}"]`);
+                if (!element) return;
+                moving = startMove(hit.card, element, startX, startY);
+                moving(move);
+                return;
+            }
             const over = cellUnder(move.clientX, move.clientY);
             if (!over || over.card.id !== hit.card.id || !selection) return;
             if (over.at.column === selection.focus.column && over.at.row === selection.focus.row) return;
@@ -568,9 +572,12 @@ export const createCardCanvas = (
         const onUp = (): void => {
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+            moving?.(null);
         };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
     });
 
     surface.addEventListener('dblclick', (event) => {
@@ -578,31 +585,31 @@ export const createCardCanvas = (
     });
 
     // ── Moving cards ─────────────────────────────────────────────────────────
-    const startMove = (event: PointerEvent, card: Card, element: HTMLElement): void => {
-        if (event.button !== 0) return;
-        event.preventDefault();
-        const startX = event.clientX;
-        const startY = event.clientY;
+    /**
+     * Starts moving `card`, taken at (`startX`, `startY`): the answer follows
+     * the pointer with each move it is given and puts the card down when
+     * given `null`.
+     */
+    const startMove = (card: Card, element: HTMLElement, startX: number, startY: number): ((move: PointerEvent | null) => void) => {
         const origin = { x: card.x, y: card.y };
         const others = cards.filter((other) => other !== card).map(cardRect);
         element.classList.add('is-moving');
         let placed = origin;
         let blocked = false;
-        const onMove = (move: PointerEvent): void => {
-            const moving = { ...cardRect(card), x: origin.x + move.clientX - startX, y: origin.y + move.clientY - startY };
-            const snapped = snapRect(moving, others);
-            // A card over another is shown where it would go, marked, and
-            // goes back where it was if let go there.
-            blocked = snapped.overlaps;
-            placed = { x: snapped.x, y: snapped.y };
-            element.style.left = `${placed.x}px`;
-            element.style.top = `${placed.y}px`;
-            element.classList.toggle('is-blocked', blocked);
-            drawGuides(blocked ? [] : snapped.guides);
-        };
-        const onUp = (): void => {
-            window.removeEventListener('pointermove', onMove);
-            window.removeEventListener('pointerup', onUp);
+        return (move: PointerEvent | null): void => {
+            if (move) {
+                const at = { ...cardRect(card), x: origin.x + move.clientX - startX, y: origin.y + move.clientY - startY };
+                const snapped = snapRect(at, others);
+                // A card over another is shown where it would go, marked, and
+                // goes back where it was if let go there.
+                blocked = snapped.overlaps;
+                placed = { x: snapped.x, y: snapped.y };
+                element.style.left = `${placed.x}px`;
+                element.style.top = `${placed.y}px`;
+                element.classList.toggle('is-blocked', blocked);
+                drawGuides(blocked ? [] : snapped.guides);
+                return;
+            }
             element.classList.remove('is-moving', 'is-blocked');
             drawGuides([]);
             if (blocked) {
@@ -619,8 +626,6 @@ export const createCardCanvas = (
                 onChanged();
             }
         };
-        window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', onUp);
     };
 
     // ── The toolbar ──────────────────────────────────────────────────────────
@@ -638,7 +643,7 @@ export const createCardCanvas = (
         const card = selectedCard();
         const area = selectedArea();
         if (!card || !area || (area.columns === 1 && area.rows === 1)) {
-            say('Select two or more squares to merge: drag across them, or Shift+click the far corner.');
+            say('Select two or more squares to merge: Shift+drag across them, or Shift+click the far corner.');
             return;
         }
         mergeArea(card, area);
