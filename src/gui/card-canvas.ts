@@ -40,8 +40,6 @@ import {
 export interface CardCanvasCallbacks {
     /** The cards changed: they are saved with the session. */
     readonly onChanged: () => void;
-    /** The Console control: Input, Output, Stack and Dictionary again. */
-    readonly onConsole: () => void;
     // Every call into the interpreter takes its turn with runs.
     readonly runExclusive: <T>(task: () => Promise<T>) => Promise<T>;
 }
@@ -52,6 +50,16 @@ export interface CardCanvas {
     readonly save: () => SavedCard[];
     /** Cards saved with the session; none saved (a first visit) starts with one blank card. */
     readonly restore: (saved: unknown) => void;
+    /** What the menus and the toolbar do, each on the selection. */
+    readonly commands: CardCommands;
+}
+
+export interface CardCommands {
+    readonly newCard: () => void;
+    readonly merge: () => void;
+    readonly unmerge: () => void;
+    readonly clearCells: () => void;
+    readonly deleteCard: () => void;
 }
 
 interface Selection {
@@ -79,6 +87,25 @@ const gridArea = (area: CellArea): string =>
 /** How far, in pixels, a press must travel before it moves the card it took. */
 const MOVE_THRESHOLD = 4;
 
+// Tool icons, drawn as strokes in the text colour (24 × 24).
+const ICONS = {
+    newCard: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 8v8M8 12h8"/>',
+    merge: '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M8 12h8M8 12l2-2M8 12l2 2M16 12l-2-2M16 12l-2 2"/>',
+    unmerge: '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M12 5v14M10 12H6M6 12l2-2M6 12l2 2M14 12h4M18 12l-2-2M18 12l-2 2"/>',
+    deleteCard: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'
+} as const;
+
+/** A tool drawn as an icon, named for assistive technology and in its tooltip. */
+const iconButton = (label: string, title: string, paths: string): HTMLButtonElement => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'canvas-tool';
+    button.title = title;
+    button.setAttribute('aria-label', label);
+    button.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+    return button;
+};
+
 const looksNumeric = (text: string): boolean => /^(≈?-?[0-9]|-?[0-9])/.test(text);
 
 export const createCardCanvas = (
@@ -86,7 +113,7 @@ export const createCardCanvas = (
     root: HTMLElement,
     callbacks: CardCanvasCallbacks
 ): CardCanvas => {
-    const { onChanged, onConsole, runExclusive } = callbacks;
+    const { onChanged, runExclusive } = callbacks;
     let cards: Card[] = [];
     let nextId = 0;
     const makeId = (): string => `card-${(nextId += 1)}`;
@@ -95,20 +122,20 @@ export const createCardCanvas = (
     let values = new Map<string, BookCellValue>();
     let generation = 0;
 
-    // ── The page: a toolbar with the formula bar, and the canvas ────────────
+    // ── The page: a toolbar, the formula bar, and the canvas ─────────────────
+    // As a spreadsheet lays it out: a row of tools with the selected card's
+    // name and size, then the selection's name box and its formula, then the
+    // canvas.
     root.replaceChildren();
     const toolbar = el('div', 'canvas-toolbar');
-    const newCardBtn = el('button', 'btn', 'New card');
-    const mergeBtn = el('button', 'btn', 'Merge');
-    const unmergeBtn = el('button', 'btn', 'Unmerge');
+    toolbar.setAttribute('role', 'toolbar');
+    toolbar.setAttribute('aria-label', 'Sheet tools');
+    const newCardBtn = iconButton('New card', 'Add a card of grid paper', ICONS.newCard);
+    const mergeBtn = iconButton('Merge', 'Merge the selected squares into one cell', ICONS.merge);
+    const unmergeBtn = iconButton('Unmerge', 'Split the selected merged cells back into squares', ICONS.unmerge);
+    const formulaBar = el('div', 'canvas-formula-bar');
     const nameBox = el('output', 'canvas-name-box');
     const formula = el('input', 'canvas-formula');
-    const consoleBtn = el('button', 'btn canvas-console-btn', 'Console');
-    for (const button of [newCardBtn, mergeBtn, unmergeBtn, consoleBtn]) button.type = 'button';
-    newCardBtn.title = 'Add a card of grid paper';
-    mergeBtn.title = 'Merge the selected squares into one cell';
-    unmergeBtn.title = 'Split the selected merged cells back into squares';
-    consoleBtn.title = 'Show Input, Output, Stack and Dictionary';
     formula.type = 'text';
     formula.spellcheck = false;
     formula.autocomplete = 'off';
@@ -116,7 +143,6 @@ export const createCardCanvas = (
     formula.setAttribute('aria-label', 'Formula');
     // The selected card's name and size, edited in place: the card itself
     // stays grid paper, with nothing on it but its cells.
-    const cardBar = el('div', 'canvas-card-bar');
     const field = (label: string, input: HTMLInputElement): HTMLLabelElement => {
         const wrap = el('label', 'canvas-card-field');
         wrap.append(el('span', undefined, label), input);
@@ -133,18 +159,21 @@ export const createCardCanvas = (
     }
     cardRows.max = '9999';
     cardColumns.max = String(26 * 27);
-    const deleteCardBtn = el('button', 'btn', 'Delete card');
-    deleteCardBtn.type = 'button';
+    const deleteCardBtn = iconButton('Delete card', 'Delete the selected card', ICONS.deleteCard);
     const message = el('div', 'canvas-message');
     message.setAttribute('aria-live', 'polite');
-    cardBar.append(field('Card', cardName), field('Rows', cardRows), field('Columns', cardColumns), deleteCardBtn, message);
-    toolbar.append(newCardBtn, mergeBtn, unmergeBtn, nameBox, formula, consoleBtn);
+    const cardBar = el('div', 'canvas-card-bar');
+    cardBar.append(field('Card', cardName), field('Rows', cardRows), field('Columns', cardColumns), deleteCardBtn);
+    toolbar.append(newCardBtn, el('span', 'canvas-toolbar-divider'), mergeBtn, unmergeBtn, el('span', 'canvas-toolbar-divider'), cardBar, message);
+    const fx = el('span', 'canvas-fx', 'fx');
+    fx.setAttribute('aria-hidden', 'true');
+    formulaBar.append(nameBox, fx, formula);
     const scroller = el('div', 'canvas-scroll');
     scroller.tabIndex = 0;
     scroller.setAttribute('aria-label', 'Cards');
     const surface = el('div', 'canvas-surface');
     scroller.append(surface);
-    root.append(toolbar, cardBar, scroller);
+    root.append(toolbar, formulaBar, scroller);
 
     const say = (text: string): void => { message.textContent = text; };
 
@@ -265,7 +294,7 @@ export const createCardCanvas = (
         }
         const area = selection?.cardId === card.id ? selectedArea() : null;
         if (area) {
-            const mark = el('div', 'card-selection utsuroi');
+            const mark = el('div', 'card-selection');
             mark.style.gridArea = gridArea(area);
             grid.append(mark);
         }
@@ -277,6 +306,8 @@ export const createCardCanvas = (
         element.dataset.card = card.id;
         element.style.left = `${card.x}px`;
         element.style.top = `${card.y}px`;
+        // The selected card takes the header's moving gradient.
+        if (selection?.cardId === card.id) element.classList.add('utsuroi', 'is-active');
         element.append(frontOf(card));
         return element;
     };
@@ -360,7 +391,7 @@ export const createCardCanvas = (
             }
         });
     }
-    deleteCardBtn.addEventListener('click', () => {
+    const deleteCard = (): void => {
         const card = selectedCard();
         if (!card) return;
         cards = cards.filter((other) => other !== card);
@@ -368,7 +399,8 @@ export const createCardCanvas = (
         say(`Deleted ${card.name}; a formula that read it now says so.`);
         draw();
         changed();
-    });
+    };
+    deleteCardBtn.addEventListener('click', deleteCard);
 
     // ── The formula bar ──────────────────────────────────────────────────────
     const paintFormulaBar = (): void => {
@@ -629,7 +661,7 @@ export const createCardCanvas = (
     };
 
     // ── The toolbar ──────────────────────────────────────────────────────────
-    newCardBtn.addEventListener('click', () => {
+    const addCard = (): void => {
         say('');
         const card = newCard(cards, makeId());
         cards.push(card);
@@ -638,8 +670,8 @@ export const createCardCanvas = (
         changed();
         surface.querySelector(`.card[data-card="${card.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         scroller.focus({ preventScroll: true });
-    });
-    mergeBtn.addEventListener('click', () => {
+    };
+    const merge = (): void => {
         const card = selectedCard();
         const area = selectedArea();
         if (!card || !area || (area.columns === 1 && area.rows === 1)) {
@@ -651,8 +683,8 @@ export const createCardCanvas = (
         draw();
         changed();
         scroller.focus({ preventScroll: true });
-    });
-    unmergeBtn.addEventListener('click', () => {
+    };
+    const unmerge = (): void => {
         const card = selectedCard();
         const area = selectedArea();
         if (!card || !area) return;
@@ -660,8 +692,10 @@ export const createCardCanvas = (
         draw();
         changed();
         scroller.focus({ preventScroll: true });
-    });
-    consoleBtn.addEventListener('click', () => onConsole());
+    };
+    newCardBtn.addEventListener('click', addCard);
+    mergeBtn.addEventListener('click', merge);
+    unmergeBtn.addEventListener('click', unmerge);
 
     return {
         refresh: () => recompute(),
@@ -672,6 +706,7 @@ export const createCardCanvas = (
             selection = null;
             draw();
             recompute();
-        }
+        },
+        commands: { newCard: addCard, merge, unmerge, clearCells: clearSelected, deleteCard }
     };
 };

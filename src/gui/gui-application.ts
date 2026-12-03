@@ -1,6 +1,7 @@
 import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 import { createDisplay, type Display } from './output-display-renderer';
 import { createVocabularyManager, type VocabularyManager } from './vocabulary-state-controller';
+import { createMenuBar } from './menu-bar';
 import { createCardCanvas, type CardCanvas } from './card-canvas';
 import { createEditor, createEditorHistory, type Editor } from './code-input-editor';
 import { createPersistence, type Persistence } from './interpreter-state-persistence';
@@ -454,7 +455,6 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         // The Sheet's formulas call the session's Words, so a change to the
         // dictionary works its cells out again.
         let canvas: CardCanvas | null = null;
-        let sheetOpen = false;
         const updateAllDisplays = (after?: ExecutionStateView, changes?: ExecutionSurfaceChanges): void => {
             const redrawStack = changes?.stackChanged ?? true;
             const redrawDictionary = changes?.dictionaryChanged ?? true;
@@ -477,7 +477,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             updateDisplays: updateAllDisplays,
             showInfo,
             readActiveDictionarySheet: () => sheetSelect.value,
-            readSheetView: () => ({ cards: canvas?.save() ?? [], sheetOpen }),
+            readSheetView: () => ({ cards: canvas?.save() ?? [] }),
             runExclusive: (task) => executionController.runExclusive(task)
         });
         await persistence.init();
@@ -500,28 +500,63 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             runExclusive: (task) => executionController.runExclusive(task)
         });
 
-        // The Sheet covers the four surfaces (spec/gui-semantics.md, Sheet):
-        // the header's Sheet control opens it, its Console control brings the
-        // surfaces back, and which of the two the page was left on is saved.
+        // The Sheet is the page the Playground opens on (spec/gui-semantics.md,
+        // Sheet). The Ajisai editor — Input, Output, Stack and Dictionary,
+        // where the Words its formulas call are written — is reached from
+        // its Extensions menu, as a spreadsheet reaches its script editor, and
+        // left by Back to sheet.
         const showSheet = (open: boolean): void => {
-            sheetOpen = open;
             elements.sheetPage.hidden = !open;
             if (open) document.body.dataset.page = 'sheet';
             else delete document.body.dataset.page;
-            elements.sheetBtn.setAttribute('aria-pressed', String(open));
         };
         canvas = createCardCanvas(interpreter, requireElement('#sheet-canvas', HTMLElement), {
             onChanged: () => { void persistence.saveCurrentState(); },
-            onConsole: () => {
-                showSheet(false);
-                void persistence.saveCurrentState();
-            },
             runExclusive: (task) => executionController.runExclusive(task)
         });
-        elements.sheetBtn.addEventListener('click', () => {
-            showSheet(!sheetOpen);
-            void persistence.saveCurrentState();
-        });
+        elements.sheetBtn.addEventListener('click', () => showSheet(true));
+        const openLink = (link: HTMLAnchorElement): void => { window.open(link.href, '_blank', 'noopener'); };
+        const { commands } = canvas;
+        createMenuBar(requireElement('#menu-bar', HTMLElement), [
+            {
+                label: 'File',
+                entries: [
+                    { label: 'Export User Words', run: () => persistence.exportUserWords() },
+                    { label: 'Import User Words', run: () => persistence.importUserWords() }
+                ]
+            },
+            {
+                label: 'Edit',
+                entries: [
+                    { label: 'Clear cells', shortcut: 'Delete', run: commands.clearCells },
+                    'separator',
+                    { label: 'Delete card', run: commands.deleteCard }
+                ]
+            },
+            { label: 'Insert', entries: [{ label: 'Card', run: commands.newCard }] },
+            {
+                label: 'Format',
+                entries: [
+                    { label: 'Merge cells', run: commands.merge },
+                    { label: 'Unmerge cells', run: commands.unmerge }
+                ]
+            },
+            {
+                label: 'Extensions',
+                entries: [{
+                    label: 'Ajisai editor',
+                    title: 'Input, Output, Stack and Dictionary: write the Words that cells call',
+                    run: () => showSheet(false)
+                }]
+            },
+            {
+                label: 'Help',
+                entries: [
+                    { label: 'Reference', run: () => openLink(requireElement('#reference-link', HTMLAnchorElement)) },
+                    { label: 'Connect an AI agent (MCP)', run: () => openLink(requireElement('#mcp-link', HTMLAnchorElement)) }
+                ]
+            }
+        ]);
 
         // Shown only once a run has taken long enough to be noticed, so the
         // everyday run that answers at once does not flash a line over the
@@ -606,10 +641,10 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         if (isDictionarySheetId(restored.activeDictionarySheet)) {
             showDictionarySheet(restored.activeDictionarySheet);
         }
-        // The Sheet is the page the Playground opens on: a first visit opens
-        // it on one blank card, and a session left on it comes back to it.
+        // The Sheet is the page the Playground opens on, every time: a first
+        // visit opens it on one blank card.
         canvas.restore(restored.sheetView?.cards);
-        showSheet(restored.sheetView?.sheetOpen ?? true);
+        showSheet(true);
 
         // Appended, not written over: restoring the session above may already
         // have said something the reader needs — the Example Words a first

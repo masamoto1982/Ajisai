@@ -1440,8 +1440,10 @@ footer {
 }
 
 /* ── The Sheet (spec/gui-semantics.md, Sheet) ─────────────────────────────
-   Cards of grid paper on a canvas, as shapes on a drawing program's page.
-   It covers the four surfaces; its Console control brings them back. */
+   Cards of grid paper on a canvas, as shapes on a drawing program's page,
+   under a menu bar and toolbar laid out as a spreadsheet's. It is the page
+   the Playground opens on; the Ajisai editor (the four surfaces) is reached
+   from its Extensions menu and left by Back to sheet. */
 
 body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) {
     display: none;
@@ -1459,8 +1461,88 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     }
 }
 
-#sheet-btn[aria-pressed="true"] {
-    background: var(--color-medium);
+/* The Sheet fills the window, as a spreadsheet does: the canvas takes what
+   the bars leave, and scrolls its cards within it. */
+body[data-page="sheet"] .container {
+    height: 100dvh;
+    min-height: 0;
+}
+
+body[data-page="sheet"] .header-actions,
+body:not([data-page="sheet"]) .menu-bar {
+    display: none;
+}
+
+/* The menus, under the title: words, each opening a list of commands. A
+   narrow screen scrolls the row sideways; the lists are placed by the page,
+   so the row does not cut them off. */
+.menu-bar {
+    display: flex;
+    gap: 0.1rem;
+    margin-inline-start: calc(40px + 0.4rem - 0.45rem);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.menu-bar-trigger {
+    flex: none;
+    padding: 0.15rem 0.45rem;
+    border: 0;
+    border-radius: var(--radius-main);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+
+    &:hover,
+    &[aria-expanded="true"] {
+        background: oklch(0% 0 0 / 0.07);
+    }
+}
+
+.menu-bar-list {
+    position: fixed;
+    z-index: 1500;
+    min-width: 13rem;
+    padding: 0.35rem 0;
+    border-radius: var(--radius-panel);
+    background: var(--color-white);
+    box-shadow: 0 0 0 1px oklch(0% 0 0 / 0.08), var(--shadow-popover);
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.menu-bar-item {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-md);
+    width: 100%;
+    padding: 0.35rem 1rem;
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: start;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        background: var(--color-medium);
+        outline: none;
+    }
+}
+
+.menu-bar-shortcut {
+    color: var(--color-text-light);
+}
+
+.menu-bar-separator {
+    margin: 0.3rem 0;
+    border-top: 1px solid var(--color-medium);
 }
 
 .sheet-canvas {
@@ -1472,15 +1554,59 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     padding: var(--space-xs) var(--space-sm);
 }
 
+/* The tools: one rounded row, icons and the selected card's fields. */
 .canvas-toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2xs);
+    padding: 0.2rem 0.5rem;
+    border-radius: 1.2rem;
+    background: var(--color-medium);
+}
 
-    & .btn {
-        flex: none;
+.canvas-tool {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border: 0;
+    border-radius: var(--radius-main);
+    background: transparent;
+    color: var(--color-text);
+    cursor: pointer;
+
+    &:hover {
+        background: oklch(0% 0 0 / 0.07);
     }
+}
+
+.canvas-toolbar-divider {
+    align-self: stretch;
+    width: 1px;
+    margin: 0.3rem 0.2rem;
+    background: var(--color-border);
+}
+
+/* The name box and the formula, as one bar: the selection's name, fx, then
+   what the selected cell holds. */
+.canvas-formula-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    border-bottom: 1px solid var(--color-medium);
+    padding-bottom: var(--space-2xs);
+}
+
+.canvas-fx {
+    flex: none;
+    padding-inline: 0.35rem;
+    border-inline-start: 1px solid var(--color-medium);
+    color: var(--color-text-light);
+    font-style: italic;
+    font-family: var(--font-stack-serif, serif);
 }
 
 .canvas-name-box {
@@ -1509,9 +1635,6 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     }
 }
 
-.canvas-console-btn {
-    margin-inline-start: auto;
-}
 
 /* The selected card's name and size, edited in place. */
 .canvas-card-bar {
@@ -1567,15 +1690,9 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     overflow: auto;
     border: var(--border-main);
     border-radius: var(--radius-panel);
-    /* The canvas is ruled in the cards' own squares, all the way across and
-       scrolling with the cards: a card comes to rest on these lines, so
-       every card's squares line up with every other's. */
-    background-color: var(--color-light);
-    background-image:
-        linear-gradient(to right, var(--color-medium) 1px, transparent 1px),
-        linear-gradient(to bottom, var(--color-medium) 1px, transparent 1px);
-    background-size: 28px 28px;
-    background-attachment: local;
+    /* The canvas is plain: a card still comes to rest on an unseen grid of
+       the cards' own squares, so every card's squares line up. */
+    background: var(--color-light);
     scrollbar-width: thin;
 
     &:focus-visible {
@@ -1612,15 +1729,21 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
    one sheet. */
 .card {
     position: absolute;
-    background: var(--color-white);
-    box-shadow: 0 0 0 1px var(--color-border);
+    /* The outline is drawn as the lines between its squares are, so cards
+       joined edge to edge read as one sheet; the selected card is told by
+       its gradient, not by its outline. */
+    box-shadow: 0 0 0 1px var(--color-medium);
     font-family: var(--font-stack-mono);
     font-size: var(--text-xs);
+
+    &:not(.utsuroi) {
+        background: var(--color-white);
+    }
 
     &.is-moving {
         z-index: 5;
         cursor: grabbing;
-        box-shadow: 0 0 0 1px var(--color-border), var(--shadow-popover);
+        box-shadow: 0 0 0 1px var(--color-medium), var(--shadow-popover);
     }
 
     /* Over another card: let go here and it goes back where it was. */
@@ -1690,13 +1813,19 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
         overflow: visible;
         background: var(--color-white);
     }
+
+    /* On the selected card's gradient, spilled text lies on the gradient too. */
+    .card.utsuroi .spills > & {
+        background: transparent;
+    }
 }
 
-/* The selected cells take the header's 移ろい gradient (.utsuroi), under
-   their text, in place of an outline. */
+/* The selected card takes the header's 移ろい gradient (.utsuroi); its
+   selected cells stand out of it as plain paper, under their text. */
 .card-selection {
     pointer-events: none;
     z-index: 0;
+    background: var(--color-white);
 }
 
 .card-cell-editor {

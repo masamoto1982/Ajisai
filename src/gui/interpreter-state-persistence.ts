@@ -58,12 +58,10 @@ export const checkHasSavedDictionary = (state: Pick<InterpreterStateSnapshot, 'u
 
 /**
  * The Sheet, saved with the session: its cards, as `card-model.ts` saves
- * them (read back as untrusted by `readSavedCards`), and whether the page was
- * left on it.
+ * them (read back as untrusted by `readSavedCards`).
  */
 export interface SheetView {
     readonly cards: unknown;
-    readonly sheetOpen: boolean;
 }
 
 interface RestoredSelection {
@@ -437,7 +435,7 @@ export const createPersistence = (
 
                 return {
                     activeDictionarySheet: state.activeDictionarySheet,
-                    sheetView: { cards: state.cards, sheetOpen: state.sheetOpen === true }
+                    sheetView: { cards: state.cards }
                 };
             } else {
                 await loadExampleWords();
