@@ -5,13 +5,94 @@
 // the arrow keys walk the items and the menus.
 
 export type MenuEntry =
-    | { readonly label: string; readonly run: () => void; readonly shortcut?: string; readonly title?: string }
+    | {
+          readonly label: string;
+          readonly run: () => void;
+          readonly shortcut?: string;
+          readonly title?: string;
+          /** The label where the item stands outside its menu, as in the one list a phone shows. */
+          readonly fullLabel?: string;
+      }
     | 'separator';
 
 export interface Menu {
     readonly label: string;
     readonly entries: readonly MenuEntry[];
 }
+
+/** The items of a menu's list, each closing the list before it runs. */
+const fillList = (list: HTMLElement, entries: readonly MenuEntry[], close: () => void): void => {
+    for (const entry of entries) {
+        if (entry === 'separator') {
+            const line = document.createElement('div');
+            line.className = 'menu-bar-separator';
+            line.setAttribute('role', 'separator');
+            list.append(line);
+            continue;
+        }
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'menu-bar-item';
+        item.setAttribute('role', 'menuitem');
+        if (entry.title) item.title = entry.title;
+        const label = document.createElement('span');
+        label.textContent = entry.label;
+        item.append(label);
+        if (entry.shortcut) {
+            const keys = document.createElement('span');
+            keys.className = 'menu-bar-shortcut';
+            keys.textContent = entry.shortcut;
+            item.append(keys);
+        }
+        item.addEventListener('click', () => {
+            close();
+            entry.run();
+        });
+        list.append(item);
+    }
+};
+
+/**
+ * A menu opened from `anchor` on its own, as a sheet's tab opens one: above
+ * the anchor when there is no room below. It closes on a command, a click
+ * elsewhere or Escape, and focus goes back to the anchor.
+ */
+export const showPopupMenu = (anchor: HTMLElement, label: string, entries: readonly MenuEntry[]): void => {
+    const list = document.createElement('div');
+    list.className = 'menu-bar-list';
+    list.setAttribute('role', 'menu');
+    list.setAttribute('aria-label', label);
+    const close = (): void => {
+        list.remove();
+        document.removeEventListener('pointerdown', onOutside, true);
+        window.removeEventListener('resize', close);
+    };
+    const onOutside = (event: PointerEvent): void => {
+        if (!list.contains(event.target as Node)) close();
+    };
+    fillList(list, entries, close);
+    list.addEventListener('keydown', (event) => {
+        const items = Array.from(list.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+        const at = items.indexOf(document.activeElement as HTMLButtonElement);
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+            anchor.focus();
+        }
+    });
+    document.body.append(list);
+    const box = anchor.getBoundingClientRect();
+    const below = box.bottom + 2 + list.offsetHeight <= window.innerHeight;
+    list.style.top = `${below ? box.bottom + 2 : Math.max(4, box.top - 2 - list.offsetHeight)}px`;
+    list.style.left = `${Math.max(4, Math.min(box.left, window.innerWidth - list.offsetWidth - 4))}px`;
+    document.addEventListener('pointerdown', onOutside, true);
+    window.addEventListener('resize', close);
+    list.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+};
 
 export const createMenuBar = (root: HTMLElement, menus: readonly Menu[]): void => {
     root.replaceChildren();
@@ -65,34 +146,7 @@ export const createMenuBar = (root: HTMLElement, menus: readonly Menu[]): void =
         list.setAttribute('role', 'menu');
         list.setAttribute('aria-label', menu.label);
         list.hidden = true;
-        for (const entry of menu.entries) {
-            if (entry === 'separator') {
-                const line = document.createElement('div');
-                line.className = 'menu-bar-separator';
-                line.setAttribute('role', 'separator');
-                list.append(line);
-                continue;
-            }
-            const item = document.createElement('button');
-            item.type = 'button';
-            item.className = 'menu-bar-item';
-            item.setAttribute('role', 'menuitem');
-            if (entry.title) item.title = entry.title;
-            const label = document.createElement('span');
-            label.textContent = entry.label;
-            item.append(label);
-            if (entry.shortcut) {
-                const keys = document.createElement('span');
-                keys.className = 'menu-bar-shortcut';
-                keys.textContent = entry.shortcut;
-                item.append(keys);
-            }
-            item.addEventListener('click', () => {
-                close();
-                entry.run();
-            });
-            list.append(item);
-        }
+        fillList(list, menu.entries, close);
         trigger.addEventListener('click', () => (open === index ? close() : show(index, false)));
         trigger.addEventListener('pointerenter', () => {
             if (open >= 0 && open !== index) show(index, false);
@@ -128,4 +182,20 @@ export const createMenuBar = (root: HTMLElement, menus: readonly Menu[]): void =
         document.body.append(list);
     });
     window.addEventListener('resize', close);
+};
+
+/**
+ * Every menu's commands as one list, each menu's apart from the next, for a
+ * screen with no room for the row of menus. An item takes its full label,
+ * since its menu's name is not shown, and no key, since a phone has none.
+ */
+export const foldMenus = (menus: readonly Menu[]): MenuEntry[] => {
+    const entries: MenuEntry[] = [];
+    for (const menu of menus) {
+        if (entries.length > 0) entries.push('separator');
+        for (const entry of menu.entries) {
+            entries.push(entry === 'separator' ? entry : { label: entry.fullLabel ?? entry.label, run: entry.run, ...(entry.title ? { title: entry.title } : {}) });
+        }
+    }
+    return entries;
 };

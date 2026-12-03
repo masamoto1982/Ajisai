@@ -1473,6 +1473,96 @@ body:not([data-page="sheet"]) .menu-bar {
     display: none;
 }
 
+/* ⋮: the menus as one list, on a phone's Sheet only. */
+.menu-more-btn {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--color-text);
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+
+    &:hover {
+        background: oklch(0% 0 0 / 0.07);
+    }
+}
+
+/* A phone's Sheet, as a spreadsheet's on a phone: a slim bar with ⋮ for the
+   menus, the tools on one row that scrolls sideways, the formula bar only
+   while a cell is selected, and the tabs at the foot in place of the footer. */
+@media (width <= 768px) {
+    body[data-page="sheet"] {
+        & header {
+            padding: var(--space-2xs) var(--space-sm);
+
+            & h1 {
+                font-size: 1.15rem;
+            }
+
+            & .logo {
+                width: 28px;
+                height: 28px;
+            }
+        }
+
+        & .menu-bar,
+        & footer {
+            display: none;
+        }
+
+        & .menu-more-btn {
+            display: inline-flex;
+        }
+
+        & .sheet-canvas {
+            padding: var(--space-2xs) var(--space-xs);
+        }
+
+        & .canvas-toolbar {
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        & .canvas-card-bar {
+            flex: none;
+            flex-wrap: nowrap;
+        }
+
+        & .sheet-canvas:not(.has-selection) .canvas-formula-bar {
+            display: none;
+        }
+
+        & .canvas-name-box {
+            min-width: 0;
+        }
+
+        /* What the last command said, as a note over the tabs rather than
+           at the end of a row that scrolls out of sight. */
+        & .canvas-message {
+            position: fixed;
+            inset-inline: var(--space-sm);
+            bottom: 3.25rem;
+            z-index: 1400;
+            padding: var(--space-xs) var(--space-sm);
+            border-radius: var(--radius-main);
+            background: var(--color-text);
+            color: var(--color-white);
+            font-size: var(--text-sm);
+
+            &:empty {
+                display: none;
+            }
+        }
+    }
+}
+
 /* The menus, under the title: words, each opening a list of commands. A
    narrow screen scrolls the row sideways; the lists are placed by the page,
    so the row does not cut them off. */
@@ -1578,8 +1668,13 @@ body:not([data-page="sheet"]) .menu-bar {
     color: var(--color-text);
     cursor: pointer;
 
-    &:hover {
+    &:hover:not(:disabled) {
         background: oklch(0% 0 0 / 0.07);
+    }
+
+    &:disabled {
+        opacity: 0.35;
+        cursor: default;
     }
 }
 
@@ -1675,6 +1770,70 @@ body:not([data-page="sheet"]) .menu-bar {
 
 .canvas-card-size {
     width: 4.5rem;
+}
+
+/* The sheets' tabs, under the canvas, as a spreadsheet's: add, list, then
+   one tab per sheet, the shown one raised. */
+.canvas-tabs {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    min-width: 0;
+}
+
+.canvas-tab-list {
+    display: flex;
+    gap: 0.15rem;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.canvas-tab {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.8rem;
+    border: 0;
+    border-radius: var(--radius-main);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+
+    &:hover {
+        background: oklch(0% 0 0 / 0.05);
+    }
+
+    &[aria-selected="true"] {
+        background: var(--color-medium);
+        font-weight: var(--weight-bold);
+    }
+}
+
+.canvas-tab-caret {
+    padding-inline: 0.15rem;
+    border-radius: var(--radius-main);
+
+    &:hover {
+        background: oklch(0% 0 0 / 0.08);
+    }
+}
+
+.canvas-tab-input {
+    width: 9rem;
+    padding: 0 0.25rem;
+    border: var(--border-main);
+    border-radius: var(--radius-main);
+    background: var(--color-white);
+    color: var(--color-text);
+    font: inherit;
+
+    @media (width <= 768px) {
+        font-size: 1rem;
+    }
 }
 
 .canvas-message {

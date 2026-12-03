@@ -1,0 +1,41 @@
+// Undo and redo for the Sheet (spec/gui-semantics.md, Sheet): the workbook's
+// states, oldest first, each as it is saved, and where the workbook stands
+// among them. A change records the state it leaves; undo and redo step back
+// and forth; a change after an undo drops the states ahead of it.
+
+export interface History {
+    /** Starts again from `state`, with nothing to undo or redo. */
+    readonly reset: (state: string) => void;
+    /** Records `state` after a change; the same state as now is no change. Answers whether it was recorded. */
+    readonly record: (state: string) => boolean;
+    /** The state before this one, or `null` when there is none. */
+    readonly undo: () => string | null;
+    /** The state after this one, or `null` when there is none. */
+    readonly redo: () => string | null;
+    readonly canUndo: () => boolean;
+    readonly canRedo: () => boolean;
+}
+
+/** A history keeping at most `limit` states, dropping the oldest first. */
+export const createHistory = (limit = 100): History => {
+    let states: string[] = [];
+    let at = -1;
+    return {
+        reset: (state) => {
+            states = [state];
+            at = 0;
+        },
+        record: (state) => {
+            if (states[at] === state) return false;
+            states = states.slice(0, at + 1);
+            states.push(state);
+            if (states.length > limit) states.shift();
+            at = states.length - 1;
+            return true;
+        },
+        undo: () => (at > 0 ? states[(at -= 1)]! : null),
+        redo: () => (at < states.length - 1 ? states[(at += 1)]! : null),
+        canUndo: () => at > 0,
+        canRedo: () => at < states.length - 1
+    };
+};

@@ -18,13 +18,17 @@ import {
     coverMerges,
     formatAddress,
     formatArea,
+    bookCards,
+    isSheetName,
     mergeArea,
     newCard,
-    readSavedCards,
+    newSheet,
+    readSavedBook,
     renameCard,
     resizeCard,
-    saveCards,
+    saveBook,
     setCellText,
+    sheetNameFree,
     sizeOverlaps,
     snapRect,
     SQUARE,
@@ -34,8 +38,11 @@ import {
     type CellAddress,
     type CellArea,
     type Guide,
-    type SavedCard
+    type SavedBook,
+    type Sheet
 } from './card-model';
+import { createHistory } from './card-history';
+import { showPopupMenu } from './menu-bar';
 
 export interface CardCanvasCallbacks {
     /** The cards changed: they are saved with the session. */
@@ -47,15 +54,18 @@ export interface CardCanvasCallbacks {
 export interface CardCanvas {
     /** Work every cell out again: the dictionary its formulas call changed. */
     readonly refresh: () => void;
-    readonly save: () => SavedCard[];
-    /** Cards saved with the session; none saved (a first visit) starts with one blank card. */
+    readonly save: () => SavedBook;
+    /** The workbook saved with the session; none saved (a first visit) starts with one sheet of one blank card. */
     readonly restore: (saved: unknown) => void;
     /** What the menus and the toolbar do, each on the selection. */
     readonly commands: CardCommands;
 }
 
 export interface CardCommands {
+    readonly undo: () => void;
+    readonly redo: () => void;
     readonly newCard: () => void;
+    readonly newSheet: () => void;
     readonly merge: () => void;
     readonly unmerge: () => void;
     readonly clearCells: () => void;
@@ -92,7 +102,11 @@ const ICONS = {
     newCard: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 8v8M8 12h8"/>',
     merge: '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M8 12h8M8 12l2-2M8 12l2 2M16 12l-2-2M16 12l-2 2"/>',
     unmerge: '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M12 5v14M10 12H6M6 12l2-2M6 12l2 2M14 12h4M18 12l-2-2M18 12l-2 2"/>',
-    deleteCard: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'
+    deleteCard: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+    add: '<path d="M12 5v14M5 12h14"/>',
+    undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
+    list: '<path d="M4 6h16M4 12h16M4 18h16"/>'
 } as const;
 
 /** A tool drawn as an icon, named for assistive technology and in its tooltip. */
@@ -113,14 +127,26 @@ export const createCardCanvas = (
     root: HTMLElement,
     callbacks: CardCanvasCallbacks
 ): CardCanvas => {
-    const { onChanged, runExclusive } = callbacks;
-    let cards: Card[] = [];
+    const { onChanged: saveSession, runExclusive } = callbacks;
+    // The workbook: its sheets in tab order, and the one shown.
+    let sheets: Sheet[] = [];
+    let active = 0;
+    const sheet = (): Sheet => sheets[active]!;
     let nextId = 0;
     const makeId = (): string => `card-${(nextId += 1)}`;
     let selection: Selection | null = null;
     // Each filled cell's value, by card id and address.
     let values = new Map<string, BookCellValue>();
     let generation = 0;
+    // Undo and redo: the workbook's sheets as saved, after each change.
+    const history = createHistory();
+    const snapshot = (): string => JSON.stringify(saveBook(sheets, 0).sheets);
+    /** A change: recorded for undo, then saved with the session. */
+    const onChanged = (): void => {
+        history.record(snapshot());
+        paintUndo();
+        saveSession();
+    };
 
     // ── The page: a toolbar, the formula bar, and the canvas ─────────────────
     // As a spreadsheet lays it out: a row of tools with the selected card's
@@ -130,6 +156,8 @@ export const createCardCanvas = (
     const toolbar = el('div', 'canvas-toolbar');
     toolbar.setAttribute('role', 'toolbar');
     toolbar.setAttribute('aria-label', 'Sheet tools');
+    const undoBtn = iconButton('Undo', 'Undo (Ctrl+Z)', ICONS.undo);
+    const redoBtn = iconButton('Redo', 'Redo (Ctrl+Y)', ICONS.redo);
     const newCardBtn = iconButton('New card', 'Add a card of grid paper', ICONS.newCard);
     const mergeBtn = iconButton('Merge', 'Merge the selected squares into one cell', ICONS.merge);
     const unmergeBtn = iconButton('Unmerge', 'Split the selected merged cells back into squares', ICONS.unmerge);
@@ -164,7 +192,7 @@ export const createCardCanvas = (
     message.setAttribute('aria-live', 'polite');
     const cardBar = el('div', 'canvas-card-bar');
     cardBar.append(field('Card', cardName), field('Rows', cardRows), field('Columns', cardColumns), deleteCardBtn);
-    toolbar.append(newCardBtn, el('span', 'canvas-toolbar-divider'), mergeBtn, unmergeBtn, el('span', 'canvas-toolbar-divider'), cardBar, message);
+    toolbar.append(undoBtn, redoBtn, el('span', 'canvas-toolbar-divider'), newCardBtn, el('span', 'canvas-toolbar-divider'), mergeBtn, unmergeBtn, el('span', 'canvas-toolbar-divider'), cardBar, message);
     const fx = el('span', 'canvas-fx', 'fx');
     fx.setAttribute('aria-hidden', 'true');
     formulaBar.append(nameBox, fx, formula);
@@ -173,11 +201,20 @@ export const createCardCanvas = (
     scroller.setAttribute('aria-label', 'Cards');
     const surface = el('div', 'canvas-surface');
     scroller.append(surface);
-    root.append(toolbar, formulaBar, scroller);
+    // The sheets' tabs, under the canvas: add a sheet, list them all, then
+    // a tab each; the shown sheet's tab opens its menu.
+    const tabBar = el('div', 'canvas-tabs');
+    const addSheetBtn = iconButton('Add sheet', 'Add a sheet', ICONS.add);
+    const sheetListBtn = iconButton('All sheets', 'List every sheet', ICONS.list);
+    const tabList = el('div', 'canvas-tab-list');
+    tabList.setAttribute('role', 'tablist');
+    tabList.setAttribute('aria-label', 'Sheets');
+    tabBar.append(addSheetBtn, sheetListBtn, tabList);
+    root.append(toolbar, formulaBar, scroller, tabBar);
 
     const say = (text: string): void => { message.textContent = text; };
 
-    const findCard = (id: string | undefined): Card | undefined => cards.find((card) => card.id === id);
+    const findCard = (id: string | undefined): Card | undefined => sheet().cards.find((card) => card.id === id);
     const selectedCard = (): Card | undefined => findCard(selection?.cardId);
     const selectedArea = (): CellArea | null => {
         const card = selectedCard();
@@ -192,9 +229,15 @@ export const createCardCanvas = (
 
     // ── Working the cells out ────────────────────────────────────────────────
     const recompute = (): void => {
+        // A refresh can come before the saved book is restored; there is
+        // nothing to work out until it is.
+        if (sheets.length === 0) return;
         const run = (generation += 1);
-        const book = toBook(cards);
-        const ids = cards.map((card) => card.id);
+        // Every sheet's cards are worked out together: a formula reads a
+        // card by its name from any sheet.
+        const all = bookCards(sheets);
+        const book = toBook(all);
+        const ids = all.map((card) => card.id);
         void runExclusive(async () => interpreter.evaluate_book(book))
             .then((results) => {
                 if (run !== generation) return;
@@ -267,7 +310,7 @@ export const createCardCanvas = (
     const sizeSurface = (): void => {
         let width = 0;
         let height = 0;
-        for (const card of cards) {
+        for (const card of sheet().cards) {
             const rect = cardRect(card);
             width = Math.max(width, rect.x + Math.max(rect.width, 240));
             height = Math.max(height, rect.y + Math.max(rect.height, 200));
@@ -313,7 +356,8 @@ export const createCardCanvas = (
     };
 
     const draw = (): void => {
-        surface.replaceChildren(...cards.map(cardElement), guidesLayer);
+        surface.replaceChildren(...sheet().cards.map(cardElement), guidesLayer);
+        paintTabs();
         sizeSurface();
         paintValues();
         paintCardBar();
@@ -336,7 +380,7 @@ export const createCardCanvas = (
         if (!card) return;
         const name = cardName.value.trim();
         if (name === card.name) return;
-        if (!renameCard(cards, card, name)) {
+        if (!renameCard(bookCards(sheets), card, name)) {
             say(`'${name}' cannot name a card: use one word with no . or :, not shaped like an address, and not the name of another card.`);
             cardName.value = card.name;
             return;
@@ -357,7 +401,7 @@ export const createCardCanvas = (
             return;
         }
         if (rows === card.rows && columns === card.columns) return;
-        if (sizeOverlaps(cards, card, rows, columns)) {
+        if (sizeOverlaps(sheet().cards, card, rows, columns)) {
             cardRows.value = String(card.rows);
             cardColumns.value = String(card.columns);
             say(`${card.name} cannot grow to ${rows} × ${columns}: it would lie over another card.`);
@@ -394,7 +438,7 @@ export const createCardCanvas = (
     const deleteCard = (): void => {
         const card = selectedCard();
         if (!card) return;
-        cards = cards.filter((other) => other !== card);
+        sheet().cards = sheet().cards.filter((other) => other !== card);
         selection = null;
         say(`Deleted ${card.name}; a formula that read it now says so.`);
         draw();
@@ -406,6 +450,8 @@ export const createCardCanvas = (
     const paintFormulaBar = (): void => {
         const card = selectedCard();
         const area = selectedArea();
+        // A phone shows the formula bar only while there is a cell to edit.
+        root.classList.toggle('has-selection', Boolean(card && area && selection));
         if (!card || !area || !selection) {
             nameBox.textContent = '';
             if (document.activeElement !== formula) formula.value = '';
@@ -624,7 +670,7 @@ export const createCardCanvas = (
      */
     const startMove = (card: Card, element: HTMLElement, startX: number, startY: number): ((move: PointerEvent | null) => void) => {
         const origin = { x: card.x, y: card.y };
-        const others = cards.filter((other) => other !== card).map(cardRect);
+        const others = sheet().cards.filter((other) => other !== card).map(cardRect);
         element.classList.add('is-moving');
         let placed = origin;
         let blocked = false;
@@ -660,11 +706,172 @@ export const createCardCanvas = (
         };
     };
 
+    // ── Undo and redo ────────────────────────────────────────────────────────
+    function paintUndo(): void {
+        undoBtn.disabled = !history.canUndo();
+        redoBtn.disabled = !history.canRedo();
+    }
+
+    /**
+     * Puts the workbook back as `state` holds it, showing the first sheet the
+     * step changed, so an undo is never out of sight.
+     */
+    const applyState = (state: string | null): void => {
+        if (state === null) return;
+        editor?.blur();
+        const before = saveBook(sheets, 0).sheets.map((each) => JSON.stringify(each));
+        const target = JSON.parse(state) as unknown[];
+        const changedAt = target.findIndex((each, index) => JSON.stringify(each) !== before[index]);
+        ({ sheets } = readSavedBook({ sheets: target, active: 0 }, makeId));
+        active = Math.min(changedAt === -1 ? active : changedAt, sheets.length - 1);
+        selection = null;
+        say('');
+        draw();
+        recompute();
+        paintUndo();
+        saveSession();
+    };
+    const undo = (): void => applyState(history.undo());
+    const redo = (): void => applyState(history.redo());
+    undoBtn.addEventListener('click', undo);
+    redoBtn.addEventListener('click', redo);
+    // Ctrl+Z and Ctrl+Y (Ctrl+Shift+Z too) anywhere on the Sheet but in a
+    // field, which keeps its own undo for the text being typed.
+    root.addEventListener('keydown', (event) => {
+        if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+        const target = event.target as HTMLElement;
+        if (target.closest('input, textarea, [contenteditable="true"]')) return;
+        const key = event.key.toLowerCase();
+        if (key === 'z' && !event.shiftKey) undo();
+        else if (key === 'y' || (key === 'z' && event.shiftKey)) redo();
+        else return;
+        event.preventDefault();
+    });
+
+    // ── Sheets and their tabs ────────────────────────────────────────────────
+    const showSheetAt = (index: number): void => {
+        if (index === active) return;
+        editor?.blur();
+        active = index;
+        selection = null;
+        say('');
+        draw();
+        scroller.scrollTo({ left: 0, top: 0 });
+        onChanged();
+    };
+
+    const addSheet = (): void => {
+        sheets.push(newSheet(sheets, makeId));
+        showSheetAt(sheets.length - 1);
+        changed();
+    };
+
+    const renameSheetAt = (index: number, tab: HTMLElement): void => {
+        const target = sheets[index];
+        const label = tab.querySelector('.canvas-tab-name');
+        if (!target || !label) return;
+        const input = el('input', 'canvas-tab-input');
+        input.value = target.name;
+        input.setAttribute('aria-label', 'Sheet name');
+        input.maxLength = 40;
+        label.replaceWith(input);
+        input.focus();
+        input.select();
+        let done = false;
+        const finish = (keep: boolean): void => {
+            if (done) return;
+            done = true;
+            const name = input.value.trim();
+            if (keep && name !== target.name) {
+                if (isSheetName(name) && sheetNameFree(sheets, target, name)) {
+                    target.name = name;
+                    say('');
+                    onChanged();
+                } else {
+                    say(`'${name}' cannot name a sheet: use 1 to 40 characters that no other sheet's name has.`);
+                }
+            }
+            paintTabs();
+        };
+        input.addEventListener('keydown', (event) => {
+            event.stopPropagation();
+            if (event.key === 'Enter') finish(true);
+            else if (event.key === 'Escape') finish(false);
+        });
+        input.addEventListener('blur', () => finish(true));
+        input.addEventListener('click', (event) => event.stopPropagation());
+    };
+
+    const deleteSheet = (): void => {
+        if (sheets.length < 2) return;
+        const gone = sheet();
+        const count = gone.cards.length;
+        if (count > 0 && !window.confirm(`Delete ${gone.name} and its ${count} card${count === 1 ? '' : 's'}? A formula that reads them will say so.`)) return;
+        sheets.splice(active, 1);
+        active = Math.min(active, sheets.length - 1);
+        selection = null;
+        say(`Deleted ${gone.name}.`);
+        draw();
+        changed();
+    };
+
+    const openSheetMenu = (tab: HTMLElement): void => {
+        showPopupMenu(tab, 'Sheet', [
+            { label: 'Rename', run: () => renameSheetAt(active, tab) },
+            ...(sheets.length > 1 ? [{ label: 'Delete', run: deleteSheet }] : [])
+        ]);
+    };
+
+    function paintTabs(): void {
+        tabList.replaceChildren(...sheets.map((each, index) => {
+            const tab = el('button', 'canvas-tab');
+            tab.type = 'button';
+            tab.setAttribute('role', 'tab');
+            tab.setAttribute('aria-selected', String(index === active));
+            tab.append(el('span', 'canvas-tab-name', each.name));
+            if (index === active) {
+                const caret = el('span', 'canvas-tab-caret', '▾');
+                caret.setAttribute('aria-hidden', 'true');
+                tab.append(caret);
+                caret.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    openSheetMenu(tab);
+                });
+                tab.title = 'Double-click to rename; ▾ opens the sheet\'s menu';
+            }
+            tab.addEventListener('click', () => showSheetAt(index));
+            tab.addEventListener('keydown', (event) => {
+                if (index === active && (event.key === 'Enter' || event.key === ' ')) {
+                    event.preventDefault();
+                    openSheetMenu(tab);
+                }
+            });
+            tab.addEventListener('dblclick', () => {
+                if (index === active) renameSheetAt(index, tab);
+            });
+            tab.addEventListener('contextmenu', (event) => {
+                event.preventDefault();
+                showSheetAt(index);
+                const shown = tabList.children[index];
+                if (shown instanceof HTMLElement) openSheetMenu(shown);
+            });
+            return tab;
+        }));
+    }
+
+    addSheetBtn.addEventListener('click', addSheet);
+    sheetListBtn.addEventListener('click', () => {
+        showPopupMenu(sheetListBtn, 'All sheets', sheets.map((each, index) => ({
+            label: index === active ? `${each.name} ✓` : each.name,
+            run: () => showSheetAt(index)
+        })));
+    });
+
     // ── The toolbar ──────────────────────────────────────────────────────────
     const addCard = (): void => {
         say('');
-        const card = newCard(cards, makeId());
-        cards.push(card);
+        const card = newCard(sheet().cards, makeId(), bookCards(sheets));
+        sheet().cards.push(card);
         selection = { cardId: card.id, anchor: { column: 0, row: 0 }, focus: { column: 0, row: 0 } };
         draw();
         changed();
@@ -699,14 +906,15 @@ export const createCardCanvas = (
 
     return {
         refresh: () => recompute(),
-        save: () => saveCards(cards),
+        save: () => saveBook(sheets, active),
         restore: (saved) => {
-            cards = readSavedCards(saved, makeId);
-            if (cards.length === 0) cards.push(newCard([], makeId()));
+            ({ sheets, active } = readSavedBook(saved, makeId));
+            history.reset(snapshot());
+            paintUndo();
             selection = null;
             draw();
             recompute();
         },
-        commands: { newCard: addCard, merge, unmerge, clearCells: clearSelected, deleteCard }
+        commands: { undo, redo, newCard: addCard, newSheet: addSheet, merge, unmerge, clearCells: clearSelected, deleteCard }
     };
 };

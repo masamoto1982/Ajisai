@@ -29,7 +29,7 @@ export const readInterpreterStateSnapshot = (
         userWords: result.userWords as InterpreterStateSnapshot['userWords'],
         activeDictionarySheet: result.activeDictionarySheet,
         // Passed on as stored; the GUI checks it where it reads it.
-        cards: result.cards
+        book: result.book ?? result.cards
     };
 };
 
