@@ -1609,8 +1609,7 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
 
 /* A card: its grid, and an edge just outside it that takes the card to move
    it. Nothing else is drawn on a card, so cards joined edge to edge read as
-   one sheet. A grid lies over every edge, so where two cards meet a press on
-   a square is a press on that square. */
+   one sheet. */
 .card {
     position: absolute;
     background: var(--color-white);
@@ -1618,12 +1617,9 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     font-family: var(--font-stack-mono);
     font-size: var(--text-xs);
 
-    &.is-active {
-        box-shadow: 0 0 0 1px var(--color-non-dependency);
-    }
-
     &.is-moving {
         z-index: 5;
+        cursor: grabbing;
         box-shadow: 0 0 0 1px var(--color-border), var(--shadow-popover);
     }
 
@@ -1631,20 +1627,6 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     &.is-moving.is-blocked {
         opacity: 0.6;
         box-shadow: 0 0 0 2px var(--color-output-error), var(--shadow-popover);
-    }
-}
-
-.card-edge {
-    position: absolute;
-    inset: -6px;
-    z-index: 0;
-    cursor: move;
-    touch-action: none;
-
-    .card:hover > &,
-    .card.is-moving > & {
-        outline: 1px dashed var(--color-border);
-        outline-offset: -3px;
     }
 }
 
@@ -1666,7 +1648,9 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     border-right: 1px solid var(--color-medium);
     border-bottom: 1px solid var(--color-medium);
     overflow: hidden;
-    cursor: cell;
+    z-index: 1;
+    cursor: default;
+    touch-action: none;
     color: var(--color-text);
 
     &.is-merged {
@@ -1708,12 +1692,11 @@ body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) 
     }
 }
 
+/* The selected cells take the header's 移ろい gradient (.utsuroi), under
+   their text, in place of an outline. */
 .card-selection {
     pointer-events: none;
-    outline: 2px solid var(--color-non-dependency);
-    outline-offset: -1px;
-    background: oklch(52.5% 0.135 161.2 / 0.08);
-    z-index: 1;
+    z-index: 0;
 }
 
 .card-cell-editor {
