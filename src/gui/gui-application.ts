@@ -477,7 +477,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             updateDisplays: updateAllDisplays,
             showInfo,
             readActiveDictionarySheet: () => sheetSelect.value,
-            readSheetView: () => ({ cards: canvas?.save() ?? [] }),
+            readSheetView: () => ({ book: canvas?.save() ?? null }),
             runExclusive: (task) => executionController.runExclusive(task)
         });
         await persistence.init();
@@ -533,7 +533,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                     { label: 'Delete card', run: commands.deleteCard }
                 ]
             },
-            { label: 'Insert', entries: [{ label: 'Card', run: commands.newCard }] },
+            { label: 'Insert', entries: [{ label: 'Card', run: commands.newCard }, { label: 'Sheet', run: commands.newSheet }] },
             {
                 label: 'Format',
                 entries: [
@@ -643,7 +643,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         }
         // The Sheet is the page the Playground opens on, every time: a first
         // visit opens it on one blank card.
-        canvas.restore(restored.sheetView?.cards);
+        canvas.restore(restored.sheetView?.book);
         showSheet(true);
 
         // Appended, not written over: restoring the session above may already

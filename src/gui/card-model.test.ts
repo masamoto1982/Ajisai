@@ -3,21 +3,27 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+    bookCards,
     cellAreas,
     columnName,
     coverMerges,
     formatAddress,
     formatArea,
     isCardName,
+    isSheetName,
     mergeArea,
     newCard,
+    newSheet,
     parseAddress,
+    readSavedBook,
     readSavedCards,
     renameCard,
     renameReferences,
     resizeCard,
+    saveBook,
     saveCards,
     setCellText,
+    sheetNameFree,
     sizeOverlaps,
     snapRect,
     SQUARE,
@@ -160,5 +166,51 @@ describe('saving cards', () => {
         expect(JSON.parse(toBook([card]))).toEqual([
             { name: card.name, rows: 5, columns: 5, cells: [{ address: 'B2', text: 'A1 2 MUL' }] }
         ]);
+    });
+});
+
+describe('sheets', () => {
+    it('names sheets apart and keeps card names unique across the workbook', () => {
+        const first = newSheet([], makeId);
+        const second = newSheet([first], makeId);
+        expect([first.name, second.name]).toEqual(['Sheet1', 'Sheet2']);
+        expect(bookCards([first, second]).map((card) => card.name)).toEqual(['card1', 'card2']);
+        // A card added to one sheet is named apart from every sheet's cards,
+        // and placed among its own sheet's only.
+        const third = newCard(second.cards, makeId(), bookCards([first, second]));
+        expect(third.name).toBe('card3');
+        for (const name of ['Sheet1', '売上', 'Q1 2026']) expect(isSheetName(name)).toBe(true);
+        for (const name of ['', ' a', 'a ', 'x'.repeat(41), 'a\nb']) expect(isSheetName(name)).toBe(false);
+        expect(sheetNameFree([first, second], first, 'sheet2')).toBe(false);
+        expect(sheetNameFree([first, second], first, 'Sheet1')).toBe(true);
+    });
+
+    it('saves a workbook and reads it back, and reads old saves as one sheet', () => {
+        const first = newSheet([], makeId);
+        const second = newSheet([first], makeId);
+        second.name = '計算';
+        setCellText(second.cards[0]!, { column: 0, row: 0 }, 'card1.A1 2 MUL');
+        const saved = saveBook([first, second], 1);
+        const read = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId);
+        expect(read.active).toBe(1);
+        expect(saveBook(read.sheets, read.active)).toEqual(saved);
+        // Before sheets, a session saved a bare list of cards.
+        const old = readSavedBook([{ name: 'calc', rows: 2, columns: 2 }], makeId);
+        expect(old.sheets.map((sheet) => [sheet.name, sheet.cards.map((card) => card.name)])).toEqual([['Sheet1', ['calc']]]);
+        // A duplicate sheet name, and a card name another sheet already has, are dropped.
+        const messy = readSavedBook({
+            sheets: [
+                { name: 'A', cards: [{ name: 'x' }] },
+                { name: 'a', cards: [{ name: 'y' }] },
+                { name: 'B', cards: [{ name: 'X' }, { name: 'z' }] }
+            ],
+            active: 7
+        }, makeId);
+        expect(messy.sheets.map((sheet) => [sheet.name, sheet.cards.map((card) => card.name)])).toEqual([['A', ['x']], ['B', ['z']]]);
+        expect(messy.active).toBe(1);
+        for (const value of [null, {}, 'x', { sheets: [] }]) {
+            const fresh = readSavedBook(value, makeId);
+            expect(fresh.sheets.map((sheet) => [sheet.name, sheet.cards.length])).toEqual([['Sheet1', 1]]);
+        }
     });
 });

@@ -347,9 +347,13 @@ export const freshCardPlace = (cards: readonly Card[]): { x: number; y: number }
     return { x: right + SQUARE, y: top };
 };
 
-export const newCard = (cards: readonly Card[], id: string): Card => ({
+/**
+ * A new card, placed among `cards` (the cards of its sheet) and named apart
+ * from `named` (every card of the workbook, which `cards` are by default).
+ */
+export const newCard = (cards: readonly Card[], id: string, named: readonly Card[] = cards): Card => ({
     id,
-    name: freshCardName(cards),
+    name: freshCardName(named),
     ...freshCardPlace(cards),
     ...DEFAULT_CARD,
     merges: [],
@@ -385,18 +389,19 @@ const finite = (value: unknown, fallback: number): number =>
 
 /**
  * Saved cards read back as untrusted: a card keeps what is well formed (a
- * name no other card has, a size, merges that fit and meet no other, cells
- * inside it, a place on the grid over no other card) and anything else is
- * dropped or, for a place, put right.
+ * name no other card has, here or among `taken`, a size, merges that fit and
+ * meet no other, cells inside it, a place on the grid over no other card) and
+ * anything else is dropped or, for a place, put right.
  */
-export const readSavedCards = (value: unknown, makeId: () => string): Card[] => {
+export const readSavedCards = (value: unknown, makeId: () => string, taken: readonly Card[] = []): Card[] => {
     if (!Array.isArray(value)) return [];
     const cards: Card[] = [];
     for (const item of value as unknown[]) {
         if (item === null || typeof item !== 'object') continue;
         const saved = item as Record<string, unknown>;
         const name = typeof saved.name === 'string' ? saved.name : '';
-        if (!isCardName(name) || cards.some((card) => card.name.toUpperCase() === name.toUpperCase())) continue;
+        const named = (card: Card): boolean => card.name.toUpperCase() === name.toUpperCase();
+        if (!isCardName(name) || cards.some(named) || taken.some(named)) continue;
         const card: Card = {
             id: makeId(),
             name,
@@ -428,6 +433,84 @@ export const readSavedCards = (value: unknown, makeId: () => string): Card[] => 
         cards.push(card);
     }
     return cards;
+};
+
+// ── Sheets ──────────────────────────────────────────────────────────────────
+
+/**
+ * A sheet of the workbook: a canvas of its own, shown on its tab. Card names
+ * are unique across the workbook, so a reference names a card the same way
+ * from any sheet.
+ */
+export interface Sheet {
+    readonly id: string;
+    name: string;
+    cards: Card[];
+}
+
+export const MAX_SHEET_NAME = 40;
+
+/** Whether `name` can name a sheet: some text, at most 40 characters, with no line break or space at either end. */
+export const isSheetName = (name: string): boolean =>
+    name.length > 0 && name.length <= MAX_SHEET_NAME && name.trim() === name && !/\p{Cc}/u.test(name);
+
+/** Whether `sheet` (or a new sheet, for `null`) may take `name`: no other sheet has it, ignoring case. */
+export const sheetNameFree = (sheets: readonly Sheet[], sheet: Sheet | null, name: string): boolean =>
+    !sheets.some((other) => other !== sheet && other.name.toUpperCase() === name.toUpperCase());
+
+/** The first `Sheet1`, `Sheet2`, ... that no sheet is named. */
+export const freshSheetName = (sheets: readonly Sheet[]): string => {
+    for (let n = 1; ; n += 1) {
+        const name = `Sheet${n}`;
+        if (sheetNameFree(sheets, null, name)) return name;
+    }
+};
+
+/** Every card of the workbook, sheet by sheet. */
+export const bookCards = (sheets: readonly Sheet[]): Card[] => sheets.flatMap((sheet) => sheet.cards);
+
+/** A new sheet, holding one new card named apart from every card of the workbook. */
+export const newSheet = (sheets: readonly Sheet[], makeId: () => string): Sheet => ({
+    id: makeId(),
+    name: freshSheetName(sheets),
+    cards: [newCard([], makeId(), bookCards(sheets))]
+});
+
+/** The workbook as the session saves it: its sheets in tab order, and the one shown. */
+export interface SavedBook {
+    readonly sheets: readonly { readonly name: string; readonly cards: readonly SavedCard[] }[];
+    readonly active: number;
+}
+
+export const saveBook = (sheets: readonly Sheet[], active: number): SavedBook => ({
+    sheets: sheets.map((sheet) => ({ name: sheet.name, cards: saveCards(sheet.cards) })),
+    active
+});
+
+/**
+ * A saved workbook read back as untrusted: a sheet keeps a well-formed name
+ * no other sheet has, and its cards as `readSavedCards` keeps them, named
+ * apart from every card before them. A bare list of cards, as sessions saved
+ * before there were sheets, is one sheet. A workbook with no sheet left
+ * starts with one, holding one blank card.
+ */
+export const readSavedBook = (value: unknown, makeId: () => string): { sheets: Sheet[]; active: number } => {
+    const sheets: Sheet[] = [];
+    let active = 0;
+    if (Array.isArray(value)) {
+        sheets.push({ id: makeId(), name: 'Sheet1', cards: readSavedCards(value, makeId) });
+    } else if (value !== null && typeof value === 'object') {
+        const saved = value as Record<string, unknown>;
+        for (const item of Array.isArray(saved.sheets) ? saved.sheets as unknown[] : []) {
+            if (item === null || typeof item !== 'object') continue;
+            const name = (item as Record<string, unknown>).name;
+            if (typeof name !== 'string' || !isSheetName(name) || !sheetNameFree(sheets, null, name)) continue;
+            sheets.push({ id: makeId(), name, cards: readSavedCards((item as Record<string, unknown>).cards, makeId, bookCards(sheets)) });
+        }
+        if (typeof saved.active === 'number' && Number.isInteger(saved.active)) active = saved.active;
+    }
+    if (sheets.length === 0) sheets.push(newSheet([], makeId));
+    return { sheets, active: Math.min(Math.max(0, active), sheets.length - 1) };
 };
 
 /** The cards as `evaluate_book` reads them. */

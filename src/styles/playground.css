@@ -1677,6 +1677,70 @@ body:not([data-page="sheet"]) .menu-bar {
     width: 4.5rem;
 }
 
+/* The sheets' tabs, under the canvas, as a spreadsheet's: add, list, then
+   one tab per sheet, the shown one raised. */
+.canvas-tabs {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    min-width: 0;
+}
+
+.canvas-tab-list {
+    display: flex;
+    gap: 0.15rem;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.canvas-tab {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.8rem;
+    border: 0;
+    border-radius: var(--radius-main);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+
+    &:hover {
+        background: oklch(0% 0 0 / 0.05);
+    }
+
+    &[aria-selected="true"] {
+        background: var(--color-medium);
+        font-weight: var(--weight-bold);
+    }
+}
+
+.canvas-tab-caret {
+    padding-inline: 0.15rem;
+    border-radius: var(--radius-main);
+
+    &:hover {
+        background: oklch(0% 0 0 / 0.08);
+    }
+}
+
+.canvas-tab-input {
+    width: 9rem;
+    padding: 0 0.25rem;
+    border: var(--border-main);
+    border-radius: var(--radius-main);
+    background: var(--color-white);
+    color: var(--color-text);
+    font: inherit;
+
+    @media (width <= 768px) {
+        font-size: 1rem;
+    }
+}
+
 .canvas-message {
     flex: 1 1 12rem;
     min-height: 1.2em;
