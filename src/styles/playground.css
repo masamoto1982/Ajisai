@@ -1690,15 +1690,9 @@ body:not([data-page="sheet"]) .menu-bar {
     overflow: auto;
     border: var(--border-main);
     border-radius: var(--radius-panel);
-    /* The canvas is ruled in the cards' own squares, all the way across and
-       scrolling with the cards: a card comes to rest on these lines, so
-       every card's squares line up with every other's. */
-    background-color: var(--color-light);
-    background-image:
-        linear-gradient(to right, var(--color-medium) 1px, transparent 1px),
-        linear-gradient(to bottom, var(--color-medium) 1px, transparent 1px);
-    background-size: 28px 28px;
-    background-attachment: local;
+    /* The canvas is plain: a card still comes to rest on an unseen grid of
+       the cards' own squares, so every card's squares line up. */
+    background: var(--color-light);
     scrollbar-width: thin;
 
     &:focus-visible {
@@ -1735,7 +1729,10 @@ body:not([data-page="sheet"]) .menu-bar {
    one sheet. */
 .card {
     position: absolute;
-    background: var(--color-white);
+
+    &:not(.utsuroi) {
+        background: var(--color-white);
+    }
     box-shadow: 0 0 0 1px var(--color-border);
     font-family: var(--font-stack-mono);
     font-size: var(--text-xs);
@@ -1813,13 +1810,19 @@ body:not([data-page="sheet"]) .menu-bar {
         overflow: visible;
         background: var(--color-white);
     }
+
+    /* On the selected card's gradient, spilled text lies on the gradient too. */
+    .card.utsuroi .spills > & {
+        background: transparent;
+    }
 }
 
-/* The selected cells take the header's 移ろい gradient (.utsuroi), under
-   their text, in place of an outline. */
+/* The selected card takes the header's 移ろい gradient (.utsuroi); its
+   selected cells stand out of it as plain paper, under their text. */
 .card-selection {
     pointer-events: none;
     z-index: 0;
+    background: var(--color-white);
 }
 
 .card-cell-editor {

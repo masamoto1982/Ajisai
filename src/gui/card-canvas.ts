@@ -294,7 +294,7 @@ export const createCardCanvas = (
         }
         const area = selection?.cardId === card.id ? selectedArea() : null;
         if (area) {
-            const mark = el('div', 'card-selection utsuroi');
+            const mark = el('div', 'card-selection');
             mark.style.gridArea = gridArea(area);
             grid.append(mark);
         }
@@ -306,6 +306,8 @@ export const createCardCanvas = (
         element.dataset.card = card.id;
         element.style.left = `${card.x}px`;
         element.style.top = `${card.y}px`;
+        // The selected card takes the header's moving gradient.
+        if (selection?.cardId === card.id) element.classList.add('utsuroi', 'is-active');
         element.append(frontOf(card));
         return element;
     };
