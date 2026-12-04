@@ -11,6 +11,7 @@
 import type { AjisaiInterpreter, BookCellValue } from '../wasm-interpreter-types';
 import {
     alignCards,
+    arrangeApart,
     areaBetween,
     areaContains,
     cardRect,
@@ -27,12 +28,13 @@ import {
     newSheet,
     readSavedBook,
     rectHolds,
+    rectsOverlap,
     renameCard,
     resizeCard,
-    restackCards,
     saveBook,
     setCellText,
     sheetNameFree,
+    sizeOverlaps,
     snapRect,
     SQUARE,
     toBook,
@@ -41,7 +43,6 @@ import {
     type Card,
     type CellAddress,
     type CellArea,
-    type Restack,
     type SavedBook,
     type Sheet
 } from './card-model';
@@ -78,8 +79,6 @@ export interface CardCommands {
     readonly align: (how: Alignment) => void;
     /** Space the chosen cards evenly. */
     readonly distribute: (axis: 'horizontal' | 'vertical') => void;
-    /** Move the chosen cards in the sheet's front-to-back order. */
-    readonly restack: (how: Restack) => void;
 }
 
 interface Selection {
@@ -230,7 +229,7 @@ export const createCardCanvas = (
     const findCard = (id: string | undefined): Card | undefined => sheet().cards.find((card) => card.id === id);
     const selectedCard = (): Card | undefined =>
         findCard(selection?.cardId ?? (picked.size === 1 ? [...picked][0] : undefined));
-    /** The cards a card command acts on: those chosen whole, else the selected cell's, in front-to-back order. */
+    /** The cards a card command acts on: those chosen whole, else the selected cell's, in the sheet's order. */
     const chosenCards = (): Card[] => {
         if (picked.size === 0) {
             const card = selectedCard();
@@ -357,9 +356,19 @@ export const createCardCanvas = (
         element.dataset.card = card.id;
         element.style.left = `${card.x}px`;
         element.style.top = `${card.y}px`;
-        // A selected card takes the header's moving gradient.
-        if (selection?.cardId === card.id || picked.has(card.id)) element.classList.add('utsuroi', 'is-active');
         element.append(frontOf(card));
+        // A selected card is marked outside its edge, never inside: a ring of
+        // the header's moving gradient and handles at its corners and edge
+        // midpoints, so its cells keep their own colours.
+        if (selection?.cardId === card.id || picked.has(card.id)) {
+            element.classList.add('is-active');
+            element.append(el('div', 'card-ring'));
+            for (const at of ['nw', 'n', 'ne', 'w', 'e', 'sw', 's', 'se']) {
+                const handle = el('div', 'card-handle');
+                handle.dataset.at = at;
+                element.append(handle);
+            }
+        }
         return element;
     };
 
@@ -409,6 +418,12 @@ export const createCardCanvas = (
             return;
         }
         if (rows === card.rows && columns === card.columns) return;
+        if (sizeOverlaps(sheet().cards, card, rows, columns)) {
+            cardRows.value = String(card.rows);
+            cardColumns.value = String(card.columns);
+            say(`${card.name} cannot grow to ${rows} × ${columns}: it would lie over another card.`);
+            return;
+        }
         say('');
         resizeCard(card, rows, columns);
         if (selection && (selection.anchor.row >= card.rows || selection.anchor.column >= card.columns
@@ -785,7 +800,9 @@ export const createCardCanvas = (
      * Starts moving `cards` together, `lead` taken at (`startX`, `startY`):
      * the answer follows the pointer with each move it is given and puts the
      * cards down when given `null`. The lead comes to rest on the grid, and
-     * the rest keep their places beside it.
+     * the rest keep their places beside it. Cards never lie over one
+     * another: over another card they are marked, and let go there they go
+     * back where they were.
      */
     const startMove = (cards: readonly Card[], lead: Card, startX: number, startY: number): ((move: PointerEvent | null) => void) => {
         const origins = cards.map((card) => ({ x: card.x, y: card.y }));
@@ -793,19 +810,35 @@ export const createCardCanvas = (
         for (const element of elements) element?.classList.add('is-moving');
         // No card goes past the canvas's top or left edge.
         const least = { x: Math.min(...origins.map((o) => o.x)), y: Math.min(...origins.map((o) => o.y)) };
+        const others = sheet().cards.filter((other) => !cards.includes(other)).map(cardRect);
         let shift = { x: 0, y: 0 };
+        let blocked = false;
         return (move: PointerEvent | null): void => {
             if (move) {
                 const at = snapRect({ ...cardRect(lead), x: lead.x + move.clientX - startX, y: lead.y + move.clientY - startY });
                 shift = { x: Math.max(at.x - lead.x, -least.x), y: Math.max(at.y - lead.y, -least.y) };
+                blocked = cards.some((card) => {
+                    const rect = { ...cardRect(card), x: card.x + shift.x, y: card.y + shift.y };
+                    return others.some((other) => rectsOverlap(rect, other));
+                });
                 elements.forEach((element, index) => {
                     if (!element) return;
                     element.style.left = `${origins[index]!.x + shift.x}px`;
                     element.style.top = `${origins[index]!.y + shift.y}px`;
+                    element.classList.toggle('is-blocked', blocked);
                 });
                 return;
             }
-            for (const element of elements) element?.classList.remove('is-moving');
+            for (const element of elements) element?.classList.remove('is-moving', 'is-blocked');
+            if (blocked) {
+                elements.forEach((element, index) => {
+                    if (!element) return;
+                    element.style.left = `${origins[index]!.x}px`;
+                    element.style.top = `${origins[index]!.y}px`;
+                });
+                say('Cards cannot overlap: drop a card where it lies over no other.');
+                return;
+            }
             say('');
             if (shift.x === 0 && shift.y === 0) return;
             cards.forEach((card, index) => {
@@ -818,8 +851,14 @@ export const createCardCanvas = (
     };
 
     // ── Arranging cards ──────────────────────────────────────────────────────
-    const arranged = (moved: boolean): void => {
-        if (!moved) return;
+    /** Keeps an arrangement only if it leaves every card clear of every other. */
+    const arranged = (cards: readonly Card[], arrange: () => boolean): void => {
+        const outcome = arrangeApart(sheet().cards, arrange);
+        if (outcome === 'overlap') {
+            say(`The ${cards.length} cards cannot be arranged so: some would lie over another card.`);
+            return;
+        }
+        if (outcome === 'unchanged') return;
         say('');
         draw();
         onChanged();
@@ -830,7 +869,7 @@ export const createCardCanvas = (
             say('Choose two or more cards to align: drag a box around them on the empty canvas, or Ctrl+click each.');
             return;
         }
-        arranged(alignCards(cards, how));
+        arranged(cards, () => alignCards(cards, how));
     };
     const distribute = (axis: 'horizontal' | 'vertical'): void => {
         const cards = chosenCards();
@@ -838,19 +877,9 @@ export const createCardCanvas = (
             say('Choose three or more cards to space evenly: drag a box around them on the empty canvas, or Ctrl+click each.');
             return;
         }
-        arranged(distributeCards(cards, axis));
+        arranged(cards, () => distributeCards(cards, axis));
     };
-    const restack = (how: Restack): void => {
-        const cards = chosenCards();
-        if (cards.length === 0) return;
-        const before = sheet().cards;
-        const after = restackCards(before, new Set(cards.map((card) => card.id)), how);
-        if (after.every((card, index) => card === before[index])) return;
-        sheet().cards = after;
-        arranged(true);
-    };
-
-    /** The right-click menu: align, space evenly, front and back, delete, as far as the chosen cards allow. */
+    /** The right-click menu: align, space evenly, delete, as far as the chosen cards allow. */
     const openArrangeMenu = (at: { x: number; y: number }): void => {
         const count = chosenCards().length;
         if (count === 0) return;
@@ -874,14 +903,7 @@ export const createCardCanvas = (
                 'separator'
             );
         }
-        entries.push(
-            { label: 'Bring to front', run: () => restack('front') },
-            { label: 'Bring forward', run: () => restack('forward') },
-            { label: 'Send backward', run: () => restack('backward') },
-            { label: 'Send to back', run: () => restack('back') },
-            'separator',
-            { label: count === 1 ? 'Delete card' : `Delete ${count} cards`, run: deleteCard }
-        );
+        entries.push({ label: count === 1 ? 'Delete card' : `Delete ${count} cards`, run: deleteCard });
         showPopupMenu(at, 'Arrange', entries);
     };
 
@@ -1097,6 +1119,6 @@ export const createCardCanvas = (
             draw();
             recompute();
         },
-        commands: { undo, redo, newCard: addCard, newSheet: addSheet, merge, unmerge, clearCells: clearSelected, deleteCard, align, distribute, restack }
+        commands: { undo, redo, newCard: addCard, newSheet: addSheet, merge, unmerge, clearCells: clearSelected, deleteCard, align, distribute }
     };
 };

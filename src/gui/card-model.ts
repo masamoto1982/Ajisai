@@ -276,6 +276,25 @@ export const cardRect = (card: Card): Rect => ({
     height: card.rows * SQUARE
 });
 
+/** Whether two rectangles share any area; rectangles that only touch do not. */
+export const rectsOverlap = (a: Rect, b: Rect): boolean =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** Whether any two of `cards` lie over one another. */
+export const cardsOverlap = (cards: readonly Card[]): boolean =>
+    cards.some((card, index) => cards.slice(index + 1).some((other) => rectsOverlap(cardRect(card), cardRect(other))));
+
+/** Whether `card` at `rows` × `columns` would lie over another of `cards`. */
+export const sizeOverlaps = (cards: readonly Card[], card: Card, rows: number, columns: number): boolean => {
+    const grown: Rect = {
+        x: card.x,
+        y: card.y,
+        width: Math.min(Math.max(1, Math.floor(columns)), MAX_COLUMNS) * SQUARE,
+        height: Math.min(Math.max(1, Math.floor(rows)), MAX_ROWS) * SQUARE
+    };
+    return cards.some((other) => other !== card && rectsOverlap(grown, cardRect(other)));
+};
+
 /** Whether `outer` holds all of `inner`, edges included. */
 export const rectHolds = (outer: Rect, inner: Rect): boolean =>
     inner.x >= outer.x && inner.y >= outer.y
@@ -287,8 +306,8 @@ export const snapToGrid = (at: number): number => Math.max(0, Math.round(at / SQ
 /**
  * Where a card dragged to `moving` comes to rest: on the nearest point of the
  * grid, so its squares line up with every other card's and cards brought
- * side by side join edge to edge. Cards may lie over one another, as shapes
- * do in a drawing program; the sheet's order says which is in front.
+ * side by side join edge to edge. Cards never lie over one another: the
+ * canvas refuses a place where one would (see `cardsOverlap`).
  */
 export const snapRect = (moving: Rect): { x: number; y: number } => ({ x: snapToGrid(moving.x), y: snapToGrid(moving.y) });
 
@@ -350,29 +369,18 @@ export const distributeCards = (cards: readonly Card[], axis: 'horizontal' | 've
     return moved;
 };
 
-/** A change of a card's place in the sheet's front-to-back order. */
-export type Restack = 'front' | 'forward' | 'backward' | 'back';
-
 /**
- * The sheet's cards in their new back-to-front order once the cards whose
- * ids are in `chosen` go to the front, one step forward, one step back, or
- * to the back; the chosen keep their order among themselves.
+ * Runs `arrange` (an alignment or a spacing of some of `cards`, the cards of
+ * one sheet) and keeps what it did only if no two cards then lie over one
+ * another; otherwise every card goes back where it was. Answers whether
+ * cards moved, stayed, or could not move without overlapping.
  */
-export const restackCards = (cards: readonly Card[], chosen: ReadonlySet<string>, how: Restack): Card[] => {
-    const isChosen = (card: Card): boolean => chosen.has(card.id);
-    if (how === 'front') return [...cards.filter((card) => !isChosen(card)), ...cards.filter(isChosen)];
-    if (how === 'back') return [...cards.filter(isChosen), ...cards.filter((card) => !isChosen(card))];
-    const order = [...cards];
-    if (how === 'forward') {
-        for (let i = order.length - 2; i >= 0; i -= 1) {
-            if (isChosen(order[i]!) && !isChosen(order[i + 1]!)) [order[i], order[i + 1]] = [order[i + 1]!, order[i]!];
-        }
-    } else {
-        for (let i = 1; i < order.length; i += 1) {
-            if (isChosen(order[i]!) && !isChosen(order[i - 1]!)) [order[i], order[i - 1]] = [order[i - 1]!, order[i]!];
-        }
-    }
-    return order;
+export const arrangeApart = (cards: readonly Card[], arrange: () => boolean): 'moved' | 'unchanged' | 'overlap' => {
+    const before = cards.map((card) => ({ x: card.x, y: card.y }));
+    if (!arrange()) return 'unchanged';
+    if (!cardsOverlap(cards)) return 'moved';
+    cards.forEach((card, index) => Object.assign(card, before[index]));
+    return 'overlap';
 };
 
 /** Where a new card goes: right of every card, level with the highest. */
@@ -464,6 +472,8 @@ export const readSavedCards = (value: unknown, makeId: () => string, taken: read
             const text = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).text : undefined;
             if (typeof text === 'string') setCellText(card, at, text);
         }
+        // A card saved over another goes where a new card would.
+        if (cards.some((other) => rectsOverlap(cardRect(card), cardRect(other)))) Object.assign(card, freshCardPlace(cards));
         cards.push(card);
     }
     return cards;

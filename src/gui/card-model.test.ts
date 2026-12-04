@@ -1,9 +1,12 @@
 // The Sheet's cards: grid paper merged freely, named, placed anywhere, and
-// placed on the canvas grid, arranged as shapes are in a drawing program.
+// placed on the canvas grid, never over one another, and arranged as shapes
+// are in a drawing program.
 
 import { describe, expect, it } from 'vitest';
 import {
     alignCards,
+    arrangeApart,
+    cardsOverlap,
     bookCards,
     distributeCards,
     cellAreas,
@@ -22,11 +25,11 @@ import {
     renameCard,
     renameReferences,
     resizeCard,
-    restackCards,
     saveBook,
     saveCards,
     setCellText,
     sheetNameFree,
+    sizeOverlaps,
     snapRect,
     SQUARE,
     toBook,
@@ -122,6 +125,16 @@ describe('placing cards', () => {
         expect(snapRect({ x: 245, y: 118, width: 56, height: 56 })).toEqual({ x: 252, y: 112 });
         expect(snapRect({ x: -40, y: 13, width: 56, height: 56 })).toEqual({ x: 0, y: 0 });
     });
+
+    it('tells a place or a size that lies over another card', () => {
+        const first = blank([], 2, 2);
+        const second = newCard([first], makeId());
+        expect(cardsOverlap([first, second])).toBe(false);
+        expect(sizeOverlaps([first, second], first, 2, 3)).toBe(false);
+        expect(sizeOverlaps([first, second], first, 2, 4)).toBe(true);
+        second.x -= 2 * SQUARE;
+        expect(cardsOverlap([first, second])).toBe(true);
+    });
 });
 
 describe('arranging cards', () => {
@@ -167,15 +180,18 @@ describe('arranging cards', () => {
         expect(places(column).map(([, y]) => y)).toEqual([0, 6, 10]);
     });
 
-    it('moves the chosen cards to the front, forward, back or backward, keeping their order', () => {
-        const [a, b, c, d] = [at(0, 0), at(0, 0), at(0, 0), at(0, 0)] as [Card, Card, Card, Card];
-        const order = [a, b, c, d];
-        expect(restackCards(order, new Set([a.id, c.id]), 'front')).toEqual([b, d, a, c]);
-        expect(restackCards(order, new Set([b.id, d.id]), 'back')).toEqual([b, d, a, c]);
-        expect(restackCards(order, new Set([a.id]), 'forward')).toEqual([b, a, c, d]);
-        expect(restackCards(order, new Set([c.id, d.id]), 'forward')).toEqual(order);
-        expect(restackCards(order, new Set([c.id]), 'backward')).toEqual([a, c, b, d]);
-        expect(restackCards(order, new Set([a.id]), 'backward')).toEqual(order);
+    it('keeps an arrangement only if it leaves no card over another', () => {
+        // Two cards side by side, both two squares wide: aligning their left
+        // edges would put one over the other, so both stay put.
+        const a = at(0, 0);
+        const b = at(2, 0);
+        expect(arrangeApart([a, b], () => alignCards([a, b], 'left'))).toBe('overlap');
+        expect(places([a, b])).toEqual([[0, 0], [2, 0]]);
+        const c = at(0, 5);
+        expect(arrangeApart([a, b, c], () => alignCards([a, c], 'right'))).toBe('unchanged');
+        const d = at(3, 5);
+        expect(arrangeApart([a, b, d], () => alignCards([a, d], 'left'))).toBe('moved');
+        expect(places([a, d])).toEqual([[0, 0], [0, 5]]);
     });
 });
 
@@ -197,11 +213,11 @@ describe('saving cards', () => {
             ['ok', [{ column: 0, row: 0, columns: 2, rows: 1 }], { A1: { kind: 'entry', text: 'x' } }]
         ]);
         for (const value of [null, {}, 'x', undefined]) expect(readSavedCards(value, makeId)).toEqual([]);
-        // A place comes back on the grid; cards may lie over one another.
+        // A place comes back on the grid, and a card saved over another moves off it.
         expect(readSavedCards([
             { name: 'a', x: 30, y: 40, rows: 2, columns: 2 },
             { name: 'b', x: 56, y: 56, rows: 2, columns: 2 }
-        ], makeId).map((c) => [c.x, c.y])).toEqual([[28, 28], [56, 56]]);
+        ], makeId).map((c) => [c.x, c.y])).toEqual([[28, 28], [112, 28]]);
     });
 
     it('sends each card to the interpreter as its name, size and filled cells', () => {

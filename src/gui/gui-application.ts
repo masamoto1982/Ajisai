@@ -564,12 +564,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                     { label: 'Align bottom edges', run: () => commands.align('bottom') },
                     'separator',
                     { label: 'Space evenly across', run: () => commands.distribute('horizontal') },
-                    { label: 'Space evenly down', run: () => commands.distribute('vertical') },
-                    'separator',
-                    { label: 'Bring to front', run: () => commands.restack('front') },
-                    { label: 'Bring forward', run: () => commands.restack('forward') },
-                    { label: 'Send backward', run: () => commands.restack('backward') },
-                    { label: 'Send to back', run: () => commands.restack('back') }
+                    { label: 'Space evenly down', run: () => commands.distribute('vertical') }
                 ]
             },
             {

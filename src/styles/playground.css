@@ -51,6 +51,7 @@
     /* --- Surfaces --------------------------------------------------------- */
     --color-white:  oklch(100% 0     0);
     --color-light:  oklch(98.2% 0.002 247.8);   /* hover fills, nav rail  */
+    --color-desk:   oklch(95.6% 0.003 264.5);   /* the Sheet's canvas, under white cards */
     --color-medium: oklch(94.3% 0.006 264.5);   /* inline-code bg, scrollbar */
 
     /* --- Border ----------------------------------------------------------- */
@@ -1849,9 +1850,10 @@ body:not([data-page="sheet"]) .menu-bar {
     overflow: auto;
     border: var(--border-main);
     border-radius: var(--radius-panel);
-    /* The canvas is plain: a card still comes to rest on an unseen grid of
-       the cards' own squares, so every card's squares line up. */
-    background: var(--color-light);
+    /* The canvas is a desk of very light grey, so the white cards on it read
+       as paper; a card still comes to rest on an unseen grid of the cards'
+       own squares, so every card's squares line up. */
+    background: var(--color-desk);
     scrollbar-width: thin;
 
     &:focus-visible {
@@ -1862,6 +1864,8 @@ body:not([data-page="sheet"]) .menu-bar {
 
 .canvas-surface {
     position: relative;
+    /* Every card's shadow and selection ring lie under every card. */
+    isolation: isolate;
 }
 
 /* The box dragged over the empty canvas to choose the cards inside it. */
@@ -1873,19 +1877,25 @@ body:not([data-page="sheet"]) .menu-bar {
     pointer-events: none;
 }
 
-/* A card: its grid, and nothing else, so cards joined edge to edge read as
-   one sheet. Cards stand in the sheet's order, a later card in front. */
+/* A card: white paper on the desk with a faint shadow, its grid, and
+   nothing else, so cards joined edge to edge read as one sheet. Cards never
+   lie over one another. */
 .card {
     position: absolute;
     /* The outline is drawn as the lines between its squares are, so cards
-       joined edge to edge read as one sheet; the selected card is told by
-       its gradient, not by its outline. */
+       joined edge to edge read as one sheet. */
     box-shadow: 0 0 0 1px var(--color-medium);
     font-family: var(--font-stack-mono);
     font-size: var(--text-xs);
 
-    &:not(.utsuroi) {
-        background: var(--color-white);
+    /* The shadow lies under every card, so it never falls on a neighbour. */
+    &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -2;
+        box-shadow: 0 0 0 1px oklch(0% 0 0 / 0.07), 0 1px 3px oklch(0% 0 0 / 0.12);
+        pointer-events: none;
     }
 
     &.is-moving {
@@ -1893,13 +1903,97 @@ body:not([data-page="sheet"]) .menu-bar {
         cursor: grabbing;
         box-shadow: 0 0 0 1px var(--color-medium), var(--shadow-popover);
     }
+
+    /* Over another card: let go here and it goes back where it was. */
+    &.is-moving.is-blocked {
+        opacity: 0.6;
+        box-shadow: 0 0 0 2px var(--color-output-error), var(--shadow-popover);
+        /* The red edge, not the selection ring, says why it cannot go here. */
+        .card-ring {
+            display: none;
+        }
+    }
 }
 
-/* Grid paper: squares of one size, merged into cells. */
+/* The selected card is marked outside it, never inside, so the colours of
+   its cells stay as they are: a thin ring of the header's moving hydrangea
+   gradient just off its edge, and handles at its corners and edge
+   midpoints, as a drawing program marks a chosen shape. */
+.card-ring {
+    position: absolute;
+    inset: -4px;
+    z-index: -1;
+    border-radius: 3px;
+    pointer-events: none;
+    background: linear-gradient(
+        to right in oklch,
+        oklch(calc(var(--mv-l) - 22%) calc(var(--mv-c-a) * 1.9) var(--mv-h-a)) 0%,
+        oklch(calc(var(--mv-l) - 20%) calc(var(--mv-c-b) * 1.9) var(--mv-h-b)) 100%
+    );
+    animation:
+        mv-hydrangea-hues 260s ease-in-out infinite,
+        mv-chroma 210s ease-in-out infinite,
+        mv-light 170s ease-in-out infinite;
+
+    /* A soft glow of the same colours. */
+    &::after {
+        content: "";
+        position: absolute;
+        inset: -3px;
+        border-radius: 6px;
+        background: inherit;
+        filter: blur(4px);
+        opacity: 0.55;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+
+.card-handle {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 4;
+    width: 7px;
+    height: 7px;
+    margin: -4px 0 0 -4px;
+    border: 1px solid var(--color-primary);
+    background: var(--color-white);
+    pointer-events: none;
+
+    &[data-at="n"],
+    &[data-at="s"] {
+        left: 50%;
+    }
+
+    &[data-at="ne"],
+    &[data-at="e"],
+    &[data-at="se"] {
+        left: 100%;
+    }
+
+    &[data-at="w"],
+    &[data-at="e"] {
+        top: 50%;
+    }
+
+    &[data-at="sw"],
+    &[data-at="s"],
+    &[data-at="se"] {
+        top: 100%;
+    }
+}
+
+/* Grid paper: squares of one size, merged into cells. The paper is white
+   here rather than on the card, so the ring under it stays under it while
+   the card is being moved. */
 .card-grid {
     display: grid;
     position: relative;
     z-index: 1;
+    background: var(--color-white);
     user-select: none;
 }
 
@@ -1955,19 +2049,14 @@ body:not([data-page="sheet"]) .menu-bar {
         overflow: visible;
         background: var(--color-white);
     }
-
-    /* On the selected card's gradient, spilled text lies on the gradient too. */
-    .card.utsuroi .spills > & {
-        background: transparent;
-    }
 }
 
-/* The selected card takes the header's 移ろい gradient (.utsuroi); its
-   selected cells stand out of it as plain paper, under their text. */
+/* The selected cells: a dark border just inside them, as a spreadsheet
+   draws it, over their own colour, which shows through unchanged. */
 .card-selection {
     pointer-events: none;
-    z-index: 0;
-    background: var(--color-white);
+    z-index: 2;
+    box-shadow: inset 0 0 0 2px var(--color-primary);
 }
 
 .card-cell-editor {
