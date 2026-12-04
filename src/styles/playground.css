@@ -1864,28 +1864,17 @@ body:not([data-page="sheet"]) .menu-bar {
     position: relative;
 }
 
-.canvas-guides {
+/* The box dragged over the empty canvas to choose the cards inside it. */
+.canvas-band {
     position: absolute;
-    inset: 0;
+    z-index: 3;
+    border: 1px dashed var(--color-text-light);
+    background: oklch(60% 0.08 290 / 0.08);
     pointer-events: none;
 }
 
-.canvas-guide {
-    position: absolute;
-    background: var(--color-core);
-
-    &.canvas-guide-x {
-        width: 1px;
-    }
-
-    &.canvas-guide-y {
-        height: 1px;
-    }
-}
-
-/* A card: its grid, and an edge just outside it that takes the card to move
-   it. Nothing else is drawn on a card, so cards joined edge to edge read as
-   one sheet. */
+/* A card: its grid, and nothing else, so cards joined edge to edge read as
+   one sheet. Cards stand in the sheet's order, a later card in front. */
 .card {
     position: absolute;
     /* The outline is drawn as the lines between its squares are, so cards
@@ -1903,12 +1892,6 @@ body:not([data-page="sheet"]) .menu-bar {
         z-index: 5;
         cursor: grabbing;
         box-shadow: 0 0 0 1px var(--color-medium), var(--shadow-popover);
-    }
-
-    /* Over another card: let go here and it goes back where it was. */
-    &.is-moving.is-blocked {
-        opacity: 0.6;
-        box-shadow: 0 0 0 2px var(--color-output-error), var(--shadow-popover);
     }
 }
 

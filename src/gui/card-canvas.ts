@@ -10,12 +10,14 @@
 
 import type { AjisaiInterpreter, BookCellValue } from '../wasm-interpreter-types';
 import {
+    alignCards,
     areaBetween,
     areaContains,
     cardRect,
     cellAreas,
     cellAt,
     coverMerges,
+    distributeCards,
     formatAddress,
     formatArea,
     bookCards,
@@ -24,25 +26,27 @@ import {
     newCard,
     newSheet,
     readSavedBook,
+    rectHolds,
     renameCard,
     resizeCard,
+    restackCards,
     saveBook,
     setCellText,
     sheetNameFree,
-    sizeOverlaps,
     snapRect,
     SQUARE,
     toBook,
     unmergeArea,
+    type Alignment,
     type Card,
     type CellAddress,
     type CellArea,
-    type Guide,
+    type Restack,
     type SavedBook,
     type Sheet
 } from './card-model';
 import { createHistory } from './card-history';
-import { showPopupMenu } from './menu-bar';
+import { showPopupMenu, type MenuEntry } from './menu-bar';
 
 export interface CardCanvasCallbacks {
     /** The cards changed: they are saved with the session. */
@@ -70,6 +74,12 @@ export interface CardCommands {
     readonly unmerge: () => void;
     readonly clearCells: () => void;
     readonly deleteCard: () => void;
+    /** Line the chosen cards up. */
+    readonly align: (how: Alignment) => void;
+    /** Space the chosen cards evenly. */
+    readonly distribute: (axis: 'horizontal' | 'vertical') => void;
+    /** Move the chosen cards in the sheet's front-to-back order. */
+    readonly restack: (how: Restack) => void;
 }
 
 interface Selection {
@@ -135,6 +145,9 @@ export const createCardCanvas = (
     let nextId = 0;
     const makeId = (): string => `card-${(nextId += 1)}`;
     let selection: Selection | null = null;
+    // The cards chosen whole, as shapes are in a drawing program: by a box
+    // dragged around them, or Ctrl+click. While any are, no cell is selected.
+    let picked = new Set<string>();
     // Each filled cell's value, by card id and address.
     let values = new Map<string, BookCellValue>();
     let generation = 0;
@@ -215,7 +228,16 @@ export const createCardCanvas = (
     const say = (text: string): void => { message.textContent = text; };
 
     const findCard = (id: string | undefined): Card | undefined => sheet().cards.find((card) => card.id === id);
-    const selectedCard = (): Card | undefined => findCard(selection?.cardId);
+    const selectedCard = (): Card | undefined =>
+        findCard(selection?.cardId ?? (picked.size === 1 ? [...picked][0] : undefined));
+    /** The cards a card command acts on: those chosen whole, else the selected cell's, in front-to-back order. */
+    const chosenCards = (): Card[] => {
+        if (picked.size === 0) {
+            const card = selectedCard();
+            return card ? [card] : [];
+        }
+        return sheet().cards.filter((card) => picked.has(card.id));
+    };
     const selectedArea = (): CellArea | null => {
         const card = selectedCard();
         if (!card || !selection) return null;
@@ -293,20 +315,6 @@ export const createCardCanvas = (
     };
 
     // ── Drawing ──────────────────────────────────────────────────────────────
-    const guidesLayer = el('div', 'canvas-guides');
-
-    const drawGuides = (guides: readonly Guide[]): void => {
-        guidesLayer.replaceChildren(...guides.map((guide) => {
-            const line = el('div', `canvas-guide canvas-guide-${guide.axis}`);
-            if (guide.axis === 'x') {
-                Object.assign(line.style, { left: `${guide.at}px`, top: `${guide.from}px`, height: `${guide.to - guide.from}px` });
-            } else {
-                Object.assign(line.style, { top: `${guide.at}px`, left: `${guide.from}px`, width: `${guide.to - guide.from}px` });
-            }
-            return line;
-        }));
-    };
-
     const sizeSurface = (): void => {
         let width = 0;
         let height = 0;
@@ -349,14 +357,14 @@ export const createCardCanvas = (
         element.dataset.card = card.id;
         element.style.left = `${card.x}px`;
         element.style.top = `${card.y}px`;
-        // The selected card takes the header's moving gradient.
-        if (selection?.cardId === card.id) element.classList.add('utsuroi', 'is-active');
+        // A selected card takes the header's moving gradient.
+        if (selection?.cardId === card.id || picked.has(card.id)) element.classList.add('utsuroi', 'is-active');
         element.append(frontOf(card));
         return element;
     };
 
     const draw = (): void => {
-        surface.replaceChildren(...sheet().cards.map(cardElement), guidesLayer);
+        surface.replaceChildren(...sheet().cards.map(cardElement));
         paintTabs();
         sizeSurface();
         paintValues();
@@ -401,12 +409,6 @@ export const createCardCanvas = (
             return;
         }
         if (rows === card.rows && columns === card.columns) return;
-        if (sizeOverlaps(sheet().cards, card, rows, columns)) {
-            cardRows.value = String(card.rows);
-            cardColumns.value = String(card.columns);
-            say(`${card.name} cannot grow to ${rows} × ${columns}: it would lie over another card.`);
-            return;
-        }
         say('');
         resizeCard(card, rows, columns);
         if (selection && (selection.anchor.row >= card.rows || selection.anchor.column >= card.columns
@@ -436,11 +438,13 @@ export const createCardCanvas = (
         });
     }
     const deleteCard = (): void => {
-        const card = selectedCard();
-        if (!card) return;
-        sheet().cards = sheet().cards.filter((other) => other !== card);
+        const gone = chosenCards();
+        if (gone.length === 0) return;
+        sheet().cards = sheet().cards.filter((other) => !gone.includes(other));
         selection = null;
-        say(`Deleted ${card.name}; a formula that read it now says so.`);
+        picked = new Set();
+        const names = gone.map((card) => card.name).join(', ');
+        say(`Deleted ${names}; a formula that read ${gone.length === 1 ? 'it' : 'them'} now says so.`);
         draw();
         changed();
     };
@@ -494,6 +498,15 @@ export const createCardCanvas = (
     // ── Selecting and editing cells ──────────────────────────────────────────
     const select = (next: Selection | null): void => {
         selection = next;
+        picked = new Set();
+        draw();
+    };
+
+    /** Chooses `cards` whole, leaving no cell selected. */
+    const pick = (cards: readonly Card[]): void => {
+        editor?.blur();
+        selection = null;
+        picked = new Set(cards.map((card) => card.id));
         draw();
     };
 
@@ -573,8 +586,18 @@ export const createCardCanvas = (
     };
 
     scroller.addEventListener('keydown', (event) => {
-        if (editor || event.target !== scroller || !selection) return;
+        if (editor || event.target !== scroller) return;
         if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (!selection) {
+            if (picked.size === 0) return;
+            if (event.key === 'Delete' || event.key === 'Backspace') {
+                event.preventDefault();
+                deleteCard();
+            } else if (event.key === 'Escape') {
+                pick([]);
+            }
+            return;
+        }
         const moves: Record<string, [number, number]> = {
             ArrowUp: [0, -1],
             ArrowDown: [0, 1],
@@ -609,54 +632,149 @@ export const createCardCanvas = (
         return { card, at: { column: Number(target.dataset.column), row: Number(target.dataset.row) } };
     };
 
-    surface.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0) return;
-        // A press elsewhere finishes the edit in progress first.
-        editor?.blur();
-        const target = event.target as HTMLElement;
-        const hit = cellUnder(event.clientX, event.clientY);
-        if (!hit) {
-            if (!target.closest('.card')) select(null);
-            return;
-        }
-        event.preventDefault();
-        scroller.focus({ preventScroll: true });
-        const extend = event.shiftKey && selection?.cardId === hit.card.id;
-        select({ cardId: hit.card.id, anchor: extend && selection ? selection.anchor : hit.at, focus: hit.at });
-        // A card is taken by any of its cells, as a shape is in a drawing
-        // program: a press selects the cell, and moving on from it moves the
-        // card. With Shift held, dragging selects the rectangle between.
-        const startX = event.clientX;
-        const startY = event.clientY;
-        let moving: ((move: PointerEvent | null) => void) | null = null;
-        const onMove = (move: PointerEvent): void => {
-            if (moving) {
-                moving(move);
-                return;
-            }
-            if (!event.shiftKey) {
-                if (Math.hypot(move.clientX - startX, move.clientY - startY) < MOVE_THRESHOLD) return;
-                const element = surface.querySelector<HTMLElement>(`.card[data-card="${hit.card.id}"]`);
-                if (!element) return;
-                moving = startMove(hit.card, element, startX, startY);
-                moving(move);
-                return;
-            }
-            const over = cellUnder(move.clientX, move.clientY);
-            if (!over || over.card.id !== hit.card.id || !selection) return;
-            if (over.at.column === selection.focus.column && over.at.row === selection.focus.row) return;
-            select({ ...selection, focus: over.at });
+    /** Where a pointer is on the canvas surface. */
+    const surfacePoint = (event: PointerEvent): { x: number; y: number } => {
+        const box = surface.getBoundingClientRect();
+        return { x: event.clientX - box.left, y: event.clientY - box.top };
+    };
+
+    /** Follows a press until it is let go: `move` for each move, `up` with whether it travelled past the threshold. */
+    const follow = (
+        event: PointerEvent,
+        move: (moved: PointerEvent, travelled: boolean) => void,
+        up: (travelled: boolean, last: PointerEvent) => void
+    ): void => {
+        let travelled = false;
+        const onMove = (moved: PointerEvent): void => {
+            if (!travelled && Math.hypot(moved.clientX - event.clientX, moved.clientY - event.clientY) < MOVE_THRESHOLD) return;
+            travelled = true;
+            move(moved, travelled);
         };
-        const onUp = (): void => {
+        const onUp = (last: PointerEvent): void => {
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
             window.removeEventListener('pointercancel', onUp);
-            moving?.(null);
+            up(travelled, last);
         };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
         window.addEventListener('pointercancel', onUp);
+    };
+
+    // The right button opens the arrange menu when it is let go, wherever the
+    // platform would open its own, so a drag with it can choose cards first.
+    surface.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        // A long press on a touch screen has no button to let go.
+        if ((event as PointerEvent).pointerType === 'touch' || lastPressWasTouch) {
+            const hit = cellUnder(event.clientX, event.clientY);
+            if (hit && !picked.has(hit.card.id)) pick([hit.card]);
+            openArrangeMenu({ x: event.clientX, y: event.clientY });
+        }
     });
+    let lastPressWasTouch = false;
+
+    surface.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 && event.button !== 2) return;
+        lastPressWasTouch = event.pointerType === 'touch';
+        // A press elsewhere finishes the edit in progress first.
+        editor?.blur();
+        const right = event.button === 2;
+        const hit = cellUnder(event.clientX, event.clientY);
+        if (!hit) {
+            // On a touch screen a drag over the empty canvas scrolls it.
+            if (event.pointerType === 'touch') {
+                select(null);
+                return;
+            }
+            event.preventDefault();
+            scroller.focus({ preventScroll: true });
+            startBand(event);
+            return;
+        }
+        event.preventDefault();
+        scroller.focus({ preventScroll: true });
+        const card = hit.card;
+        if (right) {
+            // A right-click on a card not yet chosen chooses it alone.
+            if (!picked.has(card.id) && selection?.cardId !== card.id) pick([card]);
+            follow(event, () => {}, (_travelled, last) => openArrangeMenu({ x: last.clientX, y: last.clientY }));
+            return;
+        }
+        if (event.ctrlKey || event.metaKey) {
+            // Ctrl+click adds a card to the chosen, or takes it out.
+            const next = new Set(picked);
+            if (selection && next.size === 0) next.add(selection.cardId);
+            if (next.has(card.id)) next.delete(card.id);
+            else next.add(card.id);
+            pick(sheet().cards.filter((each) => next.has(each.id)));
+            return;
+        }
+        const startX = event.clientX;
+        const startY = event.clientY;
+        if (picked.has(card.id) && picked.size > 1) {
+            // A press on one of several chosen cards moves them all; let go
+            // without moving, it selects the cell instead.
+            let moving: ((move: PointerEvent | null) => void) | null = null;
+            follow(event, (move) => {
+                moving ??= startMove(chosenCards(), card, startX, startY);
+                moving(move);
+            }, (travelled) => {
+                if (moving) moving(null);
+                if (!travelled) select({ cardId: card.id, anchor: hit.at, focus: hit.at });
+            });
+            return;
+        }
+        const extend = event.shiftKey && selection?.cardId === card.id;
+        select({ cardId: card.id, anchor: extend && selection ? selection.anchor : hit.at, focus: hit.at });
+        // A card is taken by any of its cells, as a shape is in a drawing
+        // program: a press selects the cell, and moving on from it moves the
+        // card. With Shift held, dragging selects the rectangle between.
+        let moving: ((move: PointerEvent | null) => void) | null = null;
+        follow(event, (move) => {
+            if (!event.shiftKey) {
+                moving ??= startMove([card], card, startX, startY);
+                moving(move);
+                return;
+            }
+            const over = cellUnder(move.clientX, move.clientY);
+            if (!over || over.card.id !== card.id || !selection) return;
+            if (over.at.column === selection.focus.column && over.at.row === selection.focus.row) return;
+            select({ ...selection, focus: over.at });
+        }, () => moving?.(null));
+    });
+
+    /**
+     * A drag over the empty canvas draws a box and chooses the cards wholly
+     * inside it, with either button, as a drawing program does; a click there
+     * with the left button chooses nothing, and with the right opens the
+     * arrange menu for the cards already chosen.
+     */
+    const startBand = (event: PointerEvent): void => {
+        const from = surfacePoint(event);
+        const band = el('div', 'canvas-band');
+        const boxTo = (to: { x: number; y: number }) => ({
+            x: Math.min(from.x, to.x),
+            y: Math.min(from.y, to.y),
+            width: Math.abs(to.x - from.x),
+            height: Math.abs(to.y - from.y)
+        });
+        follow(event, (move) => {
+            const box = boxTo(surfacePoint(move));
+            if (!band.isConnected) surface.append(band);
+            Object.assign(band.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` });
+        }, (travelled, last) => {
+            band.remove();
+            if (travelled) {
+                const box = boxTo(surfacePoint(last));
+                pick(sheet().cards.filter((card) => rectHolds(box, cardRect(card))));
+            } else if (event.button === 2) {
+                openArrangeMenu({ x: last.clientX, y: last.clientY });
+            } else {
+                select(null);
+            }
+        });
+    };
 
     surface.addEventListener('dblclick', (event) => {
         if (cellUnder(event.clientX, event.clientY)) startEdit();
@@ -664,46 +782,107 @@ export const createCardCanvas = (
 
     // ── Moving cards ─────────────────────────────────────────────────────────
     /**
-     * Starts moving `card`, taken at (`startX`, `startY`): the answer follows
-     * the pointer with each move it is given and puts the card down when
-     * given `null`.
+     * Starts moving `cards` together, `lead` taken at (`startX`, `startY`):
+     * the answer follows the pointer with each move it is given and puts the
+     * cards down when given `null`. The lead comes to rest on the grid, and
+     * the rest keep their places beside it.
      */
-    const startMove = (card: Card, element: HTMLElement, startX: number, startY: number): ((move: PointerEvent | null) => void) => {
-        const origin = { x: card.x, y: card.y };
-        const others = sheet().cards.filter((other) => other !== card).map(cardRect);
-        element.classList.add('is-moving');
-        let placed = origin;
-        let blocked = false;
+    const startMove = (cards: readonly Card[], lead: Card, startX: number, startY: number): ((move: PointerEvent | null) => void) => {
+        const origins = cards.map((card) => ({ x: card.x, y: card.y }));
+        const elements = cards.map((card) => surface.querySelector<HTMLElement>(`.card[data-card="${card.id}"]`));
+        for (const element of elements) element?.classList.add('is-moving');
+        // No card goes past the canvas's top or left edge.
+        const least = { x: Math.min(...origins.map((o) => o.x)), y: Math.min(...origins.map((o) => o.y)) };
+        let shift = { x: 0, y: 0 };
         return (move: PointerEvent | null): void => {
             if (move) {
-                const at = { ...cardRect(card), x: origin.x + move.clientX - startX, y: origin.y + move.clientY - startY };
-                const snapped = snapRect(at, others);
-                // A card over another is shown where it would go, marked, and
-                // goes back where it was if let go there.
-                blocked = snapped.overlaps;
-                placed = { x: snapped.x, y: snapped.y };
-                element.style.left = `${placed.x}px`;
-                element.style.top = `${placed.y}px`;
-                element.classList.toggle('is-blocked', blocked);
-                drawGuides(blocked ? [] : snapped.guides);
+                const at = snapRect({ ...cardRect(lead), x: lead.x + move.clientX - startX, y: lead.y + move.clientY - startY });
+                shift = { x: Math.max(at.x - lead.x, -least.x), y: Math.max(at.y - lead.y, -least.y) };
+                elements.forEach((element, index) => {
+                    if (!element) return;
+                    element.style.left = `${origins[index]!.x + shift.x}px`;
+                    element.style.top = `${origins[index]!.y + shift.y}px`;
+                });
                 return;
             }
-            element.classList.remove('is-moving', 'is-blocked');
-            drawGuides([]);
-            if (blocked) {
-                element.style.left = `${origin.x}px`;
-                element.style.top = `${origin.y}px`;
-                say('Cards cannot overlap: drop a card where it lies over no other.');
-                return;
-            }
+            for (const element of elements) element?.classList.remove('is-moving');
             say('');
-            if (placed.x !== origin.x || placed.y !== origin.y) {
-                card.x = placed.x;
-                card.y = placed.y;
-                sizeSurface();
-                onChanged();
-            }
+            if (shift.x === 0 && shift.y === 0) return;
+            cards.forEach((card, index) => {
+                card.x = origins[index]!.x + shift.x;
+                card.y = origins[index]!.y + shift.y;
+            });
+            sizeSurface();
+            onChanged();
         };
+    };
+
+    // ── Arranging cards ──────────────────────────────────────────────────────
+    const arranged = (moved: boolean): void => {
+        if (!moved) return;
+        say('');
+        draw();
+        onChanged();
+    };
+    const align = (how: Alignment): void => {
+        const cards = chosenCards();
+        if (cards.length < 2) {
+            say('Choose two or more cards to align: drag a box around them on the empty canvas, or Ctrl+click each.');
+            return;
+        }
+        arranged(alignCards(cards, how));
+    };
+    const distribute = (axis: 'horizontal' | 'vertical'): void => {
+        const cards = chosenCards();
+        if (cards.length < 3) {
+            say('Choose three or more cards to space evenly: drag a box around them on the empty canvas, or Ctrl+click each.');
+            return;
+        }
+        arranged(distributeCards(cards, axis));
+    };
+    const restack = (how: Restack): void => {
+        const cards = chosenCards();
+        if (cards.length === 0) return;
+        const before = sheet().cards;
+        const after = restackCards(before, new Set(cards.map((card) => card.id)), how);
+        if (after.every((card, index) => card === before[index])) return;
+        sheet().cards = after;
+        arranged(true);
+    };
+
+    /** The right-click menu: align, space evenly, front and back, delete, as far as the chosen cards allow. */
+    const openArrangeMenu = (at: { x: number; y: number }): void => {
+        const count = chosenCards().length;
+        if (count === 0) return;
+        const entries: MenuEntry[] = [];
+        if (count >= 2) {
+            entries.push(
+                { label: 'Align left edges', run: () => align('left') },
+                { label: 'Align centres', run: () => align('center') },
+                { label: 'Align right edges', run: () => align('right') },
+                'separator',
+                { label: 'Align top edges', run: () => align('top') },
+                { label: 'Align middles', run: () => align('middle') },
+                { label: 'Align bottom edges', run: () => align('bottom') },
+                'separator'
+            );
+        }
+        if (count >= 3) {
+            entries.push(
+                { label: 'Space evenly across', run: () => distribute('horizontal') },
+                { label: 'Space evenly down', run: () => distribute('vertical') },
+                'separator'
+            );
+        }
+        entries.push(
+            { label: 'Bring to front', run: () => restack('front') },
+            { label: 'Bring forward', run: () => restack('forward') },
+            { label: 'Send backward', run: () => restack('backward') },
+            { label: 'Send to back', run: () => restack('back') },
+            'separator',
+            { label: count === 1 ? 'Delete card' : `Delete ${count} cards`, run: deleteCard }
+        );
+        showPopupMenu(at, 'Arrange', entries);
     };
 
     // ── Undo and redo ────────────────────────────────────────────────────────
@@ -725,6 +904,7 @@ export const createCardCanvas = (
         ({ sheets } = readSavedBook({ sheets: target, active: 0 }, makeId));
         active = Math.min(changedAt === -1 ? active : changedAt, sheets.length - 1);
         selection = null;
+        picked = new Set();
         say('');
         draw();
         recompute();
@@ -754,6 +934,7 @@ export const createCardCanvas = (
         editor?.blur();
         active = index;
         selection = null;
+        picked = new Set();
         say('');
         draw();
         scroller.scrollTo({ left: 0, top: 0 });
@@ -873,6 +1054,7 @@ export const createCardCanvas = (
         const card = newCard(sheet().cards, makeId(), bookCards(sheets));
         sheet().cards.push(card);
         selection = { cardId: card.id, anchor: { column: 0, row: 0 }, focus: { column: 0, row: 0 } };
+        picked = new Set();
         draw();
         changed();
         surface.querySelector(`.card[data-card="${card.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -915,6 +1097,6 @@ export const createCardCanvas = (
             draw();
             recompute();
         },
-        commands: { undo, redo, newCard: addCard, newSheet: addSheet, merge, unmerge, clearCells: clearSelected, deleteCard }
+        commands: { undo, redo, newCard: addCard, newSheet: addSheet, merge, unmerge, clearCells: clearSelected, deleteCard, align, distribute, restack }
     };
 };

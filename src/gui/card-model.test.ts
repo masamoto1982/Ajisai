@@ -1,9 +1,11 @@
 // The Sheet's cards: grid paper merged freely, named, placed anywhere, and
-// placed on the canvas grid, never over one another.
+// placed on the canvas grid, arranged as shapes are in a drawing program.
 
 import { describe, expect, it } from 'vitest';
 import {
+    alignCards,
     bookCards,
+    distributeCards,
     cellAreas,
     columnName,
     coverMerges,
@@ -20,11 +22,11 @@ import {
     renameCard,
     renameReferences,
     resizeCard,
+    restackCards,
     saveBook,
     saveCards,
     setCellText,
     sheetNameFree,
-    sizeOverlaps,
     snapRect,
     SQUARE,
     toBook,
@@ -116,22 +118,64 @@ describe('placing cards', () => {
         expect(second.y).toBe(first.y);
     });
 
-    it('rests a card on the canvas grid, joining edges, and draws the guide', () => {
-        const other = { x: 112, y: 112, width: 140, height: 140 };
-        const snapped = snapRect({ x: 245, y: 118, width: 56, height: 56 }, [other]);
-        expect([snapped.x, snapped.y, snapped.overlaps]).toEqual([252, 112, false]);
-        expect(snapped.guides).toContainEqual({ axis: 'x', at: 252, from: 112, to: 252 });
-        expect(snapped.guides).toContainEqual({ axis: 'y', at: 112, from: 112, to: 308 });
-        expect(snapRect({ x: -40, y: 13, width: 56, height: 56 }, [])).toEqual({ x: 0, y: 0, overlaps: false, guides: [] });
+    it('rests a card on the canvas grid, so cards brought together join edge to edge', () => {
+        expect(snapRect({ x: 245, y: 118, width: 56, height: 56 })).toEqual({ x: 252, y: 112 });
+        expect(snapRect({ x: -40, y: 13, width: 56, height: 56 })).toEqual({ x: 0, y: 0 });
+    });
+});
+
+describe('arranging cards', () => {
+    const at = (x: number, y: number, rows = 2, columns = 2): Card => {
+        const card = blank([], rows, columns);
+        card.x = x * SQUARE;
+        card.y = y * SQUARE;
+        return card;
+    };
+    const places = (cards: Card[]): number[][] => cards.map((card) => [card.x / SQUARE, card.y / SQUARE]);
+
+    it('aligns edges and centres against the box that holds the cards', () => {
+        const make = (): Card[] => [at(1, 1), at(6, 4, 2, 4), at(3, 9, 2, 1)];
+        let cards = make();
+        expect(alignCards(cards, 'left')).toBe(true);
+        expect(places(cards)).toEqual([[1, 1], [1, 4], [1, 9]]);
+        cards = make();
+        alignCards(cards, 'right');
+        expect(places(cards)).toEqual([[8, 1], [6, 4], [9, 9]]);
+        cards = make();
+        alignCards(cards, 'center');
+        // The box runs from 1 to 10; centres land on the grid.
+        expect(places(cards)).toEqual([[5, 1], [4, 4], [5, 9]]);
+        cards = make();
+        alignCards(cards, 'bottom');
+        expect(places(cards)).toEqual([[1, 9], [6, 9], [3, 9]]);
+        cards = make();
+        alignCards(cards, 'top');
+        expect(places(cards)).toEqual([[1, 1], [6, 1], [3, 1]]);
+        expect(alignCards([at(0, 0)], 'left')).toBe(false);
+        expect(alignCards(cards, 'top')).toBe(false);
     });
 
-    it('refuses a place or a size that lies over another card', () => {
-        const other = { x: 112, y: 112, width: 140, height: 140 };
-        expect(snapRect({ x: 230, y: 120, width: 56, height: 56 }, [other]).overlaps).toBe(true);
-        const first = blank([], 2, 2);
-        const second = newCard([first], makeId());
-        expect(sizeOverlaps([first, second], first, 2, 3)).toBe(false);
-        expect(sizeOverlaps([first, second], first, 2, 4)).toBe(true);
+    it('spaces cards evenly, the outer two staying put', () => {
+        const cards = [at(0, 0), at(20, 0), at(3, 5)];
+        expect(distributeCards(cards, 'horizontal')).toBe(true);
+        // A span of 22 squares holds 6 squares of cards: two gaps of 8.
+        expect(places(cards)).toEqual([[0, 0], [20, 0], [10, 5]]);
+        expect(distributeCards(cards, 'horizontal')).toBe(false);
+        expect(distributeCards(cards.slice(0, 2), 'vertical')).toBe(false);
+        const column = [at(0, 0), at(1, 3, 1), at(2, 10)];
+        distributeCards(column, 'vertical');
+        expect(places(column).map(([, y]) => y)).toEqual([0, 6, 10]);
+    });
+
+    it('moves the chosen cards to the front, forward, back or backward, keeping their order', () => {
+        const [a, b, c, d] = [at(0, 0), at(0, 0), at(0, 0), at(0, 0)] as [Card, Card, Card, Card];
+        const order = [a, b, c, d];
+        expect(restackCards(order, new Set([a.id, c.id]), 'front')).toEqual([b, d, a, c]);
+        expect(restackCards(order, new Set([b.id, d.id]), 'back')).toEqual([b, d, a, c]);
+        expect(restackCards(order, new Set([a.id]), 'forward')).toEqual([b, a, c, d]);
+        expect(restackCards(order, new Set([c.id, d.id]), 'forward')).toEqual(order);
+        expect(restackCards(order, new Set([c.id]), 'backward')).toEqual([a, c, b, d]);
+        expect(restackCards(order, new Set([a.id]), 'backward')).toEqual(order);
     });
 });
 
@@ -153,11 +197,11 @@ describe('saving cards', () => {
             ['ok', [{ column: 0, row: 0, columns: 2, rows: 1 }], { A1: { kind: 'entry', text: 'x' } }]
         ]);
         for (const value of [null, {}, 'x', undefined]) expect(readSavedCards(value, makeId)).toEqual([]);
-        // A place comes back on the grid, and a card saved over another moves off it.
+        // A place comes back on the grid; cards may lie over one another.
         expect(readSavedCards([
             { name: 'a', x: 30, y: 40, rows: 2, columns: 2 },
             { name: 'b', x: 56, y: 56, rows: 2, columns: 2 }
-        ], makeId).map((c) => [c.x, c.y])).toEqual([[28, 28], [112, 28]]);
+        ], makeId).map((c) => [c.x, c.y])).toEqual([[28, 28], [56, 56]]);
     });
 
     it('sends each card to the interpreter as its name, size and filled cells', () => {

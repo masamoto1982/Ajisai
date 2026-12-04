@@ -269,14 +269,6 @@ export interface Rect {
     readonly height: number;
 }
 
-/** A line the canvas draws while a card snaps: along `axis` at `at`, from `from` to `to`. */
-export interface Guide {
-    readonly axis: 'x' | 'y';
-    readonly at: number;
-    readonly from: number;
-    readonly to: number;
-}
-
 export const cardRect = (card: Card): Rect => ({
     x: card.x,
     y: card.y,
@@ -284,9 +276,10 @@ export const cardRect = (card: Card): Rect => ({
     height: card.rows * SQUARE
 });
 
-/** Whether two rectangles share any area; rectangles that only touch do not. */
-export const rectsOverlap = (a: Rect, b: Rect): boolean =>
-    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+/** Whether `outer` holds all of `inner`, edges included. */
+export const rectHolds = (outer: Rect, inner: Rect): boolean =>
+    inner.x >= outer.x && inner.y >= outer.y
+    && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
 
 /** The nearest point of the canvas grid, whose squares are a card's squares. */
 export const snapToGrid = (at: number): number => Math.max(0, Math.round(at / SQUARE) * SQUARE);
@@ -294,49 +287,92 @@ export const snapToGrid = (at: number): number => Math.max(0, Math.round(at / SQ
 /**
  * Where a card dragged to `moving` comes to rest: on the nearest point of the
  * grid, so its squares line up with every other card's and cards brought
- * side by side join edge to edge; whether it would lie over another card,
- * which it may not; and the guides that show which edges met.
+ * side by side join edge to edge. Cards may lie over one another, as shapes
+ * do in a drawing program; the sheet's order says which is in front.
  */
-export const snapRect = (
-    moving: Rect,
-    others: readonly Rect[]
-): { x: number; y: number; overlaps: boolean; guides: Guide[] } => {
-    const placed: Rect = { ...moving, x: snapToGrid(moving.x), y: snapToGrid(moving.y) };
-    const guides: Guide[] = [];
-    for (const other of others) {
-        for (const at of [placed.x, placed.x + placed.width]) {
-            if (at === other.x || at === other.x + other.width) {
-                guides.push({
-                    axis: 'x',
-                    at,
-                    from: Math.min(placed.y, other.y),
-                    to: Math.max(placed.y + placed.height, other.y + other.height)
-                });
-            }
-        }
-        for (const at of [placed.y, placed.y + placed.height]) {
-            if (at === other.y || at === other.y + other.height) {
-                guides.push({
-                    axis: 'y',
-                    at,
-                    from: Math.min(placed.x, other.x),
-                    to: Math.max(placed.x + placed.width, other.x + other.width)
-                });
-            }
-        }
-    }
-    return { x: placed.x, y: placed.y, overlaps: others.some((other) => rectsOverlap(placed, other)), guides };
+export const snapRect = (moving: Rect): { x: number; y: number } => ({ x: snapToGrid(moving.x), y: snapToGrid(moving.y) });
+
+// ── Arranging cards, as a drawing program arranges shapes ──────────────────
+
+/** An alignment: left, centre or right edges in a column; top, middle or bottom edges in a row. */
+export type Alignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
+
+/**
+ * Lines `cards` up by the edge or the centre `how` names, against the box
+ * that holds them all, each coming to rest on the grid. Answers whether any
+ * card moved.
+ */
+export const alignCards = (cards: readonly Card[], how: Alignment): boolean => {
+    if (cards.length < 2) return false;
+    const rects = cards.map(cardRect);
+    const left = Math.min(...rects.map((r) => r.x));
+    const top = Math.min(...rects.map((r) => r.y));
+    const right = Math.max(...rects.map((r) => r.x + r.width));
+    const bottom = Math.max(...rects.map((r) => r.y + r.height));
+    let moved = false;
+    cards.forEach((card, index) => {
+        const r = rects[index]!;
+        const x = how === 'left' ? left : how === 'right' ? right - r.width
+            : how === 'center' ? snapToGrid((left + right - r.width) / 2) : card.x;
+        const y = how === 'top' ? top : how === 'bottom' ? bottom - r.height
+            : how === 'middle' ? snapToGrid((top + bottom - r.height) / 2) : card.y;
+        if (x !== card.x || y !== card.y) moved = true;
+        card.x = x;
+        card.y = y;
+    });
+    return moved;
 };
 
-/** Whether `card` at `rows` × `columns` would lie over another of `cards`. */
-export const sizeOverlaps = (cards: readonly Card[], card: Card, rows: number, columns: number): boolean => {
-    const grown: Rect = {
-        x: card.x,
-        y: card.y,
-        width: Math.min(Math.max(1, Math.floor(columns)), MAX_COLUMNS) * SQUARE,
-        height: Math.min(Math.max(1, Math.floor(rows)), MAX_ROWS) * SQUARE
-    };
-    return cards.some((other) => other !== card && rectsOverlap(grown, cardRect(other)));
+/**
+ * Spaces `cards` evenly along `axis`: the first and the last, by their place
+ * on that axis, stay put, and the ones between are set so the gaps between
+ * neighbours are equal, as near as the grid allows. Answers whether any card
+ * moved.
+ */
+export const distributeCards = (cards: readonly Card[], axis: 'horizontal' | 'vertical'): boolean => {
+    if (cards.length < 3) return false;
+    const key = axis === 'horizontal' ? 'x' : 'y';
+    const size = (card: Card): number => (axis === 'horizontal' ? card.columns : card.rows) * SQUARE;
+    const order = [...cards].sort((a, b) => a[key] - b[key]);
+    const first = order[0]!;
+    const last = order[order.length - 1]!;
+    const span = last[key] + size(last) - first[key];
+    const filled = order.reduce((sum, card) => sum + size(card), 0);
+    const gap = (span - filled) / (order.length - 1);
+    let moved = false;
+    let at = first[key] + size(first) + gap;
+    for (const card of order.slice(1, -1)) {
+        const place = snapToGrid(at);
+        if (place !== card[key]) moved = true;
+        card[key] = place;
+        at += size(card) + gap;
+    }
+    return moved;
+};
+
+/** A change of a card's place in the sheet's front-to-back order. */
+export type Restack = 'front' | 'forward' | 'backward' | 'back';
+
+/**
+ * The sheet's cards in their new back-to-front order once the cards whose
+ * ids are in `chosen` go to the front, one step forward, one step back, or
+ * to the back; the chosen keep their order among themselves.
+ */
+export const restackCards = (cards: readonly Card[], chosen: ReadonlySet<string>, how: Restack): Card[] => {
+    const isChosen = (card: Card): boolean => chosen.has(card.id);
+    if (how === 'front') return [...cards.filter((card) => !isChosen(card)), ...cards.filter(isChosen)];
+    if (how === 'back') return [...cards.filter(isChosen), ...cards.filter((card) => !isChosen(card))];
+    const order = [...cards];
+    if (how === 'forward') {
+        for (let i = order.length - 2; i >= 0; i -= 1) {
+            if (isChosen(order[i]!) && !isChosen(order[i + 1]!)) [order[i], order[i + 1]] = [order[i + 1]!, order[i]!];
+        }
+    } else {
+        for (let i = 1; i < order.length; i += 1) {
+            if (isChosen(order[i]!) && !isChosen(order[i - 1]!)) [order[i], order[i - 1]] = [order[i - 1]!, order[i]!];
+        }
+    }
+    return order;
 };
 
 /** Where a new card goes: right of every card, level with the highest. */
@@ -428,8 +464,6 @@ export const readSavedCards = (value: unknown, makeId: () => string, taken: read
             const text = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).text : undefined;
             if (typeof text === 'string') setCellText(card, at, text);
         }
-        // A card saved over another goes where a new card would.
-        if (cards.some((other) => rectsOverlap(cardRect(card), cardRect(other)))) Object.assign(card, freshCardPlace(cards));
         cards.push(card);
     }
     return cards;

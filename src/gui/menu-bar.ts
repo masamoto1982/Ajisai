@@ -53,11 +53,16 @@ const fillList = (list: HTMLElement, entries: readonly MenuEntry[], close: () =>
 };
 
 /**
- * A menu opened from `anchor` on its own, as a sheet's tab opens one: above
- * the anchor when there is no room below. It closes on a command, a click
- * elsewhere or Escape, and focus goes back to the anchor.
+ * A menu opened from `anchor` on its own, as a sheet's tab opens one, or at
+ * a point, as a right-click opens one: above when there is no room below. It
+ * closes on a command, a click elsewhere or Escape, and focus goes back to
+ * the anchor.
  */
-export const showPopupMenu = (anchor: HTMLElement, label: string, entries: readonly MenuEntry[]): void => {
+export const showPopupMenu = (
+    anchor: HTMLElement | { readonly x: number; readonly y: number },
+    label: string,
+    entries: readonly MenuEntry[]
+): void => {
     const list = document.createElement('div');
     list.className = 'menu-bar-list';
     list.setAttribute('role', 'menu');
@@ -81,13 +86,17 @@ export const showPopupMenu = (anchor: HTMLElement, label: string, entries: reado
             event.preventDefault();
             event.stopPropagation();
             close();
-            anchor.focus();
+            if (anchor instanceof HTMLElement) anchor.focus();
         }
     });
     document.body.append(list);
-    const box = anchor.getBoundingClientRect();
-    const below = box.bottom + 2 + list.offsetHeight <= window.innerHeight;
-    list.style.top = `${below ? box.bottom + 2 : Math.max(4, box.top - 2 - list.offsetHeight)}px`;
+    const box = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : { left: anchor.x, top: anchor.y, bottom: anchor.y };
+    // Below, else above, else as low as the window lets the whole list show.
+    const height = list.offsetHeight;
+    const top = box.bottom + 2 + height <= window.innerHeight ? box.bottom + 2
+        : box.top - 2 - height >= 4 ? box.top - 2 - height
+            : Math.max(4, window.innerHeight - height - 4);
+    list.style.top = `${top}px`;
     list.style.left = `${Math.max(4, Math.min(box.left, window.innerWidth - list.offsetWidth - 4))}px`;
     document.addEventListener('pointerdown', onOutside, true);
     window.addEventListener('resize', close);
