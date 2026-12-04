@@ -1877,13 +1877,11 @@ body:not([data-page="sheet"]) .menu-bar {
     pointer-events: none;
 }
 
-/* A card: white paper on the desk with a faint shadow, its grid, and
-   nothing else, so cards joined edge to edge read as one sheet. Cards never
-   lie over one another. */
+/* A card: one cell, white paper on the desk with a faint shadow and a hairline
+   edge. Cards never lie over one another; cards brought side by side join
+   edge to edge. */
 .card {
     position: absolute;
-    /* The outline is drawn as the lines between its squares are, so cards
-       joined edge to edge read as one sheet. */
     box-shadow: 0 0 0 1px var(--color-medium);
     font-family: var(--font-stack-mono);
     font-size: var(--text-xs);
@@ -1904,47 +1902,42 @@ body:not([data-page="sheet"]) .menu-bar {
         box-shadow: 0 0 0 1px var(--color-medium), var(--shadow-popover);
     }
 
-    /* Over another card: let go here and it goes back where it was. */
-    &.is-moving.is-blocked {
+    &.is-resizing {
+        z-index: 5;
+    }
+
+    /* Over another card: let go here and it goes back as it was. */
+    &.is-blocked {
         opacity: 0.6;
         box-shadow: 0 0 0 2px var(--color-output-error), var(--shadow-popover);
-        /* The red edge, not the selection ring, says why it cannot go here. */
-        .card-ring {
+
+        .card-glow {
             display: none;
         }
     }
 }
 
-/* The selected card is marked outside it, never inside, so the colours of
-   its cells stay as they are: a thin ring of the header's moving hydrangea
-   gradient just off its edge, and handles at its corners and edge
-   midpoints, as a drawing program marks a chosen shape. */
-.card-ring {
+/* The selected card is marked outside it, never inside, so the colours it
+   will be given stay as they are: a faint glow of the header's moving
+   hydrangea gradient around it, and handles at its corners and edge
+   midpoints that shape it, as a drawing program marks a chosen shape. */
+.card-glow {
     position: absolute;
-    inset: -4px;
+    inset: -5px;
     z-index: -1;
-    border-radius: 3px;
+    border-radius: 6px;
     pointer-events: none;
     background: linear-gradient(
         to right in oklch,
-        oklch(calc(var(--mv-l) - 22%) calc(var(--mv-c-a) * 1.9) var(--mv-h-a)) 0%,
-        oklch(calc(var(--mv-l) - 20%) calc(var(--mv-c-b) * 1.9) var(--mv-h-b)) 100%
+        oklch(calc(var(--mv-l) - 12%) calc(var(--mv-c-a) * 1.6) var(--mv-h-a)) 0%,
+        oklch(calc(var(--mv-l) - 10%) calc(var(--mv-c-b) * 1.6) var(--mv-h-b)) 100%
     );
+    filter: blur(4px);
+    opacity: 0.45;
     animation:
         mv-hydrangea-hues 260s ease-in-out infinite,
         mv-chroma 210s ease-in-out infinite,
         mv-light 170s ease-in-out infinite;
-
-    /* A soft glow of the same colours. */
-    &::after {
-        content: "";
-        position: absolute;
-        inset: -3px;
-        border-radius: 6px;
-        background: inherit;
-        filter: blur(4px);
-        opacity: 0.55;
-    }
 
     @media (prefers-reduced-motion: reduce) {
         animation: none;
@@ -1961,11 +1954,37 @@ body:not([data-page="sheet"]) .menu-bar {
     margin: -4px 0 0 -4px;
     border: 1px solid var(--color-primary);
     background: var(--color-white);
-    pointer-events: none;
+    touch-action: none;
+
+    /* A larger area to take than to see, reaching outward, away from the
+       card, so even a card one square high can still be taken by its cell;
+       further on a touch screen. */
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+    }
+
+    &[data-at*="n"]::after { top: -8px; }
+    &[data-at*="s"]::after { bottom: -8px; }
+    &[data-at*="w"]::after { left: -8px; }
+    &[data-at*="e"]::after { right: -8px; }
+    &[data-at="n"]::after, &[data-at="s"]::after { left: -6px; right: -6px; }
+    &[data-at="w"]::after, &[data-at="e"]::after { top: -6px; bottom: -6px; }
+
+    @media (pointer: coarse) {
+        &[data-at*="n"]::after { top: -16px; }
+        &[data-at*="s"]::after { bottom: -16px; }
+        &[data-at*="w"]::after { left: -16px; }
+        &[data-at*="e"]::after { right: -16px; }
+        &[data-at="n"]::after, &[data-at="s"]::after { left: -10px; right: -10px; }
+        &[data-at="w"]::after, &[data-at="e"]::after { top: -10px; bottom: -10px; }
+    }
 
     &[data-at="n"],
     &[data-at="s"] {
         left: 50%;
+        cursor: ns-resize;
     }
 
     &[data-at="ne"],
@@ -1977,6 +1996,7 @@ body:not([data-page="sheet"]) .menu-bar {
     &[data-at="w"],
     &[data-at="e"] {
         top: 50%;
+        cursor: ew-resize;
     }
 
     &[data-at="sw"],
@@ -1984,37 +2004,32 @@ body:not([data-page="sheet"]) .menu-bar {
     &[data-at="se"] {
         top: 100%;
     }
+
+    &[data-at="nw"],
+    &[data-at="se"] {
+        cursor: nwse-resize;
+    }
+
+    &[data-at="ne"],
+    &[data-at="sw"] {
+        cursor: nesw-resize;
+    }
 }
 
-/* Grid paper: squares of one size, merged into cells. The paper is white
-   here rather than on the card, so the ring under it stays under it while
-   the card is being moved. */
-.card-grid {
-    display: grid;
-    position: relative;
-    z-index: 1;
-    background: var(--color-white);
-    user-select: none;
-}
-
+/* The card's cell: its value, a number to the right as a spreadsheet sets
+   it, text to the left. */
 .card-cell {
-    position: relative;
-    min-width: 0;
-    min-height: 0;
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
-    padding: 0 0.2rem;
-    border-right: 1px solid var(--color-medium);
-    border-bottom: 1px solid var(--color-medium);
+    padding: 0 0.45rem;
     overflow: hidden;
-    z-index: 1;
+    background: var(--color-white);
+    color: var(--color-text);
     cursor: default;
     touch-action: none;
-    color: var(--color-text);
-
-    &.is-merged {
-        justify-content: center;
-    }
+    user-select: none;
 
     &.is-number {
         justify-content: flex-end;
@@ -2025,17 +2040,6 @@ body:not([data-page="sheet"]) .menu-bar {
         color: var(--color-output-error);
         font-weight: var(--weight-bold);
     }
-
-    /* A value wider than its cell runs on over the empty squares beside it,
-       as a spreadsheet lets it: text to the right, a number to the left. */
-    &.spills {
-        overflow: visible;
-        z-index: 1;
-    }
-
-    &.spills-right {
-        justify-content: flex-start;
-    }
 }
 
 .card-cell-value {
@@ -2043,26 +2047,14 @@ body:not([data-page="sheet"]) .menu-bar {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-
-    .spills > & {
-        flex: none;
-        overflow: visible;
-        background: var(--color-white);
-    }
-}
-
-/* The selected cells: a dark border just inside them, as a spreadsheet
-   draws it, over their own colour, which shows through unchanged. */
-.card-selection {
-    pointer-events: none;
-    z-index: 2;
-    box-shadow: inset 0 0 0 2px var(--color-primary);
 }
 
 .card-cell-editor {
+    position: absolute;
+    inset: 0;
     z-index: 2;
     min-width: 0;
-    padding: 0 0.2rem;
+    padding: 0 0.3rem;
     border: 2px solid var(--color-non-dependency);
     background: var(--color-white);
     color: var(--color-text);

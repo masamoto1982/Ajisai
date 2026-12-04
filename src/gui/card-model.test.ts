@@ -1,22 +1,18 @@
-// The Sheet's cards: grid paper merged freely, named, placed anywhere, and
-// placed on the canvas grid, never over one another, and arranged as shapes
+// The Sheet's cards: each one cell, named, shaped in squares, placed on the
+// canvas grid, never over one another, and arranged as shapes
 // are in a drawing program.
 
 import { describe, expect, it } from 'vitest';
 import {
     alignCards,
     arrangeApart,
-    cardsOverlap,
     bookCards,
-    distributeCards,
-    cellAreas,
+    cardsOverlap,
     columnName,
-    coverMerges,
+    distributeCards,
     formatAddress,
-    formatArea,
     isCardName,
     isSheetName,
-    mergeArea,
     newCard,
     newSheet,
     parseAddress,
@@ -27,13 +23,12 @@ import {
     resizeCard,
     saveBook,
     saveCards,
-    setCellText,
+    setCardText,
     sheetNameFree,
     sizeOverlaps,
     snapRect,
     SQUARE,
     toBook,
-    unmergeArea,
     type Card
 } from './card-model';
 
@@ -51,44 +46,23 @@ describe('addresses', () => {
         for (const address of ['A1', 'Z9', 'AA10', 'ZZ9999']) expect(formatAddress(parseAddress(address)!)).toBe(address);
         expect(parseAddress('b3')).toEqual({ column: 1, row: 2 });
         for (const text of ['A0', 'AAA1', 'A10000', 'PRICE', '1A', '']) expect(parseAddress(text)).toBeNull();
-        expect(formatArea({ column: 1, row: 1, columns: 6, rows: 2 })).toBe('B2:G3');
-        expect(formatArea({ column: 0, row: 0, columns: 1, rows: 1 })).toBe('A1');
     });
 });
 
-describe('merging squares into cells', () => {
-    it('merges a rectangle into one cell that keeps the first text', () => {
+describe('a card is one cell', () => {
+    it('holds one text, empty when blank, and keeps its shape within bounds', () => {
         const card = blank();
-        setCellText(card, { column: 1, row: 0 }, '8');
-        setCellText(card, { column: 2, row: 0 }, '9');
-        mergeArea(card, { column: 0, row: 0, columns: 3, rows: 1 });
-        expect(card.merges).toEqual([{ column: 0, row: 0, columns: 3, rows: 1 }]);
-        expect(card.cells).toEqual({ A1: { kind: 'entry', text: '8' } });
-        expect(cellAreas(card).length).toBe(25 - 2);
-        // A square of the merge writes to the merged cell.
-        setCellText(card, { column: 2, row: 0 }, '7');
-        expect(card.cells.A1?.text).toBe('7');
+        setCardText(card, '120');
+        expect(card.cell).toEqual({ kind: 'entry', text: '120' });
+        setCardText(card, '  ');
+        expect(card.cell).toBeNull();
+        resizeCard(card, 0, 2.7);
+        expect([card.rows, card.columns]).toEqual([1, 2]);
     });
 
-    it('grows a selection that touches a merge to cover all of it, and unmerges', () => {
-        const card = blank();
-        mergeArea(card, { column: 1, row: 1, columns: 2, rows: 2 });
-        expect(coverMerges(card, { column: 0, row: 0, columns: 2, rows: 2 }))
-            .toEqual({ column: 0, row: 0, columns: 3, rows: 3 });
-        mergeArea(card, { column: 0, row: 0, columns: 2, rows: 2 });
-        expect(card.merges).toEqual([{ column: 0, row: 0, columns: 3, rows: 3 }]);
-        unmergeArea(card, { column: 2, row: 2, columns: 1, rows: 1 });
-        expect(card.merges).toEqual([]);
-    });
-
-    it('drops what falls outside when a card shrinks', () => {
-        const card = blank();
-        setCellText(card, { column: 4, row: 4 }, '1');
-        setCellText(card, { column: 0, row: 0 }, '2');
-        mergeArea(card, { column: 3, row: 0, columns: 2, rows: 1 });
-        resizeCard(card, 3, 3);
-        expect(card.cells).toEqual({ A1: { kind: 'entry', text: '2' } });
-        expect(card.merges).toEqual([]);
+    it('starts one cell three squares wide', () => {
+        const card = newCard([], makeId());
+        expect([card.rows, card.columns, card.cell]).toEqual([1, 3, null]);
     });
 });
 
@@ -99,13 +73,13 @@ describe('naming cards', () => {
     });
 
     it('rewrites references to a renamed card and refuses a name in use', () => {
-        expect(renameReferences("prices.A1 2 MUL 'prices.A1' PRICES.b2:b4", 'prices', 'cost'))
-            .toBe("cost.A1 2 MUL 'prices.A1' cost.b2:b4");
+        expect(renameReferences("prices 2 MUL 'prices' PRICES.A1 pricesX", 'prices', 'cost'))
+            .toBe("cost 2 MUL 'prices' cost.A1 pricesX");
         const first = blank();
         const second = blank([first]);
-        setCellText(second, { column: 0, row: 0 }, `${first.name}.A1 1 ADD`);
+        setCardText(second, `${first.name} 1 ADD`);
         expect(renameCard([first, second], first, 'prices')).toBe(true);
-        expect(second.cells.A1?.text).toBe('prices.A1 1 ADD');
+        expect(second.cell?.text).toBe('prices 1 ADD');
         expect(renameCard([first, second], second, 'PRICES')).toBe(false);
     });
 });
@@ -115,8 +89,6 @@ describe('placing cards', () => {
         const first = blank();
         const second = newCard([first], makeId());
         expect(second.name).toBe('card2');
-        // Four squares, as 四葩, the hydrangea's other name, has four petals.
-        expect([second.rows, second.columns]).toEqual([2, 2]);
         expect(second.x).toBe(first.x + first.columns * SQUARE + SQUARE);
         expect(second.y).toBe(first.y);
     });
@@ -199,32 +171,55 @@ describe('saving cards', () => {
     it('saves and reads cards back, dropping what is malformed', () => {
         const card = blank();
         card.name = 'calculator';
-        setCellText(card, { column: 0, row: 0 }, '7');
-        mergeArea(card, { column: 0, row: 4, columns: 2, rows: 1 });
+        setCardText(card, '7');
         const saved = saveCards([card]);
         const read = readSavedCards(JSON.parse(JSON.stringify(saved)), makeId);
         expect(saveCards(read)).toEqual(saved);
         expect(readSavedCards([
-            { name: 'ok', rows: 2, columns: 2, merges: ['A1:B1', 'A1:A2', 'Z9:Z10'], cells: { A1: { text: 'x' }, C9: { text: 'y' } } },
+            { name: 'ok', rows: 2, columns: 2, cell: { text: 'x' } },
             { name: 'OK' },
             { name: 'B3' },
             null
-        ], makeId).map((c) => [c.name, c.merges, c.cells])).toEqual([
-            ['ok', [{ column: 0, row: 0, columns: 2, rows: 1 }], { A1: { kind: 'entry', text: 'x' } }]
-        ]);
+        ], makeId).map((c) => [c.name, c.cell])).toEqual([['ok', { kind: 'entry', text: 'x' }]]);
         for (const value of [null, {}, 'x', undefined]) expect(readSavedCards(value, makeId)).toEqual([]);
         // A place comes back on the grid, and a card saved over another moves off it.
         expect(readSavedCards([
-            { name: 'a', x: 30, y: 40, rows: 2, columns: 2 },
-            { name: 'b', x: 56, y: 56, rows: 2, columns: 2 }
+            { name: 'a', x: 30, y: 40, rows: 2, columns: 2, cell: null },
+            { name: 'b', x: 56, y: 56, rows: 2, columns: 2, cell: null }
         ], makeId).map((c) => [c.x, c.y])).toEqual([[28, 28], [112, 28]]);
     });
 
-    it('sends each card to the interpreter as its name, size and filled cells', () => {
-        const card = blank();
-        setCellText(card, { column: 1, row: 1 }, 'A1 2 MUL');
-        expect(JSON.parse(toBook([card]))).toEqual([
-            { name: card.name, rows: 5, columns: 5, cells: [{ address: 'B2', text: 'A1 2 MUL' }] }
+    it('reads a card saved as squares and cells as one card for each cell it filled', () => {
+        const read = readSavedBook({
+            sheets: [{
+                name: 'Sheet1',
+                cards: [
+                    {
+                        name: 'calc', x: 28, y: 28, rows: 3, columns: 3, merges: ['A3:C3'],
+                        cells: { A1: { text: '120' }, B1: { text: '3' }, A3: { text: 'A1 B1 MUL' } }
+                    },
+                    { name: 'other', x: 280, y: 28, rows: 2, columns: 2, merges: [], cells: { B2: { text: 'calc.A3 1 ADD' } } }
+                ]
+            }],
+            active: 0
+        }, makeId);
+        expect(read.sheets[0]!.cards.map((c) => [c.name, c.x / SQUARE, c.y / SQUARE, c.rows, c.columns, c.cell?.text])).toEqual([
+            ['calc', 1, 1, 1, 1, '120'],
+            ['calc_1', 2, 1, 1, 1, '3'],
+            ['calc_2', 1, 3, 1, 3, 'calc calc_1 MUL'],
+            ['other', 11, 2, 1, 1, 'calc_2 1 ADD']
+        ]);
+    });
+
+    it('sends each card to the interpreter as one cell, a card\'s name read as its value', () => {
+        const price = blank([], 1, 2);
+        price.name = 'price';
+        setCardText(price, '120');
+        const total = blank([price], 1, 2);
+        setCardText(total, "price 3 MUL 'price'");
+        expect(JSON.parse(toBook([price, total]))).toEqual([
+            { name: 'price', rows: 1, columns: 2, cells: [{ address: 'A1', text: '120' }] },
+            { name: total.name, rows: 1, columns: 2, cells: [{ address: 'A1', text: "price.A1 3 MUL 'price'" }] }
         ]);
     });
 });
@@ -249,13 +244,13 @@ describe('sheets', () => {
         const first = newSheet([], makeId);
         const second = newSheet([first], makeId);
         second.name = '計算';
-        setCellText(second.cards[0]!, { column: 0, row: 0 }, 'card1.A1 2 MUL');
+        setCardText(second.cards[0]!, 'card1 2 MUL');
         const saved = saveBook([first, second], 1);
         const read = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId);
         expect(read.active).toBe(1);
         expect(saveBook(read.sheets, read.active)).toEqual(saved);
         // Before sheets, a session saved a bare list of cards.
-        const old = readSavedBook([{ name: 'calc', rows: 2, columns: 2 }], makeId);
+        const old = readSavedBook([{ name: 'calc', rows: 2, columns: 2, cell: null }], makeId);
         expect(old.sheets.map((sheet) => [sheet.name, sheet.cards.map((card) => card.name)])).toEqual([['Sheet1', ['calc']]]);
         // A duplicate sheet name, and a card name another sheet already has, are dropped.
         const messy = readSavedBook({

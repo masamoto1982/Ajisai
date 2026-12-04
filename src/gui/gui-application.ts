@@ -531,7 +531,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                     { label: 'Undo', shortcut: 'Ctrl+Z', run: commands.undo },
                     { label: 'Redo', shortcut: 'Ctrl+Y', run: commands.redo },
                     'separator',
-                    { label: 'Clear cells', shortcut: 'Delete', run: commands.clearCells },
+                    { label: 'Clear card', shortcut: 'Delete', run: commands.clearCells },
                     'separator',
                     { label: 'Delete card', run: commands.deleteCard }
                 ]
@@ -544,15 +544,8 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                 ]
             },
             {
-                label: 'Format',
-                entries: [
-                    { label: 'Merge cells', run: commands.merge },
-                    { label: 'Unmerge cells', run: commands.unmerge }
-                ]
-            },
-            {
                 // As a drawing program arranges shapes: on the cards chosen
-                // by a box dragged around them, Ctrl+click, or a cell.
+                // by a box dragged around them, Ctrl+click, or the selected card.
                 label: 'Arrange',
                 entries: [
                     { label: 'Align left edges', run: () => commands.align('left') },
