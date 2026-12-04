@@ -546,12 +546,27 @@ export const createCardCanvas = (
         const card = selectedCard();
         if (!card || !selection) return;
         const element = surface.querySelector<HTMLElement>(`.card[data-card="${card.id}"]`);
-        if (!element) return;
-        const input = el('input', 'card-cell-editor');
+        const cell = element?.querySelector<HTMLElement>('.card-cell');
+        const text = cell?.querySelector<HTMLElement>('.card-text');
+        if (!element || !cell || !text) return;
+        // While it is written in, the card glows inward with the header's
+        // moving gradient, its own outline shading in from every edge; the
+        // text is typed where the value stands, with no frame of its own.
+        const outline = cardOutline(card.corners);
+        const shade = el('div', 'card-inner-shade');
+        const paper = el('div', 'card-inner-paper');
+        const middle = el('div', 'card-inner-paper-shape');
+        if (outline) middle.style.clipPath = outline;
+        paper.append(middle);
+        shade.append(paper);
+        cell.prepend(shade);
+        element.classList.add('is-editing');
+        text.querySelector('.card-cell-value')?.replaceChildren();
+        const input = el('input', `card-cell-editor align-${card.align.across}`);
         input.spellcheck = false;
         input.autocomplete = 'off';
         input.value = initial ?? card.cell?.text ?? '';
-        element.append(input);
+        text.append(input);
         editor = input;
         input.focus();
         input.setSelectionRange(input.value.length, input.value.length);
