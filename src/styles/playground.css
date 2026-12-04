@@ -1779,6 +1779,17 @@ body:not([data-page="sheet"]) .menu-bar {
     width: 4rem;
 }
 
+/* The alignment tools: two joined rows of three, the chosen one pressed. */
+.canvas-align {
+    display: flex;
+    gap: 1px;
+
+    & .canvas-tool[aria-pressed="true"] {
+        background: var(--color-medium);
+        color: var(--color-primary);
+    }
+}
+
 /* The sheets' tabs, under the canvas, as a spreadsheet's: add, list, then
    one tab per sheet, the shown one raised. */
 .canvas-tabs {
@@ -2049,43 +2060,53 @@ body:not([data-page="sheet"]) .menu-bar {
     }
 }
 
-/* The card's cell: its value, a number to the right as a spreadsheet sets
-   it, text to the left. */
+/* The card's cell: the paper, cut to the card's outline. */
 .card-cell {
     position: absolute;
     inset: 0;
-    display: flex;
-    align-items: center;
-    padding: 0 0.45rem;
-    overflow: hidden;
     background: var(--color-white);
     color: var(--color-text);
     cursor: default;
     touch-action: none;
     user-select: none;
 
-    &.is-number {
-        justify-content: flex-end;
-    }
-
     &.is-error {
-        justify-content: center;
         color: var(--color-output-error);
         font-weight: var(--weight-bold);
     }
+}
 
-    /* Inside a triangle, an ellipse or another polygon, the value sits in
-       the middle, where the outline is widest. */
-    &.is-shaped {
-        justify-content: center;
-    }
+/* Where the value is set: the room the outline holds (placed by
+   textPlace), the value against the side the card's alignment names. A
+   String wraps onto more lines; a number stays on one, cut short with … if
+   it does not fit. */
+.card-text {
+    position: absolute;
+    display: flex;
+    padding: 0.15rem 0.45rem;
+    overflow: hidden;
+    line-height: 1.25;
+
+    &.align-left { justify-content: flex-start; text-align: left; }
+    &.align-center { justify-content: center; text-align: center; }
+    &.align-right { justify-content: flex-end; text-align: right; }
+    &.align-top { align-items: flex-start; }
+    &.align-middle { align-items: center; }
+    &.align-bottom { align-items: flex-end; }
 }
 
 .card-cell-value {
     min-width: 0;
+    max-height: 100%;
     overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+
+    .is-number &,
+    .is-error & {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
 }
 
 .card-cell-editor {

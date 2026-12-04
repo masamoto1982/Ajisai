@@ -28,6 +28,9 @@ import {
     saveBook,
     setCardText,
     setCorners,
+    textPlace,
+    type AlignAcross,
+    type AlignDown,
     sheetNameFree,
     sizeOverlaps,
     snapRect,
@@ -102,7 +105,13 @@ const ICONS = {
     add: '<path d="M12 5v14M5 12h14"/>',
     undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
     redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
-    list: '<path d="M4 6h16M4 12h16M4 18h16"/>'
+    list: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    left: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
+    center: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
+    right: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
+    top: '<path d="M4 4h16M12 20V9M8 13l4-4 4 4"/>',
+    middle: '<path d="M4 12h16M12 3v5M9 6l3 2 3-2M12 21v-5M9 18l3-2 3 2"/>',
+    bottom: '<path d="M4 20h16M12 4v11M8 11l4 4 4-4"/>'
 } as const;
 
 /** A tool drawn as an icon, named for assistive technology and in its tooltip. */
@@ -194,11 +203,27 @@ export const createCardCanvas = (
         option.value = String(corners);
         cardCorners.append(option);
     }
+    // How the value is set within the card: across, then down.
+    const alignButtons = new Map<AlignAcross | AlignDown, HTMLButtonElement>();
+    const alignGroup = (label: string, choices: readonly [AlignAcross | AlignDown, string][]): HTMLElement => {
+        const group = el('div', 'canvas-align');
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', label);
+        for (const [choice, title] of choices) {
+            const button = iconButton(title, title, ICONS[choice]);
+            button.dataset.align = choice;
+            alignButtons.set(choice, button);
+            group.append(button);
+        }
+        return group;
+    };
+    const alignAcross = alignGroup('Align across', [['left', 'Align left'], ['center', 'Centre across'], ['right', 'Align right']]);
+    const alignDown = alignGroup('Align down', [['top', 'Align top'], ['middle', 'Centre down'], ['bottom', 'Align bottom']]);
     const deleteCardBtn = iconButton('Delete card', 'Delete the selected card', ICONS.deleteCard);
     const message = el('div', 'canvas-message');
     message.setAttribute('aria-live', 'polite');
     const cardBar = el('div', 'canvas-card-bar');
-    cardBar.append(field('Card', cardName), field('Corners', cardCorners), field('Width', cardColumns), field('Height', cardRows), deleteCardBtn);
+    cardBar.append(field('Card', cardName), field('Corners', cardCorners), field('Width', cardColumns), field('Height', cardRows), alignAcross, alignDown, deleteCardBtn);
     toolbar.append(undoBtn, redoBtn, el('span', 'canvas-toolbar-divider'), newCardBtn, el('span', 'canvas-toolbar-divider'), cardBar, message);
     const fx = el('span', 'canvas-fx', 'fx');
     fx.setAttribute('aria-hidden', 'true');
@@ -262,7 +287,7 @@ export const createCardCanvas = (
     const paintValues = (): void => {
         for (const cell of surface.querySelectorAll<HTMLElement>('.card-cell')) {
             const card = findCard(cell.dataset.card);
-            const shown = cell.firstElementChild as HTMLElement | null;
+            const shown = cell.querySelector<HTMLElement>('.card-cell-value');
             if (!card || !shown) continue;
             const result = values.get(card.id);
             cell.classList.toggle('is-error', result?.error !== undefined);
@@ -314,11 +339,14 @@ export const createCardCanvas = (
         const paper = el('div', 'card-paper');
         const cell = el('div', 'card-cell');
         cell.dataset.card = card.id;
-        if (outline) {
-            cell.style.clipPath = outline;
-            cell.classList.add('is-shaped');
-        }
-        cell.append(el('span', 'card-cell-value'));
+        if (outline) cell.style.clipPath = outline;
+        // The value is set in the room its outline holds, by the card's alignment.
+        const place = textPlace(card.corners, card.align);
+        const text = el('div', `card-text align-${card.align.across} align-${card.align.down}`);
+        const percent = (at: number): string => `${Math.round(at * 10000) / 100}%`;
+        Object.assign(text.style, { left: percent(place.left), top: percent(place.top), width: percent(place.width), height: percent(place.height) });
+        text.append(el('span', 'card-cell-value'));
+        cell.append(text);
         paper.append(cell);
         element.append(paper);
         if (outline) element.classList.add('is-shaped');
@@ -357,6 +385,10 @@ export const createCardCanvas = (
         const card = selectedCard();
         for (const control of [cardName, cardCorners, cardRows, cardColumns, deleteCardBtn]) control.disabled = !card;
         cardCorners.value = card ? String(card.corners) : '';
+        for (const [choice, button] of alignButtons) {
+            button.disabled = !card;
+            button.setAttribute('aria-pressed', String(card !== undefined && (card.align.across === choice || card.align.down === choice)));
+        }
         const fill = (input: HTMLInputElement, value: string): void => {
             if (document.activeElement !== input) input.value = value;
         };
@@ -404,6 +436,18 @@ export const createCardCanvas = (
     };
 
     cardName.addEventListener('change', commitName);
+    for (const [choice, button] of alignButtons) {
+        button.addEventListener('click', () => {
+            const card = selectedCard();
+            if (!card) return;
+            const across = choice === 'left' || choice === 'center' || choice === 'right';
+            const align = across ? { ...card.align, across: choice } : { ...card.align, down: choice as AlignDown };
+            if (align.across === card.align.across && align.down === card.align.down) return;
+            card.align = align;
+            draw();
+            changed();
+        });
+    }
     cardCorners.addEventListener('change', () => {
         const card = selectedCard();
         if (!card || !setCorners(card, Number(cardCorners.value))) return;

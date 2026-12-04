@@ -51,6 +51,8 @@ export interface Card {
      * width and height, 4 being a rectangle, or 0 for an ellipse.
      */
     corners: number;
+    /** How its value is set within its outline. */
+    align: CardAlign;
     /** What the card holds; none while it is empty. */
     cell: CardCell | null;
 }
@@ -69,14 +71,12 @@ export const isCorners = (value: unknown): value is number =>
     typeof value === 'number' && CORNER_CHOICES.includes(value);
 
 /**
- * A card's outline as a CSS `clip-path` over its box, or `null` for a
- * rectangle: an ellipse filling the box, or a regular polygon whose corners
- * lie on a circle, one at the top (a flat top when the count is even),
- * stretched so it touches all four sides of the box.
+ * The corners of a card's polygon outline within its box, each as fractions
+ * of the box's width and height: a regular polygon whose corners lie on a
+ * circle, one at the top (a flat top when the count is even), stretched so
+ * it touches all four sides of the box. Four corners make the box itself.
  */
-export const cardOutline = (corners: number): string | null => {
-    if (corners === 4) return null;
-    if (corners === 0) return 'ellipse(50% 50% at 50% 50%)';
+export const outlineCorners = (corners: number): [number, number][] => {
     const start = -Math.PI / 2 + (corners % 2 === 0 ? Math.PI / corners : 0);
     const points = Array.from({ length: corners }, (_, i) => {
         const angle = start + (2 * Math.PI * i) / corners;
@@ -85,8 +85,123 @@ export const cardOutline = (corners: number): string | null => {
     const xs = points.map(([x]) => x);
     const ys = points.map(([, y]) => y);
     const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const percent = (at: number, from: number, to: number): string => `${(Math.round(((at - from) / (to - from)) * 10000) / 100)}%`;
-    return `polygon(${points.map(([x, y]) => `${percent(x, left, right)} ${percent(y, top, bottom)}`).join(', ')})`;
+    const round = (at: number): number => Math.round(at * 10000) / 10000;
+    return points.map(([x, y]) => [round((x - left) / (right - left)), round((y - top) / (bottom - top))]);
+};
+
+/** A card's outline as a CSS `clip-path` over its box, or `null` for a rectangle; 0 corners is an ellipse filling the box. */
+export const cardOutline = (corners: number): string | null => {
+    if (corners === 4) return null;
+    if (corners === 0) return 'ellipse(50% 50% at 50% 50%)';
+    const percent = (at: number): string => `${Math.round(at * 10000) / 100}%`;
+    return `polygon(${outlineCorners(corners).map(([x, y]) => `${percent(x)} ${percent(y)}`).join(', ')})`;
+};
+
+/** How a card's value is set within its outline, across and down. */
+export type AlignAcross = 'left' | 'center' | 'right';
+export type AlignDown = 'top' | 'middle' | 'bottom';
+export interface CardAlign {
+    readonly across: AlignAcross;
+    readonly down: AlignDown;
+}
+export const DEFAULT_ALIGN: CardAlign = { across: 'center', down: 'middle' };
+const ACROSS: readonly AlignAcross[] = ['left', 'center', 'right'];
+const DOWN: readonly AlignDown[] = ['top', 'middle', 'bottom'];
+
+/** A rectangle within a card's box, as fractions of its width and height. */
+export interface BoxPart {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+/** How wide a symmetric outline is across the height `y` (fractions of its box). */
+const widthAcross = (points: readonly (readonly [number, number])[], y: number): number => {
+    const across: number[] = [];
+    points.forEach(([x0, y0], i) => {
+        const [x1, y1] = points[(i + 1) % points.length]!;
+        if ((y0 <= y && y <= y1) || (y1 <= y && y <= y0)) across.push(y0 === y1 ? x0 : x0 + ((y - y0) / (y1 - y0)) * (x1 - x0));
+        if (y0 === y1 && y0 === y) across.push(x1);
+    });
+    return across.length >= 2 ? Math.max(...across) - Math.min(...across) : 0;
+};
+
+/** The centre of area of a polygon (the shoelace formula). */
+const centreOfArea = (points: readonly (readonly [number, number])[]): [number, number] => {
+    let area = 0;
+    let cx = 0;
+    let cy = 0;
+    points.forEach(([x0, y0], i) => {
+        const [x1, y1] = points[(i + 1) % points.length]!;
+        const cross = x0 * y1 - x1 * y0;
+        area += cross;
+        cx += (x0 + x1) * cross;
+        cy += (y0 + y1) * cross;
+    });
+    return [cx / (3 * area), cy / (3 * area)];
+};
+
+const textRoom = new Map<number, { room: BoxPart; middle: number }>();
+
+/**
+ * The room a card's value has inside its outline: the largest rectangle the
+ * outline holds, centred across it (every outline is symmetric about its
+ * upright middle), and the height of the outline's centre of area, where
+ * the eye finds a shape's middle: a triangle's two thirds of the way down,
+ * not halfway. Stretching a shape stretches both with it, so they are
+ * fractions of the box whatever its width and height.
+ */
+export const outlineTextRoom = (corners: number): { room: BoxPart; middle: number } => {
+    const known = textRoom.get(corners);
+    if (known) return known;
+    let found: { room: BoxPart; middle: number };
+    if (corners === 4) {
+        found = { room: { left: 0, top: 0, width: 1, height: 1 }, middle: 0.5 };
+    } else if (corners === 0) {
+        // An ellipse holds a rectangle whose corners lie on it at 45 degrees.
+        const inset = (1 - Math.SQRT1_2) / 2;
+        found = { room: { left: inset, top: inset, width: Math.SQRT1_2, height: Math.SQRT1_2 }, middle: 0.5 };
+    } else {
+        const points = outlineCorners(corners);
+        const steps = 100;
+        const widths = Array.from({ length: steps + 1 }, (_, i) => widthAcross(points, i / steps));
+        let best = { top: 0, bottom: 1, width: 0, area: -1 };
+        for (let a = 0; a < steps; a += 1) {
+            for (let b = a + 1; b <= steps; b += 1) {
+                // A convex outline is narrowest, between two heights, at one of them.
+                const width = Math.min(widths[a]!, widths[b]!);
+                const area = width * (b - a);
+                if (area > best.area) best = { top: a / steps, bottom: b / steps, width, area };
+            }
+        }
+        const round = (at: number): number => Math.round(at * 10000) / 10000;
+        found = {
+            room: { left: round((1 - best.width) / 2), top: round(best.top), width: round(best.width), height: round(best.bottom - best.top) },
+            middle: round(centreOfArea(points)[1])
+        };
+    }
+    textRoom.set(corners, found);
+    return found;
+};
+
+/**
+ * Where a card's value is set inside its outline: within the room the
+ * outline holds, against its top or its bottom, or, for the middle, on the
+ * outline's centre of area (as far as the room lets it be centred there);
+ * against its left, its right, or across its middle.
+ */
+export const textPlace = (corners: number, align: CardAlign): BoxPart => {
+    const { room, middle } = outlineTextRoom(corners);
+    if (align.down !== 'middle') return room;
+    const reach = Math.min(middle - room.top, room.top + room.height - middle);
+    return { left: room.left, top: middle - reach, width: room.width, height: 2 * reach };
+};
+
+export const isAlign = (value: unknown): value is CardAlign => {
+    if (value === null || typeof value !== 'object') return false;
+    const { across, down } = value as Record<string, unknown>;
+    return ACROSS.includes(across as AlignAcross) && DOWN.includes(down as AlignDown);
 };
 
 // ── Addresses (of the squares a saved card from before cards were cells held) ──
@@ -353,6 +468,7 @@ export const newCard = (cards: readonly Card[], id: string, named: readonly Card
     name: freshCardName(named),
     ...freshCardPlace(cards),
     ...DEFAULT_CARD,
+    align: DEFAULT_ALIGN,
     cell: null
 });
 
@@ -373,6 +489,7 @@ export interface SavedCard {
     readonly rows: number;
     readonly columns: number;
     readonly corners: number;
+    readonly align: CardAlign;
     readonly cell: CardCell | null;
 }
 
@@ -384,6 +501,7 @@ export const saveCards = (cards: readonly Card[]): SavedCard[] =>
         rows: card.rows,
         columns: card.columns,
         corners: card.corners,
+        align: card.align,
         cell: card.cell
     }));
 
@@ -456,7 +574,8 @@ export const readSavedCards = (
         const x = snapToGrid(finite(saved.x, 0));
         const y = snapToGrid(finite(saved.y, 0));
         const corners = isCorners(saved.corners) ? saved.corners : DEFAULT_CARD.corners;
-        const shape: Card = { id: '', name, x, y, rows: DEFAULT_CARD.rows, columns: DEFAULT_CARD.columns, corners, cell: null };
+        const align = isAlign(saved.align) ? { across: saved.align.across, down: saved.align.down } : DEFAULT_ALIGN;
+        const shape: Card = { id: '', name, x, y, rows: DEFAULT_CARD.rows, columns: DEFAULT_CARD.columns, corners, align, cell: null };
         resizeCard(shape, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         if (!('cells' in saved) && !('merges' in saved)) {
             const text = textOf(saved.cell);
@@ -479,6 +598,7 @@ export const readSavedCards = (
                 rows: area.rows,
                 columns: area.columns,
                 corners: DEFAULT_CARD.corners,
+                align: DEFAULT_ALIGN,
                 cell: { kind: 'entry', text }
             });
         });

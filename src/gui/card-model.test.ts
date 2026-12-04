@@ -8,6 +8,8 @@ import {
     arrangeApart,
     bookCards,
     cardOutline,
+    outlineTextRoom,
+    textPlace,
     cardsOverlap,
     columnName,
     distributeCards,
@@ -64,7 +66,8 @@ describe('a card is one cell', () => {
 
     it('starts one cell three squares wide', () => {
         const card = newCard([], makeId());
-        expect([card.rows, card.columns, card.corners, card.cell]).toEqual([1, 3, 4, null]);
+        expect([card.rows, card.columns, card.corners, card.align, card.cell])
+            .toEqual([1, 3, 4, { across: 'center', down: 'middle' }, null]);
     });
 
     it('takes an outline of 3 to 12 corners, or an ellipse, filling its box', () => {
@@ -74,6 +77,16 @@ describe('a card is one cell', () => {
         // An even count has a flat top: six corners make a hexagon on its side.
         expect(cardOutline(6)).toBe('polygon(75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%, 25% 0%)');
         const card = newCard([], makeId());
+        // A value has the largest rectangle the outline holds as its room,
+        // and its middle is the outline's centre of area.
+        expect(outlineTextRoom(4)).toEqual({ room: { left: 0, top: 0, width: 1, height: 1 }, middle: 0.5 });
+        expect(outlineTextRoom(3)).toEqual({ room: { left: 0.25, top: 0.5, width: 0.5, height: 0.5 }, middle: 0.6667 });
+        expect(outlineTextRoom(6).middle).toBe(0.5);
+        expect(outlineTextRoom(5).middle).toBeGreaterThan(0.5);
+        // In a triangle the middle sits on the centre of area, two thirds down.
+        const middle = textPlace(3, { across: 'center', down: 'middle' });
+        expect(middle.top + middle.height / 2).toBeCloseTo(0.6667, 4);
+        expect(textPlace(3, { across: 'left', down: 'bottom' })).toEqual(outlineTextRoom(3).room);
         expect(setCorners(card, 5)).toBe(true);
         expect(setCorners(card, 5)).toBe(false);
         expect(setCorners(card, 13)).toBe(false);
@@ -191,12 +204,13 @@ describe('saving cards', () => {
         const read = readSavedCards(JSON.parse(JSON.stringify(saved)), makeId);
         expect(saveCards(read)).toEqual(saved);
         expect(readSavedCards([
-            { name: 'ok', rows: 2, columns: 2, corners: 0, cell: { text: 'x' } },
+            { name: 'ok', rows: 2, columns: 2, corners: 0, align: { across: 'right', down: 'top' }, cell: { text: 'x' } },
             { name: 'odd', corners: 13 },
             { name: 'OK' },
             { name: 'B3' },
             null
-        ], makeId).map((c) => [c.name, c.corners, c.cell])).toEqual([['ok', 0, { kind: 'entry', text: 'x' }], ['odd', 4, null]]);
+        ], makeId).map((c) => [c.name, c.corners, c.align.across, c.cell]))
+            .toEqual([['ok', 0, 'right', { kind: 'entry', text: 'x' }], ['odd', 4, 'center', null]]);
         for (const value of [null, {}, 'x', undefined]) expect(readSavedCards(value, makeId)).toEqual([]);
         // A place comes back on the grid, and a card saved over another moves off it.
         expect(readSavedCards([
