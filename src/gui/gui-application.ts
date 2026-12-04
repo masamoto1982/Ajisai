@@ -551,6 +551,28 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                 ]
             },
             {
+                // As a drawing program arranges shapes: on the cards chosen
+                // by a box dragged around them, Ctrl+click, or a cell.
+                label: 'Arrange',
+                entries: [
+                    { label: 'Align left edges', run: () => commands.align('left') },
+                    { label: 'Align centres', run: () => commands.align('center') },
+                    { label: 'Align right edges', run: () => commands.align('right') },
+                    'separator',
+                    { label: 'Align top edges', run: () => commands.align('top') },
+                    { label: 'Align middles', run: () => commands.align('middle') },
+                    { label: 'Align bottom edges', run: () => commands.align('bottom') },
+                    'separator',
+                    { label: 'Space evenly across', run: () => commands.distribute('horizontal') },
+                    { label: 'Space evenly down', run: () => commands.distribute('vertical') },
+                    'separator',
+                    { label: 'Bring to front', run: () => commands.restack('front') },
+                    { label: 'Bring forward', run: () => commands.restack('forward') },
+                    { label: 'Send backward', run: () => commands.restack('backward') },
+                    { label: 'Send to back', run: () => commands.restack('back') }
+                ]
+            },
+            {
                 label: 'Extensions',
                 entries: [{
                     label: 'Ajisai editor',
