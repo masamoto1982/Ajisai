@@ -1873,9 +1873,10 @@ body:not([data-page="sheet"]) .menu-bar {
     background: var(--color-desk);
     scrollbar-width: thin;
 
+    /* The selected card's glow shows where the keys go; the canvas itself
+       draws no focus frame. */
     &:focus-visible {
-        outline: 2px solid var(--color-primary);
-        outline-offset: -2px;
+        outline: none;
     }
 }
 
@@ -2109,14 +2110,52 @@ body:not([data-page="sheet"]) .menu-bar {
     }
 }
 
-.card-cell-editor {
+/* A card being written in glows inward: the header's moving gradient at
+   its edges, fading to white paper in its middle (a smaller copy of its
+   outline, blurred), so the shade follows any outline. */
+.card-inner-shade {
     position: absolute;
     inset: 0;
-    z-index: 2;
-    min-width: 0;
-    padding: 0 0.3rem;
-    border: 2px solid var(--color-non-dependency);
+    background: linear-gradient(
+        to right in oklch,
+        oklch(calc(var(--mv-l) - 8%) calc(var(--mv-c-a) * 1.4) var(--mv-h-a)) 0%,
+        oklch(calc(var(--mv-l) - 6%) calc(var(--mv-c-b) * 1.4) var(--mv-h-b)) 100%
+    );
+    animation:
+        mv-hydrangea-hues 260s ease-in-out infinite,
+        mv-chroma 210s ease-in-out infinite,
+        mv-light 170s ease-in-out infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+
+.card-inner-paper {
+    position: absolute;
+    inset: 0;
+    filter: blur(4px);
+}
+
+.card-inner-paper-shape {
+    position: absolute;
+    inset: 6px;
     background: var(--color-white);
+}
+
+/* The text being written stands where the value stands, with no frame. */
+.card-cell-editor {
+    flex: 1;
+    align-self: stretch;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: transparent;
     color: var(--color-text);
     font: inherit;
+
+    &.align-left { text-align: left; }
+    &.align-center { text-align: center; }
+    &.align-right { text-align: right; }
 }
