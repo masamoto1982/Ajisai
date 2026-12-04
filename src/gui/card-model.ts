@@ -43,9 +43,14 @@ export interface Card {
     /** The card's top-left on the canvas, in pixels. */
     x: number;
     y: number;
-    /** Its shape, in squares of the grid. */
+    /** Its height and width, in squares of the grid. */
     rows: number;
     columns: number;
+    /**
+     * Its outline: a polygon of this many corners (3 to 12) filling its
+     * width and height, 4 being a rectangle, or 0 for an ellipse.
+     */
+    corners: number;
     /** What the card holds; none while it is empty. */
     cell: CardCell | null;
 }
@@ -55,7 +60,34 @@ export const SQUARE = 28;
 export const MAX_COLUMNS = 26 * 27;
 export const MAX_ROWS = 9999;
 /** A new card's shape: one cell three squares wide, as a spreadsheet's cell is wider than it is high. */
-export const DEFAULT_CARD = { rows: 1, columns: 3 } as const;
+export const DEFAULT_CARD = { rows: 1, columns: 3, corners: 4 } as const;
+
+/** The outlines a card may take: a polygon of 3 to 12 corners, or 0, an ellipse. */
+export const CORNER_CHOICES: readonly number[] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0];
+
+export const isCorners = (value: unknown): value is number =>
+    typeof value === 'number' && CORNER_CHOICES.includes(value);
+
+/**
+ * A card's outline as a CSS `clip-path` over its box, or `null` for a
+ * rectangle: an ellipse filling the box, or a regular polygon whose corners
+ * lie on a circle, one at the top (a flat top when the count is even),
+ * stretched so it touches all four sides of the box.
+ */
+export const cardOutline = (corners: number): string | null => {
+    if (corners === 4) return null;
+    if (corners === 0) return 'ellipse(50% 50% at 50% 50%)';
+    const start = -Math.PI / 2 + (corners % 2 === 0 ? Math.PI / corners : 0);
+    const points = Array.from({ length: corners }, (_, i) => {
+        const angle = start + (2 * Math.PI * i) / corners;
+        return [Math.cos(angle), Math.sin(angle)] as const;
+    });
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const percent = (at: number, from: number, to: number): string => `${(Math.round(((at - from) / (to - from)) * 10000) / 100)}%`;
+    return `polygon(${points.map(([x, y]) => `${percent(x, left, right)} ${percent(y, top, bottom)}`).join(', ')})`;
+};
 
 // ── Addresses (of the squares a saved card from before cards were cells held) ──
 
@@ -324,6 +356,13 @@ export const newCard = (cards: readonly Card[], id: string, named: readonly Card
     cell: null
 });
 
+/** Gives `card` the outline of `corners` corners (0, an ellipse); answers whether it changed. */
+export const setCorners = (card: Card, corners: number): boolean => {
+    if (!isCorners(corners) || corners === card.corners) return false;
+    card.corners = corners;
+    return true;
+};
+
 // ── Saving and working out ──────────────────────────────────────────────────
 
 /** A card as the session saves it. */
@@ -333,11 +372,20 @@ export interface SavedCard {
     readonly y: number;
     readonly rows: number;
     readonly columns: number;
+    readonly corners: number;
     readonly cell: CardCell | null;
 }
 
 export const saveCards = (cards: readonly Card[]): SavedCard[] =>
-    cards.map((card) => ({ name: card.name, x: card.x, y: card.y, rows: card.rows, columns: card.columns, cell: card.cell }));
+    cards.map((card) => ({
+        name: card.name,
+        x: card.x,
+        y: card.y,
+        rows: card.rows,
+        columns: card.columns,
+        corners: card.corners,
+        cell: card.cell
+    }));
 
 const finite = (value: unknown, fallback: number): number =>
     typeof value === 'number' && Number.isFinite(value) ? value : fallback;
@@ -407,7 +455,8 @@ export const readSavedCards = (
         if (!isCardName(name) || !nameFree(name)) continue;
         const x = snapToGrid(finite(saved.x, 0));
         const y = snapToGrid(finite(saved.y, 0));
-        const shape: Card = { id: '', name, x, y, rows: DEFAULT_CARD.rows, columns: DEFAULT_CARD.columns, cell: null };
+        const corners = isCorners(saved.corners) ? saved.corners : DEFAULT_CARD.corners;
+        const shape: Card = { id: '', name, x, y, rows: DEFAULT_CARD.rows, columns: DEFAULT_CARD.columns, corners, cell: null };
         resizeCard(shape, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         if (!('cells' in saved) && !('merges' in saved)) {
             const text = textOf(saved.cell);
@@ -429,6 +478,7 @@ export const readSavedCards = (
                 y: y + area.row * SQUARE,
                 rows: area.rows,
                 columns: area.columns,
+                corners: DEFAULT_CARD.corners,
                 cell: { kind: 'entry', text }
             });
         });

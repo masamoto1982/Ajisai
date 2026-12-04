@@ -13,7 +13,9 @@ import {
     alignCards,
     arrangeApart,
     bookCards,
+    cardOutline,
     cardRect,
+    CORNER_CHOICES,
     distributeCards,
     isSheetName,
     newCard,
@@ -25,6 +27,7 @@ import {
     resizeCard,
     saveBook,
     setCardText,
+    setCorners,
     sheetNameFree,
     sizeOverlaps,
     snapRect,
@@ -165,9 +168,9 @@ export const createCardCanvas = (
     formula.autocomplete = 'off';
     formula.placeholder = 'Select a card, then type a value or a formula';
     formula.setAttribute('aria-label', 'Formula');
-    // The selected card's name and size, edited in place: the card itself
-    // stays nothing but its cell.
-    const field = (label: string, input: HTMLInputElement): HTMLLabelElement => {
+    // The selected card's name, outline and size, edited in place: the card
+    // itself stays nothing but its cell.
+    const field = (label: string, input: HTMLInputElement | HTMLSelectElement): HTMLLabelElement => {
         const wrap = el('label', 'canvas-card-field');
         wrap.append(el('span', undefined, label), input);
         return wrap;
@@ -183,11 +186,19 @@ export const createCardCanvas = (
     }
     cardRows.max = '9999';
     cardColumns.max = String(26 * 27);
+    // How many corners the card's outline has: a triangle, a rectangle, … or
+    // ○, an ellipse; with its width and height that is its shape.
+    const cardCorners = el('select', 'canvas-card-corners');
+    for (const corners of CORNER_CHOICES) {
+        const option = el('option', undefined, corners === 0 ? '○' : String(corners));
+        option.value = String(corners);
+        cardCorners.append(option);
+    }
     const deleteCardBtn = iconButton('Delete card', 'Delete the selected card', ICONS.deleteCard);
     const message = el('div', 'canvas-message');
     message.setAttribute('aria-live', 'polite');
     const cardBar = el('div', 'canvas-card-bar');
-    cardBar.append(field('Card', cardName), field('Rows', cardRows), field('Columns', cardColumns), deleteCardBtn);
+    cardBar.append(field('Card', cardName), field('Corners', cardCorners), field('Width', cardColumns), field('Height', cardRows), deleteCardBtn);
     toolbar.append(undoBtn, redoBtn, el('span', 'canvas-toolbar-divider'), newCardBtn, el('span', 'canvas-toolbar-divider'), cardBar, message);
     const fx = el('span', 'canvas-fx', 'fx');
     fx.setAttribute('aria-hidden', 'true');
@@ -297,17 +308,30 @@ export const createCardCanvas = (
         const element = el('div', 'card');
         element.dataset.card = card.id;
         placeElement(element, cardRect(card));
-        // The card is its cell.
+        // The card is its cell, cut to its outline; the paper under it draws
+        // the outline's edge and shadow.
+        const outline = cardOutline(card.corners);
+        const paper = el('div', 'card-paper');
         const cell = el('div', 'card-cell');
         cell.dataset.card = card.id;
+        if (outline) {
+            cell.style.clipPath = outline;
+            cell.classList.add('is-shaped');
+        }
         cell.append(el('span', 'card-cell-value'));
-        element.append(cell);
+        paper.append(cell);
+        element.append(paper);
+        if (outline) element.classList.add('is-shaped');
         // A selected card is marked outside its edge, never inside: a faint
         // glow of the header's moving gradient around it, and handles at its
         // corners and edge midpoints that shape it.
         if (selection?.cardId === card.id || picked.has(card.id)) {
             element.classList.add('is-active');
-            element.append(el('div', 'card-glow'));
+            const glow = el('div', 'card-glow');
+            const halo = el('div', 'card-glow-shape');
+            if (outline) halo.style.clipPath = outline;
+            glow.append(halo);
+            element.append(glow);
             if (selection?.cardId === card.id) {
                 for (const at of HANDLES) {
                     const handle = el('div', 'card-handle');
@@ -328,10 +352,11 @@ export const createCardCanvas = (
         paintCardBar();
     };
 
-    // ── The selected card's name and size ───────────────────────────────────
+    // ── The selected card's name, outline and size ───────────────────────────────────
     const paintCardBar = (): void => {
         const card = selectedCard();
-        for (const control of [cardName, cardRows, cardColumns, deleteCardBtn]) control.disabled = !card;
+        for (const control of [cardName, cardCorners, cardRows, cardColumns, deleteCardBtn]) control.disabled = !card;
+        cardCorners.value = card ? String(card.corners) : '';
         const fill = (input: HTMLInputElement, value: string): void => {
             if (document.activeElement !== input) input.value = value;
         };
@@ -369,7 +394,7 @@ export const createCardCanvas = (
         if (sizeOverlaps(sheet().cards, card, rows, columns)) {
             cardRows.value = String(card.rows);
             cardColumns.value = String(card.columns);
-            say(`${card.name} cannot grow to ${rows} × ${columns}: it would lie over another card.`);
+            say(`${card.name} cannot grow to ${columns} wide × ${rows} high: it would lie over another card.`);
             return;
         }
         say('');
@@ -379,6 +404,13 @@ export const createCardCanvas = (
     };
 
     cardName.addEventListener('change', commitName);
+    cardCorners.addEventListener('change', () => {
+        const card = selectedCard();
+        if (!card || !setCorners(card, Number(cardCorners.value))) return;
+        draw();
+        changed();
+        scroller.focus({ preventScroll: true });
+    });
     cardRows.addEventListener('change', commitSize);
     cardColumns.addEventListener('change', commitSize);
     for (const input of [cardName, cardRows, cardColumns]) {

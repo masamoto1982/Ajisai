@@ -1433,7 +1433,8 @@ footer {
 .vocabulary-search-input,
 .canvas-formula,
 .card-cell-editor,
-.canvas-card-bar input {
+.canvas-card-bar input,
+.canvas-card-bar select {
     /* iOS Safari zooms into a field under 16px and does not zoom back. */
     @media (width <= 768px) {
         font-size: 1rem;
@@ -1732,7 +1733,7 @@ body:not([data-page="sheet"]) .menu-bar {
 }
 
 
-/* The selected card's name and size, edited in place. */
+/* The selected card's name, outline and size, edited in place. */
 .canvas-card-bar {
     display: flex;
     flex-wrap: wrap;
@@ -1744,7 +1745,8 @@ body:not([data-page="sheet"]) .menu-bar {
         flex: none;
     }
 
-    & input {
+    & input,
+    & select {
         padding: 0.2rem 0.35rem;
         border: var(--border-main);
         border-radius: var(--radius-main);
@@ -1771,6 +1773,10 @@ body:not([data-page="sheet"]) .menu-bar {
 
 .canvas-card-size {
     width: 4.5rem;
+}
+
+.canvas-card-corners {
+    width: 4rem;
 }
 
 /* The sheets' tabs, under the canvas, as a spreadsheet's: add, list, then
@@ -1906,6 +1912,22 @@ body:not([data-page="sheet"]) .menu-bar {
         z-index: 5;
     }
 
+    /* A card cut to another outline than a rectangle: its edge and shadow
+       follow the outline, drawn from the paper under the cell. */
+    &.is-shaped {
+        box-shadow: none;
+
+        &::before {
+            display: none;
+        }
+
+        .card-paper {
+            filter:
+                drop-shadow(0 0 0.5px oklch(0% 0 0 / 0.35))
+                drop-shadow(0 1px 2px oklch(0% 0 0 / 0.12));
+        }
+    }
+
     /* Over another card: let go here and it goes back as it was. */
     &.is-blocked {
         opacity: 0.6;
@@ -1925,15 +1947,21 @@ body:not([data-page="sheet"]) .menu-bar {
     position: absolute;
     inset: -5px;
     z-index: -1;
-    border-radius: 6px;
     pointer-events: none;
+    filter: blur(4px);
+    opacity: 0.45;
+}
+
+/* The glow's colour, cut to the card's outline before it is blurred. */
+.card-glow-shape {
+    position: absolute;
+    inset: 0;
+    border-radius: 6px;
     background: linear-gradient(
         to right in oklch,
         oklch(calc(var(--mv-l) - 12%) calc(var(--mv-c-a) * 1.6) var(--mv-h-a)) 0%,
         oklch(calc(var(--mv-l) - 10%) calc(var(--mv-c-b) * 1.6) var(--mv-h-b)) 100%
     );
-    filter: blur(4px);
-    opacity: 0.45;
     animation:
         mv-hydrangea-hues 260s ease-in-out infinite,
         mv-chroma 210s ease-in-out infinite,
@@ -1942,6 +1970,11 @@ body:not([data-page="sheet"]) .menu-bar {
     @media (prefers-reduced-motion: reduce) {
         animation: none;
     }
+}
+
+.card-paper {
+    position: absolute;
+    inset: 0;
 }
 
 .card-handle {
@@ -2039,6 +2072,12 @@ body:not([data-page="sheet"]) .menu-bar {
         justify-content: center;
         color: var(--color-output-error);
         font-weight: var(--weight-bold);
+    }
+
+    /* Inside a triangle, an ellipse or another polygon, the value sits in
+       the middle, where the outline is widest. */
+    &.is-shaped {
+        justify-content: center;
     }
 }
 

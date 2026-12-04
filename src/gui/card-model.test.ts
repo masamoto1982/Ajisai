@@ -7,6 +7,7 @@ import {
     alignCards,
     arrangeApart,
     bookCards,
+    cardOutline,
     cardsOverlap,
     columnName,
     distributeCards,
@@ -24,6 +25,7 @@ import {
     saveBook,
     saveCards,
     setCardText,
+    setCorners,
     sheetNameFree,
     sizeOverlaps,
     snapRect,
@@ -62,7 +64,20 @@ describe('a card is one cell', () => {
 
     it('starts one cell three squares wide', () => {
         const card = newCard([], makeId());
-        expect([card.rows, card.columns, card.cell]).toEqual([1, 3, null]);
+        expect([card.rows, card.columns, card.corners, card.cell]).toEqual([1, 3, 4, null]);
+    });
+
+    it('takes an outline of 3 to 12 corners, or an ellipse, filling its box', () => {
+        expect(cardOutline(4)).toBeNull();
+        expect(cardOutline(0)).toBe('ellipse(50% 50% at 50% 50%)');
+        expect(cardOutline(3)).toBe('polygon(50% 0%, 100% 100%, 0% 100%)');
+        // An even count has a flat top: six corners make a hexagon on its side.
+        expect(cardOutline(6)).toBe('polygon(75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%, 25% 0%)');
+        const card = newCard([], makeId());
+        expect(setCorners(card, 5)).toBe(true);
+        expect(setCorners(card, 5)).toBe(false);
+        expect(setCorners(card, 13)).toBe(false);
+        expect(card.corners).toBe(5);
     });
 });
 
@@ -176,11 +191,12 @@ describe('saving cards', () => {
         const read = readSavedCards(JSON.parse(JSON.stringify(saved)), makeId);
         expect(saveCards(read)).toEqual(saved);
         expect(readSavedCards([
-            { name: 'ok', rows: 2, columns: 2, cell: { text: 'x' } },
+            { name: 'ok', rows: 2, columns: 2, corners: 0, cell: { text: 'x' } },
+            { name: 'odd', corners: 13 },
             { name: 'OK' },
             { name: 'B3' },
             null
-        ], makeId).map((c) => [c.name, c.cell])).toEqual([['ok', { kind: 'entry', text: 'x' }]]);
+        ], makeId).map((c) => [c.name, c.corners, c.cell])).toEqual([['ok', 0, { kind: 'entry', text: 'x' }], ['odd', 4, null]]);
         for (const value of [null, {}, 'x', undefined]) expect(readSavedCards(value, makeId)).toEqual([]);
         // A place comes back on the grid, and a card saved over another moves off it.
         expect(readSavedCards([
