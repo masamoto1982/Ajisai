@@ -1,14 +1,16 @@
-// The Sheet's cards (spec/gui-semantics.md, Sheet): each card is a named
-// sheet of grid paper, its squares merged into cells as freely as the author
-// likes, and each cell holds a value or a formula written in Ajisai itself.
-// Cards stand on the canvas as shapes do in a drawing program, on a grid of
-// the same squares as their own, and never over one another.
+// The Sheet's cards (spec/gui-semantics.md, Sheet): each card is one named
+// cell, a rectangle of grid paper the author shapes by its handles, holding
+// a value or a formula written in Ajisai itself. Cards stand on the canvas
+// as shapes do in a drawing program, on a grid of the squares they are
+// measured in, and never over one another. A formula reads another card by
+// its name.
 //
 // This module is the model and nothing else: no DOM, so every rule here is
-// tested on its own. What a cell's formula works out to is the
-// interpreter's (`evaluate_book`); a card is sent to it as `toBook` writes it.
+// tested on its own. What a card's formula works out to is the
+// interpreter's (`evaluate_book`); the cards are sent to it as `toBook`
+// writes them.
 
-/** A square's place on its card: column 0 is A, row 0 is 1. */
+/** A square's place, as the interpreter's addresses count it: column 0 is A, row 0 is 1. */
 export interface CellAddress {
     readonly column: number;
     readonly row: number;
@@ -22,9 +24,9 @@ export interface CellArea extends CellAddress {
 
 /**
  * What a cell is. Every cell today is an entry: what is typed into it, a value
- * (`120`, `'tea'`) or a formula (`B2 B3 MUL`). The kind is kept with every
- * cell so that other kinds (a button, a checkbox, a selector) join it later
- * without changing how a card is saved.
+ * (`120`, `'tea'`) or a formula (`price qty MUL`). The kind is kept with
+ * every cell so that other kinds (a button, a checkbox, a selector) join it
+ * later without changing how a card is saved.
  */
 export type CellKind = 'entry';
 
@@ -33,6 +35,7 @@ export interface CardCell {
     readonly text: string;
 }
 
+/** A card: one cell, named, placed and shaped on the canvas. */
 export interface Card {
     /** Stable across renames: what the canvas keys a card's element by. */
     readonly id: string;
@@ -40,25 +43,168 @@ export interface Card {
     /** The card's top-left on the canvas, in pixels. */
     x: number;
     y: number;
+    /** Its height and width, in squares of the grid. */
     rows: number;
     columns: number;
-    /** Merged rectangles, none meeting another. */
-    merges: CellArea[];
-    /** What each cell holds, by the address of its top-left square. */
-    cells: Record<string, CardCell>;
+    /**
+     * Its outline: a polygon of this many corners (3 to 12) filling its
+     * width and height, 4 being a rectangle, or 0 for an ellipse.
+     */
+    corners: number;
+    /** How its value is set within its outline. */
+    align: CardAlign;
+    /** What the card holds; none while it is empty. */
+    cell: CardCell | null;
 }
 
-/** One square's side, in pixels: the grid paper's pitch. */
+/** One square's side, in pixels: the grid's pitch. */
 export const SQUARE = 28;
-export const MAX_COLUMNS = 26 * 27; // A..ZZ
+export const MAX_COLUMNS = 26 * 27;
 export const MAX_ROWS = 9999;
-/**
- * A new card's size: two by two, four squares, as the hydrangea (紫陽花) is
- * also called 四葩, four petals, and as Ajisai descends from Forth.
- */
-export const DEFAULT_CARD = { rows: 2, columns: 2 } as const;
+/** A new card's shape: one cell three squares wide, as a spreadsheet's cell is wider than it is high. */
+export const DEFAULT_CARD = { rows: 1, columns: 3, corners: 4 } as const;
 
-// ── Addresses ───────────────────────────────────────────────────────────────
+/** The outlines a card may take: a polygon of 3 to 12 corners, or 0, an ellipse. */
+export const CORNER_CHOICES: readonly number[] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0];
+
+export const isCorners = (value: unknown): value is number =>
+    typeof value === 'number' && CORNER_CHOICES.includes(value);
+
+/**
+ * The corners of a card's polygon outline within its box, each as fractions
+ * of the box's width and height: a regular polygon whose corners lie on a
+ * circle, one at the top (a flat top when the count is even), stretched so
+ * it touches all four sides of the box. Four corners make the box itself.
+ */
+export const outlineCorners = (corners: number): [number, number][] => {
+    const start = -Math.PI / 2 + (corners % 2 === 0 ? Math.PI / corners : 0);
+    const points = Array.from({ length: corners }, (_, i) => {
+        const angle = start + (2 * Math.PI * i) / corners;
+        return [Math.cos(angle), Math.sin(angle)] as const;
+    });
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const round = (at: number): number => Math.round(at * 10000) / 10000;
+    return points.map(([x, y]) => [round((x - left) / (right - left)), round((y - top) / (bottom - top))]);
+};
+
+/** A card's outline as a CSS `clip-path` over its box, or `null` for a rectangle; 0 corners is an ellipse filling the box. */
+export const cardOutline = (corners: number): string | null => {
+    if (corners === 4) return null;
+    if (corners === 0) return 'ellipse(50% 50% at 50% 50%)';
+    const percent = (at: number): string => `${Math.round(at * 10000) / 100}%`;
+    return `polygon(${outlineCorners(corners).map(([x, y]) => `${percent(x)} ${percent(y)}`).join(', ')})`;
+};
+
+/** How a card's value is set within its outline, across and down. */
+export type AlignAcross = 'left' | 'center' | 'right';
+export type AlignDown = 'top' | 'middle' | 'bottom';
+export interface CardAlign {
+    readonly across: AlignAcross;
+    readonly down: AlignDown;
+}
+export const DEFAULT_ALIGN: CardAlign = { across: 'center', down: 'middle' };
+const ACROSS: readonly AlignAcross[] = ['left', 'center', 'right'];
+const DOWN: readonly AlignDown[] = ['top', 'middle', 'bottom'];
+
+/** A rectangle within a card's box, as fractions of its width and height. */
+export interface BoxPart {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+/** How wide a symmetric outline is across the height `y` (fractions of its box). */
+const widthAcross = (points: readonly (readonly [number, number])[], y: number): number => {
+    const across: number[] = [];
+    points.forEach(([x0, y0], i) => {
+        const [x1, y1] = points[(i + 1) % points.length]!;
+        if ((y0 <= y && y <= y1) || (y1 <= y && y <= y0)) across.push(y0 === y1 ? x0 : x0 + ((y - y0) / (y1 - y0)) * (x1 - x0));
+        if (y0 === y1 && y0 === y) across.push(x1);
+    });
+    return across.length >= 2 ? Math.max(...across) - Math.min(...across) : 0;
+};
+
+/** The centre of area of a polygon (the shoelace formula). */
+const centreOfArea = (points: readonly (readonly [number, number])[]): [number, number] => {
+    let area = 0;
+    let cx = 0;
+    let cy = 0;
+    points.forEach(([x0, y0], i) => {
+        const [x1, y1] = points[(i + 1) % points.length]!;
+        const cross = x0 * y1 - x1 * y0;
+        area += cross;
+        cx += (x0 + x1) * cross;
+        cy += (y0 + y1) * cross;
+    });
+    return [cx / (3 * area), cy / (3 * area)];
+};
+
+const textRoom = new Map<number, { room: BoxPart; middle: number }>();
+
+/**
+ * The room a card's value has inside its outline: the largest rectangle the
+ * outline holds, centred across it (every outline is symmetric about its
+ * upright middle), and the height of the outline's centre of area, where
+ * the eye finds a shape's middle: a triangle's two thirds of the way down,
+ * not halfway. Stretching a shape stretches both with it, so they are
+ * fractions of the box whatever its width and height.
+ */
+export const outlineTextRoom = (corners: number): { room: BoxPart; middle: number } => {
+    const known = textRoom.get(corners);
+    if (known) return known;
+    let found: { room: BoxPart; middle: number };
+    if (corners === 4) {
+        found = { room: { left: 0, top: 0, width: 1, height: 1 }, middle: 0.5 };
+    } else if (corners === 0) {
+        // An ellipse holds a rectangle whose corners lie on it at 45 degrees.
+        const inset = (1 - Math.SQRT1_2) / 2;
+        found = { room: { left: inset, top: inset, width: Math.SQRT1_2, height: Math.SQRT1_2 }, middle: 0.5 };
+    } else {
+        const points = outlineCorners(corners);
+        const steps = 100;
+        const widths = Array.from({ length: steps + 1 }, (_, i) => widthAcross(points, i / steps));
+        let best = { top: 0, bottom: 1, width: 0, area: -1 };
+        for (let a = 0; a < steps; a += 1) {
+            for (let b = a + 1; b <= steps; b += 1) {
+                // A convex outline is narrowest, between two heights, at one of them.
+                const width = Math.min(widths[a]!, widths[b]!);
+                const area = width * (b - a);
+                if (area > best.area) best = { top: a / steps, bottom: b / steps, width, area };
+            }
+        }
+        const round = (at: number): number => Math.round(at * 10000) / 10000;
+        found = {
+            room: { left: round((1 - best.width) / 2), top: round(best.top), width: round(best.width), height: round(best.bottom - best.top) },
+            middle: round(centreOfArea(points)[1])
+        };
+    }
+    textRoom.set(corners, found);
+    return found;
+};
+
+/**
+ * Where a card's value is set inside its outline: within the room the
+ * outline holds, against its top or its bottom, or, for the middle, on the
+ * outline's centre of area (as far as the room lets it be centred there);
+ * against its left, its right, or across its middle.
+ */
+export const textPlace = (corners: number, align: CardAlign): BoxPart => {
+    const { room, middle } = outlineTextRoom(corners);
+    if (align.down !== 'middle') return room;
+    const reach = Math.min(middle - room.top, room.top + room.height - middle);
+    return { left: room.left, top: middle - reach, width: room.width, height: 2 * reach };
+};
+
+export const isAlign = (value: unknown): value is CardAlign => {
+    if (value === null || typeof value !== 'object') return false;
+    const { across, down } = value as Record<string, unknown>;
+    return ACROSS.includes(across as AlignAcross) && DOWN.includes(down as AlignDown);
+};
+
+// ── Addresses (of the squares a saved card from before cards were cells held) ──
 
 /** 0 is A, 25 is Z, 26 is AA. */
 export const columnName = (column: number): string => {
@@ -80,147 +226,57 @@ export const parseAddress = (text: string): CellAddress | null => {
     return { column, row: Number(digits) - 1 };
 };
 
-/** `B2:G3`, or `B2` for a single square. */
-export const formatArea = (area: CellArea): string => {
-    const start = formatAddress(area);
-    return area.columns === 1 && area.rows === 1
-        ? start
-        : `${start}:${formatAddress({ column: area.column + area.columns - 1, row: area.row + area.rows - 1 })}`;
-};
-
-/** The rectangle between two squares, either way round. */
-export const areaBetween = (a: CellAddress, b: CellAddress): CellArea => ({
+const areaBetween = (a: CellAddress, b: CellAddress): CellArea => ({
     column: Math.min(a.column, b.column),
     row: Math.min(a.row, b.row),
     columns: Math.abs(a.column - b.column) + 1,
     rows: Math.abs(a.row - b.row) + 1
 });
 
-export const areaContains = (area: CellArea, { column, row }: CellAddress): boolean =>
+const areaContains = (area: CellArea, { column, row }: CellAddress): boolean =>
     column >= area.column && column < area.column + area.columns
     && row >= area.row && row < area.row + area.rows;
 
-export const areasMeet = (a: CellArea, b: CellArea): boolean =>
+const areasMeet = (a: CellArea, b: CellArea): boolean =>
     a.column < b.column + b.columns && b.column < a.column + a.columns
     && a.row < b.row + b.rows && b.row < a.row + a.rows;
 
-const single = (at: CellAddress): CellArea => ({ ...at, columns: 1, rows: 1 });
+// ── The cell ────────────────────────────────────────────────────────────────
 
-// ── Cells and merges ────────────────────────────────────────────────────────
-
-/** The cell a square belongs to: the merge that holds it, or the square alone. */
-export const cellAt = (card: Card, at: CellAddress): CellArea =>
-    card.merges.find((merge) => areaContains(merge, at)) ?? single(at);
-
-/**
- * `area` grown until it cuts no merge in two, as a spreadsheet grows a
- * selection that touches a merged cell.
- */
-export const coverMerges = (card: Card, area: CellArea): CellArea => {
-    let current = area;
-    for (;;) {
-        const grown = card.merges.reduce((acc, merge) => {
-            if (!areasMeet(acc, merge)) return acc;
-            const column = Math.min(acc.column, merge.column);
-            const row = Math.min(acc.row, merge.row);
-            return {
-                column,
-                row,
-                columns: Math.max(acc.column + acc.columns, merge.column + merge.columns) - column,
-                rows: Math.max(acc.row + acc.rows, merge.row + merge.rows) - row
-            };
-        }, current);
-        if (grown.column === current.column && grown.row === current.row
-            && grown.columns === current.columns && grown.rows === current.rows) return current;
-        current = grown;
-    }
+export const setCardText = (card: Card, text: string): void => {
+    card.cell = text.trim() === '' ? null : { kind: 'entry', text };
 };
 
-/** Every cell of a card, merged or single, in reading order. */
-export const cellAreas = (card: Card): CellArea[] => {
-    const areas: CellArea[] = [];
-    for (let row = 0; row < card.rows; row += 1) {
-        for (let column = 0; column < card.columns; column += 1) {
-            const area = cellAt(card, { column, row });
-            if (area.column === column && area.row === row) areas.push(area);
-        }
-    }
-    return areas;
-};
-
-/**
- * Merge `area` (grown to cover any merge it touches) into one cell. The cell
- * keeps the first text in reading order among the cells it swallows, as a
- * spreadsheet keeps the top-left; the others are cleared.
- */
-export const mergeArea = (card: Card, area: CellArea): void => {
-    const target = coverMerges(card, area);
-    if (target.columns === 1 && target.rows === 1) return;
-    let kept: CardCell | undefined;
-    for (let row = target.row; row < target.row + target.rows; row += 1) {
-        for (let column = target.column; column < target.column + target.columns; column += 1) {
-            const address = formatAddress({ column, row });
-            const cell = card.cells[address];
-            if (cell !== undefined) {
-                kept ??= cell;
-                delete card.cells[address];
-            }
-        }
-    }
-    card.merges = card.merges.filter((merge) => !areasMeet(merge, target));
-    card.merges.push(target);
-    if (kept !== undefined) card.cells[formatAddress(target)] = kept;
-};
-
-/** Split every merge that meets `area` back into squares; the text stays top-left. */
-export const unmergeArea = (card: Card, area: CellArea): void => {
-    card.merges = card.merges.filter((merge) => !areasMeet(merge, area));
-};
-
-export const setCellText = (card: Card, at: CellAddress, text: string): void => {
-    const address = formatAddress(cellAt(card, at));
-    if (text.trim() === '') delete card.cells[address];
-    else card.cells[address] = { kind: 'entry', text };
-};
-
-/** A card's new size: what falls outside it, cells and merges, is gone. */
+/** A card's new shape, in squares: at least one, at most the grid's bounds. */
 export const resizeCard = (card: Card, rows: number, columns: number): void => {
     card.rows = Math.min(Math.max(1, Math.floor(rows)), MAX_ROWS);
     card.columns = Math.min(Math.max(1, Math.floor(columns)), MAX_COLUMNS);
-    const inside: CellArea = { column: 0, row: 0, columns: card.columns, rows: card.rows };
-    card.merges = card.merges.filter((merge) =>
-        merge.column + merge.columns <= card.columns && merge.row + merge.rows <= card.rows);
-    for (const address of Object.keys(card.cells)) {
-        const at = parseAddress(address);
-        if (!at || !areaContains(inside, at)) delete card.cells[address];
-    }
 };
 
 // ── Names ───────────────────────────────────────────────────────────────────
 
 /**
- * Whether `name` can name a card: one word, with no `.` or `:` (they separate
- * a card from an address in a reference), no quote, bracket or `#`, and not
- * shaped like an address, which a reader would take for one.
+ * Whether `name` can name a card: one word, with no `.` or `:`, no quote,
+ * bracket or `#`, not starting with a digit, and not shaped like an address,
+ * which the interpreter would read as one.
  */
 export const isCardName = (name: string): boolean =>
     /^[^\s.:'[\]#]+$/u.test(name) && parseAddress(name) === null && !/^[0-9]/.test(name);
 
 /** The first `card1`, `card2`, ... that no card is named (names ignore case). */
-export const freshCardName = (cards: readonly Card[]): string => {
+export const freshCardName = (cards: readonly Card[], stem = 'card'): string => {
     const taken = new Set(cards.map((card) => card.name.toUpperCase()));
     for (let n = 1; ; n += 1) {
-        const name = `card${n}`;
+        const name = `${stem}${n}`;
         if (!taken.has(name.toUpperCase())) return name;
     }
 };
 
 /**
- * `text` with each reference to the card `from` (`from.B3`, `from.A1:B2`)
- * written as one to `to`; quoted text is left alone.
+ * `text` with each word outside quotes passed through `map` (which answers
+ * the word unchanged to keep it).
  */
-export const renameReferences = (text: string, from: string, to: string): string => {
-    const prefix = `${from.toUpperCase()}.`;
+const mapWords = (text: string, map: (word: string) => string): string => {
     let out = '';
     let i = 0;
     while (i < text.length) {
@@ -238,12 +294,25 @@ export const renameReferences = (text: string, from: string, to: string): string
             continue;
         }
         let end = i;
-        while (end < text.length && !/\s/.test(text[end]!)) end += 1;
-        const word = text.slice(i, end);
-        out += word.toUpperCase().startsWith(prefix) ? `${to}.${word.slice(prefix.length)}` : word;
+        while (end < text.length && !/\s/.test(text[end]!) && text[end] !== "'") end += 1;
+        out += map(text.slice(i, end));
         i = end;
     }
     return out;
+};
+
+/**
+ * `text` with each reference to the card `from` (`from`, or `from.A1` as
+ * the interpreter also reads it) written as one to `to`; quoted text is
+ * left alone.
+ */
+export const renameReferences = (text: string, from: string, to: string): string => {
+    const upper = from.toUpperCase();
+    return mapWords(text, (word) => {
+        const head = word.toUpperCase();
+        if (head === upper) return to;
+        return head.startsWith(`${upper}.`) ? `${to}.${word.slice(upper.length + 1)}` : word;
+    });
 };
 
 export const renameCard = (cards: Card[], card: Card, name: string): boolean => {
@@ -252,10 +321,9 @@ export const renameCard = (cards: Card[], card: Card, name: string): boolean => 
     const from = card.name;
     card.name = name;
     for (const each of cards) {
-        for (const [address, cell] of Object.entries(each.cells)) {
-            const text = renameReferences(cell.text, from, name);
-            if (text !== cell.text) each.cells[address] = { ...cell, text };
-        }
+        if (!each.cell) continue;
+        const text = renameReferences(each.cell.text, from, name);
+        if (text !== each.cell.text) each.cell = { ...each.cell, text };
     }
     return true;
 };
@@ -276,6 +344,25 @@ export const cardRect = (card: Card): Rect => ({
     height: card.rows * SQUARE
 });
 
+/** Whether two rectangles share any area; rectangles that only touch do not. */
+export const rectsOverlap = (a: Rect, b: Rect): boolean =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** Whether any two of `cards` lie over one another. */
+export const cardsOverlap = (cards: readonly Card[]): boolean =>
+    cards.some((card, index) => cards.slice(index + 1).some((other) => rectsOverlap(cardRect(card), cardRect(other))));
+
+/** Whether `card` at `rows` × `columns` would lie over another of `cards`. */
+export const sizeOverlaps = (cards: readonly Card[], card: Card, rows: number, columns: number): boolean => {
+    const grown: Rect = {
+        x: card.x,
+        y: card.y,
+        width: Math.min(Math.max(1, Math.floor(columns)), MAX_COLUMNS) * SQUARE,
+        height: Math.min(Math.max(1, Math.floor(rows)), MAX_ROWS) * SQUARE
+    };
+    return cards.some((other) => other !== card && rectsOverlap(grown, cardRect(other)));
+};
+
 /** Whether `outer` holds all of `inner`, edges included. */
 export const rectHolds = (outer: Rect, inner: Rect): boolean =>
     inner.x >= outer.x && inner.y >= outer.y
@@ -287,8 +374,8 @@ export const snapToGrid = (at: number): number => Math.max(0, Math.round(at / SQ
 /**
  * Where a card dragged to `moving` comes to rest: on the nearest point of the
  * grid, so its squares line up with every other card's and cards brought
- * side by side join edge to edge. Cards may lie over one another, as shapes
- * do in a drawing program; the sheet's order says which is in front.
+ * side by side join edge to edge. Cards never lie over one another: the
+ * canvas refuses a place where one would (see `cardsOverlap`).
  */
 export const snapRect = (moving: Rect): { x: number; y: number } => ({ x: snapToGrid(moving.x), y: snapToGrid(moving.y) });
 
@@ -350,29 +437,18 @@ export const distributeCards = (cards: readonly Card[], axis: 'horizontal' | 've
     return moved;
 };
 
-/** A change of a card's place in the sheet's front-to-back order. */
-export type Restack = 'front' | 'forward' | 'backward' | 'back';
-
 /**
- * The sheet's cards in their new back-to-front order once the cards whose
- * ids are in `chosen` go to the front, one step forward, one step back, or
- * to the back; the chosen keep their order among themselves.
+ * Runs `arrange` (an alignment or a spacing of some of `cards`, the cards of
+ * one sheet) and keeps what it did only if no two cards then lie over one
+ * another; otherwise every card goes back where it was. Answers whether
+ * cards moved, stayed, or could not move without overlapping.
  */
-export const restackCards = (cards: readonly Card[], chosen: ReadonlySet<string>, how: Restack): Card[] => {
-    const isChosen = (card: Card): boolean => chosen.has(card.id);
-    if (how === 'front') return [...cards.filter((card) => !isChosen(card)), ...cards.filter(isChosen)];
-    if (how === 'back') return [...cards.filter(isChosen), ...cards.filter((card) => !isChosen(card))];
-    const order = [...cards];
-    if (how === 'forward') {
-        for (let i = order.length - 2; i >= 0; i -= 1) {
-            if (isChosen(order[i]!) && !isChosen(order[i + 1]!)) [order[i], order[i + 1]] = [order[i + 1]!, order[i]!];
-        }
-    } else {
-        for (let i = 1; i < order.length; i += 1) {
-            if (isChosen(order[i]!) && !isChosen(order[i - 1]!)) [order[i], order[i - 1]] = [order[i - 1]!, order[i]!];
-        }
-    }
-    return order;
+export const arrangeApart = (cards: readonly Card[], arrange: () => boolean): 'moved' | 'unchanged' | 'overlap' => {
+    const before = cards.map((card) => ({ x: card.x, y: card.y }));
+    if (!arrange()) return 'unchanged';
+    if (!cardsOverlap(cards)) return 'moved';
+    cards.forEach((card, index) => Object.assign(card, before[index]));
+    return 'overlap';
 };
 
 /** Where a new card goes: right of every card, level with the highest. */
@@ -392,9 +468,16 @@ export const newCard = (cards: readonly Card[], id: string, named: readonly Card
     name: freshCardName(named),
     ...freshCardPlace(cards),
     ...DEFAULT_CARD,
-    merges: [],
-    cells: {}
+    align: DEFAULT_ALIGN,
+    cell: null
 });
+
+/** Gives `card` the outline of `corners` corners (0, an ellipse); answers whether it changed. */
+export const setCorners = (card: Card, corners: number): boolean => {
+    if (!isCorners(corners) || corners === card.corners) return false;
+    card.corners = corners;
+    return true;
+};
 
 // ── Saving and working out ──────────────────────────────────────────────────
 
@@ -405,8 +488,9 @@ export interface SavedCard {
     readonly y: number;
     readonly rows: number;
     readonly columns: number;
-    readonly merges: readonly string[];
-    readonly cells: Readonly<Record<string, CardCell>>;
+    readonly corners: number;
+    readonly align: CardAlign;
+    readonly cell: CardCell | null;
 }
 
 export const saveCards = (cards: readonly Card[]): SavedCard[] =>
@@ -416,57 +500,120 @@ export const saveCards = (cards: readonly Card[]): SavedCard[] =>
         y: card.y,
         rows: card.rows,
         columns: card.columns,
-        merges: card.merges.map(formatArea),
-        cells: { ...card.cells }
+        corners: card.corners,
+        align: card.align,
+        cell: card.cell
     }));
 
 const finite = (value: unknown, fallback: number): number =>
     typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 
+const textOf = (cell: unknown): string | undefined => {
+    const text = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).text : undefined;
+    return typeof text === 'string' ? text : undefined;
+};
+
+/**
+ * The cells of a card saved before cards were cells: a sheet of squares
+ * merged into cells. Answers each filled cell's area and text in reading
+ * order, its own references to `B3` written as `name.B3`.
+ */
+const legacyCells = (saved: Record<string, unknown>, name: string, rows: number, columns: number): { area: CellArea; text: string }[] => {
+    const merges: CellArea[] = [];
+    for (const text of Array.isArray(saved.merges) ? saved.merges as unknown[] : []) {
+        if (typeof text !== 'string') continue;
+        const [a, b] = text.split(':').map(parseAddress);
+        if (!a || !b) continue;
+        const area = areaBetween(a, b);
+        const fits = area.column + area.columns <= columns && area.row + area.rows <= rows;
+        if (fits && !merges.some((merge) => areasMeet(merge, area))) merges.push(area);
+    }
+    const cells = saved.cells !== null && typeof saved.cells === 'object' ? saved.cells as Record<string, unknown> : {};
+    const found: { area: CellArea; text: string }[] = [];
+    for (const [address, cell] of Object.entries(cells)) {
+        const at = parseAddress(address);
+        const text = textOf(cell);
+        if (!at || at.column >= columns || at.row >= rows || text === undefined || text.trim() === '') continue;
+        const area = merges.find((merge) => areaContains(merge, at)) ?? { ...at, columns: 1, rows: 1 };
+        if (area.column !== at.column || area.row !== at.row) continue;
+        const own = mapWords(text, (word) => (parseAddress(word) ? `${name}.${word.toUpperCase()}` : word));
+        found.push({ area, text: own });
+    }
+    return found.sort((a, b) => a.area.row - b.area.row || a.area.column - b.area.column);
+};
+
 /**
  * Saved cards read back as untrusted: a card keeps what is well formed (a
- * name no other card has, here or among `taken`, a size, merges that fit and
- * meet no other, cells inside it, a place on the grid over no other card) and
- * anything else is dropped or, for a place, put right.
+ * name no other card has, here or among `taken`, a shape, its cell, a place
+ * on the grid over no other card) and anything else is dropped or, for a
+ * place, put right. A card saved before cards were cells becomes one card
+ * for each cell it filled, where that cell was, the first keeping its name;
+ * `moved` collects each old `name.B3` and the card it became, so references
+ * to it can be rewritten once every sheet is read.
  */
-export const readSavedCards = (value: unknown, makeId: () => string, taken: readonly Card[] = []): Card[] => {
+export const readSavedCards = (
+    value: unknown,
+    makeId: () => string,
+    taken: readonly Card[] = [],
+    moved: Map<string, string> = new Map()
+): Card[] => {
     if (!Array.isArray(value)) return [];
     const cards: Card[] = [];
+    const nameFree = (name: string): boolean =>
+        ![...cards, ...taken].some((card) => card.name.toUpperCase() === name.toUpperCase());
+    const place = (card: Card): void => {
+        // A card saved over another goes where a new card would.
+        if (cards.some((other) => rectsOverlap(cardRect(card), cardRect(other)))) Object.assign(card, freshCardPlace(cards));
+        cards.push(card);
+    };
     for (const item of value as unknown[]) {
         if (item === null || typeof item !== 'object') continue;
         const saved = item as Record<string, unknown>;
         const name = typeof saved.name === 'string' ? saved.name : '';
-        const named = (card: Card): boolean => card.name.toUpperCase() === name.toUpperCase();
-        if (!isCardName(name) || cards.some(named) || taken.some(named)) continue;
-        const card: Card = {
-            id: makeId(),
-            name,
-            x: snapToGrid(finite(saved.x, 0)),
-            y: snapToGrid(finite(saved.y, 0)),
-            rows: DEFAULT_CARD.rows,
-            columns: DEFAULT_CARD.columns,
-            merges: [],
-            cells: {}
-        };
-        resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
-        for (const text of Array.isArray(saved.merges) ? saved.merges as unknown[] : []) {
-            if (typeof text !== 'string') continue;
-            const [a, b] = text.split(':').map(parseAddress);
-            if (!a || !b) continue;
-            const area = areaBetween(a, b);
-            const fits = area.column + area.columns <= card.columns && area.row + area.rows <= card.rows;
-            if (fits && !card.merges.some((merge) => areasMeet(merge, area))) card.merges.push(area);
+        if (!isCardName(name) || !nameFree(name)) continue;
+        const x = snapToGrid(finite(saved.x, 0));
+        const y = snapToGrid(finite(saved.y, 0));
+        const corners = isCorners(saved.corners) ? saved.corners : DEFAULT_CARD.corners;
+        const align = isAlign(saved.align) ? { across: saved.align.across, down: saved.align.down } : DEFAULT_ALIGN;
+        const shape: Card = { id: '', name, x, y, rows: DEFAULT_CARD.rows, columns: DEFAULT_CARD.columns, corners, align, cell: null };
+        resizeCard(shape, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
+        if (!('cells' in saved) && !('merges' in saved)) {
+            const text = textOf(saved.cell);
+            place({ ...shape, id: makeId(), cell: text !== undefined && text.trim() !== '' ? { kind: 'entry', text } : null });
+            continue;
         }
-        const cells = saved.cells !== null && typeof saved.cells === 'object' ? saved.cells as Record<string, unknown> : {};
-        for (const [address, cell] of Object.entries(cells)) {
-            const at = parseAddress(address);
-            if (!at || at.column >= card.columns || at.row >= card.rows) continue;
-            const text = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).text : undefined;
-            if (typeof text === 'string') setCellText(card, at, text);
+        const filled = legacyCells(saved, name, shape.rows, shape.columns);
+        if (filled.length === 0) {
+            place({ ...shape, id: makeId() });
+            continue;
         }
-        cards.push(card);
+        filled.forEach(({ area, text }, index) => {
+            const own = index === 0 ? name : freshCardName([...cards, ...taken], `${name}_`);
+            moved.set(`${name}.${formatAddress(area)}`.toUpperCase(), own);
+            place({
+                id: makeId(),
+                name: own,
+                x: x + area.column * SQUARE,
+                y: y + area.row * SQUARE,
+                rows: area.rows,
+                columns: area.columns,
+                corners: DEFAULT_CARD.corners,
+                align: DEFAULT_ALIGN,
+                cell: { kind: 'entry', text }
+            });
+        });
     }
     return cards;
+};
+
+/** `cards`' formulas with each old `name.B3` in `moved` written as the card it became. */
+const rewriteMoved = (cards: readonly Card[], moved: ReadonlyMap<string, string>): void => {
+    if (moved.size === 0) return;
+    for (const card of cards) {
+        if (!card.cell) continue;
+        const text = mapWords(card.cell.text, (word) => moved.get(word.toUpperCase()) ?? word);
+        if (text !== card.cell.text) card.cell = { ...card.cell, text };
+    }
 };
 
 // ── Sheets ──────────────────────────────────────────────────────────────────
@@ -530,28 +677,38 @@ export const saveBook = (sheets: readonly Sheet[], active: number): SavedBook =>
  */
 export const readSavedBook = (value: unknown, makeId: () => string): { sheets: Sheet[]; active: number } => {
     const sheets: Sheet[] = [];
+    const moved = new Map<string, string>();
     let active = 0;
     if (Array.isArray(value)) {
-        sheets.push({ id: makeId(), name: 'Sheet1', cards: readSavedCards(value, makeId) });
+        sheets.push({ id: makeId(), name: 'Sheet1', cards: readSavedCards(value, makeId, [], moved) });
     } else if (value !== null && typeof value === 'object') {
         const saved = value as Record<string, unknown>;
         for (const item of Array.isArray(saved.sheets) ? saved.sheets as unknown[] : []) {
             if (item === null || typeof item !== 'object') continue;
             const name = (item as Record<string, unknown>).name;
             if (typeof name !== 'string' || !isSheetName(name) || !sheetNameFree(sheets, null, name)) continue;
-            sheets.push({ id: makeId(), name, cards: readSavedCards((item as Record<string, unknown>).cards, makeId, bookCards(sheets)) });
+            sheets.push({ id: makeId(), name, cards: readSavedCards((item as Record<string, unknown>).cards, makeId, bookCards(sheets), moved) });
         }
         if (typeof saved.active === 'number' && Number.isInteger(saved.active)) active = saved.active;
     }
+    rewriteMoved(bookCards(sheets), moved);
     if (sheets.length === 0) sheets.push(newSheet([], makeId));
     return { sheets, active: Math.min(Math.max(0, active), sheets.length - 1) };
 };
 
-/** The cards as `evaluate_book` reads them. */
-export const toBook = (cards: readonly Card[]): string =>
-    JSON.stringify(cards.map((card) => ({
+/**
+ * The cards as `evaluate_book` reads them: each card one cell at `A1`, a
+ * word that names a card written as that card's `A1`, as the interpreter
+ * reads a reference.
+ */
+export const toBook = (cards: readonly Card[]): string => {
+    const names = new Set(cards.map((card) => card.name.toUpperCase()));
+    return JSON.stringify(cards.map((card) => ({
         name: card.name,
         rows: card.rows,
         columns: card.columns,
-        cells: Object.entries(card.cells).map(([address, cell]) => ({ address, text: cell.text }))
+        cells: card.cell
+            ? [{ address: 'A1', text: mapWords(card.cell.text, (word) => (names.has(word.toUpperCase()) ? `${word}.A1` : word)) }]
+            : []
     })));
+};

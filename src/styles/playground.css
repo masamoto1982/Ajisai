@@ -51,6 +51,7 @@
     /* --- Surfaces --------------------------------------------------------- */
     --color-white:  oklch(100% 0     0);
     --color-light:  oklch(98.2% 0.002 247.8);   /* hover fills, nav rail  */
+    --color-desk:   oklch(95.6% 0.003 264.5);   /* the Sheet's canvas, under white cards */
     --color-medium: oklch(94.3% 0.006 264.5);   /* inline-code bg, scrollbar */
 
     /* --- Border ----------------------------------------------------------- */
@@ -1432,7 +1433,8 @@ footer {
 .vocabulary-search-input,
 .canvas-formula,
 .card-cell-editor,
-.canvas-card-bar input {
+.canvas-card-bar input,
+.canvas-card-bar select {
     /* iOS Safari zooms into a field under 16px and does not zoom back. */
     @media (width <= 768px) {
         font-size: 1rem;
@@ -1731,7 +1733,7 @@ body:not([data-page="sheet"]) .menu-bar {
 }
 
 
-/* The selected card's name and size, edited in place. */
+/* The selected card's name, outline and size, edited in place. */
 .canvas-card-bar {
     display: flex;
     flex-wrap: wrap;
@@ -1743,7 +1745,8 @@ body:not([data-page="sheet"]) .menu-bar {
         flex: none;
     }
 
-    & input {
+    & input,
+    & select {
         padding: 0.2rem 0.35rem;
         border: var(--border-main);
         border-radius: var(--radius-main);
@@ -1770,6 +1773,21 @@ body:not([data-page="sheet"]) .menu-bar {
 
 .canvas-card-size {
     width: 4.5rem;
+}
+
+.canvas-card-corners {
+    width: 4rem;
+}
+
+/* The alignment tools: two joined rows of three, the chosen one pressed. */
+.canvas-align {
+    display: flex;
+    gap: 1px;
+
+    & .canvas-tool[aria-pressed="true"] {
+        background: var(--color-medium);
+        color: var(--color-primary);
+    }
 }
 
 /* The sheets' tabs, under the canvas, as a spreadsheet's: add, list, then
@@ -1849,9 +1867,10 @@ body:not([data-page="sheet"]) .menu-bar {
     overflow: auto;
     border: var(--border-main);
     border-radius: var(--radius-panel);
-    /* The canvas is plain: a card still comes to rest on an unseen grid of
-       the cards' own squares, so every card's squares line up. */
-    background: var(--color-light);
+    /* The canvas is a desk of very light grey, so the white cards on it read
+       as paper; a card still comes to rest on an unseen grid of the cards'
+       own squares, so every card's squares line up. */
+    background: var(--color-desk);
     scrollbar-width: thin;
 
     &:focus-visible {
@@ -1862,6 +1881,8 @@ body:not([data-page="sheet"]) .menu-bar {
 
 .canvas-surface {
     position: relative;
+    /* Every card's shadow and selection ring lie under every card. */
+    isolation: isolate;
 }
 
 /* The box dragged over the empty canvas to choose the cards inside it. */
@@ -1873,19 +1894,23 @@ body:not([data-page="sheet"]) .menu-bar {
     pointer-events: none;
 }
 
-/* A card: its grid, and nothing else, so cards joined edge to edge read as
-   one sheet. Cards stand in the sheet's order, a later card in front. */
+/* A card: one cell, white paper on the desk with a faint shadow and a hairline
+   edge. Cards never lie over one another; cards brought side by side join
+   edge to edge. */
 .card {
     position: absolute;
-    /* The outline is drawn as the lines between its squares are, so cards
-       joined edge to edge read as one sheet; the selected card is told by
-       its gradient, not by its outline. */
     box-shadow: 0 0 0 1px var(--color-medium);
     font-family: var(--font-stack-mono);
     font-size: var(--text-xs);
 
-    &:not(.utsuroi) {
-        background: var(--color-white);
+    /* The shadow lies under every card, so it never falls on a neighbour. */
+    &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -2;
+        box-shadow: 0 0 0 1px oklch(0% 0 0 / 0.07), 0 1px 3px oklch(0% 0 0 / 0.12);
+        pointer-events: none;
     }
 
     &.is-moving {
@@ -1893,87 +1918,203 @@ body:not([data-page="sheet"]) .menu-bar {
         cursor: grabbing;
         box-shadow: 0 0 0 1px var(--color-medium), var(--shadow-popover);
     }
+
+    &.is-resizing {
+        z-index: 5;
+    }
+
+    /* A card cut to another outline than a rectangle: its edge and shadow
+       follow the outline, drawn from the paper under the cell. */
+    &.is-shaped {
+        box-shadow: none;
+
+        &::before {
+            display: none;
+        }
+
+        .card-paper {
+            filter:
+                drop-shadow(0 0 0.5px oklch(0% 0 0 / 0.35))
+                drop-shadow(0 1px 2px oklch(0% 0 0 / 0.12));
+        }
+    }
+
+    /* Over another card: let go here and it goes back as it was. */
+    &.is-blocked {
+        opacity: 0.6;
+        box-shadow: 0 0 0 2px var(--color-output-error), var(--shadow-popover);
+
+        .card-glow {
+            display: none;
+        }
+    }
 }
 
-/* Grid paper: squares of one size, merged into cells. */
-.card-grid {
-    display: grid;
-    position: relative;
-    z-index: 1;
-    user-select: none;
+/* The selected card is marked outside it, never inside, so the colours it
+   will be given stay as they are: a faint glow of the header's moving
+   hydrangea gradient around it, and handles at its corners and edge
+   midpoints that shape it, as a drawing program marks a chosen shape. */
+.card-glow {
+    position: absolute;
+    inset: -5px;
+    z-index: -1;
+    pointer-events: none;
+    filter: blur(4px);
+    opacity: 0.45;
 }
 
+/* The glow's colour, cut to the card's outline before it is blurred. */
+.card-glow-shape {
+    position: absolute;
+    inset: 0;
+    border-radius: 6px;
+    background: linear-gradient(
+        to right in oklch,
+        oklch(calc(var(--mv-l) - 12%) calc(var(--mv-c-a) * 1.6) var(--mv-h-a)) 0%,
+        oklch(calc(var(--mv-l) - 10%) calc(var(--mv-c-b) * 1.6) var(--mv-h-b)) 100%
+    );
+    animation:
+        mv-hydrangea-hues 260s ease-in-out infinite,
+        mv-chroma 210s ease-in-out infinite,
+        mv-light 170s ease-in-out infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+
+.card-paper {
+    position: absolute;
+    inset: 0;
+}
+
+.card-handle {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 4;
+    width: 7px;
+    height: 7px;
+    margin: -4px 0 0 -4px;
+    border: 1px solid var(--color-primary);
+    background: var(--color-white);
+    touch-action: none;
+
+    /* A larger area to take than to see, reaching outward, away from the
+       card, so even a card one square high can still be taken by its cell;
+       further on a touch screen. */
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+    }
+
+    &[data-at*="n"]::after { top: -8px; }
+    &[data-at*="s"]::after { bottom: -8px; }
+    &[data-at*="w"]::after { left: -8px; }
+    &[data-at*="e"]::after { right: -8px; }
+    &[data-at="n"]::after, &[data-at="s"]::after { left: -6px; right: -6px; }
+    &[data-at="w"]::after, &[data-at="e"]::after { top: -6px; bottom: -6px; }
+
+    @media (pointer: coarse) {
+        &[data-at*="n"]::after { top: -16px; }
+        &[data-at*="s"]::after { bottom: -16px; }
+        &[data-at*="w"]::after { left: -16px; }
+        &[data-at*="e"]::after { right: -16px; }
+        &[data-at="n"]::after, &[data-at="s"]::after { left: -10px; right: -10px; }
+        &[data-at="w"]::after, &[data-at="e"]::after { top: -10px; bottom: -10px; }
+    }
+
+    &[data-at="n"],
+    &[data-at="s"] {
+        left: 50%;
+        cursor: ns-resize;
+    }
+
+    &[data-at="ne"],
+    &[data-at="e"],
+    &[data-at="se"] {
+        left: 100%;
+    }
+
+    &[data-at="w"],
+    &[data-at="e"] {
+        top: 50%;
+        cursor: ew-resize;
+    }
+
+    &[data-at="sw"],
+    &[data-at="s"],
+    &[data-at="se"] {
+        top: 100%;
+    }
+
+    &[data-at="nw"],
+    &[data-at="se"] {
+        cursor: nwse-resize;
+    }
+
+    &[data-at="ne"],
+    &[data-at="sw"] {
+        cursor: nesw-resize;
+    }
+}
+
+/* The card's cell: the paper, cut to the card's outline. */
 .card-cell {
-    position: relative;
-    min-width: 0;
-    min-height: 0;
-    display: flex;
-    align-items: center;
-    padding: 0 0.2rem;
-    border-right: 1px solid var(--color-medium);
-    border-bottom: 1px solid var(--color-medium);
-    overflow: hidden;
-    z-index: 1;
+    position: absolute;
+    inset: 0;
+    background: var(--color-white);
+    color: var(--color-text);
     cursor: default;
     touch-action: none;
-    color: var(--color-text);
-
-    &.is-merged {
-        justify-content: center;
-    }
-
-    &.is-number {
-        justify-content: flex-end;
-    }
+    user-select: none;
 
     &.is-error {
-        justify-content: center;
         color: var(--color-output-error);
         font-weight: var(--weight-bold);
     }
+}
 
-    /* A value wider than its cell runs on over the empty squares beside it,
-       as a spreadsheet lets it: text to the right, a number to the left. */
-    &.spills {
-        overflow: visible;
-        z-index: 1;
-    }
+/* Where the value is set: the room the outline holds (placed by
+   textPlace), the value against the side the card's alignment names. A
+   String wraps onto more lines; a number stays on one, cut short with … if
+   it does not fit. */
+.card-text {
+    position: absolute;
+    display: flex;
+    padding: 0.15rem 0.45rem;
+    overflow: hidden;
+    line-height: 1.25;
 
-    &.spills-right {
-        justify-content: flex-start;
-    }
+    &.align-left { justify-content: flex-start; text-align: left; }
+    &.align-center { justify-content: center; text-align: center; }
+    &.align-right { justify-content: flex-end; text-align: right; }
+    &.align-top { align-items: flex-start; }
+    &.align-middle { align-items: center; }
+    &.align-bottom { align-items: flex-end; }
 }
 
 .card-cell-value {
     min-width: 0;
+    max-height: 100%;
     overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 
-    .spills > & {
-        flex: none;
-        overflow: visible;
-        background: var(--color-white);
+    .is-number &,
+    .is-error & {
+        white-space: nowrap;
+        text-overflow: ellipsis;
     }
-
-    /* On the selected card's gradient, spilled text lies on the gradient too. */
-    .card.utsuroi .spills > & {
-        background: transparent;
-    }
-}
-
-/* The selected card takes the header's 移ろい gradient (.utsuroi); its
-   selected cells stand out of it as plain paper, under their text. */
-.card-selection {
-    pointer-events: none;
-    z-index: 0;
-    background: var(--color-white);
 }
 
 .card-cell-editor {
+    position: absolute;
+    inset: 0;
     z-index: 2;
     min-width: 0;
-    padding: 0 0.2rem;
+    padding: 0 0.3rem;
     border: 2px solid var(--color-non-dependency);
     background: var(--color-white);
     color: var(--color-text);
