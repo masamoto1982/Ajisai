@@ -2112,14 +2112,17 @@ body:not([data-page="sheet"]) .menu-bar {
 
 /* A card being written in glows inward: the header's moving gradient at
    its edges, fading to white paper in its middle (a smaller copy of its
-   outline, blurred), so the shade follows any outline. */
+   outline, blurred), so the shade follows any outline. Its colour and
+   strength are the selected card's outer glow's (.card-glow), so inside and
+   outside read as one light. */
 .card-inner-shade {
     position: absolute;
     inset: 0;
+    opacity: 0.45;
     background: linear-gradient(
         to right in oklch,
-        oklch(calc(var(--mv-l) - 8%) calc(var(--mv-c-a) * 1.4) var(--mv-h-a)) 0%,
-        oklch(calc(var(--mv-l) - 6%) calc(var(--mv-c-b) * 1.4) var(--mv-h-b)) 100%
+        oklch(calc(var(--mv-l) - 12%) calc(var(--mv-c-a) * 1.6) var(--mv-h-a)) 0%,
+        oklch(calc(var(--mv-l) - 10%) calc(var(--mv-c-b) * 1.6) var(--mv-h-b)) 100%
     );
     animation:
         mv-hydrangea-hues 260s ease-in-out infinite,
