@@ -549,17 +549,8 @@ export const createCardCanvas = (
         const cell = element?.querySelector<HTMLElement>('.card-cell');
         const text = cell?.querySelector<HTMLElement>('.card-text');
         if (!element || !cell || !text) return;
-        // While it is written in, the card glows inward with the header's
-        // moving gradient, its own outline shading in from every edge; the
-        // text is typed where the value stands, with no frame of its own.
-        const outline = cardOutline(card.corners);
-        const shade = el('div', 'card-inner-shade');
-        const paper = el('div', 'card-inner-paper');
-        const middle = el('div', 'card-inner-paper-shape');
-        if (outline) middle.style.clipPath = outline;
-        paper.append(middle);
-        shade.append(paper);
-        cell.prepend(shade);
+        // The text is typed where the value stands, with no frame or shade:
+        // the caret alone shows the card is being written in.
         element.classList.add('is-editing');
         text.querySelector('.card-cell-value')?.replaceChildren();
         const input = el('input', `card-cell-editor align-${card.align.across}`);
