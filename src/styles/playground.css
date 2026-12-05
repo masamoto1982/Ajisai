@@ -1940,7 +1940,7 @@ body:not([data-page="sheet"]) .menu-bar {
         }
     }
 
-    /* While it is written in, its light is inside it only. */
+    /* While it is written in, the caret alone shows it: no glow. */
     &.is-editing .card-glow {
         display: none;
     }
@@ -2113,42 +2113,6 @@ body:not([data-page="sheet"]) .menu-bar {
         white-space: nowrap;
         text-overflow: ellipsis;
     }
-}
-
-/* A card being written in glows inward: the header's moving gradient at
-   its edges, fading to white paper in its middle (a smaller copy of its
-   outline, blurred), so the shade follows any outline. Its colour and
-   strength are the selected card's outer glow's (.card-glow), so inside and
-   outside read as one light. */
-.card-inner-shade {
-    position: absolute;
-    inset: 0;
-    opacity: 0.45;
-    background: linear-gradient(
-        to right in oklch,
-        oklch(calc(var(--mv-l) - 12%) calc(var(--mv-c-a) * 1.6) var(--mv-h-a)) 0%,
-        oklch(calc(var(--mv-l) - 10%) calc(var(--mv-c-b) * 1.6) var(--mv-h-b)) 100%
-    );
-    animation:
-        mv-hydrangea-hues 260s ease-in-out infinite,
-        mv-chroma 210s ease-in-out infinite,
-        mv-light 170s ease-in-out infinite;
-
-    @media (prefers-reduced-motion: reduce) {
-        animation: none;
-    }
-}
-
-.card-inner-paper {
-    position: absolute;
-    inset: 0;
-    filter: blur(4px);
-}
-
-.card-inner-paper-shape {
-    position: absolute;
-    inset: 6px;
-    background: var(--color-white);
 }
 
 /* The text being written stands where the value stands, with no frame. */
