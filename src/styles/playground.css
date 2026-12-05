@@ -1940,6 +1940,11 @@ body:not([data-page="sheet"]) .menu-bar {
         }
     }
 
+    /* While it is written in, its light is inside it only. */
+    &.is-editing .card-glow {
+        display: none;
+    }
+
     /* Over another card: let go here and it goes back as it was. */
     &.is-blocked {
         opacity: 0.6;
