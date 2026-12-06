@@ -16,7 +16,26 @@ import {
     cardOutline,
     cardRect,
     CORNER_CHOICES,
+    cssColor,
+    DEFAULT_STYLE,
+    DENSITIES,
     distributeCards,
+    FONT_NAMES,
+    FONTS,
+    HUES,
+    LINE_STYLES,
+    LINE_WIDTHS,
+    lineDashes,
+    newCardAt,
+    outlineCorners,
+    outlineName,
+    OUTLINE_NAMES,
+    styleCards,
+    TEXT_SIZE_NAMES,
+    TEXT_SIZE_PX,
+    TEXT_SIZES,
+    type CardStyle,
+    type LineStyle,
     isSheetName,
     newCard,
     newSheet,
@@ -32,7 +51,6 @@ import {
     type AlignAcross,
     type AlignDown,
     sheetNameFree,
-    sizeOverlaps,
     snapRect,
     snapToGrid,
     SQUARE,
@@ -100,8 +118,6 @@ const MOVE_THRESHOLD = 4;
 
 // Tool icons, drawn as strokes in the text colour (24 × 24).
 const ICONS = {
-    newCard: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 8v8M8 12h8"/>',
-    deleteCard: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
     add: '<path d="M12 5v14M5 12h14"/>',
     undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
     redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
@@ -111,8 +127,17 @@ const ICONS = {
     right: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
     top: '<path d="M4 4h16M12 20V9M8 13l4-4 4 4"/>',
     middle: '<path d="M4 12h16M12 3v5M9 6l3 2 3-2M12 21v-5M9 18l3-2 3 2"/>',
-    bottom: '<path d="M4 20h16M12 4v11M8 11l4 4 4-4"/>'
+    bottom: '<path d="M4 20h16M12 4v11M8 11l4 4 4-4"/>',
+    // The style tools draw their icon in the top part, over a bar showing the value.
+    fill: '<path d="M5 11l6-6 7 7-6 6z"/><path d="M19 13c1 1.5 1.5 2.3 1.5 3a1.5 1.5 0 0 1-3 0c0-.7.5-1.5 1.5-3z"/>',
+    line: '<path d="M4 17L17 4l3 3L7 20H4z"/>',
+    lineWidth: '<path d="M4 5h16" stroke-width="1"/><path d="M4 10h16" stroke-width="2.2"/><path d="M4 16h16" stroke-width="3.6"/>',
+    lineStyle: '<path d="M4 6h16"/><path d="M4 12h4M11 12h4M18 12h2"/><path d="M4 18h1M8 18h1M12 18h1M16 18h1M20 18h0"/>',
+    textColor: '<path d="M6 18L12 4l6 14M8.5 13h7"/>',
+    textSize: '<path d="M3 19l5-12 5 12M4.7 15h6.6"/><path d="M14 19l3.5-8 3.5 8M15.2 16.5h4.6"/>'
 } as const;
+
+const SVG = 'http://www.w3.org/2000/svg';
 
 /** A tool drawn as an icon, named for assistive technology and in its tooltip. */
 const iconButton = (label: string, title: string, paths: string): HTMLButtonElement => {
@@ -159,51 +184,53 @@ export const createCardCanvas = (
     };
 
     // ── The page: a toolbar, the formula bar, and the canvas ─────────────────
-    // As a spreadsheet lays it out: a row of tools with the selected card's
-    // name and size, then the selection's name box and its formula, then the
-    // canvas.
+    // As a drawing program lays it out: a row of tools that style the chosen
+    // shapes (their fill, their outline's line, their text), then, as a
+    // spreadsheet's, the name box, where the selected shape is named, and its
+    // formula, then the canvas. A shape is made by a right-click on the
+    // canvas (a long press on a touch screen), where it is wanted; its outline
+    // is changed from its own right-click menu and its size by its handles.
     root.replaceChildren();
     const toolbar = el('div', 'canvas-toolbar');
     toolbar.setAttribute('role', 'toolbar');
-    toolbar.setAttribute('aria-label', 'Sheet tools');
+    toolbar.setAttribute('aria-label', 'Shape style');
     const undoBtn = iconButton('Undo', 'Undo (Ctrl+Z)', ICONS.undo);
     const redoBtn = iconButton('Redo', 'Redo (Ctrl+Y)', ICONS.redo);
-    const newCardBtn = iconButton('New shape', 'Add a shape', ICONS.newCard);
     const formulaBar = el('div', 'canvas-formula-bar');
-    const nameBox = el('output', 'canvas-name-box');
+    // The name box names the selected shape, as a spreadsheet's names a range.
+    const nameBox = el('input', 'canvas-name-box');
+    nameBox.spellcheck = false;
+    nameBox.autocomplete = 'off';
+    nameBox.setAttribute('aria-label', 'Shape name');
+    nameBox.title = 'The selected shape\'s name: type a new one and press Enter to rename it';
     const formula = el('input', 'canvas-formula');
     formula.type = 'text';
     formula.spellcheck = false;
     formula.autocomplete = 'off';
     formula.placeholder = 'Select a shape, then type a value or a formula';
     formula.setAttribute('aria-label', 'Formula');
-    // The selected card's name, outline and size, edited in place: the card
-    // itself stays nothing but its cell.
-    const field = (label: string, input: HTMLInputElement | HTMLSelectElement): HTMLLabelElement => {
-        const wrap = el('label', 'canvas-card-field');
-        wrap.append(el('span', undefined, label), input);
-        return wrap;
+
+    // A style tool: an icon over a bar showing what the chosen shapes have,
+    // opening its choices under it.
+    const styleTool = (label: string, paths: string): { button: HTMLButtonElement; bar: HTMLElement } => {
+        const button = iconButton(label, label, paths);
+        button.classList.add('canvas-style-tool');
+        const bar = el('span', 'canvas-style-bar');
+        bar.setAttribute('aria-hidden', 'true');
+        button.append(bar);
+        return { button, bar };
     };
-    const cardName = el('input', 'canvas-card-name');
-    cardName.spellcheck = false;
-    cardName.autocomplete = 'off';
-    const cardRows = el('input', 'canvas-card-size');
-    const cardColumns = el('input', 'canvas-card-size');
-    for (const input of [cardRows, cardColumns]) {
-        input.type = 'number';
-        input.min = '1';
-    }
-    cardRows.max = '9999';
-    cardColumns.max = String(26 * 27);
-    // How many corners the card's outline has: a triangle, a rectangle, … or
-    // ○, an ellipse; with its width and height that is its shape.
-    const cardCorners = el('select', 'canvas-card-corners');
-    for (const corners of CORNER_CHOICES) {
-        const option = el('option', undefined, corners === 0 ? '○' : String(corners));
-        option.value = String(corners);
-        cardCorners.append(option);
-    }
-    // How the value is set within the card: across, then down.
+    const fillTool = styleTool('Fill colour', ICONS.fill);
+    const lineTool = styleTool('Line colour', ICONS.line);
+    const widthTool = styleTool('Line width', ICONS.lineWidth);
+    const dashTool = styleTool('Line style', ICONS.lineStyle);
+    const inkTool = styleTool('Text colour', ICONS.textColor);
+    const sizeTool = iconButton('Text size', 'Text size', ICONS.textSize);
+    const fontTool = el('button', 'canvas-tool canvas-font-tool');
+    fontTool.type = 'button';
+    fontTool.title = 'Font';
+    fontTool.setAttribute('aria-label', 'Font');
+    // How the value is set within the shape: across, then down.
     const alignButtons = new Map<AlignAcross | AlignDown, HTMLButtonElement>();
     const alignGroup = (label: string, choices: readonly [AlignAcross | AlignDown, string][]): HTMLElement => {
         const group = el('div', 'canvas-align');
@@ -219,12 +246,15 @@ export const createCardCanvas = (
     };
     const alignAcross = alignGroup('Align across', [['left', 'Align left'], ['center', 'Centre across'], ['right', 'Align right']]);
     const alignDown = alignGroup('Align down', [['top', 'Align top'], ['middle', 'Centre down'], ['bottom', 'Align bottom']]);
-    const deleteCardBtn = iconButton('Delete shape', 'Delete the selected shape', ICONS.deleteCard);
     const message = el('div', 'canvas-message');
     message.setAttribute('aria-live', 'polite');
-    const cardBar = el('div', 'canvas-card-bar');
-    cardBar.append(field('Shape', cardName), field('Corners', cardCorners), field('Width', cardColumns), field('Height', cardRows), alignAcross, alignDown, deleteCardBtn);
-    toolbar.append(undoBtn, redoBtn, el('span', 'canvas-toolbar-divider'), newCardBtn, el('span', 'canvas-toolbar-divider'), cardBar, message);
+    const divider = (): HTMLElement => el('span', 'canvas-toolbar-divider');
+    const styleBar = el('div', 'canvas-style-group');
+    styleBar.append(
+        fillTool.button, divider(), lineTool.button, widthTool.button, dashTool.button, divider(),
+        inkTool.button, sizeTool, fontTool, divider(), alignAcross, alignDown
+    );
+    toolbar.append(undoBtn, redoBtn, divider(), styleBar, message);
     const fx = el('span', 'canvas-fx', 'fx');
     fx.setAttribute('aria-hidden', 'true');
     formulaBar.append(nameBox, fx, formula);
@@ -336,15 +366,22 @@ export const createCardCanvas = (
         // The card is its cell, cut to its outline; the shade under it draws
         // the outline's edge and shadow the same way for every outline.
         const outline = cardOutline(card.corners);
-        const shade = el('div', 'card-shade');
-        const edge = el('div', 'card-shade-edge');
-        if (outline) edge.style.clipPath = outline;
-        shade.append(edge);
-        element.append(shade);
+        const { style } = card;
+        // A shape with no fill casts no shadow: the desk shows through it.
+        if (style.fill !== 'none') {
+            const shade = el('div', 'card-shade');
+            const edge = el('div', 'card-shade-edge');
+            if (outline) edge.style.clipPath = outline;
+            shade.append(edge);
+            element.append(shade);
+        }
         const paper = el('div', 'card-paper');
-        const cell = el('div', 'card-cell');
+        const cell = el('div', `card-cell font-${style.font}`);
         cell.dataset.card = card.id;
         if (outline) cell.style.clipPath = outline;
+        cell.style.background = cssColor(style.fill);
+        cell.style.setProperty('--card-ink', cssColor(style.textColor));
+        cell.style.fontSize = `${TEXT_SIZE_PX[style.textSize]}px`;
         // The value is set in the room its outline holds, by the card's alignment.
         const place = textPlace(card.corners, card.align);
         const text = el('div', `card-text align-${card.align.across} align-${card.align.down}`);
@@ -353,6 +390,8 @@ export const createCardCanvas = (
         text.append(el('span', 'card-cell-value'));
         cell.append(text);
         paper.append(cell);
+        const line = outlineLine(card);
+        if (line) paper.append(line);
         element.append(paper);
         // A selected card is marked outside its edge, never inside: a faint
         // glow of the header's moving gradient around it, and handles at its
@@ -376,6 +415,38 @@ export const createCardCanvas = (
         return element;
     };
 
+    /**
+     * The line drawn along a shape's outline, as its style gives it: centred
+     * on the edge, its width in pixels whatever the shape's size, so a circle
+     * and a square of one width look alike. None for a shape with no line.
+     */
+    const outlineLine = (card: Card): SVGSVGElement | null => {
+        const { line, lineWidth, lineStyle } = card.style;
+        if (line === 'none' || lineWidth === 0) return null;
+        const svg = document.createElementNS(SVG, 'svg');
+        svg.setAttribute('class', 'card-line');
+        svg.setAttribute('viewBox', '0 0 100 100');
+        svg.setAttribute('preserveAspectRatio', 'none');
+        svg.setAttribute('aria-hidden', 'true');
+        const path = card.corners === 0
+            ? document.createElementNS(SVG, 'ellipse')
+            : document.createElementNS(SVG, 'polygon');
+        if (card.corners === 0) {
+            for (const [name, value] of [['cx', '50'], ['cy', '50'], ['rx', '50'], ['ry', '50']] as const) path.setAttribute(name, value);
+        } else {
+            path.setAttribute('points', outlineCorners(card.corners).map(([x, y]) => `${x * 100},${y * 100}`).join(' '));
+        }
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', cssColor(line));
+        path.setAttribute('stroke-width', String(lineWidth));
+        path.setAttribute('stroke-linejoin', 'miter');
+        path.setAttribute('vector-effect', 'non-scaling-stroke');
+        const dashes = lineDashes(lineStyle, lineWidth);
+        if (dashes) path.setAttribute('stroke-dasharray', dashes);
+        svg.append(path);
+        return svg;
+    };
+
     const draw = (): void => {
         surface.replaceChildren(...sheet().cards.map(cardElement));
         paintTabs();
@@ -384,31 +455,198 @@ export const createCardCanvas = (
         paintCardBar();
     };
 
-    // ── The selected card's name, outline and size ───────────────────────────────────
+    // ── The style tools and the name box ─────────────────────────────────────
+    /** The shape whose style the tools show: the selected one, or the first chosen. */
+    const styledCard = (): Card | undefined => chosenCards()[0];
+
     const paintCardBar = (): void => {
-        const card = selectedCard();
-        for (const control of [cardName, cardCorners, cardRows, cardColumns, deleteCardBtn]) control.disabled = !card;
-        cardCorners.value = card ? String(card.corners) : '';
+        const card = styledCard();
+        const style = card?.style;
+        for (const tool of [fillTool.button, lineTool.button, widthTool.button, dashTool.button, inkTool.button, sizeTool, fontTool]) {
+            tool.disabled = !card;
+        }
+        const swatch = (bar: HTMLElement, color: string | undefined): void => {
+            bar.classList.toggle('is-none', color === 'none');
+            bar.style.background = color && color !== 'none' ? cssColor(color) : '';
+        };
+        swatch(fillTool.bar, style?.fill);
+        swatch(lineTool.bar, style?.line);
+        swatch(inkTool.bar, style?.textColor);
+        widthTool.bar.replaceChildren(linePreview(style?.lineWidth ?? 1, 'solid', 22));
+        dashTool.bar.replaceChildren(linePreview(Math.max(1, style?.lineWidth ?? 1), style?.lineStyle ?? 'solid', 22));
+        fontTool.textContent = FONT_NAMES[style?.font ?? DEFAULT_STYLE.font];
+        fontTool.className = `canvas-tool canvas-font-tool font-${style?.font ?? DEFAULT_STYLE.font}`;
         for (const [choice, button] of alignButtons) {
             button.disabled = !card;
             button.setAttribute('aria-pressed', String(card !== undefined && (card.align.across === choice || card.align.down === choice)));
         }
-        const fill = (input: HTMLInputElement, value: string): void => {
-            if (document.activeElement !== input) input.value = value;
-        };
-        fill(cardName, card?.name ?? '');
-        fill(cardRows, card ? String(card.rows) : '');
-        fill(cardColumns, card ? String(card.columns) : '');
     };
 
+    /** Gives the chosen shapes the style part `key` as `value`. */
+    const restyle = <K extends keyof CardStyle>(key: K, value: CardStyle[K]): void => {
+        if (!styleCards(chosenCards(), key, value)) return;
+        draw();
+        onChanged();
+    };
+
+    /**
+     * Opens a panel of choices under `anchor`, each drawn as what it gives, the
+     * one the chosen shapes have marked; a choice closes it.
+     */
+    const openChoices = (
+        anchor: HTMLElement,
+        label: string,
+        className: string,
+        // `null` keeps a place empty, so the palette's columns line up.
+        choices: readonly ({ readonly content: Node | string; readonly title: string; readonly chosen: boolean; readonly run: () => void } | null)[],
+        extra?: (close: () => void) => HTMLElement
+    ): void => {
+        const panel = el('div', `canvas-choices ${className}`);
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', label);
+        const close = (): void => {
+            panel.remove();
+            document.removeEventListener('pointerdown', onOutside, true);
+            window.removeEventListener('resize', close);
+        };
+        const onOutside = (event: PointerEvent): void => {
+            if (!panel.contains(event.target as Node) && !anchor.contains(event.target as Node)) close();
+        };
+        for (const choice of choices) {
+            if (!choice) {
+                panel.append(el('span'));
+                continue;
+            }
+            const button = el('button', 'canvas-choice');
+            button.type = 'button';
+            button.title = choice.title;
+            button.setAttribute('aria-label', choice.title);
+            button.setAttribute('aria-pressed', String(choice.chosen));
+            button.append(choice.content);
+            button.addEventListener('click', () => {
+                close();
+                choice.run();
+                anchor.focus();
+            });
+            panel.append(button);
+        }
+        if (extra) panel.append(extra(close));
+        panel.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                close();
+                anchor.focus();
+            }
+        });
+        document.body.append(panel);
+        const box = anchor.getBoundingClientRect();
+        panel.style.top = `${box.bottom + 4}px`;
+        panel.style.left = `${Math.max(4, Math.min(box.left, window.innerWidth - panel.offsetWidth - 4))}px`;
+        document.addEventListener('pointerdown', onOutside, true);
+        window.addEventListener('resize', close);
+        (panel.querySelector<HTMLElement>('[aria-pressed="true"]') ?? panel.querySelector<HTMLElement>('button'))?.focus();
+    };
+
+    /** The palette: none, white and black, then grey and the four hues in four densities each, and any colour besides. */
+    const openPalette = (anchor: HTMLElement, label: string, key: 'fill' | 'line' | 'textColor'): void => {
+        const current = styledCard()?.style[key];
+        const chip = (color: string): HTMLElement => {
+            const shown = el('span', `canvas-chip${color === 'none' ? ' is-none' : ''}`);
+            if (color !== 'none') shown.style.background = cssColor(color);
+            return shown;
+        };
+        const named = (color: string): string => {
+            if (color === 'none') return key === 'textColor' ? 'None' : key === 'fill' ? 'No fill' : 'No line';
+            const [hue, density] = color.split('-');
+            return density ? `${hue![0]!.toUpperCase()}${hue!.slice(1)} ${density}` : `${color[0]!.toUpperCase()}${color.slice(1)}`;
+        };
+        // A first row of none (but for text), white and black, then a row per hue, pale to deep.
+        const first = [...(key === 'textColor' ? [] : ['none']), 'white', 'black'];
+        const colors: (string | null)[] = [
+            ...first, ...Array<null>(DENSITIES.length - first.length).fill(null),
+            ...HUES.flatMap((hue) => DENSITIES.map((density) => `${hue}-${density}`))
+        ];
+        const choices = colors.map((color) => color === null ? null
+            : { content: chip(color), title: named(color), chosen: current === color, run: () => restyle(key, color) });
+        openChoices(anchor, label, 'is-palette', choices, (close) => {
+            // Any colour, beyond the palette's.
+            const other = el('label', 'canvas-choice-other');
+            const input = el('input');
+            input.type = 'color';
+            input.value = current?.startsWith('#') ? current : '#000000';
+            input.addEventListener('change', () => {
+                close();
+                restyle(key, input.value.toLowerCase());
+            });
+            other.append(input, el('span', undefined, 'Other…'));
+            return other;
+        });
+    };
+
+    /** A line `width` pixels wide drawn as `style`, `length` long, for a tool or a choice. */
+    function linePreview(width: number, style: LineStyle, length: number): SVGSVGElement {
+        const svg = document.createElementNS(SVG, 'svg');
+        svg.setAttribute('width', String(length));
+        svg.setAttribute('height', '8');
+        svg.setAttribute('aria-hidden', 'true');
+        if (width > 0) {
+            const line = document.createElementNS(SVG, 'line');
+            for (const [name, value] of [['x1', '0'], ['y1', '4'], ['x2', String(length)], ['y2', '4']] as const) line.setAttribute(name, value);
+            line.setAttribute('stroke', 'currentColor');
+            line.setAttribute('stroke-width', String(width));
+            const dashes = lineDashes(style, width);
+            if (dashes) line.setAttribute('stroke-dasharray', dashes);
+            svg.append(line);
+        }
+        return svg;
+    }
+
+    fillTool.button.addEventListener('click', () => openPalette(fillTool.button, 'Fill colour', 'fill'));
+    lineTool.button.addEventListener('click', () => openPalette(lineTool.button, 'Line colour', 'line'));
+    inkTool.button.addEventListener('click', () => openPalette(inkTool.button, 'Text colour', 'textColor'));
+    widthTool.button.addEventListener('click', () => {
+        const current = styledCard()?.style.lineWidth;
+        openChoices(widthTool.button, 'Line width', 'is-list', LINE_WIDTHS.map((width) => {
+            const row = el('span', 'canvas-choice-row');
+            row.append(linePreview(width, 'solid', 48), el('span', undefined, width === 0 ? 'None' : `${width} px`));
+            return { content: row, title: width === 0 ? 'No line' : `${width} px`, chosen: current === width, run: () => restyle('lineWidth', width) };
+        }));
+    });
+    dashTool.button.addEventListener('click', () => {
+        const style = styledCard()?.style;
+        openChoices(dashTool.button, 'Line style', 'is-list', LINE_STYLES.map((dash) => {
+            const name = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted', 'dash-dot': 'Dash-dot' }[dash];
+            const row = el('span', 'canvas-choice-row');
+            row.append(linePreview(Math.max(1, style?.lineWidth ?? 1), dash, 48), el('span', undefined, name));
+            return { content: row, title: name, chosen: style?.lineStyle === dash, run: () => restyle('lineStyle', dash) };
+        }));
+    });
+    sizeTool.addEventListener('click', () => {
+        const current = styledCard()?.style.textSize;
+        openChoices(sizeTool, 'Text size', 'is-list', TEXT_SIZES.map((size) => {
+            const row = el('span', 'canvas-choice-row');
+            const sample = el('span', 'canvas-size-sample', 'A');
+            sample.style.fontSize = `${Math.min(TEXT_SIZE_PX[size], 34)}px`;
+            row.append(sample, el('span', undefined, `${TEXT_SIZE_NAMES[size]} · ${TEXT_SIZE_PX[size]} px`));
+            return { content: row, title: TEXT_SIZE_NAMES[size], chosen: current === size, run: () => restyle('textSize', size) };
+        }));
+    });
+    fontTool.addEventListener('click', () => {
+        const current = styledCard()?.style.font;
+        openChoices(fontTool, 'Font', 'is-list', FONTS.map((font) => {
+            const row = el('span', `canvas-choice-row font-${font}`, `${FONT_NAMES[font]} · 120 あじさい`);
+            return { content: row, title: FONT_NAMES[font], chosen: current === font, run: () => restyle('font', font) };
+        }));
+    });
+
     const commitName = (): void => {
-        const card = selectedCard();
+        const card = selection ? selectedCard() : undefined;
         if (!card) return;
-        const name = cardName.value.trim();
+        const name = nameBox.value.trim();
         if (name === card.name) return;
         if (!renameCard(bookCards(sheets), card, name)) {
             say(`'${name}' cannot name a shape: use one word with no . or :, not shaped like an address, and not the name of another shape.`);
-            cardName.value = card.name;
+            nameBox.value = card.name;
             return;
         }
         say('');
@@ -416,66 +654,43 @@ export const createCardCanvas = (
         changed();
     };
 
-    const commitSize = (): void => {
-        const card = selectedCard();
-        if (!card) return;
-        const rows = Number(cardRows.value);
-        const columns = Number(cardColumns.value);
-        if (!Number.isFinite(rows) || !Number.isFinite(columns) || rows < 1 || columns < 1) {
-            cardRows.value = String(card.rows);
-            cardColumns.value = String(card.columns);
-            return;
+    nameBox.addEventListener('change', commitName);
+    nameBox.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            commitName();
+            scroller.focus({ preventScroll: true });
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            nameBox.value = selectedCard()?.name ?? '';
+            scroller.focus({ preventScroll: true });
         }
-        if (rows === card.rows && columns === card.columns) return;
-        if (sizeOverlaps(sheet().cards, card, rows, columns)) {
-            cardRows.value = String(card.rows);
-            cardColumns.value = String(card.columns);
-            say(`${card.name} cannot grow to ${columns} wide × ${rows} high: it would lie over another shape.`);
-            return;
-        }
-        say('');
-        resizeCard(card, rows, columns);
-        draw();
-        changed();
-    };
-
-    cardName.addEventListener('change', commitName);
+    });
     for (const [choice, button] of alignButtons) {
         button.addEventListener('click', () => {
-            const card = selectedCard();
-            if (!card) return;
+            const cards = chosenCards();
+            if (cards.length === 0) return;
             const across = choice === 'left' || choice === 'center' || choice === 'right';
-            const align = across ? { ...card.align, across: choice } : { ...card.align, down: choice as AlignDown };
-            if (align.across === card.align.across && align.down === card.align.down) return;
-            card.align = align;
-            draw();
-            changed();
-        });
-    }
-    cardCorners.addEventListener('change', () => {
-        const card = selectedCard();
-        if (!card || !setCorners(card, Number(cardCorners.value))) return;
-        draw();
-        changed();
-        scroller.focus({ preventScroll: true });
-    });
-    cardRows.addEventListener('change', commitSize);
-    cardColumns.addEventListener('change', commitSize);
-    for (const input of [cardName, cardRows, cardColumns]) {
-        input.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter') {
-                event.preventDefault();
-                input.blur();
-                scroller.focus({ preventScroll: true });
-            } else if (event.key === 'Escape') {
-                event.preventDefault();
-                const card = selectedCard();
-                input.value = !card ? '' : input === cardName ? card.name
-                    : String(input === cardRows ? card.rows : card.columns);
-                scroller.focus({ preventScroll: true });
+            let moved = false;
+            for (const card of cards) {
+                const align = across ? { ...card.align, across: choice } : { ...card.align, down: choice as AlignDown };
+                if (align.across === card.align.across && align.down === card.align.down) continue;
+                card.align = align;
+                moved = true;
             }
+            if (!moved) return;
+            draw();
+            onChanged();
         });
     }
+    /** Gives the chosen shapes the outline of `corners` corners (0, an ellipse). */
+    const reshape = (corners: number): void => {
+        let changedAny = false;
+        for (const card of chosenCards()) if (setCorners(card, corners)) changedAny = true;
+        if (!changedAny) return;
+        draw();
+        onChanged();
+    };
     const deleteCard = (): void => {
         const gone = chosenCards();
         if (gone.length === 0) return;
@@ -487,7 +702,6 @@ export const createCardCanvas = (
         draw();
         changed();
     };
-    deleteCardBtn.addEventListener('click', deleteCard);
 
     // ── The formula bar ──────────────────────────────────────────────────────
     const paintFormulaBar = (): void => {
@@ -495,13 +709,15 @@ export const createCardCanvas = (
         // A phone shows the formula bar only while there is a card to edit.
         root.classList.toggle('has-selection', Boolean(card));
         if (!card) {
-            nameBox.textContent = '';
+            if (document.activeElement !== nameBox) nameBox.value = '';
+            nameBox.disabled = true;
             if (document.activeElement !== formula) formula.value = '';
             formula.disabled = true;
             return;
         }
         formula.disabled = false;
-        nameBox.textContent = card.name;
+        nameBox.disabled = false;
+        if (document.activeElement !== nameBox) nameBox.value = card.name;
         if (document.activeElement !== formula) formula.value = card.cell?.text ?? '';
     };
 
@@ -690,22 +906,56 @@ export const createCardCanvas = (
         window.addEventListener('pointercancel', onUp);
     };
 
-    // The right button opens the arrange menu when it is let go, wherever the
-    // platform would open its own, so a drag with it can choose cards first.
+    // The right button opens its menu when it is let go, wherever the
+    // platform would open its own, so a drag with it can choose shapes first:
+    // over a shape, the shape's menu; over the empty canvas, the new-shape
+    // menu. A touch screen has no right button: a long press opens them.
+    /** Whether the press in progress has opened its menu, so it opens once and moves nothing. */
+    let pressMenuShown = false;
+    const openPressMenu = (x: number, y: number): void => {
+        if (pressMenuShown) return;
+        pressMenuShown = true;
+        const hit = cellUnder(x, y);
+        if (!hit) {
+            openNewShapeMenu({ x, y });
+            return;
+        }
+        if (!picked.has(hit.card.id) && selection?.cardId !== hit.card.id) pick([hit.card]);
+        openArrangeMenu({ x, y });
+    };
     surface.addEventListener('contextmenu', (event) => {
         event.preventDefault();
         // A long press on a touch screen has no button to let go.
-        if ((event as PointerEvent).pointerType === 'touch' || lastPressWasTouch) {
-            const hit = cellUnder(event.clientX, event.clientY);
-            if (hit && !picked.has(hit.card.id)) pick([hit.card]);
-            openArrangeMenu({ x: event.clientX, y: event.clientY });
-        }
+        if ((event as PointerEvent).pointerType === 'touch' || lastPressWasTouch) openPressMenu(event.clientX, event.clientY);
     });
     let lastPressWasTouch = false;
+    /** How long a touch must rest to open the menu, in milliseconds. */
+    const LONG_PRESS = 500;
+    /** Opens the press's menu after a touch rests in place, as not every touch screen sends a context menu. */
+    const watchLongPress = (event: PointerEvent): void => {
+        const timer = window.setTimeout(() => {
+            stop();
+            openPressMenu(event.clientX, event.clientY);
+        }, LONG_PRESS);
+        const onMove = (moved: PointerEvent): void => {
+            if (Math.hypot(moved.clientX - event.clientX, moved.clientY - event.clientY) >= MOVE_THRESHOLD * 2) stop();
+        };
+        const stop = (): void => {
+            window.clearTimeout(timer);
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', stop);
+            window.removeEventListener('pointercancel', stop);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', stop);
+        window.addEventListener('pointercancel', stop);
+    };
 
     surface.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 && event.button !== 2) return;
         lastPressWasTouch = event.pointerType === 'touch';
+        pressMenuShown = false;
+        if (lastPressWasTouch) watchLongPress(event);
         // A press elsewhere finishes the edit in progress first.
         editor?.blur();
         const right = event.button === 2;
@@ -736,7 +986,7 @@ export const createCardCanvas = (
         if (right) {
             // A right-click on a card not yet chosen chooses it alone.
             if (!picked.has(card.id) && selection?.cardId !== card.id) pick([card]);
-            follow(event, () => {}, (_travelled, last) => openArrangeMenu({ x: last.clientX, y: last.clientY }));
+            follow(event, () => {}, (_travelled, last) => openPressMenu(last.clientX, last.clientY));
             return;
         }
         if (event.ctrlKey || event.metaKey || event.shiftKey) {
@@ -755,11 +1005,12 @@ export const createCardCanvas = (
             // without moving, it selects that card alone.
             let moving: ((move: PointerEvent | null) => void) | null = null;
             follow(event, (move) => {
+                if (pressMenuShown && !moving) return;
                 moving ??= startMove(chosenCards(), card, startX, startY);
                 moving(move);
             }, (travelled) => {
                 if (moving) moving(null);
-                if (!travelled) select({ cardId: card.id });
+                if (!travelled && !pressMenuShown) select({ cardId: card.id });
             });
             return;
         }
@@ -768,6 +1019,8 @@ export const createCardCanvas = (
         // press selects it, and moving on from it moves it.
         let moving: ((move: PointerEvent | null) => void) | null = null;
         follow(event, (move) => {
+            // A long press opened the menu: the press moves nothing after it.
+            if (pressMenuShown && !moving) return;
             moving ??= startMove([card], card, startX, startY);
             moving(move);
         }, () => moving?.(null));
@@ -846,7 +1099,7 @@ export const createCardCanvas = (
                 const box = boxTo(surfacePoint(last));
                 pick(sheet().cards.filter((card) => rectHolds(box, cardRect(card))));
             } else if (event.button === 2) {
-                openArrangeMenu({ x: last.clientX, y: last.clientY });
+                openPressMenu(last.clientX, last.clientY);
             } else {
                 select(null);
             }
@@ -965,8 +1218,39 @@ export const createCardCanvas = (
                 'separator'
             );
         }
-        entries.push({ label: count === 1 ? 'Delete shape' : `Delete ${count} shapes`, run: deleteCard });
-        showPopupMenu(at, 'Arrange', entries);
+        // The outline, as a drawing program's tools offer it: the shape's own
+        // marked, and every count of corners one step further.
+        const own = new Set(chosenCards().map((card) => card.corners));
+        const mark = (corners: number, label: string): string => (own.size === 1 && own.has(corners) ? `${label} ✓` : label);
+        entries.push(
+            ...OUTLINE_NAMES.map(([corners, name]): MenuEntry => ({ label: mark(corners, name), run: () => reshape(corners) })),
+            { label: 'More outlines…', run: () => showPopupMenu(at, 'Outline', CORNER_CHOICES.map((corners) => ({ label: mark(corners, outlineName(corners)), run: () => reshape(corners) }))) },
+            'separator',
+            { label: count === 1 ? 'Delete shape' : `Delete ${count} shapes`, run: deleteCard }
+        );
+        showPopupMenu(at, 'Shape', entries);
+    };
+
+    /**
+     * The right-click menu of the empty canvas: a new shape of each outline,
+     * made where the menu was opened, as a drawing program's tools make one
+     * where they are used.
+     */
+    const openNewShapeMenu = (at: { x: number; y: number }): void => {
+        const box = surface.getBoundingClientRect();
+        const point = { x: at.x - box.left, y: at.y - box.top };
+        const make = (corners: number): void => {
+            const card = newCardAt(sheet().cards, makeId(), point, corners, bookCards(sheets));
+            if (!card) {
+                say('There is no room for a new shape there: shapes cannot overlap.');
+                return;
+            }
+            placeNew(card);
+        };
+        showPopupMenu(at, 'New shape', [
+            ...OUTLINE_NAMES.map(([corners, name]): MenuEntry => ({ label: `New ${name.toLowerCase()}`, run: () => make(corners) })),
+            { label: 'New shape with more corners…', run: () => showPopupMenu(at, 'New shape', CORNER_CHOICES.map((corners) => ({ label: outlineName(corners), run: () => make(corners) }))) }
+        ]);
     };
 
     // ── Undo and redo ────────────────────────────────────────────────────────
@@ -1133,9 +1417,10 @@ export const createCardCanvas = (
     });
 
     // ── The toolbar ──────────────────────────────────────────────────────────
-    const addCard = (): void => {
+    const addCard = (): void => placeNew(newCard(sheet().cards, makeId(), bookCards(sheets)));
+    /** Puts `card` on the shown sheet, selected. */
+    function placeNew(card: Card): void {
         say('');
-        const card = newCard(sheet().cards, makeId(), bookCards(sheets));
         sheet().cards.push(card);
         selection = { cardId: card.id };
         picked = new Set();
@@ -1143,8 +1428,7 @@ export const createCardCanvas = (
         changed();
         surface.querySelector(`.card[data-card="${card.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         scroller.focus({ preventScroll: true });
-    };
-    newCardBtn.addEventListener('click', addCard);
+    }
 
     return {
         refresh: () => recompute(),

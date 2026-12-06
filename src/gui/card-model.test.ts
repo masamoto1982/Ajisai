@@ -12,6 +12,12 @@ import {
     textPlace,
     cardsOverlap,
     columnName,
+    cssColor,
+    DEFAULT_STYLE,
+    lineDashes,
+    newCardAt,
+    readStyle,
+    styleCards,
     distributeCards,
     formatAddress,
     isCardName,
@@ -297,5 +303,62 @@ describe('sheets', () => {
             const fresh = readSavedBook(value, makeId);
             expect(fresh.sheets.map((sheet) => [sheet.name, sheet.cards.length])).toEqual([['Sheet1', 1]]);
         }
+    });
+});
+
+describe('a shape\'s style', () => {
+    it('starts as white paper with a hairline grey line and small monospaced text', () => {
+        expect(newCard([], makeId()).style).toEqual(DEFAULT_STYLE);
+        expect(cssColor('white')).toBe('oklch(1 0 0)');
+        expect(cssColor('blue-2')).toBe('oklch(0.87 0.072 262.2)');
+        expect(cssColor('none')).toBe('transparent');
+        expect(cssColor('#12ab9f')).toBe('#12ab9f');
+    });
+
+    it('styles every chosen shape at once, answering whether any changed', () => {
+        const a = newCard([], makeId());
+        const b = newCard([a], makeId());
+        expect(styleCards([a, b], 'fill', 'orange-1')).toBe(true);
+        expect([a.style.fill, b.style.fill]).toEqual(['orange-1', 'orange-1']);
+        expect(styleCards([a, b], 'fill', 'orange-1')).toBe(false);
+        // Only the part named changes.
+        expect({ ...a.style, fill: DEFAULT_STYLE.fill }).toEqual(DEFAULT_STYLE);
+    });
+
+    it('is saved with the shape and read back as untrusted, part by part', () => {
+        const card = newCard([], makeId());
+        styleCards([card], 'lineStyle', 'dashed');
+        styleCards([card], 'textSize', 3);
+        const read = readSavedCards(JSON.parse(JSON.stringify(saveCards([card]))), makeId);
+        expect(read[0]!.style).toEqual(card.style);
+        // A shape saved before shapes had a style takes the default's.
+        expect(readSavedCards([{ name: 'old' }], makeId)[0]!.style).toEqual(DEFAULT_STYLE);
+        expect(readStyle({ fill: 'none', line: 'purple', lineWidth: 7, lineStyle: 'dotted', textColor: 'none', textSize: 4, font: 'serif' }))
+            .toEqual({ ...DEFAULT_STYLE, fill: 'none', lineStyle: 'dotted', textSize: 4, font: 'serif' });
+        expect(readStyle({ fill: '#ABCDEF' }).fill).toBe(DEFAULT_STYLE.fill);
+        expect(readStyle('x')).toEqual(DEFAULT_STYLE);
+    });
+
+    it('draws dashes in proportion to the line\'s width', () => {
+        expect(lineDashes('solid', 2)).toBeNull();
+        expect(lineDashes('dashed', 2)).toBe('8 6');
+        expect(lineDashes('dotted', 1)).toBe('1 2');
+        expect(lineDashes('dash-dot', 1)).toBe('5 2 1 2');
+    });
+});
+
+describe('a new shape made where it is wanted', () => {
+    it('rests on the grid where it was asked for, a rectangle one square high and any other outline round', () => {
+        const rect = newCardAt([], makeId(), { x: 60, y: 30 }, 4)!;
+        expect([rect.x, rect.y, rect.columns, rect.rows, rect.corners]).toEqual([56, 28, 3, 1, 4]);
+        const circle = newCardAt([rect], makeId(), { x: 200, y: 0 }, 0)!;
+        expect([circle.columns, circle.rows, circle.corners, circle.name]).toEqual([3, 3, 0, 'shape2']);
+    });
+
+    it('is not made over another shape', () => {
+        const rect = newCardAt([], makeId(), { x: 56, y: 28 }, 4)!;
+        expect(newCardAt([rect], makeId(), { x: 70, y: 0 }, 6)).toBeNull();
+        expect(newCardAt([rect], makeId(), { x: 56, y: 56 }, 4)).not.toBeNull();
+        expect(newCardAt([], makeId(), { x: 0, y: 0 }, 13)).toBeNull();
     });
 });

@@ -1433,8 +1433,7 @@ footer {
 .vocabulary-search-input,
 .canvas-formula,
 .card-cell-editor,
-.canvas-card-bar input,
-.canvas-card-bar select {
+.canvas-name-box {
     /* iOS Safari zooms into a field under 16px and does not zoom back. */
     @media (width <= 768px) {
         font-size: 1rem;
@@ -1532,9 +1531,8 @@ body:not([data-page="sheet"]) .menu-bar {
             scrollbar-width: none;
         }
 
-        & .canvas-card-bar {
+        & .canvas-style-group {
             flex: none;
-            flex-wrap: nowrap;
         }
 
         & .sheet-canvas:not(.has-selection) .canvas-formula-bar {
@@ -1542,7 +1540,7 @@ body:not([data-page="sheet"]) .menu-bar {
         }
 
         & .canvas-name-box {
-            min-width: 0;
+            width: 6rem;
         }
 
         /* What the last command said, as a note over the tabs rather than
@@ -1681,6 +1679,7 @@ body:not([data-page="sheet"]) .menu-bar {
 }
 
 .canvas-toolbar-divider {
+    flex: none;
     align-self: stretch;
     width: 1px;
     margin: 0.3rem 0.2rem;
@@ -1708,12 +1707,21 @@ body:not([data-page="sheet"]) .menu-bar {
 
 .canvas-name-box {
     flex: none;
-    min-width: 7rem;
+    width: 8rem;
     padding: 0.2rem 0.35rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-main);
+    background: transparent;
     font-family: var(--font-stack-mono);
     font-size: var(--text-sm);
     font-weight: var(--weight-bold);
     color: var(--color-text);
+
+    &:hover:not(:disabled),
+    &:focus {
+        border-color: var(--color-border);
+        background: var(--color-white);
+    }
 }
 
 .canvas-formula {
@@ -1733,51 +1741,154 @@ body:not([data-page="sheet"]) .menu-bar {
 }
 
 
-/* The selected card's name, outline and size, edited in place. */
-.canvas-card-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2xs) var(--space-xs);
-    font-size: var(--text-sm);
-
-    & .btn {
-        flex: none;
-    }
-
-    & input,
-    & select {
-        padding: 0.2rem 0.35rem;
-        border: var(--border-main);
-        border-radius: var(--radius-main);
-        background: var(--color-white);
-        color: var(--color-text);
-        font-family: var(--font-stack-mono);
-
-        &:disabled {
-            background: var(--color-light);
-        }
-    }
-}
-
-.canvas-card-field {
+/* The style tools: what the chosen shapes are painted with, as a drawing
+   program's style bar shows it. Each tool draws its icon over a bar of the
+   value it holds: a colour, a line's width or its dashes. */
+.canvas-style-group {
     display: flex;
     align-items: center;
     gap: var(--space-2xs);
+}
+
+.canvas-style-tool {
+    flex-direction: column;
+    gap: 1px;
+
+    & svg:first-child {
+        width: 16px;
+        height: 16px;
+    }
+}
+
+.canvas-style-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 4px;
+    border-radius: 1px;
+    box-shadow: inset 0 0 0 1px oklch(0% 0 0 / 0.15);
+
+    &:empty.is-none,
+    &.is-none {
+        background: linear-gradient(to top right, transparent calc(50% - 0.75px), var(--color-output-error) 50%, transparent calc(50% + 0.75px)), var(--color-white);
+    }
+
+    &:has(svg) {
+        box-shadow: none;
+        height: 6px;
+    }
+}
+
+.canvas-font-tool {
+    width: auto;
+    min-width: 4.5rem;
+    padding-inline: 0.4rem;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+}
+
+/* A panel of choices opened from a style tool: a palette of chips, or a
+   list of lines, sizes or fonts each drawn as it looks. */
+.canvas-choices {
+    position: fixed;
+    z-index: 1500;
+    display: grid;
+    gap: 4px;
+    padding: 8px;
+    border: var(--border-main);
+    border-radius: var(--radius-main);
+    background: var(--color-white);
+    box-shadow: 0 4px 16px oklch(0% 0 0 / 0.15);
+
+    &.is-palette {
+        grid-template-columns: repeat(4, 24px);
+    }
+
+    &.is-list {
+        grid-template-columns: 1fr;
+        min-width: 10rem;
+    }
+}
+
+.canvas-choice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 2px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--color-text);
+    cursor: pointer;
+
+    &:hover {
+        background: var(--color-light);
+    }
+
+    &[aria-pressed="true"] {
+        border-color: var(--color-primary);
+    }
+
+    .is-list & {
+        justify-content: flex-start;
+        padding: 4px 8px;
+    }
+}
+
+.canvas-chip {
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px oklch(0% 0 0 / 0.15);
+
+    &.is-none {
+        background: linear-gradient(to top right, transparent calc(50% - 1px), var(--color-output-error) 50%, transparent calc(50% + 1px)), var(--color-white);
+    }
+}
+
+.canvas-choice-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+}
+
+.canvas-size-sample {
+    width: 2.2rem;
+    text-align: center;
+    line-height: 1;
+}
+
+.canvas-choice-other {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding-top: 4px;
+    border-top: 1px solid var(--color-medium);
+    font-size: var(--text-xs);
     color: var(--color-text-light);
+    white-space: nowrap;
+    cursor: pointer;
+
+    & input {
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 0;
+        background: none;
+    }
 }
 
-.canvas-card-name {
-    width: 9rem;
-}
-
-.canvas-card-size {
-    width: 4.5rem;
-}
-
-.canvas-card-corners {
-    width: 4rem;
-}
+/* The four fonts a shape's text is set in. */
+.font-mono { font-family: var(--font-stack-mono); }
+.font-sans { font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+.font-serif { font-family: ui-serif, Georgia, "Hiragino Mincho ProN", "Noto Serif JP", serif; }
+.font-rounded { font-family: ui-rounded, "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "M PLUS Rounded 1c", sans-serif; }
 
 /* The alignment tools: two joined rows of three, the chosen one pressed. */
 .canvas-align {
@@ -1900,8 +2011,6 @@ body:not([data-page="sheet"]) .menu-bar {
    edge to edge. */
 .card {
     position: absolute;
-    font-family: var(--font-stack-mono);
-    font-size: var(--text-xs);
 
     &.is-moving {
         z-index: 5;
@@ -1995,8 +2104,19 @@ body:not([data-page="sheet"]) .menu-bar {
 
 .card-shade-edge {
     position: absolute;
-    inset: -1px;
-    background: var(--color-medium);
+    inset: 0;
+    background: var(--color-white);
+}
+
+/* The line along the outline, as the shape's style gives it (drawn by
+   outlineLine): over the fill, centred on the edge. */
+.card-line {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
 }
 
 .card-handle {
@@ -2075,8 +2195,7 @@ body:not([data-page="sheet"]) .menu-bar {
 .card-cell {
     position: absolute;
     inset: 0;
-    background: var(--color-white);
-    color: var(--color-text);
+    color: var(--card-ink, var(--color-text));
     cursor: default;
     touch-action: none;
     user-select: none;
@@ -2129,7 +2248,7 @@ body:not([data-page="sheet"]) .menu-bar {
     border: none;
     outline: none;
     background: transparent;
-    color: var(--color-text);
+    color: inherit;
     font: inherit;
 
     &.align-left { text-align: left; }
