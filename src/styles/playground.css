@@ -1900,44 +1900,20 @@ body:not([data-page="sheet"]) .menu-bar {
    edge to edge. */
 .card {
     position: absolute;
-    box-shadow: 0 0 0 1px var(--color-medium);
     font-family: var(--font-stack-mono);
     font-size: var(--text-xs);
-
-    /* The shadow lies under every card, so it never falls on a neighbour. */
-    &::before {
-        content: "";
-        position: absolute;
-        inset: 0;
-        z-index: -2;
-        box-shadow: 0 0 0 1px oklch(0% 0 0 / 0.07), 0 1px 3px oklch(0% 0 0 / 0.12);
-        pointer-events: none;
-    }
 
     &.is-moving {
         z-index: 5;
         cursor: grabbing;
-        box-shadow: 0 0 0 1px var(--color-medium), var(--shadow-popover);
+
+        .card-shade {
+            filter: drop-shadow(0 0 0.5px oklch(0% 0 0 / 0.1)) var(--shade-popover);
+        }
     }
 
     &.is-resizing {
         z-index: 5;
-    }
-
-    /* A card cut to another outline than a rectangle: its edge and shadow
-       follow the outline, drawn from the paper under the cell. */
-    &.is-shaped {
-        box-shadow: none;
-
-        &::before {
-            display: none;
-        }
-
-        .card-paper {
-            filter:
-                drop-shadow(0 0 0.5px oklch(0% 0 0 / 0.35))
-                drop-shadow(0 1px 2px oklch(0% 0 0 / 0.12));
-        }
     }
 
     /* While it is written in, the caret alone shows it: no glow. */
@@ -1948,7 +1924,15 @@ body:not([data-page="sheet"]) .menu-bar {
     /* Over another card: let go here and it goes back as it was. */
     &.is-blocked {
         opacity: 0.6;
-        box-shadow: 0 0 0 2px var(--color-output-error), var(--shadow-popover);
+
+        .card-shade {
+            filter: var(--shade-popover);
+        }
+
+        .card-shade-edge {
+            inset: -2px;
+            background: var(--color-output-error);
+        }
 
         .card-glow {
             display: none;
@@ -1992,6 +1976,27 @@ body:not([data-page="sheet"]) .menu-bar {
 .card-paper {
     position: absolute;
     inset: 0;
+}
+
+/* The card's edge and shadow, drawn the same way for every outline (square,
+   polygon or circle) so they all look alike: a hairline edge cut to the
+   outline, one pixel outside the cell, and a drop shadow that follows it.
+   It lies under every card, so the shadow never falls on a neighbour. */
+.card-shade {
+    --shade-popover: drop-shadow(0 2px 6px oklch(0% 0 0 / 0.15));
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    filter:
+        drop-shadow(0 0 0.5px oklch(0% 0 0 / 0.1))
+        drop-shadow(0 1px 2px oklch(0% 0 0 / 0.12));
+}
+
+.card-shade-edge {
+    position: absolute;
+    inset: -1px;
+    background: var(--color-medium);
 }
 
 .card-handle {

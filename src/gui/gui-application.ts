@@ -531,15 +531,15 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                     { label: 'Undo', shortcut: 'Ctrl+Z', run: commands.undo },
                     { label: 'Redo', shortcut: 'Ctrl+Y', run: commands.redo },
                     'separator',
-                    { label: 'Clear card', shortcut: 'Delete', run: commands.clearCells },
+                    { label: 'Clear shape', shortcut: 'Delete', run: commands.clearCells },
                     'separator',
-                    { label: 'Delete card', run: commands.deleteCard }
+                    { label: 'Delete shape', run: commands.deleteCard }
                 ]
             },
             {
                 label: 'Insert',
                 entries: [
-                    { label: 'Card', fullLabel: 'Insert card', run: commands.newCard },
+                    { label: 'Shape', fullLabel: 'Insert shape', run: commands.newCard },
                     { label: 'Sheet', fullLabel: 'Insert sheet', run: commands.newSheet }
                 ]
             },

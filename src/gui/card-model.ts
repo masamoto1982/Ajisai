@@ -263,8 +263,8 @@ export const resizeCard = (card: Card, rows: number, columns: number): void => {
 export const isCardName = (name: string): boolean =>
     /^[^\s.:'[\]#]+$/u.test(name) && parseAddress(name) === null && !/^[0-9]/.test(name);
 
-/** The first `card1`, `card2`, ... that no card is named (names ignore case). */
-export const freshCardName = (cards: readonly Card[], stem = 'card'): string => {
+/** The first `shape1`, `shape2`, ... that no card is named (names ignore case). */
+export const freshCardName = (cards: readonly Card[], stem = 'shape'): string => {
     const taken = new Set(cards.map((card) => card.name.toUpperCase()));
     for (let n = 1; ; n += 1) {
         const name = `${stem}${n}`;

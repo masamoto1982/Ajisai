@@ -17,6 +17,7 @@ specification to each other (scripts/lib/spec-version.mjs states the rule).
 
 ## 1.0.0-beta.18
 
+- **compatible** Presentation Profile — The Sheet's cards are called shapes in everything it shows (Insert → Shape, Delete shape, the Shape field, messages), and a new one is named `shape1`, `shape2`, …; names already given stay. Every outline draws the same hairline edge and faint shadow, so a circle no longer looks darker than a square. No program's answer changes. (2026-12-06)
 - **compatible** Presentation Profile — A Sheet card being written in no longer shades inward; with its outer glow also hidden, the caret alone shows it is being written in. No program's answer changes. (2026-12-05)
 - **compatible** Presentation Profile — While a Sheet card is written in, the glow outside it is gone; only the inward shade shows. No program's answer changes. (2026-12-05)
 - **compatible** Presentation Profile — A Sheet card being written in shades inward from its outline with the header's moving gradient, and the text is typed where its value stands; the green frame around the text being written and the purple focus frame around the canvas are gone. No program's answer changes. (2026-12-05)
