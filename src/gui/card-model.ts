@@ -53,6 +53,8 @@ export interface Card {
     corners: number;
     /** How its value is set within its outline. */
     align: CardAlign;
+    /** Its fill, its outline's line, and its text's colour, size and font. */
+    style: CardStyle;
     /** What the card holds; none while it is empty. */
     cell: CardCell | null;
 }
@@ -202,6 +204,122 @@ export const isAlign = (value: unknown): value is CardAlign => {
     if (value === null || typeof value !== 'object') return false;
     const { across, down } = value as Record<string, unknown>;
     return ACROSS.includes(across as AlignAcross) && DOWN.includes(down as AlignDown);
+};
+
+// ── Style: fill, line and text, as a drawing program styles a shape ─────────
+
+/**
+ * The hues a colour is chosen from, each in four densities (1 pale and 2
+ * light for fills, 3 the hue itself, 4 deep for text and lines): grey, then
+ * the four hues of the design language, blue (what can be worked), green
+ * (safe, done), red (danger, wrong) and orange (attention).
+ */
+export const HUES = ['grey', 'blue', 'green', 'red', 'orange'] as const;
+export type Hue = (typeof HUES)[number];
+export const DENSITIES = [1, 2, 3, 4] as const;
+
+/**
+ * A colour: one of the palette's (`blue-2`), white, black, none (no paint:
+ * the desk shows through a fill, and no line is drawn), or, as a way out of
+ * the palette, any `#rrggbb`.
+ */
+export type CardColor = string;
+
+/** The palette's colours in OKLCH, by name. */
+export const PALETTE: Readonly<Record<string, string>> = {
+    white: 'oklch(1 0 0)',
+    black: 'oklch(0 0 0)',
+    'grey-1': 'oklch(0.95 0 0)', 'grey-2': 'oklch(0.87 0 0)', 'grey-3': 'oklch(0.52 0 0)', 'grey-4': 'oklch(0.44 0 0)',
+    'blue-1': 'oklch(0.95 0.028 262.2)', 'blue-2': 'oklch(0.87 0.072 262.2)', 'blue-3': 'oklch(0.542 0.254 262.2)', 'blue-4': 'oklch(0.44 0.13 262.2)',
+    'green-1': 'oklch(0.95 0.022 162.8)', 'green-2': 'oklch(0.87 0.056 162.8)', 'green-3': 'oklch(0.667 0.144 162.8)', 'green-4': 'oklch(0.44 0.095 162.8)',
+    'red-1': 'oklch(0.95 0.034 36.6)', 'red-2': 'oklch(0.87 0.088 36.6)', 'red-3': 'oklch(0.666 0.225 36.6)', 'red-4': 'oklch(0.44 0.13 36.6)',
+    'orange-1': 'oklch(0.95 0.04 76.6)', 'orange-2': 'oklch(0.87 0.103 76.6)', 'orange-3': 'oklch(0.791 0.166 76.6)', 'orange-4': 'oklch(0.44 0.092 76.6)'
+};
+
+export const isCardColor = (value: unknown): value is CardColor =>
+    typeof value === 'string' && (value === 'none' || value in PALETTE || /^#[0-9a-f]{6}$/.test(value));
+
+/** A colour as CSS paints it; `none` is transparent. */
+export const cssColor = (color: CardColor): string =>
+    color === 'none' ? 'transparent' : PALETTE[color] ?? color;
+
+/** The line's widths, in pixels: none, then four. */
+export const LINE_WIDTHS: readonly number[] = [0, 1, 2, 3, 4];
+export const LINE_STYLES = ['solid', 'dashed', 'dotted', 'dash-dot'] as const;
+export type LineStyle = (typeof LINE_STYLES)[number];
+
+/** The four text sizes, small, large, emphasis and extra large, in the ratio 1 : √2 : 2 : 4√2. */
+export const TEXT_SIZES = [1, 2, 3, 4] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
+export const TEXT_SIZE_PX: Readonly<Record<TextSize, number>> = { 1: 12, 2: 17, 3: 24, 4: 68 };
+export const TEXT_SIZE_NAMES: Readonly<Record<TextSize, string>> = { 1: 'Small', 2: 'Large', 3: 'Emphasis', 4: 'Extra large' };
+
+/** The four fonts: monospaced (figures line up), sans-serif, serif and rounded. */
+export const FONTS = ['mono', 'sans', 'serif', 'rounded'] as const;
+export type CardFont = (typeof FONTS)[number];
+export const FONT_NAMES: Readonly<Record<CardFont, string>> = { mono: 'Mono', sans: 'Sans', serif: 'Serif', rounded: 'Rounded' };
+
+export interface CardStyle {
+    readonly fill: CardColor;
+    readonly line: CardColor;
+    readonly lineWidth: number;
+    readonly lineStyle: LineStyle;
+    readonly textColor: CardColor;
+    readonly textSize: TextSize;
+    readonly font: CardFont;
+}
+
+/** A new shape's style: white paper, a hairline grey edge, small dark monospaced text. */
+export const DEFAULT_STYLE: CardStyle = {
+    fill: 'white',
+    line: 'grey-2',
+    lineWidth: 1,
+    lineStyle: 'solid',
+    textColor: 'black',
+    textSize: 1,
+    font: 'mono'
+};
+
+/** A saved style read back as untrusted: each well-formed part kept, the rest the default's. */
+export const readStyle = (value: unknown): CardStyle => {
+    if (value === null || typeof value !== 'object') return DEFAULT_STYLE;
+    const saved = value as Record<string, unknown>;
+    const pick = <T>(key: keyof CardStyle, ok: (v: unknown) => boolean): T =>
+        (ok(saved[key]) ? saved[key] : DEFAULT_STYLE[key]) as T;
+    return {
+        fill: pick('fill', isCardColor),
+        line: pick('line', isCardColor),
+        lineWidth: pick('lineWidth', (v) => LINE_WIDTHS.includes(v as number)),
+        lineStyle: pick('lineStyle', (v) => (LINE_STYLES as readonly unknown[]).includes(v)),
+        textColor: pick('textColor', (v) => isCardColor(v) && v !== 'none'),
+        textSize: pick('textSize', (v) => (TEXT_SIZES as readonly unknown[]).includes(v)),
+        font: pick('font', (v) => (FONTS as readonly unknown[]).includes(v))
+    };
+};
+
+/**
+ * Gives every one of `cards` the style part `key` as `value`, as a drawing
+ * program styles every chosen shape at once. Answers whether any changed.
+ */
+export const styleCards = <K extends keyof CardStyle>(cards: readonly Card[], key: K, value: CardStyle[K]): boolean => {
+    let changed = false;
+    for (const card of cards) {
+        if (card.style[key] === value) continue;
+        card.style = { ...card.style, [key]: value };
+        changed = true;
+    }
+    return changed;
+};
+
+/** The dashes of a line of `width` pixels drawn as `style`, as SVG's `stroke-dasharray` writes them; none for a solid line. */
+export const lineDashes = (style: LineStyle, width: number): string | null => {
+    const w = Math.max(1, width);
+    switch (style) {
+        case 'solid': return null;
+        case 'dashed': return `${4 * w} ${3 * w}`;
+        case 'dotted': return `${w} ${2 * w}`;
+        case 'dash-dot': return `${5 * w} ${2 * w} ${w} ${2 * w}`;
+    }
 };
 
 // ── Addresses (of the squares a saved card from before cards were cells held) ──
@@ -469,8 +587,50 @@ export const newCard = (cards: readonly Card[], id: string, named: readonly Card
     ...freshCardPlace(cards),
     ...DEFAULT_CARD,
     align: DEFAULT_ALIGN,
+    style: DEFAULT_STYLE,
     cell: null
 });
+
+/**
+ * A new shape of `corners` corners made where the author asked for it, its
+ * top-left on the grid point nearest `at` (a point on the canvas): a
+ * rectangle one square high and three wide, as a spreadsheet's cell is,
+ * and any other outline three squares each way, so a circle is round. It
+ * is named apart from `named`, and none is made where it would lie over one
+ * of `cards`.
+ */
+export const newCardAt = (
+    cards: readonly Card[],
+    id: string,
+    at: { readonly x: number; readonly y: number },
+    corners: number,
+    named: readonly Card[] = cards
+): Card | null => {
+    if (!isCorners(corners)) return null;
+    const rows = corners === 4 ? DEFAULT_CARD.rows : 3;
+    const card: Card = {
+        id,
+        name: freshCardName(named),
+        x: snapToGrid(at.x),
+        y: snapToGrid(at.y),
+        rows,
+        columns: DEFAULT_CARD.columns,
+        corners,
+        align: DEFAULT_ALIGN,
+        style: DEFAULT_STYLE,
+        cell: null
+    };
+    return cards.some((other) => rectsOverlap(cardRect(card), cardRect(other))) ? null : card;
+};
+
+/** The outlines a new shape is offered in, by name, as a drawing program's tools offer them. */
+export const OUTLINE_NAMES: readonly (readonly [number, string])[] = [
+    [4, 'Rectangle'], [0, 'Ellipse'], [3, 'Triangle'], [5, 'Pentagon'], [6, 'Hexagon'], [8, 'Octagon']
+];
+
+/** An outline's name: a rectangle, an ellipse, a hexagon, or so many corners. */
+export const outlineName = (corners: number): string =>
+    OUTLINE_NAMES.find(([count]) => count === corners)?.[1] ?? `${corners} corners`;
 
 /** Gives `card` the outline of `corners` corners (0, an ellipse); answers whether it changed. */
 export const setCorners = (card: Card, corners: number): boolean => {
@@ -490,6 +650,7 @@ export interface SavedCard {
     readonly columns: number;
     readonly corners: number;
     readonly align: CardAlign;
+    readonly style: CardStyle;
     readonly cell: CardCell | null;
 }
 
@@ -502,6 +663,7 @@ export const saveCards = (cards: readonly Card[]): SavedCard[] =>
         columns: card.columns,
         corners: card.corners,
         align: card.align,
+        style: card.style,
         cell: card.cell
     }));
 
@@ -575,7 +737,8 @@ export const readSavedCards = (
         const y = snapToGrid(finite(saved.y, 0));
         const corners = isCorners(saved.corners) ? saved.corners : DEFAULT_CARD.corners;
         const align = isAlign(saved.align) ? { across: saved.align.across, down: saved.align.down } : DEFAULT_ALIGN;
-        const shape: Card = { id: '', name, x, y, rows: DEFAULT_CARD.rows, columns: DEFAULT_CARD.columns, corners, align, cell: null };
+        const style = readStyle(saved.style);
+        const shape: Card = { id: '', name, x, y, rows: DEFAULT_CARD.rows, columns: DEFAULT_CARD.columns, corners, align, style, cell: null };
         resizeCard(shape, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         if (!('cells' in saved) && !('merges' in saved)) {
             const text = textOf(saved.cell);
@@ -599,6 +762,7 @@ export const readSavedCards = (
                 columns: area.columns,
                 corners: DEFAULT_CARD.corners,
                 align: DEFAULT_ALIGN,
+                style: DEFAULT_STYLE,
                 cell: { kind: 'entry', text }
             });
         });
