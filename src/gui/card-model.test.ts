@@ -116,7 +116,7 @@ describe('placing cards', () => {
     it('places a new card right of the others with a fresh name', () => {
         const first = blank();
         const second = newCard([first], makeId());
-        expect(second.name).toBe('card2');
+        expect(second.name).toBe('shape2');
         expect(second.x).toBe(first.x + first.columns * SQUARE + SQUARE);
         expect(second.y).toBe(first.y);
     });
@@ -259,11 +259,11 @@ describe('sheets', () => {
         const first = newSheet([], makeId);
         const second = newSheet([first], makeId);
         expect([first.name, second.name]).toEqual(['Sheet1', 'Sheet2']);
-        expect(bookCards([first, second]).map((card) => card.name)).toEqual(['card1', 'card2']);
+        expect(bookCards([first, second]).map((card) => card.name)).toEqual(['shape1', 'shape2']);
         // A card added to one sheet is named apart from every sheet's cards,
         // and placed among its own sheet's only.
         const third = newCard(second.cards, makeId(), bookCards([first, second]));
-        expect(third.name).toBe('card3');
+        expect(third.name).toBe('shape3');
         for (const name of ['Sheet1', '売上', 'Q1 2026']) expect(isSheetName(name)).toBe(true);
         for (const name of ['', ' a', 'a ', 'x'.repeat(41), 'a\nb']) expect(isSheetName(name)).toBe(false);
         expect(sheetNameFree([first, second], first, 'sheet2')).toBe(false);

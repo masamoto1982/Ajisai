@@ -168,14 +168,14 @@ export const createCardCanvas = (
     toolbar.setAttribute('aria-label', 'Sheet tools');
     const undoBtn = iconButton('Undo', 'Undo (Ctrl+Z)', ICONS.undo);
     const redoBtn = iconButton('Redo', 'Redo (Ctrl+Y)', ICONS.redo);
-    const newCardBtn = iconButton('New card', 'Add a card of grid paper', ICONS.newCard);
+    const newCardBtn = iconButton('New shape', 'Add a shape', ICONS.newCard);
     const formulaBar = el('div', 'canvas-formula-bar');
     const nameBox = el('output', 'canvas-name-box');
     const formula = el('input', 'canvas-formula');
     formula.type = 'text';
     formula.spellcheck = false;
     formula.autocomplete = 'off';
-    formula.placeholder = 'Select a card, then type a value or a formula';
+    formula.placeholder = 'Select a shape, then type a value or a formula';
     formula.setAttribute('aria-label', 'Formula');
     // The selected card's name, outline and size, edited in place: the card
     // itself stays nothing but its cell.
@@ -219,18 +219,18 @@ export const createCardCanvas = (
     };
     const alignAcross = alignGroup('Align across', [['left', 'Align left'], ['center', 'Centre across'], ['right', 'Align right']]);
     const alignDown = alignGroup('Align down', [['top', 'Align top'], ['middle', 'Centre down'], ['bottom', 'Align bottom']]);
-    const deleteCardBtn = iconButton('Delete card', 'Delete the selected card', ICONS.deleteCard);
+    const deleteCardBtn = iconButton('Delete shape', 'Delete the selected shape', ICONS.deleteCard);
     const message = el('div', 'canvas-message');
     message.setAttribute('aria-live', 'polite');
     const cardBar = el('div', 'canvas-card-bar');
-    cardBar.append(field('Card', cardName), field('Corners', cardCorners), field('Width', cardColumns), field('Height', cardRows), alignAcross, alignDown, deleteCardBtn);
+    cardBar.append(field('Shape', cardName), field('Corners', cardCorners), field('Width', cardColumns), field('Height', cardRows), alignAcross, alignDown, deleteCardBtn);
     toolbar.append(undoBtn, redoBtn, el('span', 'canvas-toolbar-divider'), newCardBtn, el('span', 'canvas-toolbar-divider'), cardBar, message);
     const fx = el('span', 'canvas-fx', 'fx');
     fx.setAttribute('aria-hidden', 'true');
     formulaBar.append(nameBox, fx, formula);
     const scroller = el('div', 'canvas-scroll');
     scroller.tabIndex = 0;
-    scroller.setAttribute('aria-label', 'Cards');
+    scroller.setAttribute('aria-label', 'Shapes');
     const surface = el('div', 'canvas-surface');
     scroller.append(surface);
     // The sheets' tabs, under the canvas: add a sheet, list them all, then
@@ -280,7 +280,7 @@ export const createCardCanvas = (
                 paintValues();
             })
             .catch((error: unknown) => {
-                if (run === generation) say(`The cards could not be worked out: ${String(error)}`);
+                if (run === generation) say(`The shapes could not be worked out: ${String(error)}`);
             });
     };
 
@@ -333,9 +333,14 @@ export const createCardCanvas = (
         const element = el('div', 'card');
         element.dataset.card = card.id;
         placeElement(element, cardRect(card));
-        // The card is its cell, cut to its outline; the paper under it draws
-        // the outline's edge and shadow.
+        // The card is its cell, cut to its outline; the shade under it draws
+        // the outline's edge and shadow the same way for every outline.
         const outline = cardOutline(card.corners);
+        const shade = el('div', 'card-shade');
+        const edge = el('div', 'card-shade-edge');
+        if (outline) edge.style.clipPath = outline;
+        shade.append(edge);
+        element.append(shade);
         const paper = el('div', 'card-paper');
         const cell = el('div', 'card-cell');
         cell.dataset.card = card.id;
@@ -349,7 +354,6 @@ export const createCardCanvas = (
         cell.append(text);
         paper.append(cell);
         element.append(paper);
-        if (outline) element.classList.add('is-shaped');
         // A selected card is marked outside its edge, never inside: a faint
         // glow of the header's moving gradient around it, and handles at its
         // corners and edge midpoints that shape it.
@@ -403,7 +407,7 @@ export const createCardCanvas = (
         const name = cardName.value.trim();
         if (name === card.name) return;
         if (!renameCard(bookCards(sheets), card, name)) {
-            say(`'${name}' cannot name a card: use one word with no . or :, not shaped like an address, and not the name of another card.`);
+            say(`'${name}' cannot name a shape: use one word with no . or :, not shaped like an address, and not the name of another shape.`);
             cardName.value = card.name;
             return;
         }
@@ -426,7 +430,7 @@ export const createCardCanvas = (
         if (sizeOverlaps(sheet().cards, card, rows, columns)) {
             cardRows.value = String(card.rows);
             cardColumns.value = String(card.columns);
-            say(`${card.name} cannot grow to ${columns} wide × ${rows} high: it would lie over another card.`);
+            say(`${card.name} cannot grow to ${columns} wide × ${rows} high: it would lie over another shape.`);
             return;
         }
         say('');
@@ -605,7 +609,7 @@ export const createCardCanvas = (
             }
             return moved;
         });
-        if (outcome === 'overlap') say('Cards cannot overlap: there is another card in the way.');
+        if (outcome === 'overlap') say('Shapes cannot overlap: there is another shape in the way.');
         if (outcome !== 'moved') return;
         say('');
         draw();
@@ -804,7 +808,7 @@ export const createCardCanvas = (
             element.classList.remove('is-resizing', 'is-blocked');
             if (blocked) {
                 placeElement(element, before);
-                say('Cards cannot overlap: a card cannot grow over another.');
+                say('Shapes cannot overlap: a shape cannot grow over another.');
                 return;
             }
             say('');
@@ -894,7 +898,7 @@ export const createCardCanvas = (
                     element.style.left = `${origins[index]!.x}px`;
                     element.style.top = `${origins[index]!.y}px`;
                 });
-                say('Cards cannot overlap: drop a card where it lies over no other.');
+                say('Shapes cannot overlap: drop a shape where it lies over no other.');
                 return;
             }
             say('');
@@ -913,7 +917,7 @@ export const createCardCanvas = (
     const arranged = (cards: readonly Card[], arrange: () => boolean): void => {
         const outcome = arrangeApart(sheet().cards, arrange);
         if (outcome === 'overlap') {
-            say(`The ${cards.length} cards cannot be arranged so: some would lie over another card.`);
+            say(`The ${cards.length} shapes cannot be arranged so: some would lie over another shape.`);
             return;
         }
         if (outcome === 'unchanged') return;
@@ -924,7 +928,7 @@ export const createCardCanvas = (
     const align = (how: Alignment): void => {
         const cards = chosenCards();
         if (cards.length < 2) {
-            say('Choose two or more cards to align: drag a box around them on the empty canvas, or Ctrl+click each.');
+            say('Choose two or more shapes to align: drag a box around them on the empty canvas, or Ctrl+click each.');
             return;
         }
         arranged(cards, () => alignCards(cards, how));
@@ -932,7 +936,7 @@ export const createCardCanvas = (
     const distribute = (axis: 'horizontal' | 'vertical'): void => {
         const cards = chosenCards();
         if (cards.length < 3) {
-            say('Choose three or more cards to space evenly: drag a box around them on the empty canvas, or Ctrl+click each.');
+            say('Choose three or more shapes to space evenly: drag a box around them on the empty canvas, or Ctrl+click each.');
             return;
         }
         arranged(cards, () => distributeCards(cards, axis));
@@ -961,7 +965,7 @@ export const createCardCanvas = (
                 'separator'
             );
         }
-        entries.push({ label: count === 1 ? 'Delete card' : `Delete ${count} cards`, run: deleteCard });
+        entries.push({ label: count === 1 ? 'Delete shape' : `Delete ${count} shapes`, run: deleteCard });
         showPopupMenu(at, 'Arrange', entries);
     };
 
@@ -1067,7 +1071,7 @@ export const createCardCanvas = (
         if (sheets.length < 2) return;
         const gone = sheet();
         const count = gone.cards.length;
-        if (count > 0 && !window.confirm(`Delete ${gone.name} and its ${count} card${count === 1 ? '' : 's'}? A formula that reads them will say so.`)) return;
+        if (count > 0 && !window.confirm(`Delete ${gone.name} and its ${count} shape${count === 1 ? '' : 's'}? A formula that reads them will say so.`)) return;
         sheets.splice(active, 1);
         active = Math.min(active, sheets.length - 1);
         selection = null;
