@@ -502,15 +502,15 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         // The Sheet is the page the Playground opens on (spec/gui-semantics.md,
         // Sheet). The Ajisai editor — Input, Output, Stack and Dictionary,
         // where the Words its formulas call are written — is opened by the
-        // header's Ajisai editor button and left by Back to Karesansui.
-        // The Sheet is the app Karesansui, for which Ajisai is the language:
-        // its title bar says Karesansui, the editor's says Ajisai.
+        // header's Ajisai editor button and left by Back to 枯山水.
+        // The Sheet is the app 枯山水, for which Ajisai is the language:
+        // its title bar says 枯山水, the editor's says Ajisai.
         const appTitle = requireElement('.app-brand-block h1', HTMLElement);
         const showSheet = (open: boolean): void => {
             elements.sheetPage.hidden = !open;
             if (open) document.body.dataset.page = 'sheet';
             else delete document.body.dataset.page;
-            const name = open ? 'Karesansui' : 'Ajisai';
+            const name = open ? '枯山水' : 'Ajisai';
             appTitle.textContent = name;
             document.title = name;
         };
@@ -520,7 +520,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         });
         elements.sheetBtn.addEventListener('click', () => showSheet(true));
         // The header's Ajisai editor button opens the editor over the Sheet,
-        // and its Back to Karesansui button returns.
+        // and its Back to 枯山水 button returns.
         requireElement('#editor-btn', HTMLButtonElement).addEventListener('click', () => showSheet(false));
 
         // Shown only once a run has taken long enough to be noticed, so the
