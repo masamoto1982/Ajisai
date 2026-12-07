@@ -1444,7 +1444,7 @@ footer {
    Cards of grid paper on a canvas, as shapes on a drawing program's page,
    under a menu bar and toolbar laid out as a spreadsheet's. It is the page
    the Playground opens on; the Ajisai editor (the four surfaces) is reached
-   from its Extensions menu and left by Back to sheet. */
+   from its Extensions menu and left by Back to Karesansui. */
 
 body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) {
     display: none;
