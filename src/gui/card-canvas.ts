@@ -37,7 +37,6 @@ import {
     type CardStyle,
     type LineStyle,
     isSheetName,
-    newCard,
     newSheet,
     readSavedBook,
     rectHolds,
@@ -77,21 +76,6 @@ export interface CardCanvas {
     readonly save: () => SavedBook;
     /** The workbook saved with the session; none saved (a first visit) starts with one sheet of one blank card. */
     readonly restore: (saved: unknown) => void;
-    /** What the menus and the toolbar do, each on the selection. */
-    readonly commands: CardCommands;
-}
-
-export interface CardCommands {
-    readonly undo: () => void;
-    readonly redo: () => void;
-    readonly newCard: () => void;
-    readonly newSheet: () => void;
-    readonly clearCells: () => void;
-    readonly deleteCard: () => void;
-    /** Line the chosen cards up. */
-    readonly align: (how: Alignment) => void;
-    /** Space the chosen cards evenly. */
-    readonly distribute: (axis: 'horizontal' | 'vertical') => void;
 }
 
 interface Selection {
@@ -1417,7 +1401,6 @@ export const createCardCanvas = (
     });
 
     // ── The toolbar ──────────────────────────────────────────────────────────
-    const addCard = (): void => placeNew(newCard(sheet().cards, makeId(), bookCards(sheets)));
     /** Puts `card` on the shown sheet, selected. */
     function placeNew(card: Card): void {
         say('');
@@ -1440,7 +1423,6 @@ export const createCardCanvas = (
             selection = null;
             draw();
             recompute();
-        },
-        commands: { undo, redo, newCard: addCard, newSheet: addSheet, clearCells: clearSelected, deleteCard, align, distribute }
+        }
     };
 };

@@ -1469,33 +1469,15 @@ body[data-page="sheet"] .container {
     min-height: 0;
 }
 
-body[data-page="sheet"] .header-actions,
-body:not([data-page="sheet"]) .menu-bar {
+/* The header's buttons: the Ajisai editor on the Sheet, Back to sheet in the
+   editor, and on both the MCP and Reference links. */
+body[data-page="sheet"] #sheet-btn,
+body:not([data-page="sheet"]) #editor-btn {
     display: none;
 }
 
-/* ⋮: the menus as one list, on a phone's Sheet only. */
-.menu-more-btn {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--color-text);
-    font-size: 1.4rem;
-    line-height: 1;
-    cursor: pointer;
-
-    &:hover {
-        background: oklch(0% 0 0 / 0.07);
-    }
-}
-
-/* A phone's Sheet, as a spreadsheet's on a phone: a slim bar with ⋮ for the
-   menus, the tools on one row that scrolls sideways, the formula bar only
+/* A phone's Sheet, as a spreadsheet's on a phone: a slim bar with the
+   header's buttons as icons, the tools on one row that scrolls sideways, the formula bar only
    while a cell is selected, and the tabs at the foot in place of the footer. */
 @media (width <= 768px) {
     body[data-page="sheet"] {
@@ -1512,13 +1494,27 @@ body:not([data-page="sheet"]) .menu-bar {
             }
         }
 
-        & .menu-bar,
         & footer {
             display: none;
         }
 
-        & .menu-more-btn {
-            display: inline-flex;
+        /* The header's buttons as icons beside the title, their names in
+           their tooltips and for assistive technology. */
+        & header {
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        & .header-actions {
+            width: auto;
+            gap: var(--space-3xs);
+
+            & .btn {
+                gap: 0;
+                padding: 0.4rem;
+                font-size: 0;
+            }
         }
 
         & .sheet-canvas {
@@ -1563,34 +1559,8 @@ body:not([data-page="sheet"]) .menu-bar {
     }
 }
 
-/* The menus, under the title: words, each opening a list of commands. A
-   narrow screen scrolls the row sideways; the lists are placed by the page,
-   so the row does not cut them off. */
-.menu-bar {
-    display: flex;
-    gap: 0.1rem;
-    margin-inline-start: calc(40px + 0.4rem - 0.45rem);
-    overflow-x: auto;
-    scrollbar-width: none;
-}
-
-.menu-bar-trigger {
-    flex: none;
-    padding: 0.15rem 0.45rem;
-    border: 0;
-    border-radius: var(--radius-main);
-    background: transparent;
-    color: var(--color-text);
-    font: inherit;
-    font-size: var(--text-sm);
-    cursor: pointer;
-
-    &:hover,
-    &[aria-expanded="true"] {
-        background: oklch(0% 0 0 / 0.07);
-    }
-}
-
+/* A pop-up menu: a list of commands opened from a sheet's tab or by a
+   right-click on the canvas. */
 .menu-bar-list {
     position: fixed;
     z-index: 1500;

@@ -41,16 +41,16 @@
                          tooltip (the splash shows only a curated summary). -->
                     <span class="version">Playground</span>
                 </div>
-                <!-- On a phone the Sheet's menus fold into this one list
-                     (spec/gui-semantics.md, Sheet). -->
-                <button type="button" id="menu-more" class="menu-more-btn" aria-label="Menu" aria-haspopup="menu">&#8942;</button>
             </div>
-            <!-- The Sheet's menus, laid out as a spreadsheet's (src/gui/menu-bar.ts);
-                 shown on the Sheet only. -->
-            <nav id="menu-bar" class="menu-bar" aria-label="Menu"></nav>
             <div class="header-actions">
-                <!-- The Ajisai editor is opened from the Sheet's Extensions
-                     menu and covers it; this goes back (spec/gui-semantics.md, Sheet). -->
+                <!-- The Ajisai editor is opened from the Sheet by the first button
+                     and covers it; the second goes back (spec/gui-semantics.md, Sheet). -->
+                <button id="editor-btn" class="btn" type="button" title="Open the Ajisai editor: Input, Output, Stack and Dictionary, where the Words that shapes call are written">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/>
+                    </svg>
+                    Ajisai editor
+                </button>
                 <button id="sheet-btn" class="btn" type="button" title="Back to the Sheet: shapes whose cells hold values and formulas">Back to sheet</button>
                 <!-- The MCP setup instructions live in one place (the server's
                      README); this links there rather than repeating them. -->

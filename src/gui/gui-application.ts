@@ -1,7 +1,6 @@
 import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 import { createDisplay, type Display } from './output-display-renderer';
 import { createVocabularyManager, type VocabularyManager } from './vocabulary-state-controller';
-import { createMenuBar, foldMenus, showPopupMenu, type Menu } from './menu-bar';
 import { createCardCanvas, type CardCanvas } from './card-canvas';
 import { createEditor, createEditorHistory, type Editor } from './code-input-editor';
 import { createPersistence, type Persistence } from './interpreter-state-persistence';
@@ -502,9 +501,8 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
 
         // The Sheet is the page the Playground opens on (spec/gui-semantics.md,
         // Sheet). The Ajisai editor — Input, Output, Stack and Dictionary,
-        // where the Words its formulas call are written — is reached from
-        // its Extensions menu, as a spreadsheet reaches its script editor, and
-        // left by Back to sheet.
+        // where the Words its formulas call are written — is opened by the
+        // header's Ajisai editor button and left by Back to sheet.
         const showSheet = (open: boolean): void => {
             elements.sheetPage.hidden = !open;
             if (open) document.body.dataset.page = 'sheet';
@@ -515,71 +513,9 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             runExclusive: (task) => executionController.runExclusive(task)
         });
         elements.sheetBtn.addEventListener('click', () => showSheet(true));
-        const openLink = (link: HTMLAnchorElement): void => { window.open(link.href, '_blank', 'noopener'); };
-        const { commands } = canvas;
-        const menus: readonly Menu[] = [
-            {
-                label: 'File',
-                entries: [
-                    { label: 'Export User Words', run: () => persistence.exportUserWords() },
-                    { label: 'Import User Words', run: () => persistence.importUserWords() }
-                ]
-            },
-            {
-                label: 'Edit',
-                entries: [
-                    { label: 'Undo', shortcut: 'Ctrl+Z', run: commands.undo },
-                    { label: 'Redo', shortcut: 'Ctrl+Y', run: commands.redo },
-                    'separator',
-                    { label: 'Clear shape', shortcut: 'Delete', run: commands.clearCells },
-                    'separator',
-                    { label: 'Delete shape', run: commands.deleteCard }
-                ]
-            },
-            {
-                label: 'Insert',
-                entries: [
-                    { label: 'Shape', fullLabel: 'Insert shape', run: commands.newCard },
-                    { label: 'Sheet', fullLabel: 'Insert sheet', run: commands.newSheet }
-                ]
-            },
-            {
-                // As a drawing program arranges shapes: on the cards chosen
-                // by a box dragged around them, Ctrl+click, or the selected card.
-                label: 'Arrange',
-                entries: [
-                    { label: 'Align left edges', run: () => commands.align('left') },
-                    { label: 'Align centres', run: () => commands.align('center') },
-                    { label: 'Align right edges', run: () => commands.align('right') },
-                    'separator',
-                    { label: 'Align top edges', run: () => commands.align('top') },
-                    { label: 'Align middles', run: () => commands.align('middle') },
-                    { label: 'Align bottom edges', run: () => commands.align('bottom') },
-                    'separator',
-                    { label: 'Space evenly across', run: () => commands.distribute('horizontal') },
-                    { label: 'Space evenly down', run: () => commands.distribute('vertical') }
-                ]
-            },
-            {
-                label: 'Extensions',
-                entries: [{
-                    label: 'Ajisai editor',
-                    title: 'Input, Output, Stack and Dictionary: write the Words that cells call',
-                    run: () => showSheet(false)
-                }]
-            },
-            {
-                label: 'Help',
-                entries: [
-                    { label: 'Reference', run: () => openLink(requireElement('#reference-link', HTMLAnchorElement)) },
-                    { label: 'Connect an AI agent (MCP)', run: () => openLink(requireElement('#mcp-link', HTMLAnchorElement)) }
-                ]
-            }
-        ];
-        createMenuBar(requireElement('#menu-bar', HTMLElement), menus);
-        // A phone has no room for the row of menus, so ⋮ opens them as one list.
-        const moreButton = requireElement('#menu-more', HTMLButtonElement);
-        moreButton.addEventListener('click', () => showPopupMenu(moreButton, 'Menu', foldMenus(menus)));
+        // The header's Ajisai editor button opens the editor over the Sheet,
+        // and its Back to sheet button returns.
+        requireElement('#editor-btn', HTMLButtonElement).addEventListener('click', () => showSheet(false));
 
         // Shown only once a run has taken long enough to be noticed, so the
         // everyday run that answers at once does not flash a line over the
