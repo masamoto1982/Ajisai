@@ -1442,9 +1442,9 @@ footer {
 
 /* ── The Sheet (spec/gui-semantics.md, Sheet) ─────────────────────────────
    Shapes on a canvas, as on a drawing program's page, under a style
-   toolbar: the app 枯山水. It is the page the Playground opens on; the Ajisai
+   toolbar: the app Sandplay. It is the page the Playground opens on; the Ajisai
    editor (the four surfaces) is opened by the header's Ajisai editor button
-   and left by Back to 枯山水. */
+   and left by Back to Sandplay. */
 
 body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) {
     display: none;
