@@ -1518,7 +1518,7 @@ body:not([data-page="sheet"]) #editor-btn {
         }
 
         & .sheet-canvas {
-            padding: var(--space-2xs) var(--space-xs);
+            --sheet-inset: var(--space-xs);
         }
 
         /* A phone has no room beside the page: the tools are one row under
@@ -1536,6 +1536,7 @@ body:not([data-page="sheet"]) #editor-btn {
             overflow: auto hidden;
             scrollbar-width: none;
             border-radius: 1.2rem;
+            margin: 0 var(--sheet-inset);
             padding: 0.2rem 0.5rem;
         }
 
@@ -1621,12 +1622,15 @@ body:not([data-page="sheet"]) #editor-btn {
 }
 
 .sheet-canvas {
+    /* The desk and the formula bar's rule run to the screen's edges; only
+       the bars' contents keep this inset. */
+    --sheet-inset: var(--space-sm);
+
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2xs);
-    padding: var(--space-xs) var(--space-sm);
+    padding: 0;
 }
 
 /* The style tools: a palette floating over the desk, as a drawing
@@ -1712,8 +1716,8 @@ body:not([data-page="sheet"]) #editor-btn {
     display: flex;
     align-items: center;
     gap: var(--space-xs);
-    border-bottom: 1px solid var(--color-medium);
-    padding-bottom: var(--space-2xs);
+    border-bottom: 1px solid var(--color-border);
+    padding: var(--space-xs) var(--sheet-inset) var(--space-2xs);
 }
 
 .canvas-fx {
@@ -1927,6 +1931,7 @@ body:not([data-page="sheet"]) #editor-btn {
     align-items: center;
     gap: var(--space-2xs);
     min-width: 0;
+    padding: var(--space-2xs) var(--sheet-inset);
 }
 
 .canvas-tab-list {
