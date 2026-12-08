@@ -1521,14 +1521,33 @@ body:not([data-page="sheet"]) #editor-btn {
             padding: var(--space-2xs) var(--space-xs);
         }
 
-        & .canvas-toolbar {
-            flex-wrap: nowrap;
-            overflow-x: auto;
-            scrollbar-width: none;
+        /* A phone has no room beside the page: the tools are one row under
+           it, scrolling sideways, above the tabs. */
+        & .canvas-work {
+            flex-direction: column;
         }
 
-        & .canvas-style-group {
+        & .canvas-toolbar {
+            order: 1;
+            flex-direction: row;
+            align-self: stretch;
+            overflow: auto hidden;
+            scrollbar-width: none;
+            border-radius: 1.2rem;
+            padding: 0.2rem 0.5rem;
+        }
+
+        & .canvas-style-group,
+        & .canvas-align {
             flex: none;
+            flex-direction: row;
+        }
+
+        & .canvas-toolbar-divider {
+            align-self: stretch;
+            width: 1px;
+            height: auto;
+            margin: 0.3rem 0.2rem;
         }
 
         & .sheet-canvas:not(.has-selection) .canvas-formula-bar {
@@ -1545,16 +1564,6 @@ body:not([data-page="sheet"]) #editor-btn {
             position: fixed;
             inset-inline: var(--space-sm);
             bottom: 3.25rem;
-            z-index: 1400;
-            padding: var(--space-xs) var(--space-sm);
-            border-radius: var(--radius-main);
-            background: var(--color-text);
-            color: var(--color-white);
-            font-size: var(--text-sm);
-
-            &:empty {
-                display: none;
-            }
         }
     }
 }
@@ -1614,13 +1623,19 @@ body:not([data-page="sheet"]) #editor-btn {
     padding: var(--space-xs) var(--space-sm);
 }
 
-/* The tools: one rounded row, icons and the selected card's fields. */
+/* The style tools: a column beside the page, as a drawing program's tool
+   palette, scrolling if the window is short. */
 .canvas-toolbar {
+    flex: none;
+    align-self: flex-start;
+    max-height: 100%;
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     align-items: center;
     gap: var(--space-2xs);
-    padding: 0.2rem 0.5rem;
+    padding: 0.5rem 0.2rem;
+    overflow: hidden auto;
+    scrollbar-width: none;
     border-radius: 1.2rem;
     background: var(--color-medium);
 }
@@ -1651,8 +1666,8 @@ body:not([data-page="sheet"]) #editor-btn {
 .canvas-toolbar-divider {
     flex: none;
     align-self: stretch;
-    width: 1px;
-    margin: 0.3rem 0.2rem;
+    height: 1px;
+    margin: 0.2rem 0.3rem;
     background: var(--color-border);
 }
 
@@ -1716,6 +1731,7 @@ body:not([data-page="sheet"]) #editor-btn {
    value it holds: a colour, a line's width or its dashes. */
 .canvas-style-group {
     display: flex;
+    flex-direction: column;
     align-items: center;
     gap: var(--space-2xs);
 }
@@ -1751,9 +1767,6 @@ body:not([data-page="sheet"]) #editor-btn {
 }
 
 .canvas-font-tool {
-    width: auto;
-    min-width: 4.5rem;
-    padding-inline: 0.4rem;
     font-size: var(--text-sm);
     white-space: nowrap;
 }
@@ -1863,6 +1876,7 @@ body:not([data-page="sheet"]) #editor-btn {
 /* The alignment tools: two joined rows of three, the chosen one pressed. */
 .canvas-align {
     display: flex;
+    flex-direction: column;
     gap: 1px;
 
     & .canvas-tool[aria-pressed="true"] {
@@ -1935,11 +1949,34 @@ body:not([data-page="sheet"]) #editor-btn {
     }
 }
 
+/* What the last command said: a note floating over the foot of the desk. */
 .canvas-message {
-    flex: 1 1 12rem;
-    min-height: 1.2em;
-    font-size: var(--text-xs);
-    color: var(--color-text-light);
+    position: absolute;
+    inset-inline: 0;
+    bottom: var(--space-sm);
+    z-index: 1400;
+    width: fit-content;
+    max-width: calc(100% - 2 * var(--space-sm));
+    margin-inline: auto;
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: var(--radius-main);
+    background: var(--color-text);
+    color: var(--color-white);
+    font-size: var(--text-sm);
+    pointer-events: none;
+
+    &:empty {
+        display: none;
+    }
+}
+
+/* The style tools and the desk, side by side under the formula bar. */
+.canvas-work {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: var(--space-xs);
 }
 
 .canvas-scroll {
@@ -1968,7 +2005,8 @@ body:not([data-page="sheet"]) #editor-btn {
     /* The page: the Canvas in the silver ratio, as A and B paper are, laid
        on the desk with room around it; its size is set by the sheet's way
        of standing (pageRect). */
-    margin: var(--space-md);
+    /* Centred across the desk, leaving room on either side. */
+    margin: var(--space-md) auto;
     background: var(--color-desk);
     box-shadow: 0 0 0 1px var(--color-border), 0 2px 8px oklch(0% 0 0 / 0.08);
 }

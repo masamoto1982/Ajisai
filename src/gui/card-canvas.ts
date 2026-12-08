@@ -241,7 +241,7 @@ export const createCardCanvas = (
         fillTool.button, divider(), lineTool.button, widthTool.button, dashTool.button, divider(),
         inkTool.button, sizeTool, fontTool, divider(), alignAcross, alignDown
     );
-    toolbar.append(undoBtn, redoBtn, divider(), styleBar, message);
+    toolbar.append(undoBtn, redoBtn, divider(), styleBar);
     const fx = el('span', 'canvas-fx', 'fx');
     fx.setAttribute('aria-hidden', 'true');
     formulaBar.append(nameBox, fx, formula);
@@ -259,7 +259,13 @@ export const createCardCanvas = (
     tabList.setAttribute('role', 'tablist');
     tabList.setAttribute('aria-label', 'Sheets');
     tabBar.append(addSheetBtn, sheetListBtn, tabList);
-    root.append(toolbar, formulaBar, scroller, tabBar);
+    // Under the header only the formula bar; the style tools stand beside
+    // the page, which is centred on the desk, as a drawing program's tool
+    // palette stands beside its page; what a command says floats over the
+    // desk's foot.
+    const work = el('div', 'canvas-work');
+    work.append(toolbar, scroller, message);
+    root.append(formulaBar, work, tabBar);
 
     const say = (text: string): void => { message.textContent = text; };
 
@@ -458,7 +464,8 @@ export const createCardCanvas = (
         swatch(inkTool.bar, style?.textColor);
         widthTool.bar.replaceChildren(linePreview(style?.lineWidth ?? 1, 'solid', 22));
         dashTool.bar.replaceChildren(linePreview(Math.max(1, style?.lineWidth ?? 1), style?.lineStyle ?? 'solid', 22));
-        fontTool.textContent = FONT_NAMES[style?.font ?? DEFAULT_STYLE.font];
+        fontTool.textContent = 'Aa';
+        fontTool.title = `Font: ${FONT_NAMES[style?.font ?? DEFAULT_STYLE.font]}`;
         fontTool.className = `canvas-tool canvas-font-tool font-${style?.font ?? DEFAULT_STYLE.font}`;
         for (const [choice, button] of alignButtons) {
             button.disabled = !card;
@@ -523,9 +530,13 @@ export const createCardCanvas = (
             }
         });
         document.body.append(panel);
+        // Beside a tool in the column of tools, under one in a row of them.
         const box = anchor.getBoundingClientRect();
-        panel.style.top = `${box.bottom + 4}px`;
-        panel.style.left = `${Math.max(4, Math.min(box.left, window.innerWidth - panel.offsetWidth - 4))}px`;
+        const beside = getComputedStyle(toolbar).flexDirection === 'column';
+        const top = beside ? box.top : box.bottom + 4;
+        const left = beside ? box.right + 6 : box.left;
+        panel.style.top = `${Math.max(4, Math.min(top, window.innerHeight - panel.offsetHeight - 4))}px`;
+        panel.style.left = `${Math.max(4, Math.min(left, window.innerWidth - panel.offsetWidth - 4))}px`;
         document.addEventListener('pointerdown', onOutside, true);
         window.addEventListener('resize', close);
         (panel.querySelector<HTMLElement>('[aria-pressed="true"]') ?? panel.querySelector<HTMLElement>('button'))?.focus();
