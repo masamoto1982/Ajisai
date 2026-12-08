@@ -1520,6 +1520,11 @@ body:not([data-page="sheet"]) #editor-btn {
             padding: var(--space-2xs) var(--space-xs);
         }
 
+        & .canvas-formula-bar {
+            margin: calc(-1 * var(--space-2xs)) calc(-1 * var(--space-xs)) 0;
+            padding: var(--space-2xs) var(--space-xs);
+        }
+
         /* A phone has no room beside the page: the tools are one row under
            it, scrolling sideways, above the tabs. */
         & .canvas-work {
@@ -1707,18 +1712,22 @@ body:not([data-page="sheet"]) #editor-btn {
 
 /* The name box and the formula, as one bar: the selection's name, fx, then
    what the selected cell holds. */
+/* A grey strip across the page's full width, under the title bar, as a
+   spreadsheet's formula bar; the formula field stays white. */
 .canvas-formula-bar {
     display: flex;
     align-items: center;
     gap: var(--space-xs);
-    border-bottom: 1px solid var(--color-medium);
-    padding-bottom: var(--space-2xs);
+    margin: calc(-1 * var(--space-xs)) calc(-1 * var(--space-sm)) 0;
+    padding: var(--space-2xs) var(--space-sm);
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-medium);
 }
 
 .canvas-fx {
     flex: none;
     padding-inline: 0.35rem;
-    border-inline-start: 1px solid var(--color-medium);
+    border-inline-start: 1px solid var(--color-border);
     color: var(--color-text-light);
     font-style: italic;
     font-family: var(--font-stack-serif, serif);
