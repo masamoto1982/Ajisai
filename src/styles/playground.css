@@ -51,7 +51,6 @@
     /* --- Surfaces --------------------------------------------------------- */
     --color-white:  oklch(100% 0     0);
     --color-light:  oklch(98.2% 0.002 247.8);   /* hover fills, nav rail  */
-    --color-desk:   oklch(95.6% 0.003 264.5);   /* the Sheet's desk, around the white page */
     --color-medium: oklch(94.3% 0.006 264.5);   /* inline-code bg, scrollbar */
 
     /* --- Border ----------------------------------------------------------- */
@@ -2018,10 +2017,9 @@ body:not([data-page="sheet"]) #editor-btn {
     flex: 1;
     min-height: 12rem;
     overflow: auto;
-    /* The desk around the page, light grey with no frame, so the white
-       page reads as paper laid on it; a shape still comes to rest on an
-       unseen grid of the shapes' own squares. */
-    background: var(--color-desk);
+    /* No desk and no frame: the white page stands on the screen's own
+       white ground, marked by its hairline edge and faint shadow; a shape
+       still comes to rest on an unseen grid of the shapes' own squares. */
     scrollbar-width: thin;
 
     /* The selected card's glow shows where the keys go; the canvas itself
