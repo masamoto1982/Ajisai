@@ -561,12 +561,18 @@ export const distributeCards = (cards: readonly Card[], axis: 'horizontal' | 've
  * another; otherwise every card goes back where it was. Answers whether
  * cards moved, stayed, or could not move without overlapping.
  */
-export const arrangeApart = (cards: readonly Card[], arrange: () => boolean): 'moved' | 'unchanged' | 'overlap' => {
+export const arrangeApart = (
+    cards: readonly Card[],
+    arrange: () => boolean,
+    page?: Rect
+): 'moved' | 'unchanged' | 'overlap' | 'outside' => {
     const before = cards.map((card) => ({ x: card.x, y: card.y }));
     if (!arrange()) return 'unchanged';
-    if (!cardsOverlap(cards)) return 'moved';
-    cards.forEach((card, index) => Object.assign(card, before[index]));
-    return 'overlap';
+    const outcome = cardsOverlap(cards) ? 'overlap'
+        : page && !cards.every((card) => rectHolds(page, cardRect(card))) ? 'outside'
+            : 'moved';
+    if (outcome !== 'moved') cards.forEach((card, index) => Object.assign(card, before[index]));
+    return outcome;
 };
 
 /** Where a new card goes: right of every card, level with the highest. */
@@ -790,8 +796,33 @@ const rewriteMoved = (cards: readonly Card[], moved: ReadonlyMap<string, string>
 export interface Sheet {
     readonly id: string;
     name: string;
+    /** Which way its page stands: wider than high, or higher than wide. */
+    orientation: Orientation;
     cards: Card[];
 }
+
+// ── The page ────────────────────────────────────────────────────────────────
+
+/**
+ * A sheet's Canvas is a page in the silver ratio, 1 : √2, the ratio of every
+ * A and B paper size, so it prints whole on any of them: 41 squares by 29
+ * (41/29 is √2 to within 0.03%), standing wide or high.
+ */
+export type Orientation = 'landscape' | 'portrait';
+export const PAGE_LONG = 41;
+export const PAGE_SHORT = 29;
+
+/** A sheet's page, in pixels, its top-left at the canvas's. */
+export const pageRect = (orientation: Orientation): Rect => {
+    const [across, down] = orientation === 'landscape' ? [PAGE_LONG, PAGE_SHORT] : [PAGE_SHORT, PAGE_LONG];
+    return { x: 0, y: 0, width: across * SQUARE, height: down * SQUARE };
+};
+
+/** Whether every one of `cards` lies within a page standing as `orientation`. */
+export const cardsFitPage = (cards: readonly Card[], orientation: Orientation): boolean =>
+    cards.every((card) => rectHolds(pageRect(orientation), cardRect(card)));
+
+export const isOrientation = (value: unknown): value is Orientation => value === 'landscape' || value === 'portrait';
 
 export const MAX_SHEET_NAME = 40;
 
@@ -818,17 +849,18 @@ export const bookCards = (sheets: readonly Sheet[]): Card[] => sheets.flatMap((s
 export const newSheet = (sheets: readonly Sheet[], makeId: () => string): Sheet => ({
     id: makeId(),
     name: freshSheetName(sheets),
+    orientation: 'landscape',
     cards: [newCard([], makeId(), bookCards(sheets))]
 });
 
 /** The workbook as the session saves it: its sheets in tab order, and the one shown. */
 export interface SavedBook {
-    readonly sheets: readonly { readonly name: string; readonly cards: readonly SavedCard[] }[];
+    readonly sheets: readonly { readonly name: string; readonly orientation: Orientation; readonly cards: readonly SavedCard[] }[];
     readonly active: number;
 }
 
 export const saveBook = (sheets: readonly Sheet[], active: number): SavedBook => ({
-    sheets: sheets.map((sheet) => ({ name: sheet.name, cards: saveCards(sheet.cards) })),
+    sheets: sheets.map((sheet) => ({ name: sheet.name, orientation: sheet.orientation, cards: saveCards(sheet.cards) })),
     active
 });
 
@@ -836,22 +868,31 @@ export const saveBook = (sheets: readonly Sheet[], active: number): SavedBook =>
  * A saved workbook read back as untrusted: a sheet keeps a well-formed name
  * no other sheet has, and its cards as `readSavedCards` keeps them, named
  * apart from every card before them. A bare list of cards, as sessions saved
- * before there were sheets, is one sheet. A workbook with no sheet left
- * starts with one, holding one blank card.
+ * before there were sheets, is one sheet. A sheet saved before pages had
+ * a way to stand stands wide, or high where only that holds all its cards.
+ * A workbook with no sheet left starts with one, holding one blank card.
  */
+/** A saved sheet's way to stand, or, saved without one, the one that holds its cards (wide if both or neither do). */
+const standing = (saved: unknown, cards: readonly Card[]): Orientation => {
+    if (isOrientation(saved)) return saved;
+    return !cardsFitPage(cards, 'landscape') && cardsFitPage(cards, 'portrait') ? 'portrait' : 'landscape';
+};
+
 export const readSavedBook = (value: unknown, makeId: () => string): { sheets: Sheet[]; active: number } => {
     const sheets: Sheet[] = [];
     const moved = new Map<string, string>();
     let active = 0;
     if (Array.isArray(value)) {
-        sheets.push({ id: makeId(), name: 'Sheet1', cards: readSavedCards(value, makeId, [], moved) });
+        const cards = readSavedCards(value, makeId, [], moved);
+        sheets.push({ id: makeId(), name: 'Sheet1', orientation: standing(undefined, cards), cards });
     } else if (value !== null && typeof value === 'object') {
         const saved = value as Record<string, unknown>;
         for (const item of Array.isArray(saved.sheets) ? saved.sheets as unknown[] : []) {
             if (item === null || typeof item !== 'object') continue;
             const name = (item as Record<string, unknown>).name;
             if (typeof name !== 'string' || !isSheetName(name) || !sheetNameFree(sheets, null, name)) continue;
-            sheets.push({ id: makeId(), name, cards: readSavedCards((item as Record<string, unknown>).cards, makeId, bookCards(sheets), moved) });
+            const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, bookCards(sheets), moved);
+            sheets.push({ id: makeId(), name, orientation: standing((item as Record<string, unknown>).orientation, cards), cards });
         }
         if (typeof saved.active === 'number' && Number.isInteger(saved.active)) active = saved.active;
     }

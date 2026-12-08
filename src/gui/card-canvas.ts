@@ -15,6 +15,9 @@ import {
     bookCards,
     cardOutline,
     cardRect,
+    cardsFitPage,
+    pageRect,
+    type Orientation,
     CORNER_CHOICES,
     cssColor,
     DEFAULT_STYLE,
@@ -96,6 +99,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(
     if (text !== undefined) element.textContent = text;
     return element;
 };
+
+/** Where the floating tool palette was last left, as its offset in the work area. */
+const PALETTE_PLACE_KEY = 'ajisai-sheet-palette-place';
 
 /** How far, in pixels, a press must travel before it moves the card it took. */
 const MOVE_THRESHOLD = 4;
@@ -238,7 +244,12 @@ export const createCardCanvas = (
         fillTool.button, divider(), lineTool.button, widthTool.button, dashTool.button, divider(),
         inkTool.button, sizeTool, fontTool, divider(), alignAcross, alignDown
     );
-    toolbar.append(undoBtn, redoBtn, divider(), styleBar, message);
+    // The grip at the palette's top: dragged, it carries the palette over
+    // the desk to wherever it is wanted.
+    const grip = el('div', 'canvas-toolbar-grip');
+    grip.title = 'Drag to move the tools';
+    grip.setAttribute('aria-hidden', 'true');
+    toolbar.append(grip, undoBtn, redoBtn, divider(), styleBar);
     const fx = el('span', 'canvas-fx', 'fx');
     fx.setAttribute('aria-hidden', 'true');
     formulaBar.append(nameBox, fx, formula);
@@ -256,9 +267,79 @@ export const createCardCanvas = (
     tabList.setAttribute('role', 'tablist');
     tabList.setAttribute('aria-label', 'Sheets');
     tabBar.append(addSheetBtn, sheetListBtn, tabList);
-    root.append(toolbar, formulaBar, scroller, tabBar);
+    // Under the header only the formula bar; the page is centred on the
+    // desk, the style tools float over it as a drawing program's tool
+    // palette, and what a command says floats over the desk's foot.
+    const work = el('div', 'canvas-work');
+    work.append(toolbar, scroller, message);
+    root.append(formulaBar, work, tabBar);
 
     const say = (text: string): void => { message.textContent = text; };
+
+    // ── The floating palette ─────────────────────────────────────────────────
+    // On a desktop the style tools float over the desk, as a drawing
+    // program's tool palette: taken by their grip, they go where they are
+    // put, kept inside the work area, and are found there next time. On a
+    // phone they stand in a row under the canvas and do not float.
+    const floating = (): boolean => getComputedStyle(toolbar).position === 'absolute';
+    const readPalettePlace = (): { x: number; y: number } | undefined => {
+        try {
+            const saved = JSON.parse(globalThis.localStorage?.getItem(PALETTE_PLACE_KEY) ?? 'null') as unknown;
+            if (saved !== null && typeof saved === 'object'
+                && typeof (saved as { x?: unknown }).x === 'number' && typeof (saved as { y?: unknown }).y === 'number') {
+                return saved as { x: number; y: number };
+            }
+        } catch {
+            // A place is a convenience; the palette works without it.
+        }
+        return undefined;
+    };
+    const writePalettePlace = (place: { x: number; y: number }): void => {
+        try {
+            globalThis.localStorage?.setItem(PALETTE_PLACE_KEY, JSON.stringify(place));
+        } catch {
+            // A place is a convenience; the palette works without it.
+        }
+    };
+    let palettePlace = readPalettePlace() ?? { x: 8, y: 8 };
+    const placePalette = (place: { x: number; y: number }): void => {
+        if (!floating()) {
+            toolbar.style.left = '';
+            toolbar.style.top = '';
+            return;
+        }
+        const most = {
+            x: Math.max(0, work.clientWidth - toolbar.offsetWidth),
+            y: Math.max(0, work.clientHeight - toolbar.offsetHeight),
+        };
+        const x = Math.round(Math.max(0, Math.min(place.x, most.x)));
+        const y = Math.round(Math.max(0, Math.min(place.y, most.y)));
+        toolbar.style.left = `${x}px`;
+        toolbar.style.top = `${y}px`;
+    };
+    grip.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || !floating()) return;
+        event.preventDefault();
+        grip.setPointerCapture(event.pointerId);
+        const start = { x: event.clientX, y: event.clientY, left: toolbar.offsetLeft, top: toolbar.offsetTop };
+        toolbar.classList.add('is-moving');
+        const onMove = (move: PointerEvent): void => {
+            placePalette({ x: start.left + move.clientX - start.x, y: start.top + move.clientY - start.y });
+        };
+        const onUp = (): void => {
+            grip.removeEventListener('pointermove', onMove);
+            grip.removeEventListener('pointerup', onUp);
+            grip.removeEventListener('pointercancel', onUp);
+            toolbar.classList.remove('is-moving');
+            palettePlace = { x: toolbar.offsetLeft, y: toolbar.offsetTop };
+            writePalettePlace(palettePlace);
+        };
+        grip.addEventListener('pointermove', onMove);
+        grip.addEventListener('pointerup', onUp);
+        grip.addEventListener('pointercancel', onUp);
+    });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => placePalette(palettePlace)).observe(work);
+    else window.addEventListener('resize', () => placePalette(palettePlace));
 
     const findCard = (id: string | undefined): Card | undefined => sheet().cards.find((card) => card.id === id);
     const selectedCard = (): Card | undefined =>
@@ -323,16 +404,13 @@ export const createCardCanvas = (
     };
 
     // ── Drawing ──────────────────────────────────────────────────────────────
+    /** The shown sheet's page: the Canvas, in the silver ratio, standing as the sheet does. */
+    const page = (): Rect => pageRect(sheet().orientation);
     const sizeSurface = (): void => {
-        let width = 0;
-        let height = 0;
-        for (const card of sheet().cards) {
-            const rect = cardRect(card);
-            width = Math.max(width, rect.x + Math.max(rect.width, 240));
-            height = Math.max(height, rect.y + Math.max(rect.height, 200));
-        }
-        surface.style.width = `${width + 20 * SQUARE}px`;
-        surface.style.height = `${height + 12 * SQUARE}px`;
+        const { width, height } = page();
+        surface.style.width = `${width}px`;
+        surface.style.height = `${height}px`;
+        surface.dataset.orientation = sheet().orientation;
     };
 
     /** Places `element` where `rect` is on the canvas. */
@@ -458,7 +536,8 @@ export const createCardCanvas = (
         swatch(inkTool.bar, style?.textColor);
         widthTool.bar.replaceChildren(linePreview(style?.lineWidth ?? 1, 'solid', 22));
         dashTool.bar.replaceChildren(linePreview(Math.max(1, style?.lineWidth ?? 1), style?.lineStyle ?? 'solid', 22));
-        fontTool.textContent = FONT_NAMES[style?.font ?? DEFAULT_STYLE.font];
+        fontTool.textContent = 'Aa';
+        fontTool.title = `Font: ${FONT_NAMES[style?.font ?? DEFAULT_STYLE.font]}`;
         fontTool.className = `canvas-tool canvas-font-tool font-${style?.font ?? DEFAULT_STYLE.font}`;
         for (const [choice, button] of alignButtons) {
             button.disabled = !card;
@@ -523,9 +602,13 @@ export const createCardCanvas = (
             }
         });
         document.body.append(panel);
+        // Beside a tool in the column of tools, under one in a row of them.
         const box = anchor.getBoundingClientRect();
-        panel.style.top = `${box.bottom + 4}px`;
-        panel.style.left = `${Math.max(4, Math.min(box.left, window.innerWidth - panel.offsetWidth - 4))}px`;
+        const beside = floating();
+        const top = beside ? box.top : box.bottom + 4;
+        const left = beside ? box.right + 6 : box.left;
+        panel.style.top = `${Math.max(4, Math.min(top, window.innerHeight - panel.offsetHeight - 4))}px`;
+        panel.style.left = `${Math.max(4, Math.min(left, window.innerWidth - panel.offsetWidth - 4))}px`;
         document.addEventListener('pointerdown', onOutside, true);
         window.addEventListener('resize', close);
         (panel.querySelector<HTMLElement>('[aria-pressed="true"]') ?? panel.querySelector<HTMLElement>('button'))?.focus();
@@ -808,8 +891,9 @@ export const createCardCanvas = (
                 card.y = y;
             }
             return moved;
-        });
+        }, page());
         if (outcome === 'overlap') say('Shapes cannot overlap: there is another shape in the way.');
+        if (outcome === 'outside') say('Shapes stay on the page: that would take one past its edge.');
         if (outcome !== 'moved') return;
         say('');
         draw();
@@ -1022,6 +1106,8 @@ export const createCardCanvas = (
         const before = cardRect(card);
         const others = sheet().cards.filter((other) => other !== card).map(cardRect);
         const from = surfacePoint(event);
+        // A shape is not stretched past the page's edge.
+        const bound = page();
         let shaped = before;
         let blocked = false;
         element.classList.add('is-resizing');
@@ -1034,9 +1120,9 @@ export const createCardCanvas = (
             let right = before.x + before.width;
             let bottom = before.y + before.height;
             if (at.includes('w')) left = Math.min(snapToGrid(before.x + dx), right - SQUARE);
-            if (at.includes('e')) right = Math.max(snapToGrid(right + dx), left + SQUARE);
+            if (at.includes('e')) right = Math.max(Math.min(snapToGrid(right + dx), Math.max(bound.width, right)), left + SQUARE);
             if (at.includes('n')) top = Math.min(snapToGrid(before.y + dy), bottom - SQUARE);
-            if (at.includes('s')) bottom = Math.max(snapToGrid(bottom + dy), top + SQUARE);
+            if (at.includes('s')) bottom = Math.max(Math.min(snapToGrid(bottom + dy), Math.max(bound.height, bottom)), top + SQUARE);
             shaped = { x: left, y: top, width: right - left, height: bottom - top };
             blocked = others.some((other) => rectsOverlap(shaped, other));
             placeElement(element, shaped);
@@ -1110,12 +1196,21 @@ export const createCardCanvas = (
         // No card goes past the canvas's top or left edge.
         const least = { x: Math.min(...origins.map((o) => o.x)), y: Math.min(...origins.map((o) => o.y)) };
         const others = sheet().cards.filter((other) => !cards.includes(other)).map(cardRect);
+        // Nor past the page's right or bottom edge.
+        const { width: pageWidth, height: pageHeight } = page();
+        const most = {
+            x: Math.max(...cards.map((card) => card.x + card.columns * SQUARE)),
+            y: Math.max(...cards.map((card) => card.y + card.rows * SQUARE))
+        };
         let shift = { x: 0, y: 0 };
         let blocked = false;
         return (move: PointerEvent | null): void => {
             if (move) {
                 const at = snapRect({ ...cardRect(lead), x: lead.x + move.clientX - startX, y: lead.y + move.clientY - startY });
-                shift = { x: Math.max(at.x - lead.x, -least.x), y: Math.max(at.y - lead.y, -least.y) };
+                shift = {
+                    x: Math.max(-least.x, Math.min(at.x - lead.x, pageWidth - most.x)),
+                    y: Math.max(-least.y, Math.min(at.y - lead.y, pageHeight - most.y))
+                };
                 blocked = cards.some((card) => {
                     const rect = { ...cardRect(card), x: card.x + shift.x, y: card.y + shift.y };
                     return others.some((other) => rectsOverlap(rect, other));
@@ -1225,6 +1320,10 @@ export const createCardCanvas = (
         const point = { x: at.x - box.left, y: at.y - box.top };
         const make = (corners: number): void => {
             const card = newCardAt(sheet().cards, makeId(), point, corners, bookCards(sheets));
+            if (card && !rectHolds(page(), cardRect(card))) {
+                say('There is no room for a new shape there: it would run past the page\'s edge.');
+                return;
+            }
             if (!card) {
                 say('There is no room for a new shape there: shapes cannot overlap.');
                 return;
@@ -1348,10 +1447,30 @@ export const createCardCanvas = (
         changed();
     };
 
+    /** Stands the shown sheet's page as `orientation`, if every shape still lies on it. */
+    const turnPage = (orientation: Orientation): void => {
+        const shown = sheet();
+        if (shown.orientation === orientation) return;
+        if (!cardsFitPage(shown.cards, orientation)) {
+            say(`The page cannot stand ${orientation === 'portrait' ? 'upright' : 'wide'}: some shapes would lie past its edge. Move them in first.`);
+            return;
+        }
+        shown.orientation = orientation;
+        say('');
+        draw();
+        onChanged();
+    };
+
     const openSheetMenu = (tab: HTMLElement): void => {
+        const standing = sheet().orientation;
         showPopupMenu(tab, 'Sheet', [
             { label: 'Rename', run: () => renameSheetAt(active, tab) },
-            ...(sheets.length > 1 ? [{ label: 'Delete', run: deleteSheet }] : [])
+            ...(sheets.length > 1 ? [{ label: 'Delete', run: deleteSheet }] : []),
+            'separator',
+            { label: standing === 'landscape' ? 'Landscape ✓' : 'Landscape', run: () => turnPage('landscape') },
+            { label: standing === 'portrait' ? 'Portrait ✓' : 'Portrait', run: () => turnPage('portrait') },
+            'separator',
+            { label: 'Print…', shortcut: 'Ctrl+P', run: () => window.print() }
         ]);
     };
 
@@ -1412,6 +1531,40 @@ export const createCardCanvas = (
         surface.querySelector(`.card[data-card="${card.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         scroller.focus({ preventScroll: true });
     }
+
+    // ── Printing ─────────────────────────────────────────────────────────────
+    // The page prints whole and alone, as large as the paper holds it: a copy
+    // of it, without the marks of selection, drawn in an SVG that scales it
+    // to the paper. As the page is in the silver ratio it fills any A or B
+    // paper edge to edge, standing the way the sheet does.
+    let printed: HTMLElement | null = null;
+    const pageStyle = document.createElement('style');
+    document.head.append(pageStyle);
+    const preparePrint = (): void => {
+        printed?.remove();
+        if (sheets.length === 0) return;
+        editor?.blur();
+        const { width, height } = page();
+        pageStyle.textContent = `@page { size: ${sheet().orientation}; margin: 0; }`;
+        const copy = surface.cloneNode(true) as HTMLElement;
+        copy.querySelectorAll('.card-glow, .card-handle, .canvas-band').forEach((each) => each.remove());
+        copy.querySelectorAll('.is-active').forEach((each) => each.classList.remove('is-active'));
+        const svg = document.createElementNS(SVG, 'svg');
+        svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+        svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        const holder = document.createElementNS(SVG, 'foreignObject');
+        for (const [name, value] of [['x', '0'], ['y', '0'], ['width', String(width)], ['height', String(height)]] as const) holder.setAttribute(name, value);
+        holder.append(copy);
+        svg.append(holder);
+        printed = el('div', 'print-page');
+        printed.append(svg);
+        document.body.append(printed);
+    };
+    window.addEventListener('beforeprint', preparePrint);
+    window.addEventListener('afterprint', () => {
+        printed?.remove();
+        printed = null;
+    });
 
     return {
         refresh: () => recompute(),
