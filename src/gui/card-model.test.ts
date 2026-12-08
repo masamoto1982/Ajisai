@@ -11,6 +11,8 @@ import {
     outlineTextRoom,
     textPlace,
     cardsOverlap,
+    cardsFitPage,
+    pageRect,
     columnName,
     cssColor,
     DEFAULT_STYLE,
@@ -360,5 +362,35 @@ describe('a new shape made where it is wanted', () => {
         expect(newCardAt([rect], makeId(), { x: 70, y: 0 }, 6)).toBeNull();
         expect(newCardAt([rect], makeId(), { x: 56, y: 56 }, 4)).not.toBeNull();
         expect(newCardAt([], makeId(), { x: 0, y: 0 }, 13)).toBeNull();
+    });
+});
+
+describe('a sheet\'s page', () => {
+    it('is in the silver ratio, 41 squares by 29, standing wide or high', () => {
+        const wide = pageRect('landscape');
+        const high = pageRect('portrait');
+        expect([wide.width, wide.height]).toEqual([41 * SQUARE, 29 * SQUARE]);
+        expect([high.width, high.height]).toEqual([29 * SQUARE, 41 * SQUARE]);
+        expect(Math.abs(wide.width / wide.height - Math.SQRT2)).toBeLessThan(0.001);
+    });
+
+    it('is saved with its sheet; a sheet saved without one stands as its shapes allow', () => {
+        const book = readSavedBook({ sheets: [{ name: 'A', orientation: 'portrait', cards: [] }] }, makeId);
+        expect(book.sheets[0]!.orientation).toBe('portrait');
+        expect(saveBook(book.sheets, 0).sheets[0]!.orientation).toBe('portrait');
+        // A shape low down fits only a page standing high.
+        const tall = readSavedBook({ sheets: [{ name: 'B', cards: [{ name: 'low', x: 0, y: 35 * SQUARE }] }] }, makeId);
+        expect(tall.sheets[0]!.orientation).toBe('portrait');
+        expect(readSavedBook({ sheets: [{ name: 'C', orientation: 'sideways', cards: [] }] }, makeId).sheets[0]!.orientation).toBe('landscape');
+        expect(newSheet([], makeId).orientation).toBe('landscape');
+    });
+
+    it('holds a shape only wholly within it, and keeps an arrangement only if every shape stays on it', () => {
+        const card = newCard([], makeId());
+        card.x = 38 * SQUARE;
+        expect(cardsFitPage([card], 'landscape')).toBe(true);
+        expect(cardsFitPage([card], 'portrait')).toBe(false);
+        expect(arrangeApart([card], () => { card.x += SQUARE; return true; }, pageRect('landscape'))).toBe('outside');
+        expect(card.x).toBe(38 * SQUARE);
     });
 });
