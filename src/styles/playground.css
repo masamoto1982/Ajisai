@@ -2018,12 +2018,9 @@ body:not([data-page="sheet"]) #editor-btn {
     flex: 1;
     min-height: 12rem;
     overflow: auto;
-    border: var(--border-main);
-    border-radius: var(--radius-panel);
-    /* The desk around the page, a shade darker than the page, so the page
-       reads as a sheet laid on it; a shape still comes to rest on an unseen
-       grid of the shapes' own squares, so every shape's squares line up. */
-    background: color-mix(in oklch, var(--color-desk), var(--color-text) 6%);
+    /* No desk and no frame: the page alone stands on the screen's own
+       ground, marked by its hairline edge and faint shadow; a shape still
+       comes to rest on an unseen grid of the shapes' own squares. */
     scrollbar-width: thin;
 
     /* The selected card's glow shows where the keys go; the canvas itself
