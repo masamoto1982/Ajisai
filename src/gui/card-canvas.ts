@@ -100,6 +100,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(
     return element;
 };
 
+/** Where the floating tool palette was last left, as its offset in the work area. */
+const PALETTE_PLACE_KEY = 'ajisai-sheet-palette-place';
+
 /** How far, in pixels, a press must travel before it moves the card it took. */
 const MOVE_THRESHOLD = 4;
 
@@ -241,7 +244,12 @@ export const createCardCanvas = (
         fillTool.button, divider(), lineTool.button, widthTool.button, dashTool.button, divider(),
         inkTool.button, sizeTool, fontTool, divider(), alignAcross, alignDown
     );
-    toolbar.append(undoBtn, redoBtn, divider(), styleBar);
+    // The grip at the palette's top: dragged, it carries the palette over
+    // the desk to wherever it is wanted.
+    const grip = el('div', 'canvas-toolbar-grip');
+    grip.title = 'Drag to move the tools';
+    grip.setAttribute('aria-hidden', 'true');
+    toolbar.append(grip, undoBtn, redoBtn, divider(), styleBar);
     const fx = el('span', 'canvas-fx', 'fx');
     fx.setAttribute('aria-hidden', 'true');
     formulaBar.append(nameBox, fx, formula);
@@ -259,15 +267,79 @@ export const createCardCanvas = (
     tabList.setAttribute('role', 'tablist');
     tabList.setAttribute('aria-label', 'Sheets');
     tabBar.append(addSheetBtn, sheetListBtn, tabList);
-    // Under the header only the formula bar; the style tools stand beside
-    // the page, which is centred on the desk, as a drawing program's tool
-    // palette stands beside its page; what a command says floats over the
-    // desk's foot.
+    // Under the header only the formula bar; the page is centred on the
+    // desk, the style tools float over it as a drawing program's tool
+    // palette, and what a command says floats over the desk's foot.
     const work = el('div', 'canvas-work');
     work.append(toolbar, scroller, message);
     root.append(formulaBar, work, tabBar);
 
     const say = (text: string): void => { message.textContent = text; };
+
+    // ── The floating palette ─────────────────────────────────────────────────
+    // On a desktop the style tools float over the desk, as a drawing
+    // program's tool palette: taken by their grip, they go where they are
+    // put, kept inside the work area, and are found there next time. On a
+    // phone they stand in a row under the canvas and do not float.
+    const floating = (): boolean => getComputedStyle(toolbar).position === 'absolute';
+    const readPalettePlace = (): { x: number; y: number } | undefined => {
+        try {
+            const saved = JSON.parse(globalThis.localStorage?.getItem(PALETTE_PLACE_KEY) ?? 'null') as unknown;
+            if (saved !== null && typeof saved === 'object'
+                && typeof (saved as { x?: unknown }).x === 'number' && typeof (saved as { y?: unknown }).y === 'number') {
+                return saved as { x: number; y: number };
+            }
+        } catch {
+            // A place is a convenience; the palette works without it.
+        }
+        return undefined;
+    };
+    const writePalettePlace = (place: { x: number; y: number }): void => {
+        try {
+            globalThis.localStorage?.setItem(PALETTE_PLACE_KEY, JSON.stringify(place));
+        } catch {
+            // A place is a convenience; the palette works without it.
+        }
+    };
+    let palettePlace = readPalettePlace() ?? { x: 8, y: 8 };
+    const placePalette = (place: { x: number; y: number }): void => {
+        if (!floating()) {
+            toolbar.style.left = '';
+            toolbar.style.top = '';
+            return;
+        }
+        const most = {
+            x: Math.max(0, work.clientWidth - toolbar.offsetWidth),
+            y: Math.max(0, work.clientHeight - toolbar.offsetHeight),
+        };
+        const x = Math.round(Math.max(0, Math.min(place.x, most.x)));
+        const y = Math.round(Math.max(0, Math.min(place.y, most.y)));
+        toolbar.style.left = `${x}px`;
+        toolbar.style.top = `${y}px`;
+    };
+    grip.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || !floating()) return;
+        event.preventDefault();
+        grip.setPointerCapture(event.pointerId);
+        const start = { x: event.clientX, y: event.clientY, left: toolbar.offsetLeft, top: toolbar.offsetTop };
+        toolbar.classList.add('is-moving');
+        const onMove = (move: PointerEvent): void => {
+            placePalette({ x: start.left + move.clientX - start.x, y: start.top + move.clientY - start.y });
+        };
+        const onUp = (): void => {
+            grip.removeEventListener('pointermove', onMove);
+            grip.removeEventListener('pointerup', onUp);
+            grip.removeEventListener('pointercancel', onUp);
+            toolbar.classList.remove('is-moving');
+            palettePlace = { x: toolbar.offsetLeft, y: toolbar.offsetTop };
+            writePalettePlace(palettePlace);
+        };
+        grip.addEventListener('pointermove', onMove);
+        grip.addEventListener('pointerup', onUp);
+        grip.addEventListener('pointercancel', onUp);
+    });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => placePalette(palettePlace)).observe(work);
+    else window.addEventListener('resize', () => placePalette(palettePlace));
 
     const findCard = (id: string | undefined): Card | undefined => sheet().cards.find((card) => card.id === id);
     const selectedCard = (): Card | undefined =>
@@ -532,7 +604,7 @@ export const createCardCanvas = (
         document.body.append(panel);
         // Beside a tool in the column of tools, under one in a row of them.
         const box = anchor.getBoundingClientRect();
-        const beside = getComputedStyle(toolbar).flexDirection === 'column';
+        const beside = floating();
         const top = beside ? box.top : box.bottom + 4;
         const left = beside ? box.right + 6 : box.left;
         panel.style.top = `${Math.max(4, Math.min(top, window.innerHeight - panel.offsetHeight - 4))}px`;

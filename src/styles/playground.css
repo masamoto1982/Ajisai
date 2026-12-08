@@ -1528,6 +1528,8 @@ body:not([data-page="sheet"]) #editor-btn {
         }
 
         & .canvas-toolbar {
+            position: static;
+            box-shadow: none;
             order: 1;
             flex-direction: row;
             align-self: stretch;
@@ -1541,6 +1543,10 @@ body:not([data-page="sheet"]) #editor-btn {
         & .canvas-align {
             flex: none;
             flex-direction: row;
+        }
+
+        & .canvas-toolbar-grip {
+            display: none;
         }
 
         & .canvas-toolbar-divider {
@@ -1623,11 +1629,13 @@ body:not([data-page="sheet"]) #editor-btn {
     padding: var(--space-xs) var(--space-sm);
 }
 
-/* The style tools: a column beside the page, as a drawing program's tool
-   palette, scrolling if the window is short. */
+/* The style tools: a palette floating over the desk, as a drawing
+   program's, moved by its grip, scrolling if the window is short. */
 .canvas-toolbar {
-    flex: none;
-    align-self: flex-start;
+    position: absolute;
+    z-index: 5;
+    top: 0.5rem;
+    left: 0.5rem;
     max-height: 100%;
     display: flex;
     flex-direction: column;
@@ -1638,6 +1646,33 @@ body:not([data-page="sheet"]) #editor-btn {
     scrollbar-width: none;
     border-radius: 1.2rem;
     background: var(--color-medium);
+    box-shadow: 0 2px 10px oklch(0% 0 0 / 0.16), 0 0 0 1px oklch(0% 0 0 / 0.06);
+
+    &.is-moving {
+        box-shadow: 0 6px 20px oklch(0% 0 0 / 0.22), 0 0 0 1px oklch(0% 0 0 / 0.08);
+    }
+}
+
+/* The palette's grip: a short ribbed bar to take it by. */
+.canvas-toolbar-grip {
+    flex: none;
+    width: 1.5rem;
+    height: 0.75rem;
+    margin-bottom: 0.1rem;
+    border-radius: 0.3rem;
+    cursor: grab;
+    touch-action: none;
+    background:
+        linear-gradient(var(--color-border), var(--color-border)) center 0.2rem / 1rem 1px no-repeat,
+        linear-gradient(var(--color-border), var(--color-border)) center 0.45rem / 1rem 1px no-repeat;
+
+    &:hover {
+        background-color: oklch(0% 0 0 / 0.07);
+    }
+
+    .is-moving > & {
+        cursor: grabbing;
+    }
 }
 
 .canvas-tool {
@@ -1970,7 +2005,7 @@ body:not([data-page="sheet"]) #editor-btn {
     }
 }
 
-/* The style tools and the desk, side by side under the formula bar. */
+/* The desk under the formula bar, the style palette floating over it. */
 .canvas-work {
     position: relative;
     flex: 1;
