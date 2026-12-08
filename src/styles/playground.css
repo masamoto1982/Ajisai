@@ -52,6 +52,7 @@
     --color-white:  oklch(100% 0     0);
     --color-light:  oklch(98.2% 0.002 247.8);   /* hover fills, nav rail  */
     --color-medium: oklch(94.3% 0.006 264.5);   /* inline-code bg, scrollbar */
+    --color-page:   oklch(95.6% 0.003 264.5);   /* the Sheet's page, a very light grey */
 
     /* --- Border ----------------------------------------------------------- */
     --color-border: oklch(73.2% 0.014 251.6);
@@ -1520,11 +1521,6 @@ body:not([data-page="sheet"]) #editor-btn {
             padding: var(--space-2xs) var(--space-xs);
         }
 
-        & .canvas-formula-bar {
-            margin: calc(-1 * var(--space-2xs)) calc(-1 * var(--space-xs)) 0;
-            padding: var(--space-2xs) var(--space-xs);
-        }
-
         /* A phone has no room beside the page: the tools are one row under
            it, scrolling sideways, above the tabs. */
         & .canvas-work {
@@ -1712,22 +1708,18 @@ body:not([data-page="sheet"]) #editor-btn {
 
 /* The name box and the formula, as one bar: the selection's name, fx, then
    what the selected cell holds. */
-/* A grey strip across the page's full width, under the title bar, as a
-   spreadsheet's formula bar; the formula field stays white. */
 .canvas-formula-bar {
     display: flex;
     align-items: center;
     gap: var(--space-xs);
-    margin: calc(-1 * var(--space-xs)) calc(-1 * var(--space-sm)) 0;
-    padding: var(--space-2xs) var(--space-sm);
-    border-bottom: 1px solid var(--color-border);
-    background: var(--color-medium);
+    border-bottom: 1px solid var(--color-medium);
+    padding-bottom: var(--space-2xs);
 }
 
 .canvas-fx {
     flex: none;
     padding-inline: 0.35rem;
-    border-inline-start: 1px solid var(--color-border);
+    border-inline-start: 1px solid var(--color-medium);
     color: var(--color-text-light);
     font-style: italic;
     font-family: var(--font-stack-serif, serif);
@@ -2026,8 +2018,8 @@ body:not([data-page="sheet"]) #editor-btn {
     flex: 1;
     min-height: 12rem;
     overflow: auto;
-    /* No desk and no frame: the white page stands on the screen's own
-       white ground, marked by its hairline edge and faint shadow; a shape
+    /* No desk and no frame: the very light grey page stands on the
+       screen's own white ground, marked by its hairline edge and faint shadow; a shape
        still comes to rest on an unseen grid of the shapes' own squares. */
     scrollbar-width: thin;
 
@@ -2047,7 +2039,7 @@ body:not([data-page="sheet"]) #editor-btn {
        of standing (pageRect). */
     /* Centred across the desk, leaving room on either side. */
     margin: var(--space-md) auto;
-    background: var(--color-white);
+    background: var(--color-page);
     box-shadow: 0 0 0 1px var(--color-border), 0 2px 8px oklch(0% 0 0 / 0.08);
 }
 
