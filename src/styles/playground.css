@@ -51,8 +51,8 @@
     /* --- Surfaces --------------------------------------------------------- */
     --color-white:  oklch(100% 0     0);
     --color-light:  oklch(98.2% 0.002 247.8);   /* hover fills, nav rail  */
-    --color-desk:   oklch(95.6% 0.003 264.5);   /* the Sheet's canvas, under white cards */
     --color-medium: oklch(94.3% 0.006 264.5);   /* inline-code bg, scrollbar */
+    --color-desk:   oklch(95.6% 0.003 264.5);   /* the Sheet's desk, around the white page */
 
     /* --- Border ----------------------------------------------------------- */
     --color-border: oklch(73.2% 0.014 251.6);
@@ -1518,7 +1518,7 @@ body:not([data-page="sheet"]) #editor-btn {
         }
 
         & .sheet-canvas {
-            padding: var(--space-2xs) var(--space-xs);
+            --sheet-inset: var(--space-xs);
         }
 
         /* A phone has no room beside the page: the tools are one row under
@@ -1529,13 +1529,14 @@ body:not([data-page="sheet"]) #editor-btn {
 
         & .canvas-toolbar {
             position: static;
-            box-shadow: none;
+            box-shadow: 0 0 0 1px var(--color-border);
             order: 1;
             flex-direction: row;
             align-self: stretch;
             overflow: auto hidden;
             scrollbar-width: none;
             border-radius: 1.2rem;
+            margin: 0 var(--sheet-inset);
             padding: 0.2rem 0.5rem;
         }
 
@@ -1621,12 +1622,15 @@ body:not([data-page="sheet"]) #editor-btn {
 }
 
 .sheet-canvas {
+    /* The desk and the formula bar's rule run to the screen's edges; only
+       the bars' contents keep this inset. */
+    --sheet-inset: var(--space-sm);
+
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2xs);
-    padding: var(--space-xs) var(--space-sm);
+    padding: 0;
 }
 
 /* The style tools: a palette floating over the desk, as a drawing
@@ -1645,7 +1649,7 @@ body:not([data-page="sheet"]) #editor-btn {
     overflow: hidden auto;
     scrollbar-width: none;
     border-radius: 1.2rem;
-    background: var(--color-medium);
+    background: var(--color-white);
     box-shadow: 0 2px 10px oklch(0% 0 0 / 0.16), 0 0 0 1px oklch(0% 0 0 / 0.06);
 
     &.is-moving {
@@ -1712,8 +1716,8 @@ body:not([data-page="sheet"]) #editor-btn {
     display: flex;
     align-items: center;
     gap: var(--space-xs);
-    border-bottom: 1px solid var(--color-medium);
-    padding-bottom: var(--space-2xs);
+    border-bottom: 1px solid var(--color-border);
+    padding: var(--space-xs) var(--sheet-inset);
 }
 
 .canvas-fx {
@@ -1927,6 +1931,7 @@ body:not([data-page="sheet"]) #editor-btn {
     align-items: center;
     gap: var(--space-2xs);
     min-width: 0;
+    padding: var(--space-2xs) var(--sheet-inset);
 }
 
 .canvas-tab-list {
@@ -2018,12 +2023,10 @@ body:not([data-page="sheet"]) #editor-btn {
     flex: 1;
     min-height: 12rem;
     overflow: auto;
-    border: var(--border-main);
-    border-radius: var(--radius-panel);
-    /* The desk around the page, a shade darker than the page, so the page
-       reads as a sheet laid on it; a shape still comes to rest on an unseen
-       grid of the shapes' own squares, so every shape's squares line up. */
-    background: color-mix(in oklch, var(--color-desk), var(--color-text) 6%);
+    /* The desk around the page, a very light grey with no frame, so the
+       white page reads as paper laid on it; a shape still comes to rest on
+       an unseen grid of the shapes' own squares. */
+    background: var(--color-desk);
     scrollbar-width: thin;
 
     /* The selected card's glow shows where the keys go; the canvas itself
@@ -2042,7 +2045,7 @@ body:not([data-page="sheet"]) #editor-btn {
        of standing (pageRect). */
     /* Centred across the desk, leaving room on either side. */
     margin: var(--space-md) auto;
-    background: var(--color-desk);
+    background: var(--color-white);
     box-shadow: 0 0 0 1px var(--color-border), 0 2px 8px oklch(0% 0 0 / 0.08);
 }
 
