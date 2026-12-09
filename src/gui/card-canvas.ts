@@ -332,7 +332,7 @@ export const createCardCanvas = (
         if (line) paper.append(line);
         element.append(paper);
         // A selected card is marked outside its edge, never inside: a faint
-        // grey glow around it, and handles at its
+        // glow in the formula bar rule's grey, and handles at its
         // corners and edge midpoints that shape it.
         if (selection?.cardId === card.id || picked.has(card.id)) {
             element.classList.add('is-active');

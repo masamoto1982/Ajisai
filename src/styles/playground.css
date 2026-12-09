@@ -2101,15 +2101,15 @@ body:not([data-page="sheet"]) .app-tagline {
     z-index: -1;
     pointer-events: none;
     filter: blur(4px);
-    opacity: 0.45;
 }
 
-/* The glow's colour, cut to the card's outline before it is blurred. */
+/* The glow's colour, the formula bar's rule's, cut to the card's outline
+   before it is blurred. */
 .card-glow-shape {
     position: absolute;
     inset: 0;
     border-radius: 6px;
-    background: oklch(55% 0 0);
+    background: var(--color-border);
 }
 
 .card-paper {
