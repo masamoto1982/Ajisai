@@ -6,7 +6,7 @@
     <meta name="description" content="Ajisai - AI-first, vector-oriented, fractional-dataflow language">
     <meta name="theme-color" content="#6b5b95">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
-    <title>Ajisai</title>
+    <title>Layout Eq</title>
     <link rel="stylesheet" href="/src/styles/playground.css">
 </head>
 <body data-active-area="input">
@@ -16,13 +16,16 @@
          the header badge's tooltip.
          Click, tap, or any key skips it; see initSplashScreen() in
          src/entry/entry-common.ts. -->
-    <div id="splash-screen" class="splash-screen utsuroi" role="dialog" aria-modal="true" aria-label="Ajisai" tabindex="-1" hidden>
+    <div id="splash-screen" class="splash-screen utsuroi" role="dialog" aria-modal="true" aria-label="Layout Eq" tabindex="-1" hidden>
         <div class="splash-content">
             <img src="./images/QR_341216.png" alt="" class="splash-logo">
             <div class="splash-heading">
-                <p class="splash-title">Ajisai</p>
+                <p class="splash-title">Layout Eq</p>
                 <span class="version">Playground</span>
             </div>
+            <!-- The app's tagline, in the reader's language (Japanese or
+                 English): the script at the foot of the page sets both copies. -->
+            <p class="splash-tagline app-tagline-text">Formulas you can place</p>
             <p class="splash-version-line" id="splash-version-line" hidden></p>
             <p class="splash-note" id="splash-host-profile" hidden></p>
             <p class="splash-hint">Click, tap, or press any key to continue</p>
@@ -35,8 +38,10 @@
                 <div class="app-brand-meta">
                     <a href="https://masamoto1982.github.io/Ajisai/" class="app-brand-block" aria-label="Ajisai">
                         <img src="./images/QR_341216.png" alt="" class="logo">
-                        <h1>Ajisai</h1>
+                        <h1>Layout Eq</h1>
                     </a>
+                    <!-- Shown beside the app's name on the Sheet only. -->
+                    <span class="app-tagline app-tagline-text">Formulas you can place</span>
                     <!-- Carries the full build and resource-limit detail in its
                          tooltip (the splash shows only a curated summary). -->
                     <span class="version">Playground</span>
@@ -51,7 +56,7 @@
                     </svg>
                     Ajisai editor
                 </button>
-                <button id="sheet-btn" class="btn" type="button" title="Back to Sandplay: the Canvas, whose shapes hold values and formulas">Back to Sandplay</button>
+                <button id="sheet-btn" class="btn" type="button" title="Back to Layout Eq: the Canvas, whose shapes hold values and formulas">Back to Layout Eq</button>
                 <!-- The MCP setup instructions live in one place (the server's
                      README); this links there rather than repeating them. -->
                 <a id="mcp-link" href="https://github.com/masamoto1982/Ajisai/blob/main/tools/mcp-server/README.md#install-and-connect" class="btn" target="_blank" rel="noopener noreferrer">
@@ -176,6 +181,10 @@
         <script>
             if ((navigator.language || '').toLowerCase().startsWith('ja')) {
                 document.getElementById('reference-link').href = 'docs/ja/index.html';
+                // The app's tagline, in Japanese for a Japanese reader.
+                for (const el of document.querySelectorAll('.app-tagline-text')) {
+                    el.textContent = '配置可能な計算式アプリ';
+                }
             }
         </script>
     </div>

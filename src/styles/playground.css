@@ -458,6 +458,13 @@ header {
     font-weight: var(--weight-medium);
 }
 
+.splash-tagline {
+    font-size: var(--text-sm);
+    color: var(--color-text);
+    opacity: 0;
+    animation: splash-fade-in 0.5s ease 0.15s forwards;
+}
+
 /* Written out as plain text rather than a hover title: a touch device has no
    hover to read it from. Kept to two short lines so the splash fits a phone. */
 .splash-version-line,
@@ -497,7 +504,8 @@ header {
 /* With the motion gone the splash says everything at once. */
 @media (prefers-reduced-motion: reduce) {
     .splash-logo,
-    .splash-heading {
+    .splash-heading,
+    .splash-tagline {
         animation: none;
         opacity: 1;
         transform: none;
@@ -1442,9 +1450,9 @@ footer {
 
 /* ── The Sheet (spec/gui-semantics.md, Sheet) ─────────────────────────────
    Shapes on a canvas, as on a drawing program's page, under a style
-   toolbar: the app Sandplay. It is the page the Playground opens on; the Ajisai
+   toolbar: the app Layout Eq. It is the page the Playground opens on; the Ajisai
    editor (the four surfaces) is opened by the header's Ajisai editor button
-   and left by Back to Sandplay. */
+   and left by Back to Layout Eq. */
 
 body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) {
     display: none;
@@ -1472,8 +1480,17 @@ body[data-page="sheet"] .container {
 /* The header's buttons: the Ajisai editor on the Sheet, Back to sheet in the
    editor, and on both the MCP and Reference links. */
 body[data-page="sheet"] #sheet-btn,
-body:not([data-page="sheet"]) #editor-btn {
+body:not([data-page="sheet"]) #editor-btn,
+body:not([data-page="sheet"]) .app-tagline {
     display: none;
+}
+
+/* Layout Eq's tagline, beside its name on the Sheet (the editor is Ajisai's
+   and has none). */
+.app-tagline {
+    font-size: var(--text-xs);
+    color: var(--color-text-light);
+    white-space: nowrap;
 }
 
 /* A phone's Sheet, as a spreadsheet's on a phone: a slim bar with the
@@ -1486,6 +1503,13 @@ body:not([data-page="sheet"]) #editor-btn {
 
             & h1 {
                 font-size: 1.15rem;
+                white-space: nowrap;
+            }
+
+            /* No room for the tagline beside the name on a phone; the
+               splash still shows it. */
+            & .app-tagline {
+                display: none;
             }
 
             & .logo {

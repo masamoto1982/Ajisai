@@ -17,6 +17,7 @@ specification to each other (scripts/lib/spec-version.mjs states the rule).
 
 ## 1.0.0-beta.18
 
+- **compatible** Presentation Profile — The app the Sheet is presented as is renamed Layout Eq, in place of Sandplay, with the tagline Formulas you can place (配置可能な計算式アプリ for a Japanese reader): its title bar, the page title and the splash read Layout Eq, the tagline stands beside the name on the Sheet (not on a phone) and under it on the splash, and the editor's way back is Back to Layout Eq. No program's answer changes. (2026-12-09)
 - **compatible** Presentation Profile — The Sheet's page is white on a desk of very light grey, edged with a hairline and a faint shadow; the desk's darker tone and its rounded frame are gone, and the desk and the formula bar's rule run to the screen's edges. The floating style palette is white. No program's answer changes. (2026-12-09)
 - **compatible** Presentation Profile — Only the formula bar stands under the Sheet's title bar: the page is centred on the canvas and the style toolbar floats over it as a tool palette, moved by its grip and found where it was left (on mobile, one row under the canvas). No program's answer changes. (2026-12-08)
 - **compatible** Presentation Profile — Each sheet's Canvas is a page in the silver ratio (41 × 29 squares), landscape or portrait from the tab's menu, and shapes stay on it; printing prints that page alone, scaled to fill any A or B paper. Sheets are saved with their orientation; older ones stand as their shapes allow. No program's answer changes. (2026-12-08)
