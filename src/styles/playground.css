@@ -2092,9 +2092,9 @@ body:not([data-page="sheet"]) .app-tagline {
 }
 
 /* The selected card is marked outside it, never inside, so the colours it
-   will be given stay as they are: a faint glow of the header's moving
-   hydrangea gradient around it, and handles at its corners and edge
-   midpoints that shape it, as a drawing program marks a chosen shape. */
+   will be given stay as they are: a faint grey glow around it, and handles
+   at its corners and edge midpoints that shape it, as a drawing program
+   marks a chosen shape. */
 .card-glow {
     position: absolute;
     inset: -5px;
@@ -2109,19 +2109,7 @@ body:not([data-page="sheet"]) .app-tagline {
     position: absolute;
     inset: 0;
     border-radius: 6px;
-    background: linear-gradient(
-        to right in oklch,
-        oklch(calc(var(--mv-l) - 12%) calc(var(--mv-c-a) * 1.6) var(--mv-h-a)) 0%,
-        oklch(calc(var(--mv-l) - 10%) calc(var(--mv-c-b) * 1.6) var(--mv-h-b)) 100%
-    );
-    animation:
-        mv-hydrangea-hues 260s ease-in-out infinite,
-        mv-chroma 210s ease-in-out infinite,
-        mv-light 170s ease-in-out infinite;
-
-    @media (prefers-reduced-motion: reduce) {
-        animation: none;
-    }
+    background: oklch(55% 0 0);
 }
 
 .card-paper {
