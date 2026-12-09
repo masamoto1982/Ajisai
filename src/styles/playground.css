@@ -1545,42 +1545,6 @@ body:not([data-page="sheet"]) .app-tagline {
             --sheet-inset: var(--space-xs);
         }
 
-        /* A phone has no room beside the page: the tools are one row under
-           it, scrolling sideways, above the tabs. */
-        & .canvas-work {
-            flex-direction: column;
-        }
-
-        & .canvas-toolbar {
-            position: static;
-            box-shadow: 0 0 0 1px var(--color-border);
-            order: 1;
-            flex-direction: row;
-            align-self: stretch;
-            overflow: auto hidden;
-            scrollbar-width: none;
-            border-radius: 1.2rem;
-            margin: 0 var(--sheet-inset);
-            padding: 0.2rem 0.5rem;
-        }
-
-        & .canvas-style-group,
-        & .canvas-align {
-            flex: none;
-            flex-direction: row;
-        }
-
-        & .canvas-toolbar-grip {
-            display: none;
-        }
-
-        & .canvas-toolbar-divider {
-            align-self: stretch;
-            width: 1px;
-            height: auto;
-            margin: 0.3rem 0.2rem;
-        }
-
         & .sheet-canvas:not(.has-selection) .canvas-formula-bar {
             display: none;
         }
@@ -1636,8 +1600,62 @@ body:not([data-page="sheet"]) .app-tagline {
     }
 }
 
+.menu-bar-item {
+    &:disabled {
+        color: var(--color-text-light);
+        opacity: 0.6;
+        cursor: default;
+
+        &:hover {
+            background: transparent;
+        }
+    }
+
+    &[aria-expanded="true"] {
+        background: var(--color-medium);
+    }
+}
+
+/* An item's icon, its label, what it now holds, then its keys or the
+   arrow of the side menu it opens. */
+.menu-bar-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    margin-inline-end: -0.4rem;
+    color: var(--color-text-light);
+}
+
+.menu-bar-label {
+    flex: 1;
+}
+
+.menu-bar-detail {
+    display: inline-flex;
+    align-items: center;
+    color: var(--color-text-light);
+    white-space: nowrap;
+
+    & .canvas-chip {
+        width: 14px;
+        height: 14px;
+    }
+}
+
 .menu-bar-shortcut {
     color: var(--color-text-light);
+}
+
+.menu-bar-arrow {
+    margin-inline-start: -0.5rem;
+    color: var(--color-text-light);
+}
+
+.menu-font-icon {
+    font-size: 0.8rem;
+    line-height: 1;
 }
 
 .menu-bar-separator {
@@ -1655,52 +1673,6 @@ body:not([data-page="sheet"]) .app-tagline {
     display: flex;
     flex-direction: column;
     padding: 0;
-}
-
-/* The style tools: a palette floating over the desk, as a drawing
-   program's, moved by its grip, scrolling if the window is short. */
-.canvas-toolbar {
-    position: absolute;
-    z-index: 5;
-    top: 0.5rem;
-    left: 0.5rem;
-    max-height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2xs);
-    padding: 0.5rem 0.2rem;
-    overflow: hidden auto;
-    scrollbar-width: none;
-    border-radius: 1.2rem;
-    background: var(--color-white);
-    box-shadow: 0 2px 10px oklch(0% 0 0 / 0.16), 0 0 0 1px oklch(0% 0 0 / 0.06);
-
-    &.is-moving {
-        box-shadow: 0 6px 20px oklch(0% 0 0 / 0.22), 0 0 0 1px oklch(0% 0 0 / 0.08);
-    }
-}
-
-/* The palette's grip: a short ribbed bar to take it by. */
-.canvas-toolbar-grip {
-    flex: none;
-    width: 1.5rem;
-    height: 0.75rem;
-    margin-bottom: 0.1rem;
-    border-radius: 0.3rem;
-    cursor: grab;
-    touch-action: none;
-    background:
-        linear-gradient(var(--color-border), var(--color-border)) center 0.2rem / 1rem 1px no-repeat,
-        linear-gradient(var(--color-border), var(--color-border)) center 0.45rem / 1rem 1px no-repeat;
-
-    &:hover {
-        background-color: oklch(0% 0 0 / 0.07);
-    }
-
-    .is-moving > & {
-        cursor: grabbing;
-    }
 }
 
 .canvas-tool {
@@ -1724,14 +1696,6 @@ body:not([data-page="sheet"]) .app-tagline {
         opacity: 0.35;
         cursor: default;
     }
-}
-
-.canvas-toolbar-divider {
-    flex: none;
-    align-self: stretch;
-    height: 1px;
-    margin: 0.2rem 0.3rem;
-    background: var(--color-border);
 }
 
 /* The name box and the formula, as one bar: the selection's name, fx, then
@@ -1789,53 +1753,9 @@ body:not([data-page="sheet"]) .app-tagline {
 }
 
 
-/* The style tools: what the chosen shapes are painted with, as a drawing
-   program's style bar shows it. Each tool draws its icon over a bar of the
-   value it holds: a colour, a line's width or its dashes. */
-.canvas-style-group {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2xs);
-}
-
-.canvas-style-tool {
-    flex-direction: column;
-    gap: 1px;
-
-    & svg:first-child {
-        width: 16px;
-        height: 16px;
-    }
-}
-
-.canvas-style-bar {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 4px;
-    border-radius: 1px;
-    box-shadow: inset 0 0 0 1px oklch(0% 0 0 / 0.15);
-
-    &:empty.is-none,
-    &.is-none {
-        background: linear-gradient(to top right, transparent calc(50% - 0.75px), var(--color-output-error) 50%, transparent calc(50% + 0.75px)), var(--color-white);
-    }
-
-    &:has(svg) {
-        box-shadow: none;
-        height: 6px;
-    }
-}
-
-.canvas-font-tool {
-    font-size: var(--text-sm);
-    white-space: nowrap;
-}
-
-/* A panel of choices opened from a style tool: a palette of chips, or a
-   list of lines, sizes or fonts each drawn as it looks. */
+/* A panel of choices opened beside an item of the shape menu: a palette of
+   chips, a list of lines, sizes or fonts each drawn as it looks, or the
+   nine places a value can be set within a shape. */
 .canvas-choices {
     position: fixed;
     z-index: 1500;
@@ -1855,6 +1775,34 @@ body:not([data-page="sheet"]) .app-tagline {
         grid-template-columns: 1fr;
         min-width: 10rem;
     }
+
+    &.is-places {
+        grid-template-columns: repeat(3, 32px);
+    }
+}
+
+/* One of the nine places: a small page with a dot where the value goes. */
+.canvas-place-spot {
+    display: flex;
+    width: 24px;
+    height: 24px;
+    padding: 3px;
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 1px oklch(0% 0 0 / 0.2);
+
+    &.align-left { justify-content: flex-start; }
+    &.align-center { justify-content: center; }
+    &.align-right { justify-content: flex-end; }
+    &.align-top { align-items: flex-start; }
+    &.align-middle { align-items: center; }
+    &.align-bottom { align-items: flex-end; }
+}
+
+.canvas-place-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
 }
 
 .canvas-choice {
@@ -1935,18 +1883,6 @@ body:not([data-page="sheet"]) .app-tagline {
 .font-sans { font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
 .font-serif { font-family: ui-serif, Georgia, "Hiragino Mincho ProN", "Noto Serif JP", serif; }
 .font-rounded { font-family: ui-rounded, "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "M PLUS Rounded 1c", sans-serif; }
-
-/* The alignment tools: two joined rows of three, the chosen one pressed. */
-.canvas-align {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-
-    & .canvas-tool[aria-pressed="true"] {
-        background: var(--color-medium);
-        color: var(--color-primary);
-    }
-}
 
 /* The sheets' tabs, under the canvas, as a spreadsheet's: add, list, then
    one tab per sheet, the shown one raised. */
@@ -2034,7 +1970,7 @@ body:not([data-page="sheet"]) .app-tagline {
     }
 }
 
-/* The desk under the formula bar, the style palette floating over it. */
+/* The desk under the formula bar, nothing floating over it but a note. */
 .canvas-work {
     position: relative;
     flex: 1;
