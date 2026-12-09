@@ -1477,9 +1477,11 @@ body[data-page="sheet"] .container {
     min-height: 0;
 }
 
-/* The header's buttons: the Ajisai editor on the Sheet, Back to sheet in the
-   editor, and on both the MCP and Reference links. */
+/* The header's buttons: the Ajisai editor on the Sheet, Back to Layout Eq
+   and the MCP link in the editor (MCP is Ajisai's, not Layout Eq's), and on
+   both the Reference link. */
 body[data-page="sheet"] #sheet-btn,
+body[data-page="sheet"] #mcp-link,
 body:not([data-page="sheet"]) #editor-btn,
 body:not([data-page="sheet"]) .app-tagline {
     display: none;
