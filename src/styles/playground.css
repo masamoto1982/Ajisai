@@ -2099,19 +2099,20 @@ body:not([data-page="sheet"]) .app-tagline {
    marks a chosen shape. */
 .card-glow {
     position: absolute;
-    inset: -5px;
+    inset: -8px;
     z-index: -1;
     pointer-events: none;
-    filter: blur(4px);
+    filter: blur(3px);
 }
 
-/* The glow's colour, the formula bar's rule's, cut to the card's outline
-   before it is blurred. */
+/* The glow's colour, the desk's around the page, cut to the card's outline
+   before it is blurred: reaching 8px past the edge and blurred by 3px, it is
+   the desk's grey at its darkest, beside the shape, and fades from there. */
 .card-glow-shape {
     position: absolute;
     inset: 0;
     border-radius: 6px;
-    background: var(--color-border);
+    background: var(--color-desk);
 }
 
 .card-paper {
