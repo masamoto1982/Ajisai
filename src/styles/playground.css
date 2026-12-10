@@ -1754,14 +1754,11 @@ body:not([data-page="sheet"]) .app-tagline {
     padding: 0.25rem 0.4rem;
     border: var(--border-main);
     border-radius: var(--radius-main);
-    background: var(--color-white);
+    /* The field is the bar's water too: the gradient shows through it. */
+    background: transparent;
     color: var(--color-text);
     font-family: var(--font-stack-mono);
     font-size: var(--text-sm);
-
-    &:disabled {
-        background: var(--color-light);
-    }
 }
 
 
