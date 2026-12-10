@@ -39,7 +39,6 @@ import {
     TEXT_SIZES,
     type CardStyle,
     type LineStyle,
-    isSheetName,
     newSheet,
     readSavedBook,
     rectHolds,
@@ -52,7 +51,8 @@ import {
     textPlace,
     type AlignAcross,
     type AlignDown,
-    sheetNameFree,
+    renameSheet,
+    sheetNames,
     snapRect,
     snapToGrid,
     SQUARE,
@@ -106,6 +106,9 @@ const MOVE_THRESHOLD = 4;
 // Tool icons, drawn as strokes in the text colour (24 × 24).
 const ICONS = {
     add: '<path d="M12 5v14M5 12h14"/>',
+    previous: '<path d="M15 5l-7 7 7 7"/>',
+    next: '<path d="M9 5l7 7-7 7"/>',
+    flip: '<path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/>',
     undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
     redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
     list: '<path d="M4 6h16M4 12h16M4 18h16"/>',
@@ -200,20 +203,19 @@ export const createCardCanvas = (
     scroller.setAttribute('aria-label', 'Shapes');
     const surface = el('div', 'canvas-surface');
     scroller.append(surface);
-    // The sheets' tabs, under the canvas: add a sheet, list them all, then
-    // a tab each; the shown sheet's tab opens its menu.
-    const tabBar = el('div', 'canvas-tabs');
-    const addSheetBtn = iconButton('Add sheet', 'Add a sheet', ICONS.add);
-    const sheetListBtn = iconButton('All sheets', 'List every sheet', ICONS.list);
-    const tabList = el('div', 'canvas-tab-list');
-    tabList.setAttribute('role', 'tablist');
-    tabList.setAttribute('aria-label', 'Sheets');
-    tabBar.append(addSheetBtn, sheetListBtn, tabList);
+    // The sheets are turned through as pages are: a button at either side
+    // of the page goes to the one before or after it (a swipe does too), and
+    // after the last the button adds a sheet. A sheet is named, stood and
+    // deleted on its back, which a double-click on the empty page turns over.
+    const previousBtn = iconButton('Previous sheet', 'The sheet before this one', ICONS.previous);
+    const nextBtn = iconButton('Next sheet', 'The sheet after this one', ICONS.next);
+    previousBtn.classList.add('canvas-turn', 'is-previous');
+    nextBtn.classList.add('canvas-turn', 'is-next');
     // Under the header only the formula bar; the page is centred on the
     // desk, and what a command says floats over the desk's foot.
     const work = el('div', 'canvas-work');
-    work.append(scroller, message);
-    root.append(formulaBar, work, tabBar);
+    work.append(scroller, previousBtn, nextBtn, message);
+    root.append(formulaBar, work);
 
     const say = (text: string): void => { message.textContent = text; };
 
@@ -242,7 +244,7 @@ export const createCardCanvas = (
         // Every sheet's cards are worked out together: a formula reads a
         // card by its name from any sheet.
         const all = bookCards(sheets);
-        const book = toBook(all);
+        const book = toBook(all, sheets);
         const ids = all.map((card) => card.id);
         void runExclusive(async () => interpreter.evaluate_book(book))
             .then((results) => {
@@ -283,7 +285,14 @@ export const createCardCanvas = (
     /** The shown sheet's page: the Canvas, in the silver ratio, standing as the sheet does. */
     const page = (): Rect => pageRect(sheet().orientation);
     const sizeSurface = (): void => {
-        const { width, height } = page();
+        let { width, height } = page();
+        // A sheet's back fits what shows of the desk, so its corners, where
+        // its buttons stand, are always in view.
+        if (flipped) {
+            const room = 2 * 16;
+            width = Math.max(240, Math.min(width, scroller.clientWidth - room));
+            height = Math.max(240, Math.min(height, scroller.clientHeight - room));
+        }
         surface.style.width = `${width}px`;
         surface.style.height = `${height}px`;
         surface.dataset.orientation = sheet().orientation;
@@ -386,9 +395,17 @@ export const createCardCanvas = (
     };
 
     const draw = (): void => {
-        surface.replaceChildren(...sheet().cards.map(cardElement));
-        paintTabs();
+        // The formula bar works on shapes, so it has no work, and is not
+        // shown, while a sheet's back is; the back fits the desk left.
+        root.classList.toggle('shows-back', flipped);
         sizeSurface();
+        paintTurns();
+        if (flipped) {
+            surface.replaceChildren(sheetBack());
+            return;
+        }
+        surface.classList.remove('is-back');
+        surface.replaceChildren(...sheet().cards.map(cardElement));
         paintValues();
     };
 
@@ -599,7 +616,7 @@ export const createCardCanvas = (
         if (!card) return;
         const name = nameBox.value.trim();
         if (name === card.name) return;
-        if (!renameCard(bookCards(sheets), card, name)) {
+        if (!renameCard(bookCards(sheets), card, name, sheetNames(sheets))) {
             say(`'${name}' cannot name a shape: use one word with no . or :, not shaped like an address, and not the name of another shape.`);
             nameBox.value = card.name;
             return;
@@ -791,6 +808,10 @@ export const createCardCanvas = (
     };
 
     scroller.addEventListener('keydown', (event) => {
+        if (flipped) {
+            if (event.key === 'Escape') flip(false);
+            return;
+        }
         if (editor || event.target !== scroller) return;
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         const moves: Record<string, [number, number]> = {
@@ -939,6 +960,8 @@ export const createCardCanvas = (
     // can be started beside the page, as on a drawing program's pasteboard.
     scroller.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 && event.button !== 2) return;
+        // A sheet's back holds its own controls, and no shapes to take.
+        if (flipped) return;
         // The desk's scroll bars scroll it.
         const frame = scroller.getBoundingClientRect();
         if (event.clientX - frame.left >= scroller.clientWidth || event.clientY - frame.top >= scroller.clientHeight) return;
@@ -1261,7 +1284,7 @@ export const createCardCanvas = (
         const box = surface.getBoundingClientRect();
         const point = { x: at.x - box.left, y: at.y - box.top };
         const make = (corners: number): void => {
-            const card = newCardAt(sheet().cards, makeId(), point, corners, bookCards(sheets));
+            const card = newCardAt(sheet().cards, makeId(), point, corners, bookCards(sheets), sheetNames(sheets));
             if (card && !rectHolds(page(), cardRect(card))) {
                 say('There is no room for a new shape there: it would run past the page\'s edge.');
                 return;
@@ -1276,6 +1299,8 @@ export const createCardCanvas = (
         const onPage = rectHolds(page(), { ...point, width: 0, height: 0 });
         showPopupMenu(at, 'New shape', [
             ...(onPage ? newShapeEntries(make) : []),
+            { label: `Turn ${sheet().name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true) },
+            'separator',
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
         ]);
@@ -1321,11 +1346,12 @@ export const createCardCanvas = (
         event.preventDefault();
     });
 
-    // ── Sheets and their tabs ────────────────────────────────────────────────
+    // ── Sheets: turning through them, and each one's back ───────────────────
     const showSheetAt = (index: number): void => {
         if (index === active) return;
         editor?.blur();
         active = index;
+        flipped = false;
         selection = null;
         picked = new Set();
         say('');
@@ -1340,49 +1366,65 @@ export const createCardCanvas = (
         changed();
     };
 
-    const renameSheetAt = (index: number, tab: HTMLElement): void => {
-        const target = sheets[index];
-        const label = tab.querySelector('.canvas-tab-name');
-        if (!target || !label) return;
-        const input = el('input', 'canvas-tab-input');
-        input.value = target.name;
-        input.setAttribute('aria-label', 'Sheet name');
-        input.maxLength = 40;
-        label.replaceWith(input);
-        input.focus();
-        input.select();
-        let done = false;
-        const finish = (keep: boolean): void => {
-            if (done) return;
-            done = true;
-            const name = input.value.trim();
-            if (keep && name !== target.name) {
-                if (isSheetName(name) && sheetNameFree(sheets, target, name)) {
-                    target.name = name;
-                    say('');
-                    onChanged();
-                } else {
-                    say(`'${name}' cannot name a sheet: use 1 to 40 characters that no other sheet's name has.`);
-                }
-            }
-            paintTabs();
-        };
-        input.addEventListener('keydown', (event) => {
-            event.stopPropagation();
-            if (event.key === 'Enter') finish(true);
-            else if (event.key === 'Escape') finish(false);
-        });
-        input.addEventListener('blur', () => finish(true));
-        input.addEventListener('click', (event) => event.stopPropagation());
+    /** The sheet after this one, or a new one after the last. */
+    const turnForward = (): void => {
+        if (active < sheets.length - 1) showSheetAt(active + 1);
+        else addSheet();
     };
+    const turnBack = (): void => {
+        if (active > 0) showSheetAt(active - 1);
+    };
+
+    /** The buttons at the page's sides: none before the first sheet, and + after the last. */
+    function paintTurns(): void {
+        previousBtn.hidden = active === 0;
+        const last = active === sheets.length - 1;
+        nextBtn.classList.toggle('is-add', last);
+        nextBtn.setAttribute('aria-label', last ? 'Add sheet' : 'Next sheet');
+        nextBtn.title = last ? 'Add a sheet after this one' : 'The sheet after this one';
+        const svg = nextBtn.querySelector('svg');
+        if (svg) svg.innerHTML = last ? ICONS.add : ICONS.next;
+    }
+    previousBtn.addEventListener('click', turnBack);
+    nextBtn.addEventListener('click', turnForward);
+
+    // A swipe across the desk turns the sheet, where the page cannot scroll
+    // that way any further, so a swipe that scrolls the page still does.
+    let swipe: { x: number; y: number; atLeft: boolean; atRight: boolean } | null = null;
+    scroller.addEventListener('touchstart', (event) => {
+        const touch = event.touches[0];
+        if (event.touches.length !== 1 || !touch || cellUnder(touch.clientX, touch.clientY)) {
+            swipe = null;
+            return;
+        }
+        swipe = {
+            x: touch.clientX,
+            y: touch.clientY,
+            atLeft: scroller.scrollLeft <= 0,
+            atRight: scroller.scrollLeft >= scroller.scrollWidth - scroller.clientWidth - 1
+        };
+    }, { passive: true });
+    scroller.addEventListener('touchend', (event) => {
+        const touch = event.changedTouches[0];
+        const start = swipe;
+        swipe = null;
+        if (!start || !touch || longPressHeld) return;
+        const dx = touch.clientX - start.x;
+        const dy = touch.clientY - start.y;
+        if (Math.abs(dx) < 80 || Math.abs(dy) > Math.abs(dx) / 2) return;
+        if (dx > 0 && start.atLeft) turnBack();
+        else if (dx < 0 && start.atRight && active < sheets.length - 1) showSheetAt(active + 1);
+    }, { passive: true });
 
     const deleteSheet = (): void => {
         if (sheets.length < 2) return;
         const gone = sheet();
         const count = gone.cards.length;
-        if (count > 0 && !window.confirm(`Delete ${gone.name} and its ${count} shape${count === 1 ? '' : 's'}? A formula that reads them will say so.`)) return;
+        const shapes = count === 0 ? 'It has no shapes.' : `${count === 1 ? 'Its shape goes' : `Its ${count} shapes go`} with it; a formula that reads them will say so.`;
+        if (!window.confirm(`Delete ${gone.name}? ${shapes}`)) return;
         sheets.splice(active, 1);
         active = Math.min(active, sheets.length - 1);
+        flipped = false;
         selection = null;
         say(`Deleted ${gone.name}.`);
         draw();
@@ -1403,62 +1445,153 @@ export const createCardCanvas = (
         onChanged();
     };
 
-    const openSheetMenu = (tab: HTMLElement): void => {
-        const standing = sheet().orientation;
-        showPopupMenu(tab, 'Sheet', [
-            { label: 'Rename', run: () => renameSheetAt(active, tab) },
-            ...(sheets.length > 1 ? [{ label: 'Delete', run: deleteSheet }] : []),
-            'separator',
-            { label: standing === 'landscape' ? 'Landscape ✓' : 'Landscape', run: () => turnPage('landscape') },
-            { label: standing === 'portrait' ? 'Portrait ✓' : 'Portrait', run: () => turnPage('portrait') },
-            'separator',
-            { label: 'Print…', shortcut: 'Ctrl+P', run: () => window.print() }
-        ]);
-    };
-
-    function paintTabs(): void {
-        tabList.replaceChildren(...sheets.map((each, index) => {
-            const tab = el('button', 'canvas-tab');
-            tab.type = 'button';
-            tab.setAttribute('role', 'tab');
-            tab.setAttribute('aria-selected', String(index === active));
-            tab.append(el('span', 'canvas-tab-name', each.name));
-            if (index === active) {
-                const caret = el('span', 'canvas-tab-caret', '▾');
-                caret.setAttribute('aria-hidden', 'true');
-                tab.append(caret);
-                caret.addEventListener('click', (event) => {
-                    event.stopPropagation();
-                    openSheetMenu(tab);
-                });
-                tab.title = 'Double-click to rename; ▾ opens the sheet\'s menu';
+    /**
+     * Turns the shown sheet over, to its back or to its face, as a card is
+     * turned: the page narrows to an edge and opens again on the other side.
+     */
+    let flipped = false;
+    function flip(back: boolean): void {
+        if (flipped === back) return;
+        editor?.blur();
+        selection = null;
+        picked = new Set();
+        const swap = (): void => {
+            flipped = back;
+            draw();
+            if (back) {
+                scroller.scrollTo({ left: 0, top: 0 });
+                surface.querySelector<HTMLInputElement>('.sheet-back-name')?.focus({ preventScroll: true });
             }
-            tab.addEventListener('click', () => showSheetAt(index));
-            tab.addEventListener('keydown', (event) => {
-                if (index === active && (event.key === 'Enter' || event.key === ' ')) {
-                    event.preventDefault();
-                    openSheetMenu(tab);
-                }
-            });
-            tab.addEventListener('dblclick', () => {
-                if (index === active) renameSheetAt(index, tab);
-            });
-            tab.addEventListener('contextmenu', (event) => {
-                event.preventDefault();
-                showSheetAt(index);
-                const shown = tabList.children[index];
-                if (shown instanceof HTMLElement) openSheetMenu(shown);
-            });
-            return tab;
-        }));
+            else scroller.focus({ preventScroll: true });
+        };
+        const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
+        if (still || typeof surface.animate !== 'function') {
+            swap();
+            return;
+        }
+        surface.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 140, easing: 'ease-in' }).finished
+            .then(() => {
+                swap();
+                surface.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 140, easing: 'ease-out' });
+            })
+            .catch(swap);
     }
 
-    addSheetBtn.addEventListener('click', addSheet);
-    sheetListBtn.addEventListener('click', () => {
-        showPopupMenu(sheetListBtn, 'All sheets', sheets.map((each, index) => ({
-            label: index === active ? `${each.name} ✓` : each.name,
-            run: () => showSheetAt(index)
-        })));
+    /**
+     * The sheet's back, in the water's moving gradient, which shows through
+     * the name field as through the formula bar's: its name, named as a
+     * shape is and read in formulas as `Sheet1.price`; which way its page
+     * stands; printing; deleting it; and turning it back over.
+     */
+    function sheetBack(): HTMLElement {
+        surface.classList.add('is-back');
+        followFormulaBar(surface);
+        const shown = sheet();
+        const back = el('div', 'sheet-back');
+        const where = el('p', 'sheet-back-where', `Sheet ${active + 1} of ${sheets.length}`);
+        const name = el('input', 'sheet-back-name');
+        name.value = shown.name;
+        name.spellcheck = false;
+        name.autocomplete = 'off';
+        name.maxLength = 40;
+        name.setAttribute('aria-label', 'Sheet name');
+        name.title = 'The sheet\'s name, read in formulas as a shape\'s is (Sheet1.price): type a new one and press Enter';
+        const commit = (): void => {
+            const typed = name.value.trim();
+            if (typed === shown.name) return;
+            if (renameSheet(sheets, shown, typed)) {
+                say('');
+                changed();
+            } else {
+                say(`'${typed}' cannot name a sheet: use one word with no dot or colon, not shaped like an address, that no sheet or shape has.`);
+                name.value = shown.name;
+            }
+        };
+        name.addEventListener('keydown', (event) => {
+            event.stopPropagation();
+            if (event.key === 'Enter') {
+                commit();
+                name.select();
+            } else if (event.key === 'Escape') {
+                name.value = shown.name;
+                flip(false);
+            }
+        });
+        name.addEventListener('blur', commit);
+        const choice = (label: string, pressed: boolean, run: () => void): HTMLButtonElement => {
+            const button = el('button', 'btn sheet-back-btn', label);
+            button.type = 'button';
+            button.setAttribute('aria-pressed', String(pressed));
+            button.addEventListener('click', run);
+            return button;
+        };
+        const standing = el('div', 'sheet-back-row');
+        standing.setAttribute('role', 'group');
+        standing.setAttribute('aria-label', 'Page');
+        standing.append(
+            choice('Landscape', shown.orientation === 'landscape', () => turnPage('landscape')),
+            choice('Portrait', shown.orientation === 'portrait', () => turnPage('portrait'))
+        );
+        const actions = el('div', 'sheet-back-row');
+        const print = el('button', 'btn sheet-back-btn', 'Print…');
+        print.type = 'button';
+        print.addEventListener('click', () => window.print());
+        actions.append(print);
+        // Turn back over at the bottom-left corner, Delete sheet at the
+        // top-right, apart from the rest and from each other.
+        const over = el('button', 'btn sheet-back-btn sheet-back-over', 'Turn back over');
+        over.type = 'button';
+        over.addEventListener('click', () => flip(false));
+        const panel = el('div', 'sheet-back-panel');
+        panel.append(where, name, standing, actions);
+        back.append(panel, over);
+        if (sheets.length > 1) back.append(holdToDelete());
+        return back;
+    }
+
+    /** How long Delete sheet must be held before it asks, in milliseconds. */
+    const HOLD_TO_DELETE = 800;
+    /**
+     * Delete sheet, which acts only when held: it fills as it is held and,
+     * once full, asks before deleting; a click alone says to hold it.
+     */
+    function holdToDelete(): HTMLButtonElement {
+        const button = el('button', 'btn sheet-back-btn sheet-back-delete', 'Delete sheet');
+        button.type = 'button';
+        button.title = 'Hold to delete this sheet';
+        button.style.setProperty('--hold', `${HOLD_TO_DELETE}ms`);
+        let timer = 0;
+        let held = false;
+        const release = (): void => {
+            window.clearTimeout(timer);
+            button.classList.remove('is-holding');
+        };
+        button.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0) return;
+            held = false;
+            button.classList.add('is-holding');
+            timer = window.setTimeout(() => {
+                held = true;
+                release();
+                deleteSheet();
+            }, HOLD_TO_DELETE);
+        });
+        for (const type of ['pointerup', 'pointerleave', 'pointercancel'] as const) button.addEventListener(type, release);
+        button.addEventListener('contextmenu', (event) => event.preventDefault());
+        button.addEventListener('click', () => {
+            if (!held) say('Hold Delete sheet to delete this sheet.');
+        });
+        return button;
+    }
+
+    // A double-click on the empty page turns it over; on its back, a
+    // double-click beside the controls turns it back.
+    surface.addEventListener('dblclick', (event) => {
+        if (flipped) {
+            if (!(event.target as HTMLElement).closest('input, button')) flip(false);
+            return;
+        }
+        if (!cellUnder(event.clientX, event.clientY)) flip(true);
     });
 
     // ── The toolbar ──────────────────────────────────────────────────────────
@@ -1513,6 +1646,7 @@ export const createCardCanvas = (
         save: () => saveBook(sheets, active),
         restore: (saved) => {
             ({ sheets, active } = readSavedBook(saved, makeId));
+            flipped = false;
             history.reset(snapshot());
                 selection = null;
             draw();

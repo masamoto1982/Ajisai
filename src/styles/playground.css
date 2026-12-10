@@ -312,7 +312,8 @@ header,
 footer,
 .utsuroi,
 .canvas-formula-bar,
-.card.is-editing .card-cell {
+.card.is-editing .card-cell,
+.canvas-surface.is-back {
     --utsuroi: linear-gradient(
         to right in oklch,
         oklch(var(--mv-l) var(--mv-c-a) var(--mv-h-a)) 0%,
@@ -336,11 +337,6 @@ body[data-page="sheet"] :is(header, footer) {
     animation: none;
 }
 
-/* Layout Eq's footer is its sheets' tab bar (see .canvas-tabs); the editor
-   keeps the page footer. */
-body[data-page="sheet"] footer {
-    display: none;
-}
 
 
 /* The title and the buttons on one line, leaving the room below to work in. */
@@ -1726,6 +1722,10 @@ body:not([data-page="sheet"]) .app-tagline {
     padding: var(--space-xs) var(--sheet-inset);
 }
 
+.sheet-canvas.shows-back .canvas-formula-bar {
+    display: none;
+}
+
 .canvas-fx {
     flex: none;
     padding-inline: 0.35rem;
@@ -1899,73 +1899,135 @@ body:not([data-page="sheet"]) .app-tagline {
 .font-serif { font-family: ui-serif, Georgia, "Hiragino Mincho ProN", "Noto Serif JP", serif; }
 .font-rounded { font-family: ui-rounded, "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "M PLUS Rounded 1c", sans-serif; }
 
-/* The sheets' tabs, under the canvas, as a spreadsheet's: add, list, then
-   one tab per sheet, the shown one raised. They are Layout Eq's footer, in
-   the grey of its frame. */
-.canvas-tabs {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2xs);
-    min-width: 0;
-    padding: var(--space-2xs) var(--sheet-inset);
-    border-top: var(--border-main);
-    background: var(--color-desk);
-}
-
-.canvas-tab-list {
-    display: flex;
-    gap: 0.15rem;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: thin;
-}
-
-.canvas-tab {
-    flex: none;
+/* The buttons at either side of the page that turn to the sheet before or
+   after it, the one after the last adding a sheet: round, over the desk,
+   halfway down what shows of it. */
+.canvas-turn {
+    position: absolute;
+    top: 50%;
+    z-index: 6;
+    width: 2.5rem;
+    height: 2.5rem;
+    margin-top: -1.25rem;
+    border: var(--border-main);
+    border-radius: 50%;
+    background: var(--color-white);
+    box-shadow: 0 1px 4px oklch(0% 0 0 / 0.12);
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.3rem 0.8rem;
-    border: 0;
+    justify-content: center;
+
+    &.is-previous { left: var(--space-sm); }
+    &.is-next { right: var(--space-sm); }
+
+    &[hidden] {
+        display: none;
+    }
+
+    @media (width <= 768px) {
+        width: 2.25rem;
+        height: 2.25rem;
+        margin-top: -1.125rem;
+        background: oklch(100% 0 0 / 0.85);
+    }
+}
+
+/* A sheet's back: the page in the water's moving gradient (see 移ろい), its
+   name, which way it stands, and what can be done to it, centred. */
+.sheet-back {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-lg);
+}
+
+/* Turn back over at the back's bottom-left corner, Delete sheet at its
+   top-right. */
+.sheet-back-over,
+.sheet-back-delete {
+    position: absolute;
+}
+
+.sheet-back-over {
+    left: var(--space-md);
+    bottom: var(--space-md);
+}
+
+.sheet-back-delete {
+    top: var(--space-md);
+    right: var(--space-md);
+}
+
+.sheet-back-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-md);
+    width: min(28rem, calc(100vw - 7rem));
+    text-align: center;
+}
+
+.sheet-back-where {
+    margin: 0;
+    color: var(--color-text-light);
+    font-size: var(--text-sm);
+}
+
+/* The name field is clear, as the formula bar's is: the back's gradient
+   shows through it. */
+.sheet-back-name {
+    width: min(24rem, 100%);
+    padding: 0.4rem 0.6rem;
+    border: var(--border-main);
     border-radius: var(--radius-main);
     background: transparent;
     color: var(--color-text);
-    font: inherit;
-    font-size: var(--text-sm);
-    cursor: pointer;
-
-    &:hover {
-        background: oklch(0% 0 0 / 0.05);
-    }
-
-    &[aria-selected="true"] {
-        background: var(--color-white);
-        box-shadow: 0 0 0 1px var(--color-border);
-        font-weight: var(--weight-bold);
-    }
-}
-
-.canvas-tab-caret {
-    padding-inline: 0.15rem;
-    border-radius: var(--radius-main);
-
-    &:hover {
-        background: oklch(0% 0 0 / 0.08);
-    }
-}
-
-.canvas-tab-input {
-    width: 9rem;
-    padding: 0 0.25rem;
-    border: var(--border-main);
-    border-radius: var(--radius-main);
-    background: var(--color-white);
-    color: var(--color-text);
-    font: inherit;
+    font-family: var(--font-stack-mono);
+    font-size: var(--text-xl);
+    font-weight: var(--weight-bold);
+    text-align: center;
 
     @media (width <= 768px) {
-        font-size: 1rem;
+        font-size: 1.25rem;
     }
+}
+
+.sheet-back-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-xs);
+}
+
+/* Delete sheet acts only when held: it fills with red while held. */
+.sheet-back-delete {
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+
+    &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: oklch(62% 0.19 25 / 0.25);
+        transform: scaleX(0);
+        transform-origin: left;
+        pointer-events: none;
+    }
+
+    &.is-holding::before {
+        transform: scaleX(1);
+        transition: transform var(--hold, 800ms) linear;
+    }
+}
+
+.sheet-back-btn[aria-pressed="true"] {
+    background: var(--color-medium);
+    font-weight: var(--weight-bold);
 }
 
 /* What the last command said: a note floating over the foot of the desk. */
