@@ -200,4 +200,6 @@ export const showValue = (value: GuestValue, scale: number | undefined = value.s
 };
 
 /** `value` written exactly, as its language writes it where it says, else as shown. */
-export const exactText = (value: GuestValue): string => value.exact ?? showValue(value);
+export const exactText = (value: GuestValue): string =>
+    // A float's shortest decimal reads back as that very float.
+    value.exact ?? (value.t === 'float' ? String(value.v) : showValue(value));

@@ -2025,6 +2025,26 @@ body:not([data-page="sheet"]) .app-tagline {
     }
 }
 
+/* What a row of choices on the back is about, read before them. */
+.sheet-back-label {
+    align-self: center;
+    margin-right: var(--space-xs);
+    color: var(--color-text-light);
+    font-size: var(--text-sm);
+}
+
+/* The notice owed to the makers of the formulas' language, under its choice. */
+.sheet-back-credit {
+    margin: calc(var(--space-sm) * -1) 0 0;
+    color: var(--color-text-light);
+    font-size: var(--text-xs);
+
+    a {
+        color: inherit;
+        text-decoration: underline;
+    }
+}
+
 .sheet-back-btn[aria-pressed="true"] {
     background: var(--color-medium);
     font-weight: var(--weight-bold);

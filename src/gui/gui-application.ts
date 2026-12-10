@@ -2,6 +2,7 @@ import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 import { createDisplay, type Display } from './output-display-renderer';
 import { createVocabularyManager, type VocabularyManager } from './vocabulary-state-controller';
 import { createCardCanvas, type CardCanvas } from '../layout-eq/card-canvas';
+import type { GuestCatalog, GuestLanguage } from '../layout-eq/guest-language';
 import { ajisaiGuest } from './ajisai-guest';
 import { createEditor, createEditorHistory, type Editor } from './code-input-editor';
 import { createPersistence, type Persistence } from './interpreter-state-persistence';
@@ -515,7 +516,22 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             appTitle.textContent = name;
             document.title = name;
         };
-        canvas = createCardCanvas(ajisaiGuest(interpreter), requireElement('#sheet-canvas', HTMLElement), {
+        const ajisai = ajisaiGuest(interpreter);
+        // Lua is fetched and started only when a workbook is written in it.
+        let lua: Promise<GuestLanguage> | null = null;
+        const languages: GuestCatalog = {
+            names: [ajisai.name, 'Lua'],
+            load: async (name) => {
+                if (name !== 'Lua') return ajisai;
+                lua ??= import('../guests/lua/start-lua').then(({ startLua }) => startLua());
+                return lua.catch((error: unknown) => {
+                    lua = null;
+                    throw error;
+                });
+            }
+        };
+        canvas = createCardCanvas(ajisai, requireElement('#sheet-canvas', HTMLElement), {
+            languages,
             onChanged: () => { void persistence.saveCurrentState(); },
             runExclusive: (task) => executionController.runExclusive(task)
         });

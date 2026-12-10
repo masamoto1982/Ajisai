@@ -60,10 +60,24 @@ export interface GuestLanguage {
      * value of each name it refers to (by the name as written).
      */
     evaluate(text: string, values: Readonly<Record<string, GuestValue>>): GuestValue | GuestError;
-    /** `text` with the name `from` written `to` (and, in `Sheet1.from`, that part), quoted text left alone. */
-    rename(text: string, from: string, to: string): string;
+    /**
+     * `text` with the name `from` written `to` (and, in `Sheet1.from`, that
+     * part), quoted text left alone; `sheets` are the workbook's sheet
+     * names, for a language in which `a.b` may also read a field.
+     */
+    rename(text: string, from: string, to: string, sheets?: readonly string[]): string;
     /** Whether `name` already means something in the language, so no shape may take it. */
     reserved(name: string): boolean;
+    /** The notice owed to the language's makers, shown where the language is chosen, and where to read their licenses. */
+    readonly credit?: { readonly text: string; readonly href: string };
+}
+
+/** The languages a workbook may be written in, one per workbook. */
+export interface GuestCatalog {
+    /** Their names, as each guest gives its own; the first is a new workbook's. */
+    readonly names: readonly string[];
+    /** The language of that name, started if it was not. */
+    load(name: string): Promise<GuestLanguage>;
 }
 
 export const isGuestError = (value: unknown): value is GuestError =>

@@ -8,7 +8,7 @@
 // pointer and the keys. What a formula works out to is `sheet-engine.ts`'s,
 // which asks the workbook's guest language, in turn with runs.
 
-import type { GuestLanguage } from './guest-language';
+import type { GuestCatalog, GuestLanguage } from './guest-language';
 import { isPlainText, SheetEngine, type ShapeResult } from './sheet-engine';
 import { exactText, showValue } from './value-display';
 import {
@@ -59,6 +59,7 @@ import {
     snapToGrid,
     SQUARE,
     engineShapes,
+    savedLanguage,
     type NameRules,
     type Alignment,
     type Card,
@@ -74,6 +75,8 @@ export interface CardCanvasCallbacks {
     readonly onChanged: () => void;
     // Every call into the guest language takes its turn with runs.
     readonly runExclusive: <T>(task: () => Promise<T>) => Promise<T>;
+    /** The languages a workbook may be written in; without it, only the guest the canvas is made with. */
+    readonly languages?: GuestCatalog;
 }
 
 export interface CardCanvas {
@@ -148,11 +151,17 @@ const iconButton = (label: string, title: string, paths: string): HTMLButtonElem
 const looksNumeric = (text: string): boolean => /^(≈?-?[0-9]|-?[0-9])/.test(text);
 
 export const createCardCanvas = (
-    guest: GuestLanguage,
+    firstGuest: GuestLanguage,
     root: HTMLElement,
     callbacks: CardCanvasCallbacks
 ): CardCanvas => {
     const { onChanged: saveSession, runExclusive } = callbacks;
+    const languages: GuestCatalog = callbacks.languages ?? { names: [firstGuest.name], load: async () => firstGuest };
+    /** The language the workbook's formulas are written in, and its guest once started. */
+    let language = firstGuest.name;
+    let guest = firstGuest;
+    /** The language being started, while it is: nothing is worked out until it is. */
+    let starting: string | null = null;
     // The workbook: its sheets in tab order, and the one shown.
     let sheets: Sheet[] = [];
     let active = 0;
@@ -166,12 +175,12 @@ export const createCardCanvas = (
     // Each filled card's value, by card id.
     let values = new Map<string, ShapeResult>();
     /** Works the shapes out, doing again only what a change reaches. */
-    const engine = new SheetEngine(guest);
+    let engine = new SheetEngine(guest);
     /** The cards whose value changed since their cells were last painted. */
     let unpainted = new Set<string>();
     /** What the model asks of the guest language. */
     const rules: NameRules = {
-        rename: (text, from, to) => guest.rename(text, from, to),
+        rename: (text, from, to, sheetNames) => guest.rename(text, from, to, sheetNames),
         reserved: (name) => guest.reserved(name),
         isPlainText: (text, names) => isPlainText(text, names, guest)
     };
@@ -251,9 +260,9 @@ export const createCardCanvas = (
 
     // ── Working the cards out ────────────────────────────────────────────────
     const recompute = (): void => {
-        // A refresh can come before the saved book is restored; there is
-        // nothing to work out until it is.
-        if (sheets.length === 0) return;
+        // A refresh can come before the saved book is restored, or while
+        // its language starts; there is nothing to work out until then.
+        if (sheets.length === 0 || starting !== null) return;
         const run = (generation += 1);
         // Every sheet's cards are worked out together: a formula reads a
         // card by its name from any sheet.
@@ -268,6 +277,40 @@ export const createCardCanvas = (
             .catch((error: unknown) => {
                 if (run === generation) say(`The shapes could not be worked out: ${String(error)}`);
             });
+    };
+    /**
+     * Writes the workbook's formulas in `name` from now on, starting the
+     * language first if it is not running, then does `then`.
+     */
+    const useLanguage = (name: string, then: () => void): void => {
+        if (name === guest.name) {
+            language = name;
+            then();
+            return;
+        }
+        starting = name;
+        say(`Starting ${name}…`);
+        languages.load(name).then(
+            (started) => {
+                if (starting !== name) return;
+                guest = started;
+                engine = new SheetEngine(started);
+                say('');
+            },
+            (error: unknown) => {
+                if (starting !== name) return;
+                say(`${name} could not be started (${String(error)}); the formulas are worked out in ${guest.name}.`);
+            }
+        ).finally(() => {
+            if (starting !== name) return;
+            starting = null;
+            language = guest.name;
+            then();
+            unpainted = new Set();
+            values = new Map();
+            draw();
+            recompute();
+        });
     };
     /** Works every shape out afresh: the guest's library changed, so any formula may read differently. */
     const recomputeAll = (): void => {
@@ -1605,6 +1648,29 @@ export const createCardCanvas = (
             choice('Landscape', shown.orientation === 'landscape', () => turnPage('landscape')),
             choice('Portrait', shown.orientation === 'portrait', () => turnPage('portrait'))
         );
+        // One language for the whole workbook, chosen on any sheet's back.
+        const written = el('div', 'sheet-back-row');
+        written.setAttribute('role', 'group');
+        written.setAttribute('aria-label', 'Formulas are written in (every sheet)');
+        written.title = 'The language every sheet\'s formulas are written in';
+        written.append(el('span', 'sheet-back-label', 'Formulas in'));
+        for (const name of languages.names) {
+            written.append(choice(name, name === language, () => {
+                if (name === language || starting !== null) return;
+                useLanguage(name, () => {
+                    say(`Every sheet's formulas are now ${guest.name}.`);
+                    saveSession();
+                });
+            }));
+        }
+        const credit = guest.credit ? el('p', 'sheet-back-credit') : null;
+        if (credit && guest.credit) {
+            const licenses = el('a', '', 'Licenses');
+            licenses.href = guest.credit.href;
+            licenses.target = '_blank';
+            licenses.rel = 'noopener';
+            credit.append(`${guest.credit.text} · `, licenses);
+        }
         const actions = el('div', 'sheet-back-row');
         const print = el('button', 'btn sheet-back-btn', 'Print…');
         print.type = 'button';
@@ -1616,7 +1682,7 @@ export const createCardCanvas = (
         over.type = 'button';
         over.addEventListener('click', () => flip(false));
         const panel = el('div', 'sheet-back-panel');
-        panel.append(where, name, standing, actions);
+        panel.append(where, name, standing, written, ...(credit ? [credit] : []), actions);
         back.append(panel, over);
         if (sheets.length > 1) back.append(holdToDelete());
         return back;
@@ -1716,14 +1782,16 @@ export const createCardCanvas = (
 
     return {
         refresh: () => recomputeAll(),
-        save: () => saveBook(sheets, active),
+        save: () => saveBook(sheets, active, language),
         restore: (saved) => {
-            ({ sheets, active } = readSavedBook(saved, makeId, rules));
-            flipped = false;
-            history.reset(snapshot());
+            useLanguage(savedLanguage(saved) ?? languages.names[0] ?? guest.name, () => {
+                ({ sheets, active } = readSavedBook(saved, makeId, rules));
+                flipped = false;
+                history.reset(snapshot());
                 selection = null;
-            draw();
-            recomputeAll();
+                draw();
+                recomputeAll();
+            });
         }
     };
 };

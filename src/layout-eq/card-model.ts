@@ -24,8 +24,8 @@ export type CellKind = 'formula' | 'text';
 
 /** What the model asks of the language formulas are written in. */
 export interface NameRules {
-    /** `text` with the name `from` written `to` (and, in `Sheet1.from`, that part). */
-    rename(text: string, from: string, to: string): string;
+    /** `text` with the name `from` written `to` (and, in `Sheet1.from`, that part, `sheets` naming the sheets). */
+    rename(text: string, from: string, to: string, sheets: readonly string[]): string;
     /** Whether `name` already means something in the language. */
     reserved(name: string): boolean;
     /** Whether `text`, entered in a shape, is text rather than a formula, given the shapes' names (upper-cased). */
@@ -379,15 +379,15 @@ export const renameCard = (cards: Card[], card: Card, name: string, rules: NameR
     if (sheetNames.some((sheet) => sheet.toUpperCase() === name.toUpperCase())) return false;
     const from = card.name;
     card.name = name;
-    renameInFormulas(cards, from, name, rules);
+    renameInFormulas(cards, from, name, rules, sheetNames);
     return true;
 };
 
 /** Every formula of `cards` with the name `from` written `to`. */
-const renameInFormulas = (cards: readonly Card[], from: string, to: string, rules: NameRules): void => {
+const renameInFormulas = (cards: readonly Card[], from: string, to: string, rules: NameRules, sheets: readonly string[]): void => {
     for (const card of cards) {
         if (card.cell?.kind !== 'formula') continue;
-        const text = rules.rename(card.cell.text, from, to);
+        const text = rules.rename(card.cell.text, from, to, sheets);
         if (text !== card.cell.text) card.cell = { ...card.cell, text };
     }
 };
@@ -773,7 +773,7 @@ export const renameSheet = (sheets: readonly Sheet[], sheet: Sheet, name: string
     if (!isSheetName(name) || rules.reserved(name) || !sheetNameFree(sheets, sheet, name)) return false;
     const from = sheet.name;
     sheet.name = name;
-    renameInFormulas(bookCards(sheets), from, name, rules);
+    renameInFormulas(bookCards(sheets), from, name, rules, sheets.map((each) => each.name));
     return true;
 };
 
@@ -800,15 +800,24 @@ export const newSheet = (sheets: readonly Sheet[], makeId: () => string): Sheet 
 export interface SavedBook {
     /** The grid's pitch the cards' sizes are counted in, in pixels. */
     readonly grid: number;
+    /** The language its formulas are written in, by its name; without one, the first a workbook may have. */
+    readonly language?: string;
     readonly sheets: readonly { readonly name: string; readonly orientation: Orientation; readonly cards: readonly SavedCard[] }[];
     readonly active: number;
 }
 
-export const saveBook = (sheets: readonly Sheet[], active: number): SavedBook => ({
+export const saveBook = (sheets: readonly Sheet[], active: number, language?: string): SavedBook => ({
     grid: SQUARE,
+    ...(language === undefined ? {} : { language }),
     sheets: sheets.map((sheet) => ({ name: sheet.name, orientation: sheet.orientation, cards: saveCards(sheet.cards) })),
     active
 });
+
+/** The language a saved workbook's formulas are written in, if it names one. */
+export const savedLanguage = (value: unknown): string | null => {
+    const language = value !== null && typeof value === 'object' ? (value as Record<string, unknown>).language : undefined;
+    return typeof language === 'string' ? language : null;
+};
 
 /**
  * A saved workbook read back as untrusted: a sheet keeps a well-formed name
@@ -865,7 +874,8 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
     mendSheetNames(sheets, renamed);
     if (rules) {
         const all = bookCards(sheets);
-        for (const [from, to] of renamed) renameInFormulas(all, from, to, rules);
+        const sheetNames = sheets.map((each) => each.name);
+        for (const [from, to] of renamed) renameInFormulas(all, from, to, rules, sheetNames);
         const names = new Set(all.map((card) => card.name.toUpperCase()));
         for (const card of undecided) {
             if (card.cell && rules.isPlainText(card.cell.text, names)) card.cell = { kind: 'text', text: card.cell.text };
