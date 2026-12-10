@@ -48,49 +48,6 @@ fn still_holds(noted: &Value, slot: &Value) -> bool {
     }
 }
 
-/// `value` written with its numbers at `scale` digits after the point
-/// (`71.65`, `3`), where each number fits; any other part is written as the
-/// display writes it. For the Sheet's cells, read like the Stack.
-pub(crate) fn write_scaled(value: &Value, scale: u8) -> String {
-    match &value.data {
-        ValueData::Scalar(f) => scaled_number(f, scale).unwrap_or_else(|| value.to_string()),
-        ValueData::Vector(_) | ValueData::Tensor { .. } => {
-            let items: Vec<String> = (0..value.len())
-                .filter_map(|index| value.child(index))
-                .map(|child| write_scaled(&child, scale))
-                .collect();
-            if items.is_empty() {
-                "[ ]".to_string()
-            } else {
-                format!("[ {} ]", items.join(" "))
-            }
-        }
-        _ => value.to_string(),
-    }
-}
-
-/// `f` with `scale` digits after the point, when its denominator divides
-/// 10^scale.
-fn scaled_number(f: &crate::types::fraction::Fraction, scale: u8) -> Option<String> {
-    use num_bigint::BigInt;
-    use num_traits::{Signed, Zero};
-    let unit = BigInt::from(10u8).pow(u32::from(scale));
-    let den = f.denominator();
-    if den.is_zero() || !(&unit % &den).is_zero() {
-        return None;
-    }
-    let scaled = f.numerator() * (unit / den);
-    let digits = scaled.abs().to_string();
-    let scale = usize::from(scale);
-    let sign = if scaled.is_negative() { "-" } else { "" };
-    if scale == 0 {
-        return Some(format!("{sign}{digits}"));
-    }
-    let padded = format!("{digits:0>width$}", width = scale + 1);
-    let (whole, fraction) = padded.split_at(padded.len() - scale);
-    Some(format!("{sign}{whole}.{fraction}"))
-}
-
 impl Interpreter {
     /// Note the hints of a typed Word's results, which sit at `base..` on the
     /// stack in the order of `outputs`.
@@ -148,6 +105,18 @@ impl Interpreter {
     }
 }
 
+impl Interpreter {
+    /// Every typed User Word's signature (LANG.CONTRACT.TYPES), by name.
+    pub(crate) fn declared_signatures(
+        &self,
+    ) -> std::collections::HashMap<String, super::word_types::Signature> {
+        self.user_words
+            .iter()
+            .filter_map(|(name, def)| Some((name.clone(), (**def.signature.as_ref()?).clone())))
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,25 +145,6 @@ mod tests {
         assert_eq!(scales(&format!("{word}PRICE 1/3 ADD")).await, [None]);
         assert_eq!(scales(&format!("{word}PRICE 1 ADD 5")).await, [None, None]);
         assert_eq!(scales(&format!("{word}1 PRICE 2 COLLECT")).await, [None]);
-    }
-
-    #[tokio::test]
-    async fn a_scaled_value_is_written_with_its_digits() {
-        let mut interp = Interpreter::new();
-        interp
-            .execute("71.65 -0.5 [ 1.2 3 ] 1/3 7 [ ]")
-            .await
-            .unwrap();
-        let written: Vec<String> = interp
-            .get_stack()
-            .iter()
-            .zip([2, 2, 2, 2, 0, 2])
-            .map(|(value, scale)| write_scaled(value, scale))
-            .collect();
-        assert_eq!(
-            written,
-            ["71.65", "-0.50", "[ 1.20 3.00 ]", "1/3", "7", "[ ]"]
-        );
     }
 
     #[tokio::test]

@@ -78,23 +78,6 @@ export class AjisaiInterpreter {
         return ret;
     }
     /**
-     * Every filled cell of the cards in `cards` (JSON: `[{ name, rows,
-     * columns, cells: [{ address, text }] }]`), worked out apart from the
-     * session: `[{ card, address, value, exact, digits, items?, table? }]`
-     * or `{ card, address, error }` per cell, `card` the card's index.
-     * @param {string} cards
-     * @returns {any}
-     */
-    evaluate_book(cards) {
-        const ptr0 = passStringToWasm0(cards, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.ajisaiinterpreter_evaluate_book(this.__wbg_ptr, ptr0, len0);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
      * @param {string} code
      * @returns {Promise<any>}
      */
@@ -103,6 +86,72 @@ export class AjisaiInterpreter {
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.ajisaiinterpreter_execute(this.__wbg_ptr, ptr0, len0);
         return ret;
+    }
+    /**
+     * The one value `text` leaves, given `values` (JSON: each written name
+     * to its value in the shared form), worked out apart from the session:
+     * the value in the shared form with `own`, `exact` and `scale`, or
+     * `{ error }`.
+     * @param {string} text
+     * @param {string} values
+     * @returns {any}
+     */
+    guest_evaluate(text, values) {
+        const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(values, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.ajisaiinterpreter_guest_evaluate(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        return ret;
+    }
+    /**
+     * `{ names, plain }`: the names `text` refers to that no Word defines,
+     * and whether it is plain words; or `{ error }` when it cannot be read.
+     * @param {string} text
+     * @returns {any}
+     */
+    guest_read(text) {
+        const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.ajisaiinterpreter_guest_read(this.__wbg_ptr, ptr0, len0);
+        return ret;
+    }
+    /**
+     * `text` with the name `from` written `to` (`interpreter::guest`).
+     * @param {string} text
+     * @param {string} from
+     * @param {string} to
+     * @returns {string}
+     */
+    guest_rename(text, from, to) {
+        let deferred4_0;
+        let deferred4_1;
+        try {
+            const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ptr1 = passStringToWasm0(from, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len1 = WASM_VECTOR_LEN;
+            const ptr2 = passStringToWasm0(to, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len2 = WASM_VECTOR_LEN;
+            const ret = wasm.ajisaiinterpreter_guest_rename(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+            deferred4_0 = ret[0];
+            deferred4_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+        }
+    }
+    /**
+     * Whether no shape may take `name`: a Word has it, or it is not one
+     * word of Ajisai.
+     * @param {string} name
+     * @returns {boolean}
+     */
+    guest_reserved(name) {
+        const ptr0 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.ajisaiinterpreter_guest_reserved(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
     }
     /**
      * The resource ceilings this interpreter is actually running under, as
@@ -709,7 +758,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 292, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 285, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_413a9fa07f7179f1___convert__closures_____invoke___wasm_bindgen_413a9fa07f7179f1___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_413a9fa07f7179f1___JsError___true_);
             return ret;
         },

@@ -1,0 +1,256 @@
+//! Values as they cross into and out of Layout Eq (spec/gui-semantics.md,
+//! Sheet), in the form every guest language shares: JSON tagged by `t`.
+//!
+//! A number Ajisai holds exactly crosses as its numerator and denominator
+//! (`num`); an exact irrational as its sign, decimal exponent and leading
+//! digits, truncated toward zero (`real`), which is all Layout Eq needs to
+//! write it by its `≈` rule, rounding exactly; a number another language
+//! holds as a binary float crosses as `float` and comes into Ajisai as the
+//! exact rational the float is. The rest — Strings, Booleans, NIL, Symbols,
+//! Vectors and Records — cross as themselves. Alongside a value Ajisai made,
+//! Layout Eq keeps the value's lossless form (`own`, `value_persist`), so a
+//! shape that reads it reads the very value, an irrational or a NIL's reason
+//! included.
+
+use num_bigint::BigInt;
+use num_traits::{One, Zero};
+use serde_json::{json, Map, Value as Json};
+use std::cmp::Ordering;
+use std::str::FromStr;
+
+use crate::types::exact::ExactReal;
+use crate::types::fraction::Fraction;
+use crate::types::{Value, ValueData};
+
+/// How many leading digits an irrational crosses with: enough for Layout Eq
+/// to round it to ten significant digits wherever its point stands (fifteen
+/// before the point at most) and see the digit after.
+pub const REAL_DIGITS: u32 = 17;
+
+/// How far below one Layout Eq looks for a number's first digit before it
+/// writes it as `≈0`; an irrational that small crosses with no digits.
+const SMALLEST_EXPONENT: i64 = -400;
+
+/// `value` in the shared form.
+pub fn to_guest(value: &Value) -> Json {
+    match &value.data {
+        ValueData::Boolean(b) => json!({ "t": "bool", "v": b }),
+        ValueData::Scalar(f) => {
+            let (n, d) = f.to_bigint_pair();
+            json!({ "t": "num", "n": n.to_string(), "d": d.to_string() })
+        }
+        ValueData::ExactScalar(x) => real(x),
+        ValueData::Vector(_) | ValueData::Tensor { .. } => json!({
+            "t": "list",
+            "items": (0..value.len())
+                .filter_map(|index| value.child(index))
+                .map(|child| to_guest(&child))
+                .collect::<Vec<_>>(),
+        }),
+        ValueData::Nil(_) => json!({ "t": "nil" }),
+        ValueData::Symbol(name) => json!({ "t": "sym", "v": name.as_ref() }),
+        ValueData::Text(text) => json!({ "t": "str", "v": text.as_ref() }),
+        ValueData::Record(record) => json!({
+            "t": "record",
+            "entries": record
+                .keys()
+                .iter()
+                .zip(record.values().iter())
+                .map(|(key, value)| json!([to_guest(key), to_guest(value)]))
+                .collect::<Vec<_>>(),
+        }),
+    }
+}
+
+/// An exact irrational as `{ t: 'real', sign, exponent, digits }`: `exponent`
+/// is `⌊log10 |x|⌋` and `digits` the first [`REAL_DIGITS`] digits of `|x|`,
+/// cut, not rounded. A number too small to find its first digit has none.
+fn real(x: &ExactReal) -> Json {
+    let sign = if x.signum() == Ordering::Less {
+        "-"
+    } else {
+        ""
+    };
+    let magnitude = if sign.is_empty() { x.clone() } else { x.neg() };
+    match decimal_exponent(&magnitude) {
+        Some(exponent) => {
+            let shift = i64::from(REAL_DIGITS) - 1 - exponent;
+            let digits = magnitude.mul(&power_of_ten(shift)).floor();
+            let digits = digits
+                .as_rational()
+                .map_or_else(String::new, |f| f.numerator().to_string());
+            json!({ "t": "real", "sign": sign, "exponent": exponent, "digits": digits })
+        }
+        None => json!({ "t": "real", "sign": sign, "exponent": null, "digits": "" }),
+    }
+}
+
+fn power_of_ten(k: i64) -> ExactReal {
+    let power = BigInt::from(10).pow(k.unsigned_abs() as u32);
+    ExactReal::from_fraction(if k >= 0 {
+        Fraction::new(power, BigInt::one())
+    } else {
+        Fraction::new(BigInt::one(), power)
+    })
+}
+
+/// `⌊log10 x⌋` of a positive `x`, or `None` below [`SMALLEST_EXPONENT`].
+fn decimal_exponent(x: &ExactReal) -> Option<i64> {
+    let one = ExactReal::from_integer(1);
+    if x.cmp_exact(&one) != Some(Ordering::Less) {
+        let whole = x.floor();
+        let digits = whole
+            .as_rational()
+            .map_or(1, |f| f.numerator().to_string().len());
+        return Some(digits as i64 - 1);
+    }
+    let ten = ExactReal::from_integer(10);
+    let mut scaled = x.clone();
+    for k in 1..=-SMALLEST_EXPONENT {
+        scaled = scaled.mul(&ten);
+        if scaled.cmp_exact(&one) != Some(Ordering::Less) {
+            return Some(-k);
+        }
+    }
+    None
+}
+
+/// A value in the shared form, read back: from its lossless form when it
+/// carries one Ajisai made, else from what it says.
+pub fn from_guest(json: &Json) -> Result<Value, String> {
+    if let Some(own) = json.get("own").and_then(Json::as_str) {
+        let mut values = crate::types::value_persist::decode_stack(own)?;
+        if values.len() == 1 {
+            return Ok(values.remove(0));
+        }
+    }
+    let text = |key: &str| -> Result<&str, String> {
+        json.get(key)
+            .and_then(Json::as_str)
+            .ok_or_else(|| format!("A value has no '{key}'"))
+    };
+    let integer = |key: &str| -> Result<BigInt, String> {
+        BigInt::from_str(text(key)?).map_err(|_| format!("A value's '{key}' is not an integer"))
+    };
+    match json.get("t").and_then(Json::as_str) {
+        Some("num") => Ok(Value::from_fraction(Fraction::new(
+            integer("n")?,
+            integer("d")?,
+        ))),
+        Some("float") => {
+            let v = json
+                .get("v")
+                .and_then(Json::as_f64)
+                .ok_or("A float has no 'v'")?;
+            Ok(Value::from_fraction(fraction_of_float(v)))
+        }
+        Some("str") => Ok(Value::from_string(text("v")?)),
+        Some("bool") => Ok(Value::from_bool(
+            json.get("v")
+                .and_then(Json::as_bool)
+                .ok_or("A bool has no 'v'")?,
+        )),
+        Some("nil") => Ok(Value::nil()),
+        Some("sym") => Ok(Value::from_symbol(text("v")?)),
+        Some("list") => {
+            let items = json
+                .get("items")
+                .and_then(Json::as_array)
+                .ok_or("A list has no 'items'")?;
+            Ok(Value::from_vector(
+                items.iter().map(from_guest).collect::<Result<_, _>>()?,
+            ))
+        }
+        Some("record") => {
+            let entries = json
+                .get("entries")
+                .and_then(Json::as_array)
+                .ok_or("A record has no 'entries'")?;
+            let mut keys = Vec::with_capacity(entries.len());
+            let mut values = Vec::with_capacity(entries.len());
+            for entry in entries {
+                match entry.as_array().map(Vec::as_slice) {
+                    Some([key, value]) => {
+                        keys.push(from_guest(key)?);
+                        values.push(from_guest(value)?);
+                    }
+                    _ => return Err("A record entry is not a [key, value] pair".to_string()),
+                }
+            }
+            crate::types::RecordData::new(keys, values)
+                .map(Value::from_record)
+                .map_err(|error| format!("A record could not be built: {error:?}"))
+        }
+        Some("real") => Err("An irrational can be read only as the value Ajisai made".to_string()),
+        Some(other) => Err(format!("A value of kind '{other}' cannot be read")),
+        None => Err("A value has no kind".to_string()),
+    }
+}
+
+/// The exact rational a binary float is; NaN is `0/0`, either infinity `1/0`.
+fn fraction_of_float(v: f64) -> Fraction {
+    if v.is_nan() {
+        return Fraction::new(BigInt::zero(), BigInt::zero());
+    }
+    if v.is_infinite() {
+        return Fraction::new(BigInt::one(), BigInt::zero());
+    }
+    if v == 0.0 {
+        return Fraction::new(BigInt::zero(), BigInt::one());
+    }
+    let bits = v.to_bits();
+    let negative = bits >> 63 == 1;
+    let exponent = ((bits >> 52) & 0x7ff) as i64;
+    let fraction = bits & ((1u64 << 52) - 1);
+    let (mantissa, exponent) = if exponent == 0 {
+        (fraction, -1074)
+    } else {
+        (fraction | (1u64 << 52), exponent - 1075)
+    };
+    let mut numerator = BigInt::from(mantissa);
+    if negative {
+        numerator = -numerator;
+    }
+    if exponent >= 0 {
+        Fraction::new(numerator << exponent as usize, BigInt::one())
+    } else {
+        Fraction::new(numerator, BigInt::one() << (-exponent) as usize)
+    }
+}
+
+/// The values a host sends for a formula's references: a JSON object, each
+/// written name to its value. Names ignore case, as Words' do.
+pub fn references_from(json: &str) -> Result<Vec<(String, Value)>, String> {
+    let parsed: Json =
+        serde_json::from_str(json).map_err(|error| format!("Values could not be read: {error}"))?;
+    let object: &Map<String, Json> = parsed.as_object().ok_or("Values are not an object")?;
+    object
+        .iter()
+        .map(|(name, value)| {
+            Ok((
+                crate::word_name::canonical_word_name(name).into_owned(),
+                from_guest(value)?,
+            ))
+        })
+        .collect()
+}
+
+/// `value` in the shared form, with what Layout Eq shows beside it: its
+/// lossless form, how Ajisai writes it exactly, and the digits a typed
+/// Word's type writes its numbers with.
+pub fn result_of(value: &Value, scale: Option<u8>) -> Json {
+    let mut json = to_guest(value);
+    if let Some(object) = json.as_object_mut() {
+        object.insert(
+            "own".to_string(),
+            Json::String(crate::types::value_persist::encode_stack(std::iter::once(
+                value,
+            ))),
+        );
+        object.insert("exact".to_string(), Json::String(value.to_string()));
+        if let Some(scale) = scale {
+            object.insert("scale".to_string(), json!(scale));
+        }
+    }
+    json
+}

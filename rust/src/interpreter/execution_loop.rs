@@ -9,8 +9,8 @@ impl Interpreter {
     }
 
     /// [`Self::execute`], with `rewrite` given the program's tokens once
-    /// they are read and before any of them runs: the sheet puts the value a
-    /// cell reference names in place of the reference (`sheet_book`). A
+    /// they are read and before any of them runs: Layout Eq puts the value a
+    /// shape's name refers to in place of the name (`guest`). A
     /// rewrite keeps the tokens index-aligned with their spans.
     pub(crate) fn execute_rewritten(
         &mut self,

@@ -1,7 +1,8 @@
 import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 import { createDisplay, type Display } from './output-display-renderer';
 import { createVocabularyManager, type VocabularyManager } from './vocabulary-state-controller';
-import { createCardCanvas, type CardCanvas } from './card-canvas';
+import { createCardCanvas, type CardCanvas } from '../layout-eq/card-canvas';
+import { ajisaiGuest } from './ajisai-guest';
 import { createEditor, createEditorHistory, type Editor } from './code-input-editor';
 import { createPersistence, type Persistence } from './interpreter-state-persistence';
 import { createExecutionController, type ExecutionController } from './execution-controller';
@@ -514,7 +515,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             appTitle.textContent = name;
             document.title = name;
         };
-        canvas = createCardCanvas(interpreter, requireElement('#sheet-canvas', HTMLElement), {
+        canvas = createCardCanvas(ajisaiGuest(interpreter), requireElement('#sheet-canvas', HTMLElement), {
             onChanged: () => { void persistence.saveCurrentState(); },
             runExclusive: (task) => executionController.runExclusive(task)
         });

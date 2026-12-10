@@ -5,10 +5,12 @@
 // no separate print or layout view to arrange.
 //
 // The rules are `card-model.ts`'s; this module draws them and takes the
-// pointer and the keys. What a formula works out to is the interpreter's
-// (`evaluate_book`), asked apart from the session, in turn with runs.
+// pointer and the keys. What a formula works out to is `sheet-engine.ts`'s,
+// which asks the workbook's guest language, in turn with runs.
 
-import type { AjisaiInterpreter, BookCellValue } from '../wasm-interpreter-types';
+import type { GuestLanguage } from './guest-language';
+import { evaluateShapes, isPlainText, type ShapeResult } from './sheet-engine';
+import { exactText, showValue } from './value-display';
 import {
     alignCards,
     arrangeApart,
@@ -56,7 +58,8 @@ import {
     snapRect,
     snapToGrid,
     SQUARE,
-    toBook,
+    engineShapes,
+    type NameRules,
     type Alignment,
     type Card,
     type Rect,
@@ -64,12 +67,12 @@ import {
     type Sheet
 } from './card-model';
 import { createHistory } from './card-history';
-import { showPopupMenu, type MenuEntry, type SideMenu } from './menu-bar';
+import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
 
 export interface CardCanvasCallbacks {
     /** The cards changed: they are saved with the session. */
     readonly onChanged: () => void;
-    // Every call into the interpreter takes its turn with runs.
+    // Every call into the guest language takes its turn with runs.
     readonly runExclusive: <T>(task: () => Promise<T>) => Promise<T>;
 }
 
@@ -145,7 +148,7 @@ const iconButton = (label: string, title: string, paths: string): HTMLButtonElem
 const looksNumeric = (text: string): boolean => /^(≈?-?[0-9]|-?[0-9])/.test(text);
 
 export const createCardCanvas = (
-    interpreter: AjisaiInterpreter,
+    guest: GuestLanguage,
     root: HTMLElement,
     callbacks: CardCanvasCallbacks
 ): CardCanvas => {
@@ -161,7 +164,14 @@ export const createCardCanvas = (
     // dragged around them, Ctrl+click or Shift+click. While any are, no card is selected alone.
     let picked = new Set<string>();
     // Each filled card's value, by card id.
-    let values = new Map<string, BookCellValue>();
+    let values = new Map<string, ShapeResult>();
+    /** What the model asks of the guest language. */
+    const rules: NameRules = {
+        rename: (text, from, to) => guest.rename(text, from, to),
+        reserved: (name) => guest.reserved(name),
+        isPlainText: (text, names) => isPlainText(text, names, guest)
+    };
+    const shapeNames = (): Set<string> => new Set(bookCards(sheets).map((card) => card.name.toUpperCase()));
     let generation = 0;
     // Undo and redo: the workbook's sheets as saved, after each change.
     const history = createHistory();
@@ -243,13 +253,11 @@ export const createCardCanvas = (
         const run = (generation += 1);
         // Every sheet's cards are worked out together: a formula reads a
         // card by its name from any sheet.
-        const all = bookCards(sheets);
-        const book = toBook(all, sheets);
-        const ids = all.map((card) => card.id);
-        void runExclusive(async () => interpreter.evaluate_book(book))
+        const shapes = engineShapes(sheets);
+        void runExclusive(async () => evaluateShapes(shapes, guest))
             .then((results) => {
                 if (run !== generation) return;
-                values = new Map(results.map((result) => [ids[result.card]!, result]));
+                values = results;
                 paintValues();
             })
             .catch((error: unknown) => {
@@ -273,9 +281,10 @@ export const createCardCanvas = (
                 cell.title = result.error;
                 cell.classList.remove('is-number');
             } else {
-                shown.textContent = result.value;
-                cell.title = result.value.startsWith('≈') ? result.exact : '';
-                cell.classList.toggle('is-number', looksNumeric(result.value));
+                const text = card.cell.kind === 'text' ? card.cell.text.trim() : showValue(result.value);
+                shown.textContent = text;
+                cell.title = text.startsWith('≈') ? exactText(result.value) : '';
+                cell.classList.toggle('is-number', card.cell.kind === 'formula' && looksNumeric(text));
             }
         }
         paintFormulaBar();
@@ -616,8 +625,8 @@ export const createCardCanvas = (
         if (!card) return;
         const name = nameBox.value.trim();
         if (name === card.name) return;
-        if (!renameCard(bookCards(sheets), card, name, sheetNames(sheets))) {
-            say(`'${name}' cannot name a shape: use one word with no . or :, not shaped like an address, and not the name of another shape.`);
+        if (!renameCard(bookCards(sheets), card, name, rules, sheetNames(sheets))) {
+            say(`'${name}' cannot name a shape: use letters, digits and _ (not starting with a digit, at most 40), not a name ${guest.name} uses, and not another shape's or sheet's name.`);
             nameBox.value = card.name;
             return;
         }
@@ -676,9 +685,10 @@ export const createCardCanvas = (
         if (document.activeElement !== formula) formula.value = card.cell?.text ?? '';
     };
 
+    /** Puts `text` in `card`: text or a formula, decided now, once (`isPlainText`). */
     const writeCard = (card: Card, text: string): void => {
         if ((card.cell?.text ?? '') === text) return;
-        setCardText(card, text);
+        setCardText(card, text, isPlainText(text, shapeNames(), guest) ? 'text' : 'formula');
         changed();
     };
 
@@ -1322,7 +1332,7 @@ export const createCardCanvas = (
         const before = saveBook(sheets, 0).sheets.map((each) => JSON.stringify(each));
         const target = JSON.parse(state) as unknown[];
         const changedAt = target.findIndex((each, index) => JSON.stringify(each) !== before[index]);
-        ({ sheets } = readSavedBook({ grid: SQUARE, sheets: target, active: 0 }, makeId));
+        ({ sheets } = readSavedBook({ grid: SQUARE, sheets: target, active: 0 }, makeId, rules));
         active = Math.min(changedAt === -1 ? active : changedAt, sheets.length - 1);
         selection = null;
         picked = new Set();
@@ -1499,11 +1509,11 @@ export const createCardCanvas = (
         const commit = (): void => {
             const typed = name.value.trim();
             if (typed === shown.name) return;
-            if (renameSheet(sheets, shown, typed)) {
+            if (renameSheet(sheets, shown, typed, rules)) {
                 say('');
                 changed();
             } else {
-                say(`'${typed}' cannot name a sheet: use one word with no dot or colon, not shaped like an address, that no sheet or shape has.`);
+                say(`'${typed}' cannot name a sheet: use letters, digits and _ (not starting with a digit, at most 40), not a name ${guest.name} uses, and not another sheet's or shape's name.`);
                 name.value = shown.name;
             }
         };
@@ -1645,7 +1655,7 @@ export const createCardCanvas = (
         refresh: () => recompute(),
         save: () => saveBook(sheets, active),
         restore: (saved) => {
-            ({ sheets, active } = readSavedBook(saved, makeId));
+            ({ sheets, active } = readSavedBook(saved, makeId, rules));
             flipped = false;
             history.reset(snapshot());
                 selection = null;

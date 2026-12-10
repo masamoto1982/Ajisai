@@ -34,14 +34,28 @@ export class AjisaiInterpreter {
      * shared word groups by content rather than by name.
      */
     collect_word_identities(): any;
-    /**
-     * Every filled cell of the cards in `cards` (JSON: `[{ name, rows,
-     * columns, cells: [{ address, text }] }]`), worked out apart from the
-     * session: `[{ card, address, value, exact, digits, items?, table? }]`
-     * or `{ card, address, error }` per cell, `card` the card's index.
-     */
-    evaluate_book(cards: string): any;
     execute(code: string): Promise<any>;
+    /**
+     * The one value `text` leaves, given `values` (JSON: each written name
+     * to its value in the shared form), worked out apart from the session:
+     * the value in the shared form with `own`, `exact` and `scale`, or
+     * `{ error }`.
+     */
+    guest_evaluate(text: string, values: string): any;
+    /**
+     * `{ names, plain }`: the names `text` refers to that no Word defines,
+     * and whether it is plain words; or `{ error }` when it cannot be read.
+     */
+    guest_read(text: string): any;
+    /**
+     * `text` with the name `from` written `to` (`interpreter::guest`).
+     */
+    guest_rename(text: string, from: string, to: string): string;
+    /**
+     * Whether no shape may take `name`: a Word has it, or it is not one
+     * word of Ajisai.
+     */
+    guest_reserved(name: string): boolean;
     /**
      * The resource ceilings this interpreter is actually running under, as
      * JSON, under the same names every other Ajisai host publishes them by —

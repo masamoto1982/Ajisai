@@ -13,7 +13,6 @@ import {
     cardsOverlap,
     cardsFitPage,
     pageRect,
-    columnName,
     cssColor,
     DEFAULT_STYLE,
     lineDashes,
@@ -21,16 +20,15 @@ import {
     readStyle,
     styleCards,
     distributeCards,
-    formatAddress,
     isCardName,
     isSheetName,
+    nameFrom,
+    type NameRules,
     newCard,
     newSheet,
-    parseAddress,
     readSavedBook,
     readSavedCards,
     renameCard,
-    renameReferences,
     resizeCard,
     saveBook,
     renameSheet,
@@ -43,9 +41,22 @@ import {
     sizeOverlaps,
     snapRect,
     SQUARE,
-    toBook,
     type Card
 } from './card-model';
+
+/**
+ * A stand-in for a guest language: words are split at spaces, `MUL` and
+ * `ADD` are its words, and a word that is neither a number, a word nor a
+ * shape's name is plain text.
+ */
+const WORDS = new Set(['MUL', 'ADD']);
+const rules: NameRules = {
+    rename: (text, from, to) => text.split(' ').map((word) => word.split('.')
+        .map((part) => (part.toUpperCase() === from.toUpperCase() ? to : part)).join('.')).join(' '),
+    reserved: (name) => WORDS.has(name.toUpperCase()),
+    isPlainText: (text, names) => text.trim().split(/\s+/u)
+        .every((word) => !/^[0-9]/u.test(word) && !WORDS.has(word.toUpperCase()) && !names.has(word.toUpperCase()))
+};
 
 let ids = 0;
 const makeId = (): string => `c${(ids += 1)}`;
@@ -55,20 +66,13 @@ const blank = (cards: Card[] = [], rows = 5, columns = 5): Card => {
     return card;
 };
 
-describe('addresses', () => {
-    it('names columns and squares as a spreadsheet does', () => {
-        expect([0, 25, 26, 27, 51, 701].map(columnName)).toEqual(['A', 'Z', 'AA', 'AB', 'AZ', 'ZZ']);
-        for (const address of ['A1', 'Z9', 'AA10', 'ZZ9999']) expect(formatAddress(parseAddress(address)!)).toBe(address);
-        expect(parseAddress('b3')).toEqual({ column: 1, row: 2 });
-        for (const text of ['A0', 'AAA1', 'A10000', 'PRICE', '1A', '']) expect(parseAddress(text)).toBeNull();
-    });
-});
-
 describe('a card is one cell', () => {
     it('holds one text, empty when blank, and keeps its shape within bounds', () => {
         const card = blank();
         setCardText(card, '120');
-        expect(card.cell).toEqual({ kind: 'entry', text: '120' });
+        expect(card.cell).toEqual({ kind: 'formula', text: '120' });
+        setCardText(card, 'Unit price', 'text');
+        expect(card.cell).toEqual({ kind: 'text', text: 'Unit price' });
         setCardText(card, '  ');
         expect(card.cell).toBeNull();
         resizeCard(card, 0, 2.7);
@@ -107,20 +111,24 @@ describe('a card is one cell', () => {
 });
 
 describe('naming cards', () => {
-    it('takes one word that cannot be read as an address', () => {
-        for (const name of ['calculator', '計算', 'my_card']) expect(isCardName(name)).toBe(true);
-        for (const name of ['B3', 'a.b', 'a:b', 'two words', '', "it's", '1st']) expect(isCardName(name)).toBe(false);
+    it('takes a name every guest language can write as a variable', () => {
+        for (const name of ['calculator', 'B3', 'my_card', '_x', 'Q1_2026', 'x'.repeat(40)]) expect(isCardName(name)).toBe(true);
+        for (const name of ['計算', 'a.b', 'a:b', 'two words', '', "it's", '1st', 'unit-price', 'x'.repeat(41)]) expect(isCardName(name)).toBe(false);
+        expect(['unit-price', '1st', '計算', ' a b '].map(nameFrom)).toEqual(['unit_price', '_1st', '__', 'a_b']);
     });
 
-    it('rewrites references to a renamed card and refuses a name in use', () => {
-        expect(renameReferences("prices 2 MUL 'prices' PRICES.A1 pricesX", 'prices', 'cost'))
-            .toBe("cost 2 MUL 'prices' cost.A1 pricesX");
+    it('rewrites references to a renamed card and refuses a name in use or the language\'s', () => {
         const first = blank();
         const second = blank([first]);
         setCardText(second, `${first.name} 1 ADD`);
-        expect(renameCard([first, second], first, 'prices')).toBe(true);
+        expect(renameCard([first, second], first, 'prices', rules)).toBe(true);
         expect(second.cell?.text).toBe('prices 1 ADD');
-        expect(renameCard([first, second], second, 'PRICES')).toBe(false);
+        expect(renameCard([first, second], second, 'PRICES', rules)).toBe(false);
+        expect(renameCard([first, second], second, 'mul', rules)).toBe(false);
+        // Text is not a formula: it is left as typed.
+        setCardText(second, 'prices list', 'text');
+        expect(renameCard([first, second], first, 'cost', rules)).toBe(true);
+        expect(second.cell?.text).toBe('prices list');
     });
 });
 
@@ -222,7 +230,7 @@ describe('saving cards', () => {
             { name: 'B3' },
             null
         ], makeId).map((c) => [c.name, c.corners, c.align.across, c.cell]))
-            .toEqual([['ok', 0, 'right', { kind: 'entry', text: 'x' }], ['odd', 4, 'center', null]]);
+            .toEqual([['ok', 0, 'right', { kind: 'formula', text: 'x' }], ['odd', 4, 'center', null], ['B3', 4, 'center', null]]);
         for (const value of [null, {}, 'x', undefined]) expect(readSavedCards(value, makeId)).toEqual([]);
         // A place comes back on the grid, and a card saved over another moves off it.
         expect(readSavedCards([
@@ -251,39 +259,42 @@ describe('saving cards', () => {
         expect(saveBook(readSavedBook(JSON.parse(JSON.stringify(today)), makeId).sheets, 0)).toEqual(today);
     });
 
-    it('reads a card saved as squares and cells as one card for each cell it filled', () => {
+    it('mends names a guest language cannot write, rewriting references to them', () => {
         const read = readSavedBook({
+            grid: SQUARE,
             sheets: [{
-                name: 'Sheet1',
+                name: 'My data',
                 cards: [
-                    {
-                        name: 'calc', x: 28, y: 28, rows: 3, columns: 3, merges: ['A3:C3'],
-                        cells: { A1: { text: '120' }, B1: { text: '3' }, A3: { text: 'A1 B1 MUL' } }
-                    },
-                    { name: 'other', x: 280, y: 28, rows: 2, columns: 2, merges: [], cells: { B2: { text: 'calc.A3 1 ADD' } } }
+                    { name: 'unit-price', x: 0, y: 0, cell: { kind: 'formula', text: '120' } },
+                    { name: '合計', x: 200, y: 0, cell: { kind: 'formula', text: 'unit-price 3 MUL' } },
+                    { name: 'other', x: 400, y: 0, cell: { kind: 'formula', text: 'My data.unit-price' } }
                 ]
             }],
             active: 0
-        }, makeId);
-        expect(read.sheets[0]!.cards.map((c) => [c.name, c.x / SQUARE, c.y / SQUARE, c.rows, c.columns, c.cell?.text])).toEqual([
-            // Saved on the 28-pixel grid, each edge comes to the nearest 8-pixel line.
-            ['calc', 4, 4, 3, 3, '120'],
-            ['calc_1', 7, 4, 3, 4, '3'],
-            ['calc_2', 4, 11, 3, 10, 'calc calc_1 MUL'],
-            ['other', 39, 7, 4, 3, 'calc_2 1 ADD']
+        }, makeId, rules);
+        expect(read.sheets.map((sheet) => sheet.name)).toEqual(['My_data']);
+        expect(read.sheets[0]!.cards.map((c) => [c.name, c.cell?.text])).toEqual([
+            ['unit_price', '120'],
+            ['__', 'unit_price 3 MUL'],
+            ['other', 'My data.unit_price']
         ]);
     });
 
-    it('sends each card to the interpreter as one cell, a card\'s name read as its value', () => {
-        const price = blank([], 1, 2);
-        price.name = 'price';
-        setCardText(price, '120');
-        const total = blank([price], 1, 2);
-        setCardText(total, "price 3 MUL 'price'");
-        expect(JSON.parse(toBook([price, total]))).toEqual([
-            { name: 'price', rows: 1, columns: 2, cells: [{ address: 'A1', text: '120' }] },
-            { name: total.name, rows: 1, columns: 2, cells: [{ address: 'A1', text: "price.A1 3 MUL 'price'" }] }
-        ]);
+    it('tells text from a formula once, for a cell saved before cells had kinds', () => {
+        const read = readSavedBook({
+            grid: SQUARE,
+            sheets: [{
+                name: 'Sheet1',
+                cards: [
+                    { name: 'price', x: 0, y: 0, cell: { kind: 'entry', text: '120' } },
+                    { name: 'label', x: 200, y: 0, cell: { kind: 'entry', text: 'Unit cost' } },
+                    { name: 'total', x: 400, y: 0, cell: { kind: 'entry', text: 'price 3 MUL' } },
+                    { name: 'kept', x: 600, y: 0, cell: { kind: 'text', text: '42' } }
+                ]
+            }],
+            active: 0
+        }, makeId, rules);
+        expect(read.sheets[0]!.cards.map((c) => c.cell?.kind)).toEqual(['formula', 'text', 'formula', 'text']);
     });
 });
 
@@ -298,8 +309,8 @@ describe('sheets', () => {
         const third = newCard(second.cards, makeId(), bookCards([first, second]));
         expect(third.name).toBe('shape3');
         // A sheet's name is shaped as a shape's is, and shares its names.
-        for (const name of ['Sheet1', '売上', 'Q1_2026']) expect(isSheetName(name)).toBe(true);
-        for (const name of ['', ' a', 'Q1 2026', 'x'.repeat(41), 'a\nb', 'a.b', 'B3', '1st']) expect(isSheetName(name)).toBe(false);
+        for (const name of ['Sheet1', 'Sales', 'Q1_2026']) expect(isSheetName(name)).toBe(true);
+        for (const name of ['', ' a', 'Q1 2026', 'x'.repeat(41), 'a\nb', 'a.b', '売上', '1st']) expect(isSheetName(name)).toBe(false);
         expect(sheetNameFree([first, second], first, 'sheet2')).toBe(false);
         expect(sheetNameFree([first, second], first, 'Sheet1')).toBe(true);
         expect(sheetNameFree([first, second], first, 'SHAPE2')).toBe(false);
@@ -312,26 +323,22 @@ describe('sheets', () => {
         const price = first.cards[0]!;
         setCardText(price, '120');
         const total = second.cards[0]!;
-        setCardText(total, 'Sheet1.shape1 3 MUL shape1');
-        expect(JSON.parse(toBook(bookCards([first, second]), [first, second]))[1].cells[0].text).toBe('shape1.A1 3 MUL shape1.A1');
-        // Through the wrong sheet a name is not a reference.
-        setCardText(total, 'Sheet2.shape1');
-        expect(JSON.parse(toBook(bookCards([first, second]), [first, second]))[1].cells[0].text).toBe('Sheet2.shape1');
         setCardText(total, 'Sheet1.shape1 shape1');
         // A shape may not take a sheet's name; renamed, it is renamed through its sheet too.
-        expect(renameCard(bookCards([first, second]), price, 'sheet2', sheetNames([first, second]))).toBe(false);
-        expect(renameCard(bookCards([first, second]), price, 'price', sheetNames([first, second]))).toBe(true);
+        expect(renameCard(bookCards([first, second]), price, 'sheet2', rules, sheetNames([first, second]))).toBe(false);
+        expect(renameCard(bookCards([first, second]), price, 'price', rules, sheetNames([first, second]))).toBe(true);
         expect(total.cell?.text).toBe('Sheet1.price price');
-        // A sheet may not take a shape's name; renamed, its references follow.
-        expect(renameSheet([first, second], first, 'PRICE')).toBe(false);
-        expect(renameSheet([first, second], first, 'Data')).toBe(true);
+        // A sheet may not take a shape's name or the language's; renamed, its references follow.
+        expect(renameSheet([first, second], first, 'PRICE', rules)).toBe(false);
+        expect(renameSheet([first, second], first, 'Mul', rules)).toBe(false);
+        expect(renameSheet([first, second], first, 'Data', rules)).toBe(true);
         expect(total.cell?.text).toBe('Data.price price');
     });
 
     it('saves a workbook and reads it back, and reads old saves as one sheet', () => {
         const first = newSheet([], makeId);
         const second = newSheet([first], makeId);
-        second.name = '計算';
+        second.name = 'Calc';
         setCardText(second.cards[0]!, 'card1 2 MUL');
         const saved = saveBook([first, second], 1);
         const read = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId);

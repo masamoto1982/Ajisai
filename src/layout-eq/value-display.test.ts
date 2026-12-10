@@ -1,0 +1,81 @@
+// How a shape writes its value: exactly, or marked `≈`, the same whatever
+// language worked it out.
+
+import { describe, expect, it } from 'vitest';
+import type { GuestValue } from './guest-language';
+import { exactText, rationalOfFloat, showRational, showValue } from './value-display';
+
+const num = (n: bigint | number, d: bigint | number = 1): GuestValue => ({ t: 'num', n: String(n), d: String(d) });
+
+describe('a number is written exactly or marked approximate', () => {
+    it('writes a finite decimal in full and rounds anything else to ten digits', () => {
+        expect(showRational(1n, 3n)).toBe('≈0.3333333333');
+        expect(showRational(-2n, 3n)).toBe('≈-0.6666666667');
+        expect(showRational(1n, 1024n)).toBe('0.0009765625');
+        expect(showRational(1433n, 20n)).toBe('71.65');
+        expect(showRational(0n, 5n)).toBe('0');
+        expect(showRational(6n, 3n)).toBe('2');
+        expect(showRational(2n ** 100n, 1n)).toBe('≈1.2676506e30');
+        expect(showRational(1n, 3n * 10n ** 20n)).toBe('≈3.333333333e-21');
+        // 10 - 1/(3·10^11) rounds up to 10.
+        expect(showRational(10n * 3n * 10n ** 11n - 1n, 3n * 10n ** 11n)).toBe('≈10');
+        // (3/2)^50, past 64 bits.
+        expect(showRational(3n ** 50n, 2n ** 50n)).toBe('≈637621500.2');
+        // A finite decimal too long for a shape is rounded too.
+        expect(showRational(1n, 2n ** 30n)).toBe('≈9.313225746e-10');
+        expect(showRational(123456789012345678n, 1n)).toBe('≈1.23456789e17');
+        // A tie is rounded away from zero.
+        expect(showRational(-123456789050000000000n, 1n)).toBe('≈-1.234567891e20');
+    });
+
+    it('writes the two points over zero as they are', () => {
+        expect(showRational(1n, 0n)).toBe('1/0');
+        expect(showRational(-7n, 0n)).toBe('1/0');
+        expect(showRational(0n, 0n)).toBe('0/0');
+    });
+
+    it('rounds an irrational from its leading digits', () => {
+        const root: GuestValue = { t: 'real', sign: '', exponent: 0, digits: '14142135623730950', exact: 'sqrt(2)' };
+        expect(showValue(root)).toBe('≈1.414213562');
+        expect(exactText(root)).toBe('sqrt(2)');
+        expect(showValue({ t: 'real', sign: '-', exponent: -3, digits: '14142135623730950' })).toBe('≈-0.001414213562');
+        expect(showValue({ t: 'real', sign: '', exponent: 20, digits: '99999999999999999' })).toBe('≈1e21');
+        expect(showValue({ t: 'real', sign: '', exponent: null, digits: '' })).toBe('≈0');
+    });
+
+    it('writes a float as the exact rational it is', () => {
+        expect(rationalOfFloat(0.5)).toEqual([1n, 2n]);
+        expect(rationalOfFloat(-3)).toEqual([-3n, 1n]);
+        expect(rationalOfFloat(0.1)).toEqual([3602879701896397n, 36028797018963968n]);
+        expect(rationalOfFloat(Number.NaN)).toEqual([0n, 0n]);
+        expect(rationalOfFloat(-Infinity)).toEqual([1n, 0n]);
+        expect(showValue({ t: 'float', v: 0.1 })).toBe('≈0.1');
+        expect(showValue({ t: 'float', v: 0.25 })).toBe('0.25');
+        expect(showValue({ t: 'float', v: 0.1 + 0.2 })).toBe('≈0.3');
+        expect(showValue({ t: 'float', v: 5e-324 })).toBe('≈4.940656458e-324');
+        expect(showRational(1n, 10n ** 401n)).toBe('≈0');
+    });
+
+    it('writes a typed value with its type\'s digits', () => {
+        expect(showValue({ ...num(315, 4), scale: 2 })).toBe('78.75');
+        expect(showValue({ ...num(3, 2), scale: 2 })).toBe('1.50');
+        expect(showValue({ t: 'list', items: [num(3), num(4)], scale: 0 })).toBe('[ 3 4 ]');
+        // A number its type's digits cannot hold is written by the rule.
+        expect(showValue({ ...num(1, 3), scale: 2 })).toBe('≈0.3333333333');
+    });
+});
+
+describe('a value is written as a shape shows it', () => {
+    it('writes text bare at the top and quoted inside', () => {
+        expect(showValue({ t: 'str', v: 'tea' })).toBe('tea');
+        expect(showValue({ t: 'list', items: [num(1, 3), num(1433, 20), { t: 'str', v: 'tea' }, { t: 'nil' }] }))
+            .toBe("[ ≈0.3333333333 71.65 'tea' NIL ]");
+        expect(showValue({ t: 'list', items: [] })).toBe('[ ]');
+        expect(showValue({ t: 'bool', v: false })).toBe('FALSE');
+        expect(showValue({ t: 'sym', v: 'MUL' })).toBe('MUL');
+        expect(showValue({ t: 'record', entries: [[{ t: 'str', v: 'item' }, { t: 'str', v: 'tea' }], [{ t: 'str', v: 'price' }, num(1, 2)]] }))
+            .toBe("{ item: 'tea', price: 0.5 }");
+        expect(showValue({ t: 'record', entries: [] })).toBe('{ }');
+        expect(exactText(num(1, 3))).toBe('≈0.3333333333');
+    });
+});

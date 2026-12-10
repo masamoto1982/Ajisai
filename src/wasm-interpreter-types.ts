@@ -17,42 +17,6 @@ export type UserWordInfo = [name: string, hasDependents: boolean];
 export type CoreWordInfo = [name: string, hoverSummary: string, hoverSyntax: string];
 
 /** A value laid out as a table: a Record of columns of one length. */
-export interface SheetTable {
-    readonly columns: string[];
-    /** The first rows, each a cell per column; `rows` counts them all. */
-    readonly cells: string[][];
-    readonly rows: number;
-}
-
-/** A cell's value as the Sheet writes it, or the error that stopped it. */
-export type SheetCellValue =
-    | {
-        /** The value as the sheet writes it: exactly, or marked `≈`. */
-        value: string;
-        /** The value written exactly, as the Stack writes it. */
-        exact: string;
-        /** The widest number's decimal digits, when past 64 bits. */
-        digits: number | null;
-        table?: SheetTable;
-        /** Each element as a cell writes it, when the value is one flat Vector (the first 100). */
-        items?: string[];
-        /** How many elements that Vector holds. */
-        itemCount?: number;
-        error?: undefined;
-    }
-    | {
-        error: string;
-        value?: undefined;
-        exact?: undefined;
-        digits?: undefined;
-        table?: undefined;
-        items?: undefined;
-        itemCount?: undefined;
-    };
-
-/** One filled cell of the Sheet: its card's index in the cards sent, its address, and its value. */
-export type BookCellValue = SheetCellValue & { readonly card: number; readonly address: string };
-
 /** One term c·√r of an irrational's exact normal form (LANG.VALUES.EXACT). */
 export interface ExactTerm {
     readonly numerator: string;
@@ -137,12 +101,18 @@ export interface AjisaiInterpreter {
     // side ignores non-positive values and falls back to its own
     // `DEFAULT_MAX_EXECUTION_STEPS`.
     set_max_execution_steps(steps: number): void;
-    // The Sheet's cards (spec/gui-semantics.md, Sheet), JSON as
-    // `card-model.ts` `toBook` writes them: every filled cell worked out in
-    // the order its references need, apart from the session (no stack,
-    // output, meter or dictionary of the session changes). Throws when the
-    // JSON cannot be read.
-    evaluate_book(cards: string): BookCellValue[];
+    // Ajisai as Layout Eq's guest language (spec/gui-semantics.md, Sheet;
+    // `src/gui/ajisai-guest.ts`). `guest_read`: the names a formula refers
+    // to that no Word defines, and whether it is plain words.
+    guest_read(text: string): { names: string[]; plain: boolean } | { error: string };
+    // A formula's one value, given each name's value (JSON, in the shared
+    // form of `src/layout-eq/guest-language.ts`), worked out apart from the
+    // session: no stack, output, meter or dictionary of the session changes.
+    guest_evaluate(text: string, values: string): unknown;
+    // The formula with the name `from` written `to`.
+    guest_rename(text: string, from: string, to: string): string;
+    // Whether a Word has `name`, or it is not one word of Ajisai.
+    guest_reserved(name: string): boolean;
 
 }
 

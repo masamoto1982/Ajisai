@@ -23,8 +23,8 @@ use crate::types::Value;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
+mod wasm_guest;
 mod wasm_interpreter_state;
-mod wasm_sheet;
 
 /// Install console_error_panic_hook so any panic on the WASM side
 /// surfaces in the browser console with a JS-friendly stack trace
@@ -40,6 +40,9 @@ pub fn init_panic_hook() {
 #[wasm_bindgen]
 pub struct AjisaiInterpreter {
     interpreter: Interpreter,
+    /// Where Layout Eq's formulas are worked out apart from the session,
+    /// with the dictionary generation it was made from (`wasm_guest`).
+    scratch: Option<(u64, Interpreter)>,
 }
 
 fn set_js_prop(obj: &js_sys::Object, key: &str, value: &JsValue) {
@@ -69,6 +72,7 @@ impl AjisaiInterpreter {
         let interp = Interpreter::new();
         AjisaiInterpreter {
             interpreter: interp,
+            scratch: None,
         }
     }
 

@@ -58,7 +58,7 @@ export const checkHasSavedDictionary = (state: Pick<InterpreterStateSnapshot, 'u
 
 /**
  * The Sheet, saved with the session: its workbook, the sheets of cards, as
- * `card-model.ts` saves it (read back as untrusted by `readSavedBook`).
+ * `src/layout-eq/card-model.ts` saves it (read back as untrusted by `readSavedBook`).
  */
 export interface SheetView {
     readonly book: unknown;
