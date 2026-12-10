@@ -285,7 +285,14 @@ export const createCardCanvas = (
     /** The shown sheet's page: the Canvas, in the silver ratio, standing as the sheet does. */
     const page = (): Rect => pageRect(sheet().orientation);
     const sizeSurface = (): void => {
-        const { width, height } = page();
+        let { width, height } = page();
+        // A sheet's back fits what shows of the desk, so its corners, where
+        // its buttons stand, are always in view.
+        if (flipped) {
+            const room = 2 * 16;
+            width = Math.max(240, Math.min(width, scroller.clientWidth - room));
+            height = Math.max(240, Math.min(height, scroller.clientHeight - room));
+        }
         surface.style.width = `${width}px`;
         surface.style.height = `${height}px`;
         surface.dataset.orientation = sheet().orientation;
@@ -1449,8 +1456,7 @@ export const createCardCanvas = (
             flipped = back;
             draw();
             if (back) {
-                // On a page wider than the screen, its middle is brought into view.
-                surface.querySelector('.sheet-back-panel')?.scrollIntoView({ block: 'center', inline: 'center' });
+                scroller.scrollTo({ left: 0, top: 0 });
                 surface.querySelector<HTMLInputElement>('.sheet-back-name')?.focus({ preventScroll: true });
             }
             else scroller.focus({ preventScroll: true });
@@ -1528,14 +1534,15 @@ export const createCardCanvas = (
         print.type = 'button';
         print.addEventListener('click', () => window.print());
         actions.append(print);
-        if (sheets.length > 1) actions.append(holdToDelete());
-        const over = el('button', 'btn sheet-back-btn', 'Turn back over');
+        // Turn back over at the bottom-left corner, Delete sheet at the
+        // top-right, apart from the rest and from each other.
+        const over = el('button', 'btn sheet-back-btn sheet-back-over', 'Turn back over');
         over.type = 'button';
         over.addEventListener('click', () => flip(false));
-        actions.append(over);
         const panel = el('div', 'sheet-back-panel');
         panel.append(where, name, standing, actions);
-        back.append(panel);
+        back.append(panel, over);
+        if (sheets.length > 1) back.append(holdToDelete());
         return back;
     }
 

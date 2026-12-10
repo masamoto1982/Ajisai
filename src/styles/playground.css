@@ -1939,6 +1939,23 @@ body:not([data-page="sheet"]) .app-tagline {
     padding: var(--space-lg);
 }
 
+/* Turn back over at the back's bottom-left corner, Delete sheet at its
+   top-right. */
+.sheet-back-over,
+.sheet-back-delete {
+    position: absolute;
+}
+
+.sheet-back-over {
+    left: var(--space-md);
+    bottom: var(--space-md);
+}
+
+.sheet-back-delete {
+    top: var(--space-md);
+    right: var(--space-md);
+}
+
 .sheet-back-panel {
     display: flex;
     flex-direction: column;
@@ -1982,7 +1999,6 @@ body:not([data-page="sheet"]) .app-tagline {
 
 /* Delete sheet acts only when held: it fills with red while held. */
 .sheet-back-delete {
-    position: relative;
     overflow: hidden;
     user-select: none;
     -webkit-user-select: none;
