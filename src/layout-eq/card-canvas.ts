@@ -9,7 +9,7 @@
 // which asks the workbook's guest language, in turn with runs.
 
 import type { GuestLanguage } from './guest-language';
-import { evaluateShapes, isPlainText, type ShapeResult } from './sheet-engine';
+import { isPlainText, SheetEngine, type ShapeResult } from './sheet-engine';
 import { exactText, showValue } from './value-display';
 import {
     alignCards,
@@ -165,6 +165,10 @@ export const createCardCanvas = (
     let picked = new Set<string>();
     // Each filled card's value, by card id.
     let values = new Map<string, ShapeResult>();
+    /** Works the shapes out, doing again only what a change reaches. */
+    const engine = new SheetEngine(guest);
+    /** The cards whose value changed since their cells were last painted. */
+    let unpainted = new Set<string>();
     /** What the model asks of the guest language. */
     const rules: NameRules = {
         rename: (text, from, to) => guest.rename(text, from, to),
@@ -254,20 +258,36 @@ export const createCardCanvas = (
         // Every sheet's cards are worked out together: a formula reads a
         // card by its name from any sheet.
         const shapes = engineShapes(sheets);
-        void runExclusive(async () => evaluateShapes(shapes, guest))
-            .then((results) => {
+        void runExclusive(async () => engine.update(shapes))
+            .then(({ results, changed }) => {
+                for (const id of changed) unpainted.add(id);
                 if (run !== generation) return;
                 values = results;
-                paintValues();
+                paintValues(unpainted);
             })
             .catch((error: unknown) => {
                 if (run === generation) say(`The shapes could not be worked out: ${String(error)}`);
             });
     };
+    /** Works every shape out afresh: the guest's library changed, so any formula may read differently. */
+    const recomputeAll = (): void => {
+        engine.reset();
+        recompute();
+    };
 
-    const paintValues = (): void => {
-        for (const cell of surface.querySelectorAll<HTMLElement>('.card-cell')) {
-            const card = findCard(cell.dataset.card);
+    /** Writes the cards' values on their cells: only those of `only`, or every one. */
+    const paintValues = (only?: ReadonlySet<string>): void => {
+        const cards = new Map(sheet().cards.map((card) => [card.id, card]));
+        const cells = only
+            ? [...only].flatMap((id) => {
+                const cell = cards.has(id) ? surface.querySelector<HTMLElement>(`.card-cell[data-card="${CSS.escape(id)}"]`) : null;
+                return cell ? [cell] : [];
+            })
+            : surface.querySelectorAll<HTMLElement>('.card-cell');
+        // A card on another sheet is painted when its sheet is drawn.
+        unpainted = new Set();
+        for (const cell of cells) {
+            const card = cards.get(cell.dataset.card ?? '');
             const shown = cell.querySelector<HTMLElement>('.card-cell-value');
             if (!card || !shown) continue;
             const result = values.get(card.id);
@@ -314,6 +334,19 @@ export const createCardCanvas = (
         element.style.width = `${rect.width}px`;
         element.style.height = `${rect.height}px`;
     };
+
+    /** A shape's element as last drawn, and what it was drawn from. */
+    interface Drawn {
+        readonly element: HTMLElement;
+        readonly key: string;
+    }
+    /** The shown sheet's shapes as last drawn, by card id. */
+    let drawn = new Map<string, Drawn>();
+    /** Marks a gesture leaves on an element for a moment; an element wearing one is drawn afresh. */
+    const TRANSIENT = ['is-editing', 'is-resizing', 'is-moving', 'is-blocked'];
+    /** Everything a shape's element is built from but its place and its value. */
+    const drawnKey = (card: Card): string =>
+        JSON.stringify([card.rows, card.columns, card.corners, card.align, card.style, selection?.cardId === card.id ? 2 : picked.has(card.id) ? 1 : 0]);
 
     const cardElement = (card: Card): HTMLElement => {
         const element = el('div', 'card');
@@ -414,8 +447,36 @@ export const createCardCanvas = (
             return;
         }
         surface.classList.remove('is-back');
-        surface.replaceChildren(...sheet().cards.map(cardElement));
-        paintValues();
+        // With a thousand shapes, building every one again on each click
+        // would be felt: a shape drawn as it is now is kept, put in place.
+        const fresh = new Set<string>();
+        const kept = new Map<string, Drawn>();
+        const elements = sheet().cards.map((card) => {
+            const key = drawnKey(card);
+            const was = drawn.get(card.id);
+            if (was && was.key === key && was.element.isConnected && !TRANSIENT.some((name) => was.element.classList.contains(name))) {
+                placeElement(was.element, cardRect(card));
+                kept.set(card.id, was);
+                return was.element;
+            }
+            const element = cardElement(card);
+            kept.set(card.id, { element, key });
+            fresh.add(card.id);
+            return element;
+        });
+        drawn = kept;
+        // Only what changed is taken out or put in: anything else on the
+        // surface goes, and each shape stands in the sheet's order.
+        const wanted = new Set<Element>(elements);
+        for (const child of [...surface.children]) {
+            if (!wanted.has(child)) child.remove();
+        }
+        elements.forEach((element, index) => {
+            const there = surface.children[index];
+            if (there !== element) surface.insertBefore(element, there ?? null);
+        });
+        for (const id of unpainted) fresh.add(id);
+        paintValues(fresh);
     };
 
     // ── Styling the chosen shapes ────────────────────────────────────────────
@@ -689,6 +750,8 @@ export const createCardCanvas = (
     const writeCard = (card: Card, text: string): void => {
         if ((card.cell?.text ?? '') === text) return;
         setCardText(card, text, isPlainText(text, shapeNames(), guest) ? 'text' : 'formula');
+        // Painted even if its value is the one it had: an empty cell shows nothing, a NIL shows NIL.
+        unpainted.add(card.id);
         changed();
     };
 
@@ -1652,7 +1715,7 @@ export const createCardCanvas = (
     });
 
     return {
-        refresh: () => recompute(),
+        refresh: () => recomputeAll(),
         save: () => saveBook(sheets, active),
         restore: (saved) => {
             ({ sheets, active } = readSavedBook(saved, makeId, rules));
@@ -1660,7 +1723,7 @@ export const createCardCanvas = (
             history.reset(snapshot());
                 selection = null;
             draw();
-            recompute();
+            recomputeAll();
         }
     };
 };
