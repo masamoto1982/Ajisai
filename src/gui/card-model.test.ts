@@ -33,6 +33,7 @@ import {
     renameReferences,
     resizeCard,
     saveBook,
+    cardRect,
     saveCards,
     setCardText,
     setCorners,
@@ -72,10 +73,11 @@ describe('a card is one cell', () => {
         expect([card.rows, card.columns]).toEqual([1, 2]);
     });
 
-    it('starts one cell three squares wide', () => {
+    it('starts one cell 32 pixels high and 96 wide, on a grid of 8 pixels', () => {
         const card = newCard([], makeId());
-        expect([card.rows, card.columns, card.corners, card.align, card.cell])
-            .toEqual([1, 3, 4, { across: 'center', down: 'middle' }, null]);
+        expect(SQUARE).toBe(8);
+        expect([card.rows * SQUARE, card.columns * SQUARE, card.corners, card.align, card.cell])
+            .toEqual([32, 96, 4, { across: 'center', down: 'middle' }, null]);
     });
 
     it('takes an outline of 3 to 12 corners, or an ellipse, filling its box', () => {
@@ -125,22 +127,22 @@ describe('placing cards', () => {
         const first = blank();
         const second = newCard([first], makeId());
         expect(second.name).toBe('shape2');
-        expect(second.x).toBe(first.x + first.columns * SQUARE + SQUARE);
+        expect(second.x).toBe(first.x + first.columns * SQUARE + 4 * SQUARE);
         expect(second.y).toBe(first.y);
     });
 
     it('rests a card on the canvas grid, so cards brought together join edge to edge', () => {
-        expect(snapRect({ x: 245, y: 118, width: 56, height: 56 })).toEqual({ x: 252, y: 112 });
-        expect(snapRect({ x: -40, y: 13, width: 56, height: 56 })).toEqual({ x: 0, y: 0 });
+        expect(snapRect({ x: 245, y: 118, width: 56, height: 56 })).toEqual({ x: 248, y: 120 });
+        expect(snapRect({ x: -40, y: 13, width: 56, height: 56 })).toEqual({ x: 0, y: 16 });
     });
 
     it('tells a place or a size that lies over another card', () => {
         const first = blank([], 2, 2);
         const second = newCard([first], makeId());
         expect(cardsOverlap([first, second])).toBe(false);
-        expect(sizeOverlaps([first, second], first, 2, 3)).toBe(false);
-        expect(sizeOverlaps([first, second], first, 2, 4)).toBe(true);
-        second.x -= 2 * SQUARE;
+        expect(sizeOverlaps([first, second], first, 2, 6)).toBe(false);
+        expect(sizeOverlaps([first, second], first, 2, 7)).toBe(true);
+        second.x -= 5 * SQUARE;
         expect(cardsOverlap([first, second])).toBe(true);
     });
 });
@@ -223,8 +225,28 @@ describe('saving cards', () => {
         // A place comes back on the grid, and a card saved over another moves off it.
         expect(readSavedCards([
             { name: 'a', x: 30, y: 40, rows: 2, columns: 2, cell: null },
-            { name: 'b', x: 56, y: 56, rows: 2, columns: 2, cell: null }
-        ], makeId).map((c) => [c.x, c.y])).toEqual([[28, 28], [112, 28]]);
+            { name: 'b', x: 40, y: 48, rows: 2, columns: 2, cell: null }
+        ], makeId).map((c) => [c.x, c.y])).toEqual([[32, 40], [80, 40]]);
+    });
+
+    it('puts a workbook saved on the 28-pixel grid on today\'s, each edge to the nearest line', () => {
+        // Two cards that joined edge to edge, 1 × 3 and 2 × 2 old squares.
+        const old = readSavedBook({
+            sheets: [{
+                name: 'Sheet1',
+                cards: [
+                    { name: 'a', x: 28, y: 28, rows: 1, columns: 3, cell: null },
+                    { name: 'b', x: 112, y: 28, rows: 2, columns: 2, cell: null }
+                ]
+            }],
+            active: 0
+        }, makeId);
+        const rects = old.sheets[0]!.cards.map(cardRect).map((r) => [r.x, r.y, r.width, r.height]);
+        expect(rects).toEqual([[32, 32, 80, 24], [112, 32, 56, 56]]);
+        // A workbook saved at today's pitch reads back as it was.
+        const today = saveBook(old.sheets, 0);
+        expect(today.grid).toBe(8);
+        expect(saveBook(readSavedBook(JSON.parse(JSON.stringify(today)), makeId).sheets, 0)).toEqual(today);
     });
 
     it('reads a card saved as squares and cells as one card for each cell it filled', () => {
@@ -242,10 +264,11 @@ describe('saving cards', () => {
             active: 0
         }, makeId);
         expect(read.sheets[0]!.cards.map((c) => [c.name, c.x / SQUARE, c.y / SQUARE, c.rows, c.columns, c.cell?.text])).toEqual([
-            ['calc', 1, 1, 1, 1, '120'],
-            ['calc_1', 2, 1, 1, 1, '3'],
-            ['calc_2', 1, 3, 1, 3, 'calc calc_1 MUL'],
-            ['other', 11, 2, 1, 1, 'calc_2 1 ADD']
+            // Saved on the 28-pixel grid, each edge comes to the nearest 8-pixel line.
+            ['calc', 4, 4, 3, 3, '120'],
+            ['calc_1', 7, 4, 3, 4, '3'],
+            ['calc_2', 4, 11, 3, 10, 'calc calc_1 MUL'],
+            ['other', 39, 7, 4, 3, 'calc_2 1 ADD']
         ]);
     });
 
@@ -350,28 +373,28 @@ describe('a shape\'s style', () => {
 });
 
 describe('a new shape made where it is wanted', () => {
-    it('rests on the grid where it was asked for, a rectangle one square high and any other outline round', () => {
-        const rect = newCardAt([], makeId(), { x: 60, y: 30 }, 4)!;
-        expect([rect.x, rect.y, rect.columns, rect.rows, rect.corners]).toEqual([56, 28, 3, 1, 4]);
+    it('rests on the grid where it was asked for, a rectangle 32 by 96 pixels and any other outline round', () => {
+        const rect = newCardAt([], makeId(), { x: 61, y: 30 }, 4)!;
+        expect([rect.x, rect.y, rect.columns, rect.rows, rect.corners]).toEqual([64, 32, 12, 4, 4]);
         const circle = newCardAt([rect], makeId(), { x: 200, y: 0 }, 0)!;
-        expect([circle.columns, circle.rows, circle.corners, circle.name]).toEqual([3, 3, 0, 'shape2']);
+        expect([circle.columns, circle.rows, circle.corners, circle.name]).toEqual([12, 12, 0, 'shape2']);
     });
 
     it('is not made over another shape', () => {
-        const rect = newCardAt([], makeId(), { x: 56, y: 28 }, 4)!;
+        const rect = newCardAt([], makeId(), { x: 56, y: 32 }, 4)!;
         expect(newCardAt([rect], makeId(), { x: 70, y: 0 }, 6)).toBeNull();
-        expect(newCardAt([rect], makeId(), { x: 56, y: 56 }, 4)).not.toBeNull();
+        expect(newCardAt([rect], makeId(), { x: 56, y: 64 }, 4)).not.toBeNull();
         expect(newCardAt([], makeId(), { x: 0, y: 0 }, 13)).toBeNull();
     });
 });
 
 describe('a sheet\'s page', () => {
-    it('is in the silver ratio, 41 squares by 29, standing wide or high', () => {
+    it('is in the silver ratio, 140 squares by 99, standing wide or high', () => {
         const wide = pageRect('landscape');
         const high = pageRect('portrait');
-        expect([wide.width, wide.height]).toEqual([41 * SQUARE, 29 * SQUARE]);
-        expect([high.width, high.height]).toEqual([29 * SQUARE, 41 * SQUARE]);
-        expect(Math.abs(wide.width / wide.height - Math.SQRT2)).toBeLessThan(0.001);
+        expect([wide.width, wide.height]).toEqual([140 * SQUARE, 99 * SQUARE]);
+        expect([high.width, high.height]).toEqual([99 * SQUARE, 140 * SQUARE]);
+        expect(Math.abs(wide.width / wide.height - Math.SQRT2)).toBeLessThan(0.0001);
     });
 
     it('is saved with its sheet; a sheet saved without one stands as its shapes allow', () => {
@@ -379,7 +402,7 @@ describe('a sheet\'s page', () => {
         expect(book.sheets[0]!.orientation).toBe('portrait');
         expect(saveBook(book.sheets, 0).sheets[0]!.orientation).toBe('portrait');
         // A shape low down fits only a page standing high.
-        const tall = readSavedBook({ sheets: [{ name: 'B', cards: [{ name: 'low', x: 0, y: 35 * SQUARE }] }] }, makeId);
+        const tall = readSavedBook({ sheets: [{ name: 'B', cards: [{ name: 'low', x: 0, y: 120 * SQUARE }] }], grid: SQUARE }, makeId);
         expect(tall.sheets[0]!.orientation).toBe('portrait');
         expect(readSavedBook({ sheets: [{ name: 'C', orientation: 'sideways', cards: [] }] }, makeId).sheets[0]!.orientation).toBe('landscape');
         expect(newSheet([], makeId).orientation).toBe('landscape');
@@ -387,10 +410,10 @@ describe('a sheet\'s page', () => {
 
     it('holds a shape only wholly within it, and keeps an arrangement only if every shape stays on it', () => {
         const card = newCard([], makeId());
-        card.x = 38 * SQUARE;
+        card.x = 128 * SQUARE;
         expect(cardsFitPage([card], 'landscape')).toBe(true);
         expect(cardsFitPage([card], 'portrait')).toBe(false);
         expect(arrangeApart([card], () => { card.x += SQUARE; return true; }, pageRect('landscape'))).toBe('outside');
-        expect(card.x).toBe(38 * SQUARE);
+        expect(card.x).toBe(128 * SQUARE);
     });
 });

@@ -17,6 +17,7 @@ specification to each other (scripts/lib/spec-version.mjs states the rule).
 
 ## 1.0.0-beta.18
 
+- **compatible** Presentation Profile — Layout Eq is laid out as a sandplay tray: the Sheet's grid is 8 pixels (from 28), a new rectangle 32 × 96 pixels and any other outline 96 pixels each way, and the page 140 × 99 squares; a sheet saved on the 28-pixel grid comes back with each edge on the nearest 8-pixel line. The header and footer are grey (the tray's frame), and the formula bar and a shape being written in take the moving hydrangea gradient (the water), the shape's fill and line unseen while it is written in. No program's answer changes. (2026-12-10)
 - **compatible** Presentation Profile — A box that chooses shapes can be dragged from the desk beside the page as well as from the page, where the desk's right-click menu offers Undo and Redo alone; on a touch screen a long press that goes on to move draws the box, and a long press opens its menu when lifted. No program's answer changes. (2026-12-10)
 - **compatible** Presentation Profile — The selected shape's glow is paler: at its darkest, beside the shape, it is the grey of the desk around the page. No program's answer changes. (2026-12-10)
 - **compatible** Presentation Profile — The MCP button is Ajisai's, not Layout Eq's: the header shows it in the Ajisai editor alone, and the Sheet's title bar keeps Ajisai editor and Reference. No program's answer changes. (2026-12-10)

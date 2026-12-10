@@ -217,7 +217,7 @@ a {
 }
 
 
-/* ── 移ろい — header / footer ───────────────────────────────────────────────
+/* ── 移ろい — the water ────────────────────────────────────────────────────────────
  * A slow OKLCH gradient cycling through the four hydrangea hues:
  *   青紫 (blue-purple ~265) · 赤紫 (red-purple ~325)
  *   淡水色 (pale aqua ~205) · 淡緑 (pale green ~155)
@@ -301,14 +301,24 @@ a {
     50%  { --mv-l: 93%; }
 }
 
+/* The header and footer are the frame of the sandplay tray (箱庭), grey; the
+   gradient is the water at its floor, where Ajisai flows: the splash, the
+   formula bar, and a shape while it is written in. `--utsuroi` is declared
+   where it is used, so it takes that element's moving hues. */
 header,
-footer,
-.utsuroi {
-    background: linear-gradient(
+footer {
+    background: var(--color-desk);
+}
+
+.utsuroi,
+.canvas-formula-bar,
+.card.is-editing .card-cell {
+    --utsuroi: linear-gradient(
         to right in oklch,
         oklch(var(--mv-l) var(--mv-c-a) var(--mv-h-a)) 0%,
         oklch(calc(var(--mv-l) + 1%) var(--mv-c-b) var(--mv-h-b)) 100%
     );
+    background: var(--utsuroi);
     animation:
         mv-hydrangea-hues 260s ease-in-out infinite,
         mv-chroma 210s ease-in-out infinite,
@@ -2069,9 +2079,15 @@ body:not([data-page="sheet"]) .app-tagline {
         z-index: 5;
     }
 
-    /* While it is written in, the caret alone shows it: no glow. */
-    &.is-editing .card-glow {
+    /* While it is written in, the shape is the water's moving gradient
+       (see 移ろい), its own fill and line unseen until it is let go; no glow. */
+    &.is-editing .card-glow,
+    &.is-editing .card-line {
         display: none;
+    }
+
+    &.is-editing .card-cell {
+        background: var(--utsuroi) !important;
     }
 
     /* Over another card: let go here and it goes back as it was. */

@@ -1278,7 +1278,7 @@ export const createCardCanvas = (
         const before = saveBook(sheets, 0).sheets.map((each) => JSON.stringify(each));
         const target = JSON.parse(state) as unknown[];
         const changedAt = target.findIndex((each, index) => JSON.stringify(each) !== before[index]);
-        ({ sheets } = readSavedBook({ sheets: target, active: 0 }, makeId));
+        ({ sheets } = readSavedBook({ grid: SQUARE, sheets: target, active: 0 }, makeId));
         active = Math.min(changedAt === -1 ? active : changedAt, sheets.length - 1);
         selection = null;
         picked = new Set();
