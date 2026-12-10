@@ -1410,7 +1410,8 @@ export const createCardCanvas = (
         if (sheets.length < 2) return;
         const gone = sheet();
         const count = gone.cards.length;
-        if (count > 0 && !window.confirm(`Delete ${gone.name} and its ${count} shape${count === 1 ? '' : 's'}? A formula that reads them will say so.`)) return;
+        const shapes = count === 0 ? 'It has no shapes.' : `${count === 1 ? 'Its shape goes' : `Its ${count} shapes go`} with it; a formula that reads them will say so.`;
+        if (!window.confirm(`Delete ${gone.name}? ${shapes}`)) return;
         sheets.splice(active, 1);
         active = Math.min(active, sheets.length - 1);
         flipped = false;
@@ -1468,7 +1469,8 @@ export const createCardCanvas = (
     }
 
     /**
-     * The sheet's back, in the water's moving gradient: its name, named as a
+     * The sheet's back, in the water's moving gradient, which shows through
+     * the name field as through the formula bar's: its name, named as a
      * shape is and read in formulas as `Sheet1.price`; which way its page
      * stands; printing; deleting it; and turning it back over.
      */
@@ -1507,8 +1509,6 @@ export const createCardCanvas = (
             }
         });
         name.addEventListener('blur', commit);
-        // The name field moves with the water, as a shape being written in does.
-        window.requestAnimationFrame(() => followFormulaBar(name));
         const choice = (label: string, pressed: boolean, run: () => void): HTMLButtonElement => {
             const button = el('button', 'btn sheet-back-btn', label);
             button.type = 'button';
@@ -1528,12 +1528,7 @@ export const createCardCanvas = (
         print.type = 'button';
         print.addEventListener('click', () => window.print());
         actions.append(print);
-        if (sheets.length > 1) {
-            const remove = el('button', 'btn sheet-back-btn', 'Delete sheet');
-            remove.type = 'button';
-            remove.addEventListener('click', deleteSheet);
-            actions.append(remove);
-        }
+        if (sheets.length > 1) actions.append(holdToDelete());
         const over = el('button', 'btn sheet-back-btn', 'Turn back over');
         over.type = 'button';
         over.addEventListener('click', () => flip(false));
@@ -1542,6 +1537,41 @@ export const createCardCanvas = (
         panel.append(where, name, standing, actions);
         back.append(panel);
         return back;
+    }
+
+    /** How long Delete sheet must be held before it asks, in milliseconds. */
+    const HOLD_TO_DELETE = 800;
+    /**
+     * Delete sheet, which acts only when held: it fills as it is held and,
+     * once full, asks before deleting; a click alone says to hold it.
+     */
+    function holdToDelete(): HTMLButtonElement {
+        const button = el('button', 'btn sheet-back-btn sheet-back-delete', 'Delete sheet');
+        button.type = 'button';
+        button.title = 'Hold to delete this sheet';
+        button.style.setProperty('--hold', `${HOLD_TO_DELETE}ms`);
+        let timer = 0;
+        let held = false;
+        const release = (): void => {
+            window.clearTimeout(timer);
+            button.classList.remove('is-holding');
+        };
+        button.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0) return;
+            held = false;
+            button.classList.add('is-holding');
+            timer = window.setTimeout(() => {
+                held = true;
+                release();
+                deleteSheet();
+            }, HOLD_TO_DELETE);
+        });
+        for (const type of ['pointerup', 'pointerleave', 'pointercancel'] as const) button.addEventListener(type, release);
+        button.addEventListener('contextmenu', (event) => event.preventDefault());
+        button.addEventListener('click', () => {
+            if (!held) say('Hold Delete sheet to delete this sheet.');
+        });
+        return button;
     }
 
     // A double-click on the empty page turns it over; on its back, a

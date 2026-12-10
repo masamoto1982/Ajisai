@@ -313,8 +313,7 @@ footer,
 .utsuroi,
 .canvas-formula-bar,
 .card.is-editing .card-cell,
-.canvas-surface.is-back,
-.sheet-back-name {
+.canvas-surface.is-back {
     --utsuroi: linear-gradient(
         to right in oklch,
         oklch(var(--mv-l) var(--mv-c-a) var(--mv-h-a)) 0%,
@@ -1955,14 +1954,14 @@ body:not([data-page="sheet"]) .app-tagline {
     font-size: var(--text-sm);
 }
 
-/* The name is written in as a shape is: on the colour behind the formula
-   bar's name box, moving with it. */
+/* The name field is clear, as the formula bar's is: the back's gradient
+   shows through it. */
 .sheet-back-name {
     width: min(24rem, 100%);
     padding: 0.4rem 0.6rem;
     border: var(--border-main);
     border-radius: var(--radius-main);
-    background: var(--utsuroi-start);
+    background: transparent;
     color: var(--color-text);
     font-family: var(--font-stack-mono);
     font-size: var(--text-xl);
@@ -1979,6 +1978,31 @@ body:not([data-page="sheet"]) .app-tagline {
     flex-wrap: wrap;
     justify-content: center;
     gap: var(--space-xs);
+}
+
+/* Delete sheet acts only when held: it fills with red while held. */
+.sheet-back-delete {
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+
+    &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: oklch(62% 0.19 25 / 0.25);
+        transform: scaleX(0);
+        transform-origin: left;
+        pointer-events: none;
+    }
+
+    &.is-holding::before {
+        transform: scaleX(1);
+        transition: transform var(--hold, 800ms) linear;
+    }
 }
 
 .sheet-back-btn[aria-pressed="true"] {
