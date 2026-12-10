@@ -848,9 +848,14 @@ export const createCardCanvas = (
     // The right button opens its menu when it is let go, wherever the
     // platform would open its own, so a drag with it can choose shapes first:
     // over a shape, the shape's menu; over the empty canvas, the new-shape
-    // menu. A touch screen has no right button: a long press opens them.
+    // menu. A touch screen has no right button: a long press opens them
+    // when the finger is lifted, and a long press on the empty canvas that
+    // goes on to move draws a box that chooses shapes, as a drag does with a
+    // mouse.
     /** Whether the press in progress has opened its menu, so it opens once and moves nothing. */
     let pressMenuShown = false;
+    /** Whether the touch in progress has rested long enough to open a menu or draw a box. */
+    let longPressHeld = false;
     /**
      * What a touch pressed, taken when it came down: selecting a shape shows
      * the formula bar on a phone, which moves the canvas under the finger
@@ -868,19 +873,30 @@ export const createCardCanvas = (
         if (!picked.has(hit.card.id) && selection?.cardId !== hit.card.id) pick([hit.card]);
         openShapeMenu({ x, y });
     };
-    surface.addEventListener('contextmenu', (event) => {
-        event.preventDefault();
-        // A long press on a touch screen has no button to let go.
-        if ((event as PointerEvent).pointerType === 'touch' || lastPressWasTouch) openPressMenu(event.clientX, event.clientY);
-    });
-    let lastPressWasTouch = false;
-    /** How long a touch must rest to open the menu, in milliseconds. */
+    // The platform's own menu never opens over the canvas or the desk; a
+    // touch screen's long press is timed here, as not every one sends it.
+    scroller.addEventListener('contextmenu', (event) => event.preventDefault());
+    /** How long a touch must rest to open the menu or start a box, in milliseconds. */
     const LONG_PRESS = 500;
-    /** Opens the press's menu after a touch rests in place, as not every touch screen sends a context menu. */
+    /**
+     * Watches a touch for a long press: once it has rested in place, the
+     * page stops scrolling under it; over the empty canvas or the desk it
+     * starts a box that, moved, chooses shapes and, lifted in place, opens
+     * the menu; over a shape, lifted, it opens the shape menu.
+     */
     const watchLongPress = (event: PointerEvent): void => {
         const timer = window.setTimeout(() => {
             stop();
-            openPressMenu(event.clientX, event.clientY);
+            longPressHeld = true;
+            navigator.vibrate?.(10);
+            if (touchHit) {
+                follow(event, () => {}, (travelled) => {
+                    longPressHeld = false;
+                    if (!travelled) openPressMenu(event.clientX, event.clientY);
+                });
+                return;
+            }
+            startBand(event, () => openPressMenu(event.clientX, event.clientY));
         }, LONG_PRESS);
         const onMove = (moved: PointerEvent): void => {
             if (Math.hypot(moved.clientX - event.clientX, moved.clientY - event.clientY) >= MOVE_THRESHOLD * 2) stop();
@@ -895,13 +911,23 @@ export const createCardCanvas = (
         window.addEventListener('pointerup', stop);
         window.addEventListener('pointercancel', stop);
     };
+    // A touch held long enough draws its box instead of scrolling the page.
+    scroller.addEventListener('touchmove', (event) => {
+        if (longPressHeld && event.cancelable) event.preventDefault();
+    }, { passive: false });
 
-    surface.addEventListener('pointerdown', (event) => {
+    // Presses are taken over the whole desk, not the page alone, so a box
+    // can be started beside the page, as on a drawing program's pasteboard.
+    scroller.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 && event.button !== 2) return;
-        lastPressWasTouch = event.pointerType === 'touch';
+        // The desk's scroll bars scroll it.
+        const frame = scroller.getBoundingClientRect();
+        if (event.clientX - frame.left >= scroller.clientWidth || event.clientY - frame.top >= scroller.clientHeight) return;
+        const touch = event.pointerType === 'touch';
         pressMenuShown = false;
-        touchHit = lastPressWasTouch ? cellUnder(event.clientX, event.clientY) : undefined;
-        if (lastPressWasTouch) watchLongPress(event);
+        longPressHeld = false;
+        touchHit = touch ? cellUnder(event.clientX, event.clientY) : undefined;
+        if (touch) watchLongPress(event);
         // A press elsewhere finishes the edit in progress first.
         editor?.blur();
         const right = event.button === 2;
@@ -951,12 +977,12 @@ export const createCardCanvas = (
             // without moving, it selects that card alone.
             let moving: ((move: PointerEvent | null) => void) | null = null;
             follow(event, (move) => {
-                if (pressMenuShown && !moving) return;
+                if ((pressMenuShown || longPressHeld) && !moving) return;
                 moving ??= startMove(chosenCards(), card, startX, startY);
                 moving(move);
             }, (travelled) => {
                 if (moving) moving(null);
-                if (!travelled && !pressMenuShown) select({ cardId: card.id });
+                if (!travelled && !pressMenuShown && !longPressHeld) select({ cardId: card.id });
             });
             return;
         }
@@ -966,7 +992,7 @@ export const createCardCanvas = (
         let moving: ((move: PointerEvent | null) => void) | null = null;
         follow(event, (move) => {
             // A long press opened the menu: the press moves nothing after it.
-            if (pressMenuShown && !moving) return;
+            if ((pressMenuShown || longPressHeld) && !moving) return;
             moving ??= startMove([card], card, startX, startY);
             moving(move);
         }, () => moving?.(null));
@@ -1026,9 +1052,10 @@ export const createCardCanvas = (
      * A drag over the empty canvas draws a box and chooses the cards wholly
      * inside it, with either button, as a drawing program does; a click there
      * with the left button chooses nothing, and with the right opens the
-     * shape menu for the cards already chosen.
+     * menu there. A touch held long starts one too, and lifted in place it
+     * does `still` instead.
      */
-    const startBand = (event: PointerEvent): void => {
+    const startBand = (event: PointerEvent, still?: () => void): void => {
         const from = surfacePoint(event);
         const band = el('div', 'canvas-band');
         const boxTo = (to: { x: number; y: number }) => ({
@@ -1043,7 +1070,10 @@ export const createCardCanvas = (
             Object.assign(band.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` });
         }, (travelled, last) => {
             band.remove();
-            if (travelled) {
+            longPressHeld = false;
+            if (!travelled && still) {
+                still();
+            } else if (travelled) {
                 const box = boxTo(surfacePoint(last));
                 pick(sheet().cards.filter((card) => rectHolds(box, cardRect(card))));
             } else if (event.button === 2) {
@@ -1223,14 +1253,19 @@ export const createCardCanvas = (
             }
             placeNew(card);
         };
+        // Beside the page, on the desk, no shape can be made: only undo and redo.
+        const onPage = rectHolds(page(), { ...point, width: 0, height: 0 });
         showPopupMenu(at, 'New shape', [
-            ...OUTLINE_NAMES.map(([corners, name]): MenuEntry => ({ label: `New ${name.toLowerCase()}`, run: () => make(corners) })),
-            { label: 'New shape with more corners', side: CORNER_CHOICES.map((corners) => ({ label: outlineName(corners), run: () => make(corners) })) },
-            'separator',
+            ...(onPage ? newShapeEntries(make) : []),
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
         ]);
     };
+    const newShapeEntries = (make: (corners: number) => void): MenuEntry[] => [
+        ...OUTLINE_NAMES.map(([corners, name]): MenuEntry => ({ label: `New ${name.toLowerCase()}`, run: () => make(corners) })),
+        { label: 'New shape with more corners', side: CORNER_CHOICES.map((corners) => ({ label: outlineName(corners), run: () => make(corners) })) },
+        'separator'
+    ];
 
     // ── Undo and redo ────────────────────────────────────────────────────────
     /**

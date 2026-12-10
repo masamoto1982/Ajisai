@@ -17,6 +17,7 @@ specification to each other (scripts/lib/spec-version.mjs states the rule).
 
 ## 1.0.0-beta.18
 
+- **compatible** Presentation Profile — A box that chooses shapes can be dragged from the desk beside the page as well as from the page, where the desk's right-click menu offers Undo and Redo alone; on a touch screen a long press that goes on to move draws the box, and a long press opens its menu when lifted. No program's answer changes. (2026-12-10)
 - **compatible** Presentation Profile — The selected shape's glow is paler: at its darkest, beside the shape, it is the grey of the desk around the page. No program's answer changes. (2026-12-10)
 - **compatible** Presentation Profile — The MCP button is Ajisai's, not Layout Eq's: the header shows it in the Ajisai editor alone, and the Sheet's title bar keeps Ajisai editor and Reference. No program's answer changes. (2026-12-10)
 - **compatible** Presentation Profile — The selected or chosen shape's glow is the grey of the formula bar's rule, in place of the header's moving hydrangea gradient. No program's answer changes. (2026-12-10)
