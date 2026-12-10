@@ -7,7 +7,7 @@
 // and one that reads a shape in error is in error too. A text shape is its
 // text, and an empty shape is NIL.
 
-import { isGuestError, type GuestLanguage, type GuestValue } from './guest-language';
+import { isGuestError, type FormulaRead, type GuestError, type GuestLanguage, type GuestValue } from './guest-language';
 
 /** A shape as the engine reads it. */
 export interface EngineShape {
@@ -29,43 +29,170 @@ interface Plan {
 
 const NIL: GuestValue = { t: 'nil' };
 
+/** What the engine kept of a shape from the last time it worked the workbook out. */
+interface Kept {
+    /** The shape's cell, as the text that decides its value: its kind and text, or nothing. */
+    readonly cell: string;
+    readonly plan: Plan;
+    readonly result: ShapeResult;
+}
+
 /**
- * Every shape of the workbook, worked out: its value or the error that
- * stopped it, by shape id.
+ * Works a workbook out again and again as it changes, doing only the work
+ * a change reaches: a shape whose cell, or whose references, changed is
+ * worked out again, and so is each shape that reads a shape whose value
+ * changed; a shape whose value came out the same stops the change there.
+ * What the guest says a formula refers to, and which names it keeps for
+ * itself, is remembered by text until `reset`.
+ *
+ * Shapes are worked out the same either way (spec/gui-semantics.md,
+ * Sheet): a guest's answer depends only on the text and the values it is
+ * given, and on its library, which `reset` is told of.
  */
-export const evaluateShapes = (shapes: readonly EngineShape[], guest: GuestLanguage): Map<string, ShapeResult> => {
-    const byName = new Map(shapes.map((shape) => [shape.name.toUpperCase(), shape]));
-    const sheets = new Set(shapes.map((shape) => shape.sheet.toUpperCase()));
-    const plans = new Map<string, Plan>();
-    for (const shape of shapes) {
-        plans.set(shape.id, plan(shape, byName, sheets, guest));
+export class SheetEngine {
+    private readonly reads = new Map<string, FormulaRead | GuestError>();
+    private readonly reservedNames = new Map<string, boolean>();
+    private kept = new Map<string, Kept>();
+    /** How many formulas the guest was asked to work out, all told. */
+    evaluations = 0;
+
+    constructor(private readonly guest: GuestLanguage) {}
+
+    /**
+     * Forgets everything worked out: the guest's library changed, so any
+     * formula may now read, or work out, differently.
+     */
+    reset(): void {
+        this.reads.clear();
+        this.reservedNames.clear();
+        this.kept = new Map();
     }
 
-    // Kahn's order over the references: a shape runs once every shape it reads has.
-    const waiting = new Map<string, number>();
-    const readers = new Map<string, string[]>();
-    for (const shape of shapes) {
-        const sources = new Set(plans.get(shape.id)!.reads.map(([, source]) => source));
-        waiting.set(shape.id, sources.size);
-        for (const source of sources) readers.set(source, [...(readers.get(source) ?? []), shape.id]);
-    }
-    const ready = shapes.filter((shape) => waiting.get(shape.id) === 0).map((shape) => shape.id);
-    const byId = new Map(shapes.map((shape) => [shape.id, shape]));
-    const results = new Map<string, ShapeResult>();
-    while (ready.length > 0) {
-        const id = ready.shift()!;
-        results.set(id, workOut(byId.get(id)!, plans.get(id)!, byId, results, guest));
-        for (const reader of readers.get(id) ?? []) {
-            const left = waiting.get(reader)! - 1;
-            waiting.set(reader, left);
-            if (left === 0) ready.push(reader);
+    /**
+     * Every shape of the workbook, worked out: its value or the error that
+     * stopped it, by shape id, and the ids of the shapes whose result is not
+     * the one they had before. A shape whose result is unchanged keeps the
+     * very result object it had.
+     */
+    update(shapes: readonly EngineShape[]): { results: Map<string, ShapeResult>; changed: Set<string> } {
+        const guest = this.cachedGuest();
+        const byName = new Map(shapes.map((shape) => [shape.name.toUpperCase(), shape]));
+        const sheets = new Set(shapes.map((shape) => shape.sheet.toUpperCase()));
+        const byId = new Map(shapes.map((shape) => [shape.id, shape]));
+        const plans = new Map<string, Plan>();
+        /** Shapes to work out again whatever their sources do. */
+        const stale = new Set<string>();
+        for (const shape of shapes) {
+            const shapePlan = plan(shape, byName, sheets, guest);
+            plans.set(shape.id, shapePlan);
+            const before = this.kept.get(shape.id);
+            if (!before || before.cell !== cellKey(shape) || !samePlan(before.plan, shapePlan)) stale.add(shape.id);
         }
+
+        // Kahn's order over the references: a shape runs once every shape it reads has.
+        const waiting = new Map<string, number>();
+        const readers = new Map<string, string[]>();
+        for (const shape of shapes) {
+            const sources = new Set(plans.get(shape.id)!.reads.map(([, source]) => source));
+            waiting.set(shape.id, sources.size);
+            for (const source of sources) {
+                const list = readers.get(source);
+                if (list) list.push(shape.id);
+                else readers.set(source, [shape.id]);
+            }
+        }
+        const ready = shapes.filter((shape) => waiting.get(shape.id) === 0).map((shape) => shape.id);
+        const results = new Map<string, ShapeResult>();
+        const changed = new Set<string>();
+        const settle = (id: string, result: ShapeResult): void => {
+            const before = this.kept.get(id)?.result;
+            if (before && sameResult(before, result)) {
+                results.set(id, before);
+            } else {
+                results.set(id, result);
+                changed.add(id);
+            }
+        };
+        for (let next = 0; next < ready.length; next += 1) {
+            const id = ready[next]!;
+            const shapePlan = plans.get(id)!;
+            const before = this.kept.get(id)?.result;
+            const again = !before || stale.has(id) || shapePlan.reads.some(([, source]) => changed.has(source));
+            if (again) {
+                settle(id, workOut(byId.get(id)!, shapePlan, byId, results, guest));
+            } else {
+                results.set(id, before);
+            }
+            for (const reader of readers.get(id) ?? []) {
+                const left = waiting.get(reader)! - 1;
+                waiting.set(reader, left);
+                if (left === 0) ready.push(reader);
+            }
+        }
+        for (const shape of shapes) {
+            if (!results.has(shape.id)) settle(shape.id, { error: 'Circular reference' });
+        }
+
+        const kept = new Map<string, Kept>();
+        for (const shape of shapes) {
+            kept.set(shape.id, { cell: cellKey(shape), plan: plans.get(shape.id)!, result: results.get(shape.id)! });
+        }
+        this.kept = kept;
+        return { results, changed };
     }
-    for (const shape of shapes) {
-        if (!results.has(shape.id)) results.set(shape.id, { error: 'Circular reference' });
+
+    /** The guest, answering `read` and `reserved` from what it said before. */
+    private cachedGuest(): GuestLanguage {
+        const { guest, reads, reservedNames } = this;
+        const count = (): void => {
+            this.evaluations += 1;
+        };
+        return {
+            name: guest.name,
+            read: (text) => {
+                let read = reads.get(text);
+                if (read === undefined) {
+                    read = guest.read(text);
+                    reads.set(text, read);
+                }
+                return read;
+            },
+            evaluate: (text, values) => {
+                count();
+                return guest.evaluate(text, values);
+            },
+            rename: (text, from, to) => guest.rename(text, from, to),
+            reserved: (name) => {
+                const key = name.toUpperCase();
+                let reserved = reservedNames.get(key);
+                if (reserved === undefined) {
+                    reserved = guest.reserved(name);
+                    reservedNames.set(key, reserved);
+                }
+                return reserved;
+            }
+        };
     }
-    return results;
-};
+}
+
+/**
+ * Every shape of the workbook, worked out from nothing: its value or the
+ * error that stopped it, by shape id.
+ */
+export const evaluateShapes = (shapes: readonly EngineShape[], guest: GuestLanguage): Map<string, ShapeResult> =>
+    new SheetEngine(guest).update(shapes).results;
+
+const cellKey = (shape: EngineShape): string => (shape.cell ? `${shape.cell.kind}:${shape.cell.text}` : '');
+
+const samePlan = (a: Plan, b: Plan): boolean =>
+    a.problem === b.problem &&
+    a.reads.length === b.reads.length &&
+    a.reads.every(([name, source], index) => b.reads[index]![0] === name && b.reads[index]![1] === source);
+
+const sameResult = (a: ShapeResult, b: ShapeResult): boolean =>
+    a.error !== undefined || b.error !== undefined
+        ? a.error === b.error
+        : JSON.stringify(a.value) === JSON.stringify(b.value);
 
 /** What `shape` reads, and what keeps it from running if anything does. */
 const plan = (

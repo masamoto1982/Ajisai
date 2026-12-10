@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GuestLanguage, GuestValue } from './guest-language';
-import { evaluateShapes, isPlainText, type EngineShape } from './sheet-engine';
+import { evaluateShapes, isPlainText, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
 
 const WORDS = new Set(['ADD', 'MUL']);
 const words = (text: string): string[] => text.trim().split(/\s+/u).filter((word) => word !== '');
@@ -113,5 +113,99 @@ describe('telling text from a formula', () => {
         expect(isPlainText('price 2 MUL', names, toy)).toBe(false);
         expect(isPlainText('42', names, toy)).toBe(false);
         expect(isPlainText('(a note)', names, toy)).toBe(true);
+    });
+});
+
+describe('working only what a change reaches', () => {
+    const counted = (): { guest: GuestLanguage; reads: () => number } => {
+        let reads = 0;
+        return { guest: { ...toy, read: (text) => ((reads += 1), toy.read(text)) }, reads: () => reads };
+    };
+    const edit = (shapes: EngineShape[], name: string, text: string | null, kind: 'formula' | 'text' = 'formula'): EngineShape[] =>
+        shapes.map((each) => (each.name === name ? { ...each, cell: text === null ? null : { kind, text } } : each));
+    const plain = (results: Map<string, ShapeResult>): Record<string, unknown> =>
+        Object.fromEntries([...results].map(([id, result]) => [id, result.error ?? JSON.stringify(result.value)]));
+
+    it('works out again only the edited shape and those that read it', () => {
+        const { guest } = counted();
+        const engine = new SheetEngine(guest);
+        let shapes = [shape('a', '1'), shape('b', 'a 1 ADD'), shape('c', 'b 2 MUL'), shape('lone', '7')];
+        engine.update(shapes);
+        expect(engine.evaluations).toBe(4);
+        shapes = edit(shapes, 'a', '5');
+        const { results, changed } = engine.update(shapes);
+        expect(engine.evaluations).toBe(7);
+        expect(changed).toEqual(new Set([shapes[0]!.id, shapes[1]!.id, shapes[2]!.id]));
+        expect(results.get(shapes[2]!.id)?.value).toMatchObject({ n: '12' });
+    });
+
+    it('stops where a value comes out the same, keeping the very result', () => {
+        const engine = new SheetEngine(toy);
+        let shapes = [shape('a', '1'), shape('zero', 'a 0 MUL'), shape('after', 'zero 1 ADD')];
+        const first = engine.update(shapes).results;
+        shapes = edit(shapes, 'a', '9');
+        const { results, changed } = engine.update(shapes);
+        expect(engine.evaluations).toBe(5);
+        expect(changed).toEqual(new Set([shapes[0]!.id]));
+        expect(results.get(shapes[2]!.id)).toBe(first.get(shapes[2]!.id));
+    });
+
+    it('does nothing when nothing changed, and asks the language to read a text once', () => {
+        const { guest, reads } = counted();
+        const engine = new SheetEngine(guest);
+        const shapes = [shape('a', '1'), shape('b', 'a 1 ADD')];
+        engine.update(shapes);
+        const { changed } = engine.update(shapes.map((each) => ({ ...each })));
+        expect(engine.evaluations).toBe(2);
+        expect(changed.size).toBe(0);
+        expect(reads()).toBe(2);
+    });
+
+    it('works a reader out again when the name it reads comes to be a shape, or stops being one', () => {
+        const engine = new SheetEngine(toy);
+        let shapes = [shape('reader', 'x 1 ADD')];
+        expect(engine.update(shapes).results.get(shapes[0]!.id)?.error).toBe('Unknown word: x');
+        shapes = [...shapes, shape('x', '4')];
+        expect(engine.update(shapes).results.get(shapes[0]!.id)?.value).toMatchObject({ n: '5' });
+        shapes = shapes.map((each) => (each.name === 'x' ? { ...each, name: 'y' } : each));
+        expect(engine.update(shapes).results.get(shapes[0]!.id)?.error).toBe('Unknown word: x');
+    });
+
+    it('works everything out again after a reset', () => {
+        const engine = new SheetEngine(toy);
+        const shapes = [shape('a', '1'), shape('b', 'a 1 ADD')];
+        engine.update(shapes);
+        engine.reset();
+        const { changed } = engine.update(shapes);
+        expect(engine.evaluations).toBe(4);
+        expect(changed.size).toBe(2);
+    });
+
+    it('comes to what working everything out from nothing comes to, edit after edit', () => {
+        let seed = 12345;
+        const random = (n: number): number => {
+            seed = (seed * 1103515245 + 12345) % 2147483648;
+            return seed % n;
+        };
+        const names = ['p', 'q', 'r', 's', 't', 'u', 'v', 'w'];
+        let shapes = names.map((name) => shape(name, '1'));
+        const engine = new SheetEngine(toy);
+        for (let step = 0; step < 400; step += 1) {
+            const target = names[random(names.length)]!;
+            const choice = random(6);
+            const text =
+                choice === 0 ? String(random(5)) :
+                choice === 1 ? null :
+                choice === 2 ? `${names[random(names.length)]} ${names[random(names.length)]} ADD` :
+                choice === 3 ? `${names[random(names.length)]} 0 MUL` :
+                choice === 4 ? 'ADD' : `${names[random(names.length)]} 2 MUL`;
+            shapes = edit(shapes, target, text);
+            if (random(10) === 0) {
+                const index = random(shapes.length);
+                const renamed = shapes[index]!.name === names[index] ? `${names[index]}x` : names[index]!;
+                shapes = shapes.map((each, at) => (at === index ? { ...each, name: renamed } : each));
+            }
+            expect(plain(engine.update(shapes).results)).toEqual(plain(evaluateShapes(shapes, toy)));
+        }
     });
 });
