@@ -2055,8 +2055,11 @@ body:not([data-page="sheet"]) .app-tagline {
 .canvas-message {
     position: absolute;
     inset-inline: 0;
-    /* At the top of the desk: a phone's keyboard rises over its foot. */
-    top: var(--space-sm);
+    /* At the top of the desk, where a phone's keyboard never rises, as far
+       inside the page's top edge as a sheet back's Turn back over: the
+       page lies var(--space-md) down the desk, the button that again
+       below its edge. */
+    top: calc(var(--space-md) * 2);
     z-index: 1400;
     width: fit-content;
     max-width: calc(100% - 2 * var(--space-sm));
