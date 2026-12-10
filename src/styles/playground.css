@@ -318,6 +318,8 @@ footer,
         oklch(var(--mv-l) var(--mv-c-a) var(--mv-h-a)) 0%,
         oklch(calc(var(--mv-l) + 1%) var(--mv-c-b) var(--mv-h-b)) 100%
     );
+    /* The gradient's start: what shows behind the formula bar's name box. */
+    --utsuroi-start: oklch(var(--mv-l) var(--mv-c-a) var(--mv-h-a));
     background: var(--utsuroi);
     animation:
         mv-hydrangea-hues 260s ease-in-out infinite,
@@ -332,6 +334,12 @@ footer,
 body[data-page="sheet"] :is(header, footer) {
     background: var(--color-desk);
     animation: none;
+}
+
+/* Layout Eq's footer is its sheets' tab bar (see .canvas-tabs); the editor
+   keeps the page footer. */
+body[data-page="sheet"] footer {
+    display: none;
 }
 
 
@@ -1551,10 +1559,6 @@ body:not([data-page="sheet"]) .app-tagline {
    tabs at the foot in place of the footer. */
 @media (width <= 768px) {
     body[data-page="sheet"] {
-        & footer {
-            display: none;
-        }
-
         & .sheet-canvas {
             --sheet-inset: var(--space-xs);
         }
@@ -1896,13 +1900,16 @@ body:not([data-page="sheet"]) .app-tagline {
 .font-rounded { font-family: ui-rounded, "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "M PLUS Rounded 1c", sans-serif; }
 
 /* The sheets' tabs, under the canvas, as a spreadsheet's: add, list, then
-   one tab per sheet, the shown one raised. */
+   one tab per sheet, the shown one raised. They are Layout Eq's footer, in
+   the grey of its frame. */
 .canvas-tabs {
     display: flex;
     align-items: center;
     gap: var(--space-2xs);
     min-width: 0;
     padding: var(--space-2xs) var(--sheet-inset);
+    border-top: var(--border-main);
+    background: var(--color-desk);
 }
 
 .canvas-tab-list {
@@ -1932,7 +1939,8 @@ body:not([data-page="sheet"]) .app-tagline {
     }
 
     &[aria-selected="true"] {
-        background: var(--color-medium);
+        background: var(--color-white);
+        box-shadow: 0 0 0 1px var(--color-border);
         font-weight: var(--weight-bold);
     }
 }
@@ -2078,15 +2086,17 @@ body:not([data-page="sheet"]) .app-tagline {
         z-index: 5;
     }
 
-    /* While it is written in, the shape is the water's moving gradient
-       (see 移ろい), its own fill and line unseen until it is let go; no glow. */
+    /* While it is written in, the shape is the water (see 移ろい): the very
+       colour behind the formula bar's name box, moving with it (startEdit
+       sets its animations to the bar's time), its own fill and line unseen
+       until it is let go; no glow. */
     &.is-editing .card-glow,
     &.is-editing .card-line {
         display: none;
     }
 
     &.is-editing .card-cell {
-        background: var(--utsuroi) !important;
+        background: var(--utsuroi-start) !important;
     }
 
     /* Over another card: let go here and it goes back as it was. */

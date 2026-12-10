@@ -700,6 +700,24 @@ export const createCardCanvas = (
 
     let editor: HTMLInputElement | null = null;
 
+    /**
+     * Puts the moving gradient's animations on `cell` at the formula bar's
+     * time, so the shape being written in is always the colour behind the
+     * bar's name box rather than starting the cycle afresh.
+     */
+    const followFormulaBar = (cell: HTMLElement): void => {
+        if (typeof CSSAnimation === 'undefined' || typeof cell.getAnimations !== 'function') return;
+        const time = new Map<string, CSSNumberish | null>();
+        for (const animation of formulaBar.getAnimations()) {
+            if (animation instanceof CSSAnimation) time.set(animation.animationName, animation.currentTime);
+        }
+        for (const animation of cell.getAnimations()) {
+            if (!(animation instanceof CSSAnimation)) continue;
+            const at = time.get(animation.animationName);
+            if (at !== undefined && at !== null) animation.currentTime = at;
+        }
+    };
+
     const startEdit = (initial?: string): void => {
         const card = selectedCard();
         if (!card || !selection) return;
@@ -710,6 +728,7 @@ export const createCardCanvas = (
         // The text is typed where the value stands, with no frame or shade:
         // the caret alone shows the card is being written in.
         element.classList.add('is-editing');
+        followFormulaBar(cell);
         text.querySelector('.card-cell-value')?.replaceChildren();
         const input = el('input', `card-cell-editor align-${card.align.across}`);
         input.spellcheck = false;
