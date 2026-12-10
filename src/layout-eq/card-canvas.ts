@@ -235,7 +235,7 @@ export const createCardCanvas = (
     previousBtn.classList.add('canvas-turn', 'is-previous');
     nextBtn.classList.add('canvas-turn', 'is-next');
     // Under the header only the formula bar; the page is centred on the
-    // desk, and what a command says floats over the desk's foot.
+    // desk, and what a command says floats over the desk's top.
     const work = el('div', 'canvas-work');
     work.append(scroller, previousBtn, nextBtn, message);
     root.append(formulaBar, work);
@@ -1676,7 +1676,7 @@ export const createCardCanvas = (
         print.type = 'button';
         print.addEventListener('click', () => window.print());
         actions.append(print);
-        // Turn back over at the bottom-left corner, Delete sheet at the
+        // Turn back over at the top-left corner, Delete sheet at the
         // top-right, apart from the rest and from each other.
         const over = el('button', 'btn sheet-back-btn sheet-back-over', 'Turn back over');
         over.type = 'button';

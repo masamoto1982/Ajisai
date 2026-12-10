@@ -1567,12 +1567,13 @@ body:not([data-page="sheet"]) .app-tagline {
             width: 6rem;
         }
 
-        /* What the last command said, as a note over the tabs rather than
-           at the end of a row that scrolls out of sight. */
+        /* What the last command said, as a note near the top, where the
+           keyboard never rises, and below the row of a sheet back's
+           Turn back over, which it must not hide. */
         & .canvas-message {
             position: fixed;
             inset-inline: var(--space-sm);
-            bottom: 3.25rem;
+            top: 7.5rem;
         }
     }
 }
@@ -1943,8 +1944,8 @@ body:not([data-page="sheet"]) .app-tagline {
     padding: var(--space-lg);
 }
 
-/* Turn back over at the back's bottom-left corner, Delete sheet at its
-   top-right. */
+/* Turn back over at the back's top-left corner, Delete sheet at its
+   top-right: nothing at the foot, where a phone's keyboard may cover it. */
 .sheet-back-over,
 .sheet-back-delete {
     position: absolute;
@@ -1952,7 +1953,7 @@ body:not([data-page="sheet"]) .app-tagline {
 
 .sheet-back-over {
     left: var(--space-md);
-    bottom: var(--space-md);
+    top: var(--space-md);
 }
 
 .sheet-back-delete {
@@ -2054,7 +2055,8 @@ body:not([data-page="sheet"]) .app-tagline {
 .canvas-message {
     position: absolute;
     inset-inline: 0;
-    bottom: var(--space-sm);
+    /* At the top of the desk: a phone's keyboard rises over its foot. */
+    top: var(--space-sm);
     z-index: 1400;
     width: fit-content;
     max-width: calc(100% - 2 * var(--space-sm));
