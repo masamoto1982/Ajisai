@@ -301,15 +301,15 @@ a {
     50%  { --mv-l: 93%; }
 }
 
-/* The header and footer are the frame of the sandplay tray (箱庭), grey; the
-   gradient is the water at its floor, where Ajisai flows: the splash, the
-   formula bar, and a shape while it is written in. `--utsuroi` is declared
-   where it is used, so it takes that element's moving hues. */
+/* The moving gradient marks where Ajisai is. In the Ajisai editor it is the
+   header and footer; in Layout Eq, the sandplay tray (箱庭), the header and
+   footer are the tray's grey frame and the gradient is the water at its
+   floor, where Ajisai flows: the formula bar, and a shape while it is
+   written in. So the two pages, one a level below the other, are told apart
+   at a glance. `--utsuroi` is declared where it is used, so it takes that
+   element's moving hues. */
 header,
-footer {
-    background: var(--color-desk);
-}
-
+footer,
 .utsuroi,
 .canvas-formula-bar,
 .card.is-editing .card-cell {
@@ -329,14 +329,21 @@ footer {
     }
 }
 
+body[data-page="sheet"] :is(header, footer) {
+    background: var(--color-desk);
+    animation: none;
+}
 
+
+/* The title and the buttons on one line, leaving the room below to work in. */
 header {
     border-bottom: var(--border-main);
-    padding: var(--space-md) var(--space-xl);
+    padding: var(--space-sm) var(--space-xl);
     display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-xs);
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
     flex-shrink: 0;
     color: var(--color-text);
 
@@ -357,9 +364,8 @@ header {
 .app-header-top {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-md);
-    width: 100%;
+    min-width: 0;
 }
 
 .app-brand-block {
@@ -393,7 +399,7 @@ header {
 }
 
 .header-actions {
-    width: 100%;
+    flex: none;
     display: flex;
     justify-content: flex-end;
     gap: var(--space-xs);
@@ -1505,52 +1511,48 @@ body:not([data-page="sheet"]) .app-tagline {
     white-space: nowrap;
 }
 
-/* A phone's Sheet, as a spreadsheet's on a phone: a slim bar with the
-   header's buttons as icons, the tools on one row that scrolls sideways, the formula bar only
-   while a cell is selected, and the tabs at the foot in place of the footer. */
+/* A phone's header, on both pages: a slim bar with the title and the
+   buttons as icons beside it, their names in their tooltips and for
+   assistive technology. */
 @media (width <= 768px) {
-    body[data-page="sheet"] {
-        & header {
-            padding: var(--space-2xs) var(--space-sm);
+    header {
+        padding: var(--space-2xs) var(--space-sm);
 
-            & h1 {
-                font-size: 1.15rem;
-                white-space: nowrap;
-            }
-
-            /* No room for the tagline beside the name on a phone; the
-               splash still shows it. */
-            & .app-tagline {
-                display: none;
-            }
-
-            & .logo {
-                width: 28px;
-                height: 28px;
-            }
+        & h1 {
+            font-size: 1.15rem;
+            white-space: nowrap;
         }
 
-        & footer {
+        /* No room for the tagline beside the name on a phone; the
+           splash still shows it. */
+        & .app-tagline {
             display: none;
         }
 
-        /* The header's buttons as icons beside the title, their names in
-           their tooltips and for assistive technology. */
-        & header {
-            flex-direction: row;
-            align-items: center;
-            justify-content: space-between;
+        & .logo {
+            width: 28px;
+            height: 28px;
         }
+    }
 
-        & .header-actions {
-            width: auto;
-            gap: var(--space-3xs);
+    .header-actions {
+        gap: var(--space-3xs);
 
-            & .btn {
-                gap: 0;
-                padding: 0.4rem;
-                font-size: 0;
-            }
+        & .btn {
+            gap: 0;
+            padding: 0.4rem;
+            font-size: 0;
+        }
+    }
+}
+
+/* A phone's Sheet, as a spreadsheet's on a phone: the tools on one row that
+   scrolls sideways, the formula bar only while a cell is selected, and the
+   tabs at the foot in place of the footer. */
+@media (width <= 768px) {
+    body[data-page="sheet"] {
+        & footer {
+            display: none;
         }
 
         & .sheet-canvas {
