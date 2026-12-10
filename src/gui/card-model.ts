@@ -383,9 +383,9 @@ export const resizeCard = (card: Card, rows: number, columns: number): void => {
 export const isCardName = (name: string): boolean =>
     /^[^\s.:'[\]#]+$/u.test(name) && parseAddress(name) === null && !/^[0-9]/.test(name);
 
-/** The first `shape1`, `shape2`, ... that no card is named (names ignore case). */
-export const freshCardName = (cards: readonly Card[], stem = 'shape'): string => {
-    const taken = new Set(cards.map((card) => card.name.toUpperCase()));
+/** The first `shape1`, `shape2`, ... that no card, nor any of `reserved` (the sheets' names), is named (names ignore case). */
+export const freshCardName = (cards: readonly Card[], stem = 'shape', reserved: readonly string[] = []): string => {
+    const taken = new Set([...cards.map((card) => card.name), ...reserved].map((name) => name.toUpperCase()));
     for (let n = 1; ; n += 1) {
         const name = `${stem}${n}`;
         if (!taken.has(name.toUpperCase())) return name;
@@ -435,14 +435,28 @@ export const renameReferences = (text: string, from: string, to: string): string
     });
 };
 
-export const renameCard = (cards: Card[], card: Card, name: string): boolean => {
+/**
+ * Renames `card` among `cards` (every card of the workbook), refusing a
+ * name another card or a sheet (`sheetNames`) has, and rewrites each
+ * reference to it: `name`, `name.A1`, and `Sheet.name` for a sheet's name.
+ */
+export const renameCard = (cards: Card[], card: Card, name: string, sheetNames: readonly string[] = []): boolean => {
     if (!isCardName(name)) return false;
     if (cards.some((other) => other !== card && other.name.toUpperCase() === name.toUpperCase())) return false;
+    if (sheetNames.some((sheet) => sheet.toUpperCase() === name.toUpperCase())) return false;
     const from = card.name;
     card.name = name;
+    const sheetsUpper = new Set(sheetNames.map((sheet) => sheet.toUpperCase()));
+    const fromUpper = from.toUpperCase();
     for (const each of cards) {
         if (!each.cell) continue;
-        const text = renameReferences(each.cell.text, from, name);
+        let text = renameReferences(each.cell.text, from, name);
+        text = mapWords(text, (word) => {
+            const dot = word.indexOf('.');
+            if (dot <= 0) return word;
+            const head = word.slice(0, dot);
+            return sheetsUpper.has(head.toUpperCase()) && word.slice(dot + 1).toUpperCase() === fromUpper ? `${head}.${name}` : word;
+        });
         if (text !== each.cell.text) each.cell = { ...each.cell, text };
     }
     return true;
@@ -592,9 +606,9 @@ export const freshCardPlace = (cards: readonly Card[]): { x: number; y: number }
  * A new card, placed among `cards` (the cards of its sheet) and named apart
  * from `named` (every card of the workbook, which `cards` are by default).
  */
-export const newCard = (cards: readonly Card[], id: string, named: readonly Card[] = cards): Card => ({
+export const newCard = (cards: readonly Card[], id: string, named: readonly Card[] = cards, reserved: readonly string[] = []): Card => ({
     id,
-    name: freshCardName(named),
+    name: freshCardName(named, 'shape', reserved),
     ...freshCardPlace(cards),
     ...DEFAULT_CARD,
     align: DEFAULT_ALIGN,
@@ -615,13 +629,14 @@ export const newCardAt = (
     id: string,
     at: { readonly x: number; readonly y: number },
     corners: number,
-    named: readonly Card[] = cards
+    named: readonly Card[] = cards,
+    reserved: readonly string[] = []
 ): Card | null => {
     if (!isCorners(corners)) return null;
     const rows = corners === 4 ? DEFAULT_CARD.rows : DEFAULT_CARD.columns;
     const card: Card = {
         id,
-        name: freshCardName(named),
+        name: freshCardName(named, 'shape', reserved),
         x: snapToGrid(at.x),
         y: snapToGrid(at.y),
         rows,
@@ -850,15 +865,43 @@ export const isOrientation = (value: unknown): value is Orientation => value ===
 
 export const MAX_SHEET_NAME = 40;
 
-/** Whether `name` can name a sheet: some text, at most 40 characters, with no line break or space at either end. */
-export const isSheetName = (name: string): boolean =>
-    name.length > 0 && name.length <= MAX_SHEET_NAME && name.trim() === name && !/\p{Cc}/u.test(name);
+/**
+ * Whether `name` can name a sheet: a sheet's name is read in a formula as a
+ * shape's is (`Sheet1.price`), so it is shaped as a shape's name is (one
+ * word, no dot or colon, not shaped like an address), at most 40 characters.
+ */
+export const isSheetName = (name: string): boolean => name.length <= MAX_SHEET_NAME && isCardName(name);
 
-/** Whether `sheet` (or a new sheet, for `null`) may take `name`: no other sheet has it, ignoring case. */
-export const sheetNameFree = (sheets: readonly Sheet[], sheet: Sheet | null, name: string): boolean =>
-    !sheets.some((other) => other !== sheet && other.name.toUpperCase() === name.toUpperCase());
+/**
+ * Whether `sheet` (or a new sheet, for `null`) may take `name`: no other
+ * sheet, and no shape anywhere in the workbook, has it, ignoring case.
+ */
+export const sheetNameFree = (sheets: readonly Sheet[], sheet: Sheet | null, name: string): boolean => {
+    const upper = name.toUpperCase();
+    return !sheets.some((other) => other !== sheet && other.name.toUpperCase() === upper)
+        && !sheets.some((each) => each.cards.some((card) => card.name.toUpperCase() === upper));
+};
 
-/** The first `Sheet1`, `Sheet2`, ... that no sheet is named. */
+/** The sheets' names, which no shape may take. */
+export const sheetNames = (sheets: readonly Sheet[]): string[] => sheets.map((sheet) => sheet.name);
+
+/**
+ * Renames `sheet` to `name` if it can take it, rewriting each reference
+ * through it (`Old.price` becomes `New.price`) in every shape's formula.
+ */
+export const renameSheet = (sheets: readonly Sheet[], sheet: Sheet, name: string): boolean => {
+    if (!isSheetName(name) || !sheetNameFree(sheets, sheet, name)) return false;
+    const from = sheet.name;
+    sheet.name = name;
+    for (const card of bookCards(sheets)) {
+        if (!card.cell) continue;
+        const text = renameReferences(card.cell.text, from, name);
+        if (text !== card.cell.text) card.cell = { ...card.cell, text };
+    }
+    return true;
+};
+
+/** The first `Sheet1`, `Sheet2`, ... that no sheet or shape is named. */
 export const freshSheetName = (sheets: readonly Sheet[]): string => {
     for (let n = 1; ; n += 1) {
         const name = `Sheet${n}`;
@@ -874,7 +917,7 @@ export const newSheet = (sheets: readonly Sheet[], makeId: () => string): Sheet 
     id: makeId(),
     name: freshSheetName(sheets),
     orientation: 'landscape',
-    cards: [newCard([], makeId(), bookCards(sheets))]
+    cards: [newCard([], makeId(), bookCards(sheets), [...sheetNames(sheets), freshSheetName(sheets)])]
 });
 
 /** The workbook as the session saves it: its sheets in tab order, and the one shown. */
@@ -907,6 +950,23 @@ const standing = (saved: unknown, cards: readonly Card[]): Orientation => {
     return !cardsFitPage(cards, 'landscape') && cardsFitPage(cards, 'portrait') ? 'portrait' : 'landscape';
 };
 
+/** A sheet name made from `name`: spaces and characters a name cannot hold become `_`. */
+const sheetNameFrom = (name: string): string =>
+    name.trim().replace(/[\s.:'[\]#]+/gu, '_').slice(0, MAX_SHEET_NAME);
+
+/**
+ * Gives every sheet a name it can keep: one shaped as a shape's name, that
+ * no sheet before it nor any shape has; otherwise the first free `SheetN`.
+ */
+const mendSheetNames = (sheets: Sheet[]): void => {
+    sheets.forEach((sheet, index) => {
+        // The sheets after this one are not yet named; their shapes are.
+        const pool = [...sheets.slice(0, index + 1), ...sheets.slice(index + 1).map((each) => ({ ...each, name: '' }))];
+        const name = sheetNameFrom(sheet.name);
+        sheet.name = isSheetName(name) && sheetNameFree(pool, sheet, name) ? name : freshSheetName(pool);
+    });
+};
+
 export const readSavedBook = (value: unknown, makeId: () => string): { sheets: Sheet[]; active: number } => {
     const sheets: Sheet[] = [];
     const moved = new Map<string, string>();
@@ -914,16 +974,20 @@ export const readSavedBook = (value: unknown, makeId: () => string): { sheets: S
     if (Array.isArray(value)) {
         const cards = readSavedCards(value, makeId, [], moved, OLD_SQUARE);
         sheets.push({ id: makeId(), name: 'Sheet1', orientation: standing(undefined, cards), cards });
+        mendSheetNames(sheets);
     } else if (value !== null && typeof value === 'object') {
         const saved = value as Record<string, unknown>;
         const pitch = saved.grid === SQUARE ? SQUARE : OLD_SQUARE;
         for (const item of Array.isArray(saved.sheets) ? saved.sheets as unknown[] : []) {
             if (item === null || typeof item !== 'object') continue;
-            const name = (item as Record<string, unknown>).name;
-            if (typeof name !== 'string' || !isSheetName(name) || !sheetNameFree(sheets, null, name)) continue;
+            const saved = (item as Record<string, unknown>).name;
+            if (typeof saved !== 'string') continue;
             const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, bookCards(sheets), moved, pitch);
-            sheets.push({ id: makeId(), name, orientation: standing((item as Record<string, unknown>).orientation, cards), cards });
+            // A name saved before sheet names were shaped as shapes' are
+            // keeps what it can (`My data` becomes `My_data`).
+            sheets.push({ id: makeId(), name: saved, orientation: standing((item as Record<string, unknown>).orientation, cards), cards });
         }
+        mendSheetNames(sheets);
         if (typeof saved.active === 'number' && Number.isInteger(saved.active)) active = saved.active;
     }
     rewriteMoved(bookCards(sheets), moved);
@@ -936,14 +1000,24 @@ export const readSavedBook = (value: unknown, makeId: () => string): { sheets: S
  * word that names a card written as that card's `A1`, as the interpreter
  * reads a reference.
  */
-export const toBook = (cards: readonly Card[]): string => {
+export const toBook = (cards: readonly Card[], sheets: readonly Sheet[] = []): string => {
     const names = new Set(cards.map((card) => card.name.toUpperCase()));
+    // `Sheet.shape`: a shape named through the sheet it stands on.
+    const through = new Map<string, string>();
+    for (const sheet of sheets) {
+        for (const card of sheet.cards) through.set(`${sheet.name}.${card.name}`.toUpperCase(), card.name);
+    }
+    const reference = (word: string): string => {
+        if (names.has(word.toUpperCase())) return `${word}.A1`;
+        const named = through.get(word.toUpperCase());
+        return named === undefined ? word : `${named}.A1`;
+    };
     return JSON.stringify(cards.map((card) => ({
         name: card.name,
         rows: card.rows,
         columns: card.columns,
         cells: card.cell
-            ? [{ address: 'A1', text: mapWords(card.cell.text, (word) => (names.has(word.toUpperCase()) ? `${word}.A1` : word)) }]
+            ? [{ address: 'A1', text: mapWords(card.cell.text, reference) }]
             : []
     })));
 };

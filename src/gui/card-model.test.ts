@@ -33,6 +33,8 @@ import {
     renameReferences,
     resizeCard,
     saveBook,
+    renameSheet,
+    sheetNames,
     cardRect,
     saveCards,
     setCardText,
@@ -295,10 +297,35 @@ describe('sheets', () => {
         // and placed among its own sheet's only.
         const third = newCard(second.cards, makeId(), bookCards([first, second]));
         expect(third.name).toBe('shape3');
-        for (const name of ['Sheet1', '売上', 'Q1 2026']) expect(isSheetName(name)).toBe(true);
-        for (const name of ['', ' a', 'a ', 'x'.repeat(41), 'a\nb']) expect(isSheetName(name)).toBe(false);
+        // A sheet's name is shaped as a shape's is, and shares its names.
+        for (const name of ['Sheet1', '売上', 'Q1_2026']) expect(isSheetName(name)).toBe(true);
+        for (const name of ['', ' a', 'Q1 2026', 'x'.repeat(41), 'a\nb', 'a.b', 'B3', '1st']) expect(isSheetName(name)).toBe(false);
         expect(sheetNameFree([first, second], first, 'sheet2')).toBe(false);
         expect(sheetNameFree([first, second], first, 'Sheet1')).toBe(true);
+        expect(sheetNameFree([first, second], first, 'SHAPE2')).toBe(false);
+        expect(newCard(second.cards, makeId(), bookCards([first, second]), ['shape3']).name).toBe('shape4');
+    });
+
+    it('reads a shape through its sheet, and renames both kinds of reference', () => {
+        const first = newSheet([], makeId);
+        const second = newSheet([first], makeId);
+        const price = first.cards[0]!;
+        setCardText(price, '120');
+        const total = second.cards[0]!;
+        setCardText(total, 'Sheet1.shape1 3 MUL shape1');
+        expect(JSON.parse(toBook(bookCards([first, second]), [first, second]))[1].cells[0].text).toBe('shape1.A1 3 MUL shape1.A1');
+        // Through the wrong sheet a name is not a reference.
+        setCardText(total, 'Sheet2.shape1');
+        expect(JSON.parse(toBook(bookCards([first, second]), [first, second]))[1].cells[0].text).toBe('Sheet2.shape1');
+        setCardText(total, 'Sheet1.shape1 shape1');
+        // A shape may not take a sheet's name; renamed, it is renamed through its sheet too.
+        expect(renameCard(bookCards([first, second]), price, 'sheet2', sheetNames([first, second]))).toBe(false);
+        expect(renameCard(bookCards([first, second]), price, 'price', sheetNames([first, second]))).toBe(true);
+        expect(total.cell?.text).toBe('Sheet1.price price');
+        // A sheet may not take a shape's name; renamed, its references follow.
+        expect(renameSheet([first, second], first, 'PRICE')).toBe(false);
+        expect(renameSheet([first, second], first, 'Data')).toBe(true);
+        expect(total.cell?.text).toBe('Data.price price');
     });
 
     it('saves a workbook and reads it back, and reads old saves as one sheet', () => {
@@ -313,17 +340,22 @@ describe('sheets', () => {
         // Before sheets, a session saved a bare list of cards.
         const old = readSavedBook([{ name: 'calc', rows: 2, columns: 2, cell: null }], makeId);
         expect(old.sheets.map((sheet) => [sheet.name, sheet.cards.map((card) => card.name)])).toEqual([['Sheet1', ['calc']]]);
-        // A duplicate sheet name, and a card name another sheet already has, are dropped.
+        // A duplicate sheet name, or one a shape has, becomes a free one, and
+        // a name saved with spaces keeps what it can; a card name another
+        // sheet already has is dropped.
         const messy = readSavedBook({
             sheets: [
                 { name: 'A', cards: [{ name: 'x' }] },
                 { name: 'a', cards: [{ name: 'y' }] },
-                { name: 'B', cards: [{ name: 'X' }, { name: 'z' }] }
+                { name: 'B', cards: [{ name: 'X' }, { name: 'z' }] },
+                { name: 'My data', cards: [] },
+                { name: 'z', cards: [] }
             ],
             active: 7
         }, makeId);
-        expect(messy.sheets.map((sheet) => [sheet.name, sheet.cards.map((card) => card.name)])).toEqual([['A', ['x']], ['B', ['z']]]);
-        expect(messy.active).toBe(1);
+        expect(messy.sheets.map((sheet) => [sheet.name, sheet.cards.map((card) => card.name)]))
+            .toEqual([['A', ['x']], ['Sheet1', ['y']], ['B', ['z']], ['My_data', []], ['Sheet2', []]]);
+        expect(messy.active).toBe(4);
         for (const value of [null, {}, 'x', { sheets: [] }]) {
             const fresh = readSavedBook(value, makeId);
             expect(fresh.sheets.map((sheet) => [sheet.name, sheet.cards.length])).toEqual([['Sheet1', 1]]);
