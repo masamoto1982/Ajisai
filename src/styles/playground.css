@@ -1722,6 +1722,10 @@ body:not([data-page="sheet"]) .app-tagline {
     padding: var(--space-xs) var(--sheet-inset);
 }
 
+.sheet-canvas.shows-back .canvas-formula-bar {
+    display: none;
+}
+
 .canvas-fx {
     flex: none;
     padding-inline: 0.35rem;

@@ -395,9 +395,9 @@ export const createCardCanvas = (
     };
 
     const draw = (): void => {
-        // The bar shows on a phone while the back does, so the back is sized
-        // to the desk left under it.
-        if (flipped) paintFormulaBar();
+        // The formula bar works on shapes, so it has no work, and is not
+        // shown, while a sheet's back is; the back fits the desk left.
+        root.classList.toggle('shows-back', flipped);
         sizeSurface();
         paintTurns();
         if (flipped) {
@@ -611,35 +611,7 @@ export const createCardCanvas = (
         ];
     };
 
-    /**
-     * Renames the shown sheet to `typed`, as its back's name field and, while
-     * the back shows, the formula bar's name box both do.
-     */
-    const commitSheetName = (typed: string): boolean => {
-        const shown = sheet();
-        if (typed === shown.name) return true;
-        if (!renameSheet(sheets, shown, typed)) {
-            say(`'${typed}' cannot name a sheet: use one word with no dot or colon, not shaped like an address, that no sheet or shape has.`);
-            return false;
-        }
-        say('');
-        changed();
-        return true;
-    };
-    const syncSheetName = (): void => {
-        const name = sheet().name;
-        const field = surface.querySelector<HTMLInputElement>('.sheet-back-name');
-        if (field && document.activeElement !== field) field.value = name;
-        if (document.activeElement !== nameBox) nameBox.value = name;
-    };
-
     const commitName = (): void => {
-        if (flipped) {
-            commitSheetName(nameBox.value.trim());
-            nameBox.value = sheet().name;
-            syncSheetName();
-            return;
-        }
         const card = selection ? selectedCard() : undefined;
         if (!card) return;
         const name = nameBox.value.trim();
@@ -662,7 +634,7 @@ export const createCardCanvas = (
             scroller.focus({ preventScroll: true });
         } else if (event.key === 'Escape') {
             event.preventDefault();
-            nameBox.value = flipped ? sheet().name : selectedCard()?.name ?? '';
+            nameBox.value = selectedCard()?.name ?? '';
             scroller.focus({ preventScroll: true });
         }
     });
@@ -688,23 +660,6 @@ export const createCardCanvas = (
 
     // ── The formula bar ──────────────────────────────────────────────────────
     const paintFormulaBar = (): void => {
-        // On a sheet's back the bar is the sheet's: its name box names the
-        // sheet, as it names a shape, and a sheet has no formula of its own.
-        nameBox.setAttribute('aria-label', flipped ? 'Sheet name' : 'Shape name');
-        nameBox.title = flipped
-            ? 'The sheet\'s name, read in formulas as a shape\'s is (Sheet1.price): type a new one and press Enter to rename it'
-            : 'The selected shape\'s name: type a new one and press Enter to rename it';
-        formula.placeholder = flipped
-            ? 'A sheet holds shapes; it has no formula of its own'
-            : 'Select a shape, then type a value or a formula';
-        if (flipped) {
-            root.classList.add('has-selection');
-            nameBox.disabled = false;
-            if (document.activeElement !== nameBox) nameBox.value = sheet().name;
-            formula.value = '';
-            formula.disabled = true;
-            return;
-        }
         const card = selection ? selectedCard() : undefined;
         // A phone shows the formula bar only while there is a card to edit.
         root.classList.toggle('has-selection', Boolean(card));
@@ -1542,9 +1497,15 @@ export const createCardCanvas = (
         name.setAttribute('aria-label', 'Sheet name');
         name.title = 'The sheet\'s name, read in formulas as a shape\'s is (Sheet1.price): type a new one and press Enter';
         const commit = (): void => {
-            commitSheetName(name.value.trim());
-            name.value = shown.name;
-            syncSheetName();
+            const typed = name.value.trim();
+            if (typed === shown.name) return;
+            if (renameSheet(sheets, shown, typed)) {
+                say('');
+                changed();
+            } else {
+                say(`'${typed}' cannot name a sheet: use one word with no dot or colon, not shaped like an address, that no sheet or shape has.`);
+                name.value = shown.name;
+            }
         };
         name.addEventListener('keydown', (event) => {
             event.stopPropagation();
