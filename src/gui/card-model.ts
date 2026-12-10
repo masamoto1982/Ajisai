@@ -59,12 +59,14 @@ export interface Card {
     cell: CardCell | null;
 }
 
-/** One square's side, in pixels: the grid's pitch. */
-export const SQUARE = 28;
+/** One square's side, in pixels: the grid's pitch, fine as grid paper's. */
+export const SQUARE = 8;
+/** The pitch sheets were saved at before the grid was 8 pixels; a saved book without `grid` is at it. */
+export const OLD_SQUARE = 28;
 export const MAX_COLUMNS = 26 * 27;
 export const MAX_ROWS = 9999;
-/** A new card's shape: one cell three squares wide, as a spreadsheet's cell is wider than it is high. */
-export const DEFAULT_CARD = { rows: 1, columns: 3, corners: 4 } as const;
+/** A new card's shape: 32 by 96 pixels, as a spreadsheet's cell is wider than it is high. */
+export const DEFAULT_CARD = { rows: 4, columns: 12, corners: 4 } as const;
 
 /** The outlines a card may take: a polygon of 3 to 12 corners, or 0, an ellipse. */
 export const CORNER_CHOICES: readonly number[] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0];
@@ -575,12 +577,15 @@ export const arrangeApart = (
     return outcome;
 };
 
+/** The room a new card is given from the page's corner and from its neighbour: 32 pixels. */
+export const CARD_MARGIN = 4 * SQUARE;
+
 /** Where a new card goes: right of every card, level with the highest. */
 export const freshCardPlace = (cards: readonly Card[]): { x: number; y: number } => {
-    if (cards.length === 0) return { x: SQUARE, y: SQUARE };
+    if (cards.length === 0) return { x: CARD_MARGIN, y: CARD_MARGIN };
     const right = Math.max(...cards.map((card) => card.x + card.columns * SQUARE));
     const top = Math.min(...cards.map((card) => card.y));
-    return { x: right + SQUARE, y: top };
+    return { x: right + CARD_MARGIN, y: top };
 };
 
 /**
@@ -600,8 +605,8 @@ export const newCard = (cards: readonly Card[], id: string, named: readonly Card
 /**
  * A new shape of `corners` corners made where the author asked for it, its
  * top-left on the grid point nearest `at` (a point on the canvas): a
- * rectangle one square high and three wide, as a spreadsheet's cell is,
- * and any other outline three squares each way, so a circle is round. It
+ * rectangle 32 pixels high and 96 wide, as a spreadsheet's cell is, and any
+ * other outline 96 pixels each way, so a circle is round. It
  * is named apart from `named`, and none is made where it would lie over one
  * of `cards`.
  */
@@ -613,7 +618,7 @@ export const newCardAt = (
     named: readonly Card[] = cards
 ): Card | null => {
     if (!isCorners(corners)) return null;
-    const rows = corners === 4 ? DEFAULT_CARD.rows : 3;
+    const rows = corners === 4 ? DEFAULT_CARD.rows : DEFAULT_CARD.columns;
     const card: Card = {
         id,
         name: freshCardName(named),
@@ -723,13 +728,15 @@ export const readSavedCards = (
     value: unknown,
     makeId: () => string,
     taken: readonly Card[] = [],
-    moved: Map<string, string> = new Map()
+    moved: Map<string, string> = new Map(),
+    pitch: number = SQUARE
 ): Card[] => {
     if (!Array.isArray(value)) return [];
     const cards: Card[] = [];
     const nameFree = (name: string): boolean =>
         ![...cards, ...taken].some((card) => card.name.toUpperCase() === name.toUpperCase());
     const place = (card: Card): void => {
+        regrid(card, pitch);
         // A card saved over another goes where a new card would.
         if (cards.some((other) => rectsOverlap(cardRect(card), cardRect(other)))) Object.assign(card, freshCardPlace(cards));
         cards.push(card);
@@ -739,8 +746,8 @@ export const readSavedCards = (
         const saved = item as Record<string, unknown>;
         const name = typeof saved.name === 'string' ? saved.name : '';
         if (!isCardName(name) || !nameFree(name)) continue;
-        const x = snapToGrid(finite(saved.x, 0));
-        const y = snapToGrid(finite(saved.y, 0));
+        const x = pitch === SQUARE ? snapToGrid(finite(saved.x, 0)) : Math.max(0, finite(saved.x, 0));
+        const y = pitch === SQUARE ? snapToGrid(finite(saved.y, 0)) : Math.max(0, finite(saved.y, 0));
         const corners = isCorners(saved.corners) ? saved.corners : DEFAULT_CARD.corners;
         const align = isAlign(saved.align) ? { across: saved.align.across, down: saved.align.down } : DEFAULT_ALIGN;
         const style = readStyle(saved.style);
@@ -762,8 +769,8 @@ export const readSavedCards = (
             place({
                 id: makeId(),
                 name: own,
-                x: x + area.column * SQUARE,
-                y: y + area.row * SQUARE,
+                x: x + area.column * pitch,
+                y: y + area.row * pitch,
                 rows: area.rows,
                 columns: area.columns,
                 corners: DEFAULT_CARD.corners,
@@ -774,6 +781,23 @@ export const readSavedCards = (
         });
     }
     return cards;
+};
+
+/**
+ * Puts a card read with its size counted in squares of `pitch` pixels on
+ * today's grid: each edge to the nearest grid line, so cards that joined
+ * still join and none comes to lie over another, and at least one square
+ * each way.
+ */
+const regrid = (card: Card, pitch: number): void => {
+    if (pitch === SQUARE) return;
+    const left = snapToGrid(card.x);
+    const top = snapToGrid(card.y);
+    const right = snapToGrid(card.x + card.columns * pitch);
+    const bottom = snapToGrid(card.y + card.rows * pitch);
+    card.x = left;
+    card.y = top;
+    resizeCard(card, Math.max(1, (bottom - top) / SQUARE), Math.max(1, (right - left) / SQUARE));
 };
 
 /** `cards`' formulas with each old `name.B3` in `moved` written as the card it became. */
@@ -805,12 +829,12 @@ export interface Sheet {
 
 /**
  * A sheet's Canvas is a page in the silver ratio, 1 : √2, the ratio of every
- * A and B paper size, so it prints whole on any of them: 41 squares by 29
- * (41/29 is √2 to within 0.03%), standing wide or high.
+ * A and B paper size, so it prints whole on any of them: 140 squares by 99
+ * (140/99 is √2 to within 0.004%), standing wide or high.
  */
 export type Orientation = 'landscape' | 'portrait';
-export const PAGE_LONG = 41;
-export const PAGE_SHORT = 29;
+export const PAGE_LONG = 140;
+export const PAGE_SHORT = 99;
 
 /** A sheet's page, in pixels, its top-left at the canvas's. */
 export const pageRect = (orientation: Orientation): Rect => {
@@ -855,11 +879,14 @@ export const newSheet = (sheets: readonly Sheet[], makeId: () => string): Sheet 
 
 /** The workbook as the session saves it: its sheets in tab order, and the one shown. */
 export interface SavedBook {
+    /** The grid's pitch the cards' sizes are counted in, in pixels. */
+    readonly grid: number;
     readonly sheets: readonly { readonly name: string; readonly orientation: Orientation; readonly cards: readonly SavedCard[] }[];
     readonly active: number;
 }
 
 export const saveBook = (sheets: readonly Sheet[], active: number): SavedBook => ({
+    grid: SQUARE,
     sheets: sheets.map((sheet) => ({ name: sheet.name, orientation: sheet.orientation, cards: saveCards(sheet.cards) })),
     active
 });
@@ -870,6 +897,8 @@ export const saveBook = (sheets: readonly Sheet[], active: number): SavedBook =>
  * apart from every card before them. A bare list of cards, as sessions saved
  * before there were sheets, is one sheet. A sheet saved before pages had
  * a way to stand stands wide, or high where only that holds all its cards.
+ * A workbook saved before the grid was 8 pixels (with no `grid`) has its
+ * cards put on today's grid, each edge to the nearest line.
  * A workbook with no sheet left starts with one, holding one blank card.
  */
 /** A saved sheet's way to stand, or, saved without one, the one that holds its cards (wide if both or neither do). */
@@ -883,15 +912,16 @@ export const readSavedBook = (value: unknown, makeId: () => string): { sheets: S
     const moved = new Map<string, string>();
     let active = 0;
     if (Array.isArray(value)) {
-        const cards = readSavedCards(value, makeId, [], moved);
+        const cards = readSavedCards(value, makeId, [], moved, OLD_SQUARE);
         sheets.push({ id: makeId(), name: 'Sheet1', orientation: standing(undefined, cards), cards });
     } else if (value !== null && typeof value === 'object') {
         const saved = value as Record<string, unknown>;
+        const pitch = saved.grid === SQUARE ? SQUARE : OLD_SQUARE;
         for (const item of Array.isArray(saved.sheets) ? saved.sheets as unknown[] : []) {
             if (item === null || typeof item !== 'object') continue;
             const name = (item as Record<string, unknown>).name;
             if (typeof name !== 'string' || !isSheetName(name) || !sheetNameFree(sheets, null, name)) continue;
-            const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, bookCards(sheets), moved);
+            const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, bookCards(sheets), moved, pitch);
             sheets.push({ id: makeId(), name, orientation: standing((item as Record<string, unknown>).orientation, cards), cards });
         }
         if (typeof saved.active === 'number' && Number.isInteger(saved.active)) active = saved.active;
