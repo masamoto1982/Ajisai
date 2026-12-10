@@ -1,0 +1,217 @@
+//! Ajisai as Layout Eq's guest language: reading, evaluating and renaming
+//! formulas, and the values that cross.
+
+use std::collections::HashMap;
+
+use crate::agent::block_on;
+use crate::interpreter::guest::{rename_in_formula, FormulaRead};
+use crate::interpreter::guest_value::{from_guest, references_from, result_of, to_guest};
+use crate::interpreter::Interpreter;
+use crate::types::Value;
+use serde_json::json;
+
+fn session(source: &str) -> Interpreter {
+    let mut interp = Interpreter::new();
+    block_on(interp.execute(source)).unwrap();
+    interp
+}
+
+fn evaluate(interp: &Interpreter, text: &str, values: &[(&str, Value)]) -> Result<Value, String> {
+    let references: HashMap<String, Value> = values
+        .iter()
+        .map(|(name, value)| (name.to_uppercase(), value.clone()))
+        .collect();
+    let mut scratch = interp.scratch();
+    Interpreter::evaluate_formula(&mut scratch, text, &references).map(|(value, _)| value)
+}
+
+#[test]
+fn a_formula_refers_to_the_names_no_word_defines() {
+    let interp = session("[ 2 MUL ] 'DOUBLE' DEF");
+    assert_eq!(
+        interp.read_formula("price qty MUL DOUBLE Price").unwrap(),
+        FormulaRead {
+            names: vec!["price".to_string(), "qty".to_string()],
+            plain: false,
+        }
+    );
+    assert_eq!(
+        interp.read_formula("Sheet1.price 2 MUL").unwrap().names,
+        vec!["Sheet1.price".to_string()]
+    );
+}
+
+#[test]
+fn words_that_name_nothing_are_plain() {
+    let interp = Interpreter::new();
+    assert!(interp.read_formula("Unit price").unwrap().plain);
+    assert!(interp.read_formula("合計").unwrap().plain);
+    assert!(!interp.read_formula("price 2 MUL").unwrap().plain);
+    assert!(!interp.read_formula("'tea'").unwrap().plain);
+    assert!(!interp.read_formula("").unwrap().plain);
+}
+
+#[test]
+fn a_reference_is_its_value_wherever_it_is_written() {
+    let interp = Interpreter::new();
+    let values = [("price", Value::from_int(120)), ("qty", Value::from_int(3))];
+    assert_eq!(
+        evaluate(&interp, "price qty MUL", &values).unwrap(),
+        Value::from_int(360)
+    );
+    assert_eq!(
+        evaluate(&interp, "[ price qty ]", &values).unwrap(),
+        Value::from_vector(vec![Value::from_int(120), Value::from_int(3)])
+    );
+    assert_eq!(
+        evaluate(&interp, "[ 1 2 ] [ PRICE ADD ] MAP", &values).unwrap(),
+        Value::from_vector(vec![Value::from_int(121), Value::from_int(122)])
+    );
+}
+
+#[test]
+fn a_formula_calls_the_sessions_words_and_leaves_the_session_alone() {
+    let mut interp = session("[ 3 MUL ] 'TRIPLE' DEF 7");
+    let usage = interp.resource_usage();
+    assert_eq!(
+        evaluate(&interp, "5 TRIPLE", &[]).unwrap(),
+        Value::from_int(15)
+    );
+    assert_eq!(interp.get_stack().len(), 1);
+    assert_eq!(interp.resource_usage(), usage);
+    block_on(interp.execute("DROP")).ok();
+}
+
+#[test]
+fn a_formula_holds_one_value() {
+    let interp = Interpreter::new();
+    assert_eq!(evaluate(&interp, "", &[]).unwrap(), Value::nil());
+    assert_eq!(
+        evaluate(&interp, "1 2", &[]).unwrap_err(),
+        "A shape holds one value; this formula leaves 2"
+    );
+    assert_eq!(
+        evaluate(&interp, "[ 1 ] 'X' DEF", &[]).unwrap_err(),
+        "A formula cannot change the dictionary"
+    );
+    assert!(evaluate(&interp, "nothing", &[]).is_err());
+}
+
+#[test]
+fn a_name_a_word_has_is_reserved() {
+    let interp = session("[ 2 MUL ] 'DOUBLE' DEF");
+    assert!(interp.is_reserved_name("MUL"));
+    assert!(interp.is_reserved_name("double"));
+    assert!(interp.is_reserved_name("true"));
+    assert!(interp.is_reserved_name("two words"));
+    assert!(interp.is_reserved_name("'quoted'"));
+    assert!(!interp.is_reserved_name("price"));
+}
+
+#[test]
+fn renaming_rewrites_names_and_their_parts_but_not_quoted_text() {
+    assert_eq!(
+        rename_in_formula("price qty MUL 'price'", "PRICE", "cost"),
+        "cost qty MUL 'price'"
+    );
+    assert_eq!(
+        rename_in_formula("Sheet1.price  2\nMUL", "price", "cost"),
+        "Sheet1.cost  2\nMUL"
+    );
+    assert_eq!(
+        rename_in_formula("Sheet1.price SHEET1.qty", "sheet1", "Data"),
+        "Data.price Data.qty"
+    );
+    assert_eq!(
+        rename_in_formula("合計 価格 ADD", "価格", "値段"),
+        "合計 値段 ADD"
+    );
+    assert_eq!(rename_in_formula("'unclosed", "x", "y"), "'unclosed");
+}
+
+#[test]
+fn numbers_cross_as_numerator_and_denominator() {
+    let third = session("1 3 DIV").get_stack()[0].clone();
+    assert_eq!(to_guest(&third), json!({ "t": "num", "n": "1", "d": "3" }));
+    let point = session("1 0 DIV").get_stack()[0].clone();
+    assert_eq!(to_guest(&point), json!({ "t": "num", "n": "1", "d": "0" }));
+}
+
+#[test]
+fn an_irrational_crosses_with_its_leading_digits_cut() {
+    let root = session("2 SQRT").get_stack()[0].clone();
+    assert_eq!(
+        to_guest(&root),
+        json!({ "t": "real", "sign": "", "exponent": 0, "digits": "14142135623730950" })
+    );
+    let small = session("2 SQRT -1000 DIV").get_stack()[0].clone();
+    assert_eq!(
+        to_guest(&small),
+        json!({ "t": "real", "sign": "-", "exponent": -3, "digits": "14142135623730950" })
+    );
+}
+
+#[test]
+fn a_value_ajisai_made_comes_back_whole() {
+    let root = session("2 SQRT").get_stack()[0].clone();
+    let crossed = result_of(&root, None);
+    assert_eq!(crossed["exact"], json!(root.to_string()));
+    assert_eq!(from_guest(&crossed).unwrap(), root);
+}
+
+#[test]
+fn values_another_language_made_are_read_as_they_say() {
+    let read = |json: serde_json::Value| from_guest(&json).unwrap();
+    assert_eq!(
+        read(json!({ "t": "float", "v": 0.5 })),
+        session("1 2 DIV").get_stack()[0]
+    );
+    assert_eq!(
+        read(json!({ "t": "float", "v": 0.1 })),
+        session("3602879701896397 36028797018963968 DIV").get_stack()[0]
+    );
+    assert_eq!(
+        read(json!({ "t": "str", "v": "tea" })),
+        Value::from_string("tea")
+    );
+    assert_eq!(
+        read(json!({ "t": "bool", "v": true })),
+        Value::from_bool(true)
+    );
+    assert_eq!(read(json!({ "t": "nil" })), Value::nil());
+    assert_eq!(
+        read(json!({ "t": "list", "items": [{ "t": "num", "n": "1", "d": "1" }] })),
+        Value::from_vector(vec![Value::from_int(1)])
+    );
+    let record = read(
+        json!({ "t": "record", "entries": [[{ "t": "str", "v": "k" }, { "t": "num", "n": "3", "d": "1" }]] }),
+    );
+    assert_eq!(record, session("[ 'k' ] [ 3 ] RECORD").get_stack()[0]);
+    assert!(from_guest(&json!({ "t": "real", "digits": "1" })).is_err());
+}
+
+#[test]
+fn references_are_read_by_name_ignoring_case() {
+    let references =
+        references_from(r#"{ "price": { "t": "num", "n": "120", "d": "1" } }"#).unwrap();
+    assert_eq!(
+        references,
+        vec![("PRICE".to_string(), Value::from_int(120))]
+    );
+    assert!(references_from("[]").is_err());
+}
+
+#[test]
+fn a_typed_words_value_carries_its_types_digits() {
+    let interp = session(
+        "#:contract PRICE -> dec2\n[ [ 1.25 3 ] 0 [ ADD ] FOLD 3 MUL 7 ADD 59 ADD ] 'PRICE' DEF\n[ 71.65 ] 'RAW' DEF",
+    );
+    let mut scratch = interp.scratch();
+    let (value, scale) =
+        Interpreter::evaluate_formula(&mut scratch, "PRICE", &HashMap::new()).unwrap();
+    assert_eq!((value.to_string().as_str(), scale), ("315/4", Some(2)));
+    let crossed = result_of(&value, scale);
+    assert_eq!(crossed["scale"], json!(2));
+    let (_, scale) = Interpreter::evaluate_formula(&mut scratch, "RAW", &HashMap::new()).unwrap();
+    assert_eq!(scale, None);
+}

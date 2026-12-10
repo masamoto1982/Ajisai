@@ -39,4 +39,23 @@ export default [
       'no-eval': 'error',
     },
   },
+  {
+    // Layout Eq knows no one language: it reaches its formulas' language
+    // only through the guest it is handed (src/layout-eq/guest-language.ts),
+    // so that it can later stand apart from Ajisai and host others.
+    files: ['src/layout-eq/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/wasm-interpreter-types', '**/wasm/**', '**/workers/**', '**/ajisai-guest', '**/gui/gui-application'],
+              message: 'Layout Eq reaches Ajisai only through the GuestLanguage it is handed.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];

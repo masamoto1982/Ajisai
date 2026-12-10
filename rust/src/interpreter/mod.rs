@@ -44,6 +44,11 @@ mod fused_block_tests;
 #[cfg(test)]
 mod fused_block_tier_tests;
 mod fused_block_wide;
+pub mod guest;
+#[cfg(test)]
+mod guest_tests;
+#[cfg(any(test, feature = "wasm"))]
+pub mod guest_value;
 pub mod higher_order;
 pub mod higher_order_fold;
 #[cfg(test)]
@@ -96,13 +101,6 @@ mod session_lifecycle;
 mod shape_words;
 #[cfg(test)]
 mod shape_words_tests;
-pub mod sheet_book;
-#[cfg(test)]
-mod sheet_book_tests;
-pub mod sheet_cell;
-#[cfg(test)]
-mod sheet_cell_tests;
-mod sheet_display;
 pub mod sort;
 pub mod tensor_cmds;
 pub(crate) mod tensor_lane_ops;

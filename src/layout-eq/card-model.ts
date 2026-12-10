@@ -1,34 +1,36 @@
 // The Sheet's cards (spec/gui-semantics.md, Sheet): each card is one named
 // cell, a rectangle of grid paper the author shapes by its handles, holding
-// a value or a formula written in Ajisai itself. Cards stand on the canvas
-// as shapes do in a drawing program, on a grid of the squares they are
-// measured in, and never over one another. A formula reads another card by
-// its name.
+// a value or a formula written in the workbook's guest language. Cards
+// stand on the canvas as shapes do in a drawing program, on a grid of the
+// squares they are measured in, and never over one another. A formula reads
+// another card by its name.
 //
 // This module is the model and nothing else: no DOM, so every rule here is
-// tested on its own. What a card's formula works out to is the
-// interpreter's (`evaluate_book`); the cards are sent to it as `toBook`
-// writes them.
+// tested on its own. What a card's formula works out to is
+// `sheet-engine.ts`'s; what only the language knows (how a name is written
+// in a formula, whether a name is taken) it is asked through `NameRules`.
 
-/** A square's place, as the interpreter's addresses count it: column 0 is A, row 0 is 1. */
-export interface CellAddress {
-    readonly column: number;
-    readonly row: number;
-}
-
-/** A rectangle of squares: its top-left square and how many it spans. */
-export interface CellArea extends CellAddress {
-    readonly columns: number;
-    readonly rows: number;
-}
+import type { EngineShape } from './sheet-engine';
 
 /**
- * What a cell is. Every cell today is an entry: what is typed into it, a value
- * (`120`, `'tea'`) or a formula (`price qty MUL`). The kind is kept with
- * every cell so that other kinds (a button, a checkbox, a selector) join it
- * later without changing how a card is saved.
+ * What a cell is: a formula (`120`, `'tea'`, `price qty MUL`), worked out by
+ * the guest language, or text (`Unit price`), shown as typed. Which it is
+ * is decided once, when it is typed (`isPlainText` in `sheet-engine.ts`),
+ * so a name defined later never turns a label into an error. The kind is
+ * kept with every cell so that other kinds (a button, a checkbox, a
+ * selector) join it later without changing how a card is saved.
  */
-export type CellKind = 'entry';
+export type CellKind = 'formula' | 'text';
+
+/** What the model asks of the language formulas are written in. */
+export interface NameRules {
+    /** `text` with the name `from` written `to` (and, in `Sheet1.from`, that part). */
+    rename(text: string, from: string, to: string): string;
+    /** Whether `name` already means something in the language. */
+    reserved(name: string): boolean;
+    /** Whether `text`, entered in a shape, is text rather than a formula, given the shapes' names (upper-cased). */
+    isPlainText(text: string, shapeNames: ReadonlySet<string>): boolean;
+}
 
 export interface CardCell {
     readonly kind: CellKind;
@@ -324,47 +326,11 @@ export const lineDashes = (style: LineStyle, width: number): string | null => {
     }
 };
 
-// ── Addresses (of the squares a saved card from before cards were cells held) ──
-
-/** 0 is A, 25 is Z, 26 is AA. */
-export const columnName = (column: number): string => {
-    const letter = (n: number): string => String.fromCharCode(65 + n);
-    return column < 26 ? letter(column) : letter(Math.floor(column / 26) - 1) + letter(column % 26);
-};
-
-export const formatAddress = ({ column, row }: CellAddress): string => `${columnName(column)}${row + 1}`;
-
-/** `B3` as column 1, row 2; anything that is not an address answers null. */
-export const parseAddress = (text: string): CellAddress | null => {
-    const match = /^([A-Z]{1,2})([1-9][0-9]{0,3})$/.exec(text.toUpperCase());
-    const letters = match?.[1];
-    const digits = match?.[2];
-    if (letters === undefined || digits === undefined) return null;
-    const column = letters.length === 1
-        ? letters.charCodeAt(0) - 65
-        : (letters.charCodeAt(0) - 64) * 26 + letters.charCodeAt(1) - 65;
-    return { column, row: Number(digits) - 1 };
-};
-
-const areaBetween = (a: CellAddress, b: CellAddress): CellArea => ({
-    column: Math.min(a.column, b.column),
-    row: Math.min(a.row, b.row),
-    columns: Math.abs(a.column - b.column) + 1,
-    rows: Math.abs(a.row - b.row) + 1
-});
-
-const areaContains = (area: CellArea, { column, row }: CellAddress): boolean =>
-    column >= area.column && column < area.column + area.columns
-    && row >= area.row && row < area.row + area.rows;
-
-const areasMeet = (a: CellArea, b: CellArea): boolean =>
-    a.column < b.column + b.columns && b.column < a.column + a.columns
-    && a.row < b.row + b.rows && b.row < a.row + a.rows;
-
 // ── The cell ────────────────────────────────────────────────────────────────
 
-export const setCardText = (card: Card, text: string): void => {
-    card.cell = text.trim() === '' ? null : { kind: 'entry', text };
+/** Puts `text` in `card` as `kind`; blank text empties it. */
+export const setCardText = (card: Card, text: string, kind: CellKind = 'formula'): void => {
+    card.cell = text.trim() === '' ? null : { kind, text };
 };
 
 /** A card's new shape, in squares: at least one, at most the grid's bounds. */
@@ -375,13 +341,22 @@ export const resizeCard = (card: Card, rows: number, columns: number): void => {
 
 // ── Names ───────────────────────────────────────────────────────────────────
 
+/** The longest name a shape or a sheet may have. */
+export const MAX_NAME = 40;
+
 /**
- * Whether `name` can name a card: one word, with no `.` or `:`, no quote,
- * bracket or `#`, not starting with a digit, and not shaped like an address,
- * which the interpreter would read as one.
+ * Whether `name` is shaped as a shape's or a sheet's name: a letter or `_`,
+ * then letters, digits and `_`, at most 40 characters, so that it is a
+ * variable's name in every guest language as it stands. Whether the
+ * language already uses it is `NameRules.reserved`.
  */
-export const isCardName = (name: string): boolean =>
-    /^[^\s.:'[\]#]+$/u.test(name) && parseAddress(name) === null && !/^[0-9]/.test(name);
+export const isCardName = (name: string): boolean => name.length <= MAX_NAME && /^[A-Za-z_][A-Za-z0-9_]*$/u.test(name);
+
+/** A name made from `name`: each character a name cannot hold becomes `_`, and one that starts with a digit gets `_` in front. */
+export const nameFrom = (name: string): string => {
+    const mended = name.trim().replace(/[^A-Za-z0-9_]/gu, '_');
+    return (/^[0-9]/u.test(mended) ? `_${mended}` : mended).slice(0, MAX_NAME);
+};
 
 /** The first `shape1`, `shape2`, ... that no card, nor any of `reserved` (the sheets' names), is named (names ignore case). */
 export const freshCardName = (cards: readonly Card[], stem = 'shape', reserved: readonly string[] = []): string => {
@@ -393,73 +368,28 @@ export const freshCardName = (cards: readonly Card[], stem = 'shape', reserved: 
 };
 
 /**
- * `text` with each word outside quotes passed through `map` (which answers
- * the word unchanged to keep it).
- */
-const mapWords = (text: string, map: (word: string) => string): string => {
-    let out = '';
-    let i = 0;
-    while (i < text.length) {
-        const ch = text[i]!;
-        if (ch === "'") {
-            const close = text.indexOf("'", i + 1);
-            const end = close === -1 ? text.length : close + 1;
-            out += text.slice(i, end);
-            i = end;
-            continue;
-        }
-        if (/\s/.test(ch)) {
-            out += ch;
-            i += 1;
-            continue;
-        }
-        let end = i;
-        while (end < text.length && !/\s/.test(text[end]!) && text[end] !== "'") end += 1;
-        out += map(text.slice(i, end));
-        i = end;
-    }
-    return out;
-};
-
-/**
- * `text` with each reference to the card `from` (`from`, or `from.A1` as
- * the interpreter also reads it) written as one to `to`; quoted text is
- * left alone.
- */
-export const renameReferences = (text: string, from: string, to: string): string => {
-    const upper = from.toUpperCase();
-    return mapWords(text, (word) => {
-        const head = word.toUpperCase();
-        if (head === upper) return to;
-        return head.startsWith(`${upper}.`) ? `${to}.${word.slice(upper.length + 1)}` : word;
-    });
-};
-
-/**
  * Renames `card` among `cards` (every card of the workbook), refusing a
- * name another card or a sheet (`sheetNames`) has, and rewrites each
- * reference to it: `name`, `name.A1`, and `Sheet.name` for a sheet's name.
+ * name not shaped as a name, one the language uses, and one another card or
+ * a sheet (`sheetNames`) has, and rewrites each reference to it: `name`,
+ * and `Sheet.name` through its sheet.
  */
-export const renameCard = (cards: Card[], card: Card, name: string, sheetNames: readonly string[] = []): boolean => {
-    if (!isCardName(name)) return false;
+export const renameCard = (cards: Card[], card: Card, name: string, rules: NameRules, sheetNames: readonly string[] = []): boolean => {
+    if (!isCardName(name) || rules.reserved(name)) return false;
     if (cards.some((other) => other !== card && other.name.toUpperCase() === name.toUpperCase())) return false;
     if (sheetNames.some((sheet) => sheet.toUpperCase() === name.toUpperCase())) return false;
     const from = card.name;
     card.name = name;
-    const sheetsUpper = new Set(sheetNames.map((sheet) => sheet.toUpperCase()));
-    const fromUpper = from.toUpperCase();
-    for (const each of cards) {
-        if (!each.cell) continue;
-        let text = renameReferences(each.cell.text, from, name);
-        text = mapWords(text, (word) => {
-            const dot = word.indexOf('.');
-            if (dot <= 0) return word;
-            const head = word.slice(0, dot);
-            return sheetsUpper.has(head.toUpperCase()) && word.slice(dot + 1).toUpperCase() === fromUpper ? `${head}.${name}` : word;
-        });
-        if (text !== each.cell.text) each.cell = { ...each.cell, text };
-    }
+    renameInFormulas(cards, from, name, rules);
     return true;
+};
+
+/** Every formula of `cards` with the name `from` written `to`. */
+const renameInFormulas = (cards: readonly Card[], from: string, to: string, rules: NameRules): void => {
+    for (const card of cards) {
+        if (card.cell?.kind !== 'formula') continue;
+        const text = rules.rename(card.cell.text, from, to);
+        if (text !== card.cell.text) card.cell = { ...card.cell, text };
+    }
 };
 
 // ── Placement on the canvas ─────────────────────────────────────────────────
@@ -701,99 +631,62 @@ const textOf = (cell: unknown): string | undefined => {
     return typeof text === 'string' ? text : undefined;
 };
 
-/**
- * The cells of a card saved before cards were cells: a sheet of squares
- * merged into cells. Answers each filled cell's area and text in reading
- * order, its own references to `B3` written as `name.B3`.
- */
-const legacyCells = (saved: Record<string, unknown>, name: string, rows: number, columns: number): { area: CellArea; text: string }[] => {
-    const merges: CellArea[] = [];
-    for (const text of Array.isArray(saved.merges) ? saved.merges as unknown[] : []) {
-        if (typeof text !== 'string') continue;
-        const [a, b] = text.split(':').map(parseAddress);
-        if (!a || !b) continue;
-        const area = areaBetween(a, b);
-        const fits = area.column + area.columns <= columns && area.row + area.rows <= rows;
-        if (fits && !merges.some((merge) => areasMeet(merge, area))) merges.push(area);
-    }
-    const cells = saved.cells !== null && typeof saved.cells === 'object' ? saved.cells as Record<string, unknown> : {};
-    const found: { area: CellArea; text: string }[] = [];
-    for (const [address, cell] of Object.entries(cells)) {
-        const at = parseAddress(address);
-        const text = textOf(cell);
-        if (!at || at.column >= columns || at.row >= rows || text === undefined || text.trim() === '') continue;
-        const area = merges.find((merge) => areaContains(merge, at)) ?? { ...at, columns: 1, rows: 1 };
-        if (area.column !== at.column || area.row !== at.row) continue;
-        const own = mapWords(text, (word) => (parseAddress(word) ? `${name}.${word.toUpperCase()}` : word));
-        found.push({ area, text: own });
-    }
-    return found.sort((a, b) => a.area.row - b.area.row || a.area.column - b.area.column);
+/** A saved cell's kind, when it was saved with one of today's. */
+const kindOf = (cell: unknown): CellKind | undefined => {
+    const kind = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).kind : undefined;
+    return kind === 'formula' || kind === 'text' ? kind : undefined;
 };
 
 /**
  * Saved cards read back as untrusted: a card keeps what is well formed (a
  * name no other card has, here or among `taken`, a shape, its cell, a place
  * on the grid over no other card) and anything else is dropped or, for a
- * place, put right. A card saved before cards were cells becomes one card
- * for each cell it filled, where that cell was, the first keeping its name;
- * `moved` collects each old `name.B3` and the card it became, so references
- * to it can be rewritten once every sheet is read.
+ * place, put right. A name not shaped as a name keeps what it can
+ * (`unit-price` becomes `unit_price`), and `renamed` collects each such old
+ * name and the new one, so references to it can be rewritten once every
+ * sheet is read. A cell saved before cells had today's kinds is collected
+ * in `undecided`, to be told text from formula once every name is known.
  */
 export const readSavedCards = (
     value: unknown,
     makeId: () => string,
     taken: readonly Card[] = [],
-    moved: Map<string, string> = new Map(),
-    pitch: number = SQUARE
+    renamed: Map<string, string> = new Map(),
+    pitch: number = SQUARE,
+    undecided: Card[] = []
 ): Card[] => {
     if (!Array.isArray(value)) return [];
     const cards: Card[] = [];
     const nameFree = (name: string): boolean =>
         ![...cards, ...taken].some((card) => card.name.toUpperCase() === name.toUpperCase());
-    const place = (card: Card): void => {
-        regrid(card, pitch);
-        // A card saved over another goes where a new card would.
-        if (cards.some((other) => rectsOverlap(cardRect(card), cardRect(other)))) Object.assign(card, freshCardPlace(cards));
-        cards.push(card);
-    };
     for (const item of value as unknown[]) {
         if (item === null || typeof item !== 'object') continue;
         const saved = item as Record<string, unknown>;
-        const name = typeof saved.name === 'string' ? saved.name : '';
-        if (!isCardName(name) || !nameFree(name)) continue;
+        const written = typeof saved.name === 'string' ? saved.name : '';
+        if (written === '' || (isCardName(written) && !nameFree(written))) continue;
+        let name = written;
+        if (!isCardName(name)) {
+            const mended = nameFrom(written);
+            name = isCardName(mended) && nameFree(mended) ? mended : freshCardName([...cards, ...taken], isCardName(`${mended}_`) ? `${mended}_` : 'shape');
+            renamed.set(written, name);
+        }
         const x = pitch === SQUARE ? snapToGrid(finite(saved.x, 0)) : Math.max(0, finite(saved.x, 0));
         const y = pitch === SQUARE ? snapToGrid(finite(saved.y, 0)) : Math.max(0, finite(saved.y, 0));
         const corners = isCorners(saved.corners) ? saved.corners : DEFAULT_CARD.corners;
         const align = isAlign(saved.align) ? { across: saved.align.across, down: saved.align.down } : DEFAULT_ALIGN;
         const style = readStyle(saved.style);
-        const shape: Card = { id: '', name, x, y, rows: DEFAULT_CARD.rows, columns: DEFAULT_CARD.columns, corners, align, style, cell: null };
-        resizeCard(shape, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
-        if (!('cells' in saved) && !('merges' in saved)) {
-            const text = textOf(saved.cell);
-            place({ ...shape, id: makeId(), cell: text !== undefined && text.trim() !== '' ? { kind: 'entry', text } : null });
-            continue;
-        }
-        const filled = legacyCells(saved, name, shape.rows, shape.columns);
-        if (filled.length === 0) {
-            place({ ...shape, id: makeId() });
-            continue;
-        }
-        filled.forEach(({ area, text }, index) => {
-            const own = index === 0 ? name : freshCardName([...cards, ...taken], `${name}_`);
-            moved.set(`${name}.${formatAddress(area)}`.toUpperCase(), own);
-            place({
-                id: makeId(),
-                name: own,
-                x: x + area.column * pitch,
-                y: y + area.row * pitch,
-                rows: area.rows,
-                columns: area.columns,
-                corners: DEFAULT_CARD.corners,
-                align: DEFAULT_ALIGN,
-                style: DEFAULT_STYLE,
-                cell: { kind: 'entry', text }
-            });
-        });
+        const text = textOf(saved.cell);
+        const kind = kindOf(saved.cell);
+        const card: Card = {
+            id: makeId(), name, x, y, rows: DEFAULT_CARD.rows, columns: DEFAULT_CARD.columns, corners, align, style,
+            cell: text !== undefined && text.trim() !== '' ? { kind: kind ?? 'formula', text } : null
+        };
+        if (card.cell && kind === undefined) undecided.push(card);
+        resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
+        regrid(card, pitch);
+        // A card saved over another goes where a new card would.
+        if (cards.some((other) => rectsOverlap(cardRect(card), cardRect(other)))) Object.assign(card, freshCardPlace(cards));
+        cards.push(card);
     }
     return cards;
 };
@@ -813,16 +706,6 @@ const regrid = (card: Card, pitch: number): void => {
     card.x = left;
     card.y = top;
     resizeCard(card, Math.max(1, (bottom - top) / SQUARE), Math.max(1, (right - left) / SQUARE));
-};
-
-/** `cards`' formulas with each old `name.B3` in `moved` written as the card it became. */
-const rewriteMoved = (cards: readonly Card[], moved: ReadonlyMap<string, string>): void => {
-    if (moved.size === 0) return;
-    for (const card of cards) {
-        if (!card.cell) continue;
-        const text = mapWords(card.cell.text, (word) => moved.get(word.toUpperCase()) ?? word);
-        if (text !== card.cell.text) card.cell = { ...card.cell, text };
-    }
 };
 
 // ── Sheets ──────────────────────────────────────────────────────────────────
@@ -863,14 +746,11 @@ export const cardsFitPage = (cards: readonly Card[], orientation: Orientation): 
 
 export const isOrientation = (value: unknown): value is Orientation => value === 'landscape' || value === 'portrait';
 
-export const MAX_SHEET_NAME = 40;
-
 /**
  * Whether `name` can name a sheet: a sheet's name is read in a formula as a
- * shape's is (`Sheet1.price`), so it is shaped as a shape's name is (one
- * word, no dot or colon, not shaped like an address), at most 40 characters.
+ * shape's is (`Sheet1.price`), so it is shaped as a shape's name is.
  */
-export const isSheetName = (name: string): boolean => name.length <= MAX_SHEET_NAME && isCardName(name);
+export const isSheetName = (name: string): boolean => isCardName(name);
 
 /**
  * Whether `sheet` (or a new sheet, for `null`) may take `name`: no other
@@ -889,15 +769,11 @@ export const sheetNames = (sheets: readonly Sheet[]): string[] => sheets.map((sh
  * Renames `sheet` to `name` if it can take it, rewriting each reference
  * through it (`Old.price` becomes `New.price`) in every shape's formula.
  */
-export const renameSheet = (sheets: readonly Sheet[], sheet: Sheet, name: string): boolean => {
-    if (!isSheetName(name) || !sheetNameFree(sheets, sheet, name)) return false;
+export const renameSheet = (sheets: readonly Sheet[], sheet: Sheet, name: string, rules: NameRules): boolean => {
+    if (!isSheetName(name) || rules.reserved(name) || !sheetNameFree(sheets, sheet, name)) return false;
     const from = sheet.name;
     sheet.name = name;
-    for (const card of bookCards(sheets)) {
-        if (!card.cell) continue;
-        const text = renameReferences(card.cell.text, from, name);
-        if (text !== card.cell.text) card.cell = { ...card.cell, text };
-    }
+    renameInFormulas(bookCards(sheets), from, name, rules);
     return true;
 };
 
@@ -950,74 +826,58 @@ const standing = (saved: unknown, cards: readonly Card[]): Orientation => {
     return !cardsFitPage(cards, 'landscape') && cardsFitPage(cards, 'portrait') ? 'portrait' : 'landscape';
 };
 
-/** A sheet name made from `name`: spaces and characters a name cannot hold become `_`. */
-const sheetNameFrom = (name: string): string =>
-    name.trim().replace(/[\s.:'[\]#]+/gu, '_').slice(0, MAX_SHEET_NAME);
-
 /**
  * Gives every sheet a name it can keep: one shaped as a shape's name, that
- * no sheet before it nor any shape has; otherwise the first free `SheetN`.
+ * no sheet before it nor any shape has (`My data` becomes `My_data`);
+ * otherwise the first free `SheetN`. Each name changed goes in `renamed`.
  */
-const mendSheetNames = (sheets: Sheet[]): void => {
+const mendSheetNames = (sheets: Sheet[], renamed: Map<string, string>): void => {
     sheets.forEach((sheet, index) => {
         // The sheets after this one are not yet named; their shapes are.
         const pool = [...sheets.slice(0, index + 1), ...sheets.slice(index + 1).map((each) => ({ ...each, name: '' }))];
-        const name = sheetNameFrom(sheet.name);
+        const written = sheet.name;
+        const name = nameFrom(written);
         sheet.name = isSheetName(name) && sheetNameFree(pool, sheet, name) ? name : freshSheetName(pool);
+        if (sheet.name !== written) renamed.set(written, sheet.name);
     });
 };
 
-export const readSavedBook = (value: unknown, makeId: () => string): { sheets: Sheet[]; active: number } => {
+export const readSavedBook = (value: unknown, makeId: () => string, rules?: NameRules): { sheets: Sheet[]; active: number } => {
     const sheets: Sheet[] = [];
-    const moved = new Map<string, string>();
+    const renamed = new Map<string, string>();
+    const undecided: Card[] = [];
     let active = 0;
     if (Array.isArray(value)) {
-        const cards = readSavedCards(value, makeId, [], moved, OLD_SQUARE);
+        const cards = readSavedCards(value, makeId, [], renamed, OLD_SQUARE, undecided);
         sheets.push({ id: makeId(), name: 'Sheet1', orientation: standing(undefined, cards), cards });
-        mendSheetNames(sheets);
     } else if (value !== null && typeof value === 'object') {
         const saved = value as Record<string, unknown>;
         const pitch = saved.grid === SQUARE ? SQUARE : OLD_SQUARE;
         for (const item of Array.isArray(saved.sheets) ? saved.sheets as unknown[] : []) {
             if (item === null || typeof item !== 'object') continue;
-            const saved = (item as Record<string, unknown>).name;
-            if (typeof saved !== 'string') continue;
-            const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, bookCards(sheets), moved, pitch);
-            // A name saved before sheet names were shaped as shapes' are
-            // keeps what it can (`My data` becomes `My_data`).
-            sheets.push({ id: makeId(), name: saved, orientation: standing((item as Record<string, unknown>).orientation, cards), cards });
+            const name = (item as Record<string, unknown>).name;
+            if (typeof name !== 'string') continue;
+            const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, bookCards(sheets), renamed, pitch, undecided);
+            sheets.push({ id: makeId(), name, orientation: standing((item as Record<string, unknown>).orientation, cards), cards });
         }
-        mendSheetNames(sheets);
         if (typeof saved.active === 'number' && Number.isInteger(saved.active)) active = saved.active;
     }
-    rewriteMoved(bookCards(sheets), moved);
+    mendSheetNames(sheets, renamed);
+    if (rules) {
+        const all = bookCards(sheets);
+        for (const [from, to] of renamed) renameInFormulas(all, from, to, rules);
+        const names = new Set(all.map((card) => card.name.toUpperCase()));
+        for (const card of undecided) {
+            if (card.cell && rules.isPlainText(card.cell.text, names)) card.cell = { kind: 'text', text: card.cell.text };
+        }
+    }
     if (sheets.length === 0) sheets.push(newSheet([], makeId));
     return { sheets, active: Math.min(Math.max(0, active), sheets.length - 1) };
 };
 
 /**
- * The cards as `evaluate_book` reads them: each card one cell at `A1`, a
- * word that names a card written as that card's `A1`, as the interpreter
- * reads a reference.
+ * Every shape of the workbook as `evaluateShapes` reads it, with the sheet
+ * it stands on.
  */
-export const toBook = (cards: readonly Card[], sheets: readonly Sheet[] = []): string => {
-    const names = new Set(cards.map((card) => card.name.toUpperCase()));
-    // `Sheet.shape`: a shape named through the sheet it stands on.
-    const through = new Map<string, string>();
-    for (const sheet of sheets) {
-        for (const card of sheet.cards) through.set(`${sheet.name}.${card.name}`.toUpperCase(), card.name);
-    }
-    const reference = (word: string): string => {
-        if (names.has(word.toUpperCase())) return `${word}.A1`;
-        const named = through.get(word.toUpperCase());
-        return named === undefined ? word : `${named}.A1`;
-    };
-    return JSON.stringify(cards.map((card) => ({
-        name: card.name,
-        rows: card.rows,
-        columns: card.columns,
-        cells: card.cell
-            ? [{ address: 'A1', text: mapWords(card.cell.text, reference) }]
-            : []
-    })));
-};
+export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
+    sheets.flatMap((sheet) => sheet.cards.map((card) => ({ id: card.id, name: card.name, sheet: sheet.name, cell: card.cell })));

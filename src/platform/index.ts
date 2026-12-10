@@ -20,7 +20,7 @@ export interface InterpreterStateSnapshot {
     readonly stackSnapshot: string;
     readonly userWords: UserWord[];
     readonly activeDictionarySheet?: string;
-    // The Sheet's workbook, its sheets of cards, as `card-model.ts` saves it
+    // The Sheet's workbook, its sheets of cards, as `src/layout-eq/card-model.ts` saves it
     // (spec/gui-semantics.md, Sheet).
     readonly book?: unknown;
 }
