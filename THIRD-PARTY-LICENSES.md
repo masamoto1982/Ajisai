@@ -58,6 +58,30 @@ technique popularised by Guido Zuidhof's
 It is not a copy of the upstream source; the attribution is retained in the
 file's header comment.
 
+### Lua guest: wasmoon 1.16.0, Lua 5.4, Emscripten runtime, musl — MIT License
+
+Layout Eq runs formulas written in Lua with [wasmoon](https://github.com/ceifa/wasmoon)
+(`src/guests/lua/`), fetched only when a workbook's formulas are written in
+Lua: its JavaScript is bundled into a chunk of the web build and its
+`glue.wasm` is emitted beside it. `glue.wasm` is the official Lua
+interpreter compiled by Emscripten, so it also carries Emscripten's runtime
+and the musl C library Emscripten ships. Each is under the MIT License, whose
+text is the same as KaTeX's above but for the copyright line:
+
+| Component | Copyright |
+| --- | --- |
+| wasmoon | Copyright (c) 2023 Gabriel Francisco |
+| Lua 5.4 | Copyright (C) 1994-2026 Lua.org, PUC-Rio. |
+| Emscripten runtime (MIT, also offered under University of Illinois/NCSA) | Copyright (c) 2010-2014 Emscripten authors, see AUTHORS file. |
+| musl libc | Copyright (C) 2005-2020 Rich Felker, et al. |
+
+The four notices in full ship with the app at
+[`public/vendor/wasmoon/LICENSE.txt`](public/vendor/wasmoon/LICENSE.txt), and
+the back of every sheet names Lua and wasmoon with a link to that file while
+a workbook's formulas are written in Lua. Lua.org asks for exactly this: its
+copyright notice somewhere in the product or its documentation
+(<https://www.lua.org/license.html>).
+
 ---
 
 ## Desktop application (shipped in the Tauri binary)

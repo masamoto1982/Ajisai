@@ -1,0 +1,124 @@
+// Lua as a guest: the four calls, answered by the real Lua 5.4 (wasmoon),
+// and a workbook of Lua formulas worked out by the same engine Ajisai's are.
+
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { GuestLanguage, GuestValue } from '../../layout-eq/guest-language';
+import { evaluateShapes, isPlainText, type EngineShape } from '../../layout-eq/sheet-engine';
+import { showValue } from '../../layout-eq/value-display';
+import { loadLuaGuest, luaLiteral } from './lua-guest';
+import { luaReferences, luaTokens } from './lua-lexer';
+
+let lua: GuestLanguage;
+beforeAll(async () => {
+    lua = await loadLuaGuest();
+});
+
+const value = (text: string, values: Record<string, GuestValue> = {}): GuestValue | { error: string } => lua.evaluate(text, values);
+const shown = (text: string, values: Record<string, GuestValue> = {}): string => {
+    const result = value(text, values);
+    return 'error' in result ? `error: ${result.error}` : showValue(result);
+};
+const num = (n: string, d = '1'): GuestValue => ({ t: 'num', n, d });
+
+describe('reading a Lua formula', () => {
+    it('names the variables, not fields, keys, strings or comments', () => {
+        const read = lua.read('price * qty + t.price + #s:upper() .. "tax" -- total\n + ({ rate = 2 }).rate + Sheet1.cost');
+        expect(read).toEqual({ names: ['price', 'qty', 't', 't.price', 's', 'Sheet1', 'Sheet1.cost'], plain: false });
+    });
+
+    it('takes plain words for text, and says why it cannot read what is not Lua', () => {
+        expect(lua.read('Unit cost')).toMatchObject({ plain: true });
+        expect(lua.read('price')).toMatchObject({ names: ['price'], plain: true });
+        expect(lua.read('price *')).toMatchObject({ error: expect.stringContaining('formula:1:') });
+        expect(isPlainText('Unit cost', new Set(), lua)).toBe(true);
+        expect(isPlainText('price * 2', new Set(['PRICE']), lua)).toBe(false);
+    });
+
+    it('splits concatenation from a field', () => {
+        expect(luaReferences(luaTokens('a..b')).map(({ head, field }) => [head.text, field?.text ?? null])).toEqual([['a', null], ['b', null]]);
+    });
+});
+
+describe('working a Lua formula out', () => {
+    it('gives integers exactly, floats as themselves, and the values it is given', () => {
+        expect(value('6 * 7')).toEqual(num('42'));
+        expect(value('math.maxinteger')).toEqual(num('9223372036854775807'));
+        expect(value('0.1 + 0.2')).toEqual({ t: 'float', v: 0.30000000000000004 });
+        expect(value('price * qty', { price: num('120'), qty: num('3') })).toEqual(num('360'));
+        expect(value('Sheet1.price // 7', { 'Sheet1.price': num('120') })).toEqual(num('17'));
+        expect(value('1 / 0')).toEqual({ t: 'float', v: Infinity });
+        expect(value('name .. "!"', { name: { t: 'str', v: '紫陽花 "x"\n' } })).toEqual({ t: 'str', v: '紫陽花 "x"\n!' });
+    });
+
+    it('gives tables as Lists and Records, keys in order', () => {
+        expect(value('{ 1, "a", true }')).toEqual({ t: 'list', items: [num('1'), { t: 'str', v: 'a' }, { t: 'bool', v: true }] });
+        expect(value('{ b = 2, a = 1, [3] = "x" }')).toEqual({
+            t: 'record',
+            entries: [[num('3'), { t: 'str', v: 'x' }], [{ t: 'str', v: 'a' }, num('1')], [{ t: 'str', v: 'b' }, num('2')]]
+        });
+        expect(shown('{ 1, 2 }')).toBe('[ 1 2 ]');
+    });
+
+    it('runs a chunk that returns, and is NIL when it returns nothing', () => {
+        expect(value('local s = 0 for i = 1, 10 do s = s + i end return s')).toEqual(num('55'));
+        expect(value('local x = 1')).toEqual({ t: 'nil' });
+    });
+
+    it('refuses more than one value, a function and a runaway loop, and has nothing it was not given', () => {
+        expect(shown('return 1, 2')).toBe('error: A shape holds one value; this formula gives 2');
+        expect(shown('print')).toBe('NIL');
+        expect(shown('function() end')).toBe('error: a shape holds a value, not a function');
+        expect(shown('while true do end')).toBe('error: This formula ran too long (more than 10000000 steps)');
+        expect(shown('("x"):rep(1 << 30)')).toMatch(/longer than 16 MiB/u);
+        expect(shown('os.time()')).toMatch(/global 'os'/u);
+        expect(shown('io')).toBe('NIL');
+        expect(shown('math.random()')).toMatch(/field 'random'/u);
+    });
+
+    it('keeps each formula apart from every other', () => {
+        expect(value('string.upper = nil; x = 1; return 1')).toEqual(num('1'));
+        expect(value('string.upper("a") .. tostring(x)')).toEqual({ t: 'str', v: 'Anil' });
+    });
+
+    it('hands a value back as the same value', () => {
+        for (const given of [
+            num('-9223372036854775808'),
+            num('12345678901234567890123'),
+            { t: 'float', v: 0.1 },
+            { t: 'float', v: -Infinity },
+            { t: 'str', v: 'tab\there' },
+            { t: 'list', items: [num('1'), { t: 'nil' }] }
+        ] as GuestValue[]) {
+            const back = value('x', { x: given });
+            if (given.t === 'num' && given.n.length > 20) expect(back).toEqual({ t: 'float', v: 1.2345678901234568e22 });
+            else if (given.t === 'list') expect(back).toEqual({ t: 'list', items: [num('1')] });
+            else expect(back).toEqual(given);
+        }
+        expect(luaLiteral(num('1', '3'))).toBe('3.3333333333333331e-1');
+    });
+});
+
+describe('renaming and reserved names', () => {
+    it('renames the variable and the shape through its sheet, never a field', () => {
+        expect(lua.rename('price * 2 + t.price + Sheet1.price + "price"', 'price', 'cost', ['Sheet1'])).toBe(
+            'cost * 2 + t.price + Sheet1.cost + "price"'
+        );
+        expect(lua.rename('Sheet1.price', 'sheet1', 'Calc', ['Sheet1'])).toBe('Calc.price');
+    });
+
+    it('keeps keywords and what a formula reaches for itself', () => {
+        for (const name of ['end', 'Math', 'string', 'pairs', '_G', '_ENV']) expect(lua.reserved(name)).toBe(true);
+        for (const name of ['price', 'os', 'print']) expect(lua.reserved(name)).toBe(false);
+    });
+});
+
+describe('a Lua workbook', () => {
+    it('is worked out by the same engine', () => {
+        let id = 0;
+        const shape = (name: string, text: string): EngineShape => ({ id: `s${(id += 1)}`, name, sheet: 'Sheet1', cell: { kind: 'formula', text } });
+        const shapes = [shape('price', '120'), shape('qty', '3'), shape('total', 'price * qty * 1.1'), shape('loop', 'loop + 1')];
+        const results = evaluateShapes(shapes, lua);
+        expect(results.get('s3')?.value && showValue(results.get('s3')!.value!)).toBe('≈396');
+        expect(results.get('s4')?.error).toBe('Circular reference');
+    });
+});

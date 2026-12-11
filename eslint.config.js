@@ -50,8 +50,8 @@ export default [
         {
           patterns: [
             {
-              group: ['**/wasm-interpreter-types', '**/wasm/**', '**/workers/**', '**/ajisai-guest', '**/gui/gui-application'],
-              message: 'Layout Eq reaches Ajisai only through the GuestLanguage it is handed.',
+              group: ['**/wasm-interpreter-types', '**/wasm/**', '**/workers/**', '**/ajisai-guest', '**/guests/**', 'wasmoon', '**/gui/gui-application'],
+              message: 'Layout Eq reaches a formula language only through the GuestLanguage it is handed.',
             },
           ],
         },
