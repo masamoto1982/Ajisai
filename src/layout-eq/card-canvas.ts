@@ -954,6 +954,25 @@ export const createCardCanvas = (
         }
     };
 
+    /**
+     * Lays the moving gradient on `cell` as the very stretch of it that lies
+     * straight above in the formula bar: one water under the whole canvas,
+     * the shape a hole dug down to it (箱庭: every hole shows the same
+     * floor). The gradient runs left to right only, so the bar's width and
+     * left edge, put into the cell's own (unscaled) pixels, are all it needs.
+     */
+    const showWaterThrough = (cell: HTMLElement): void => {
+        const bar = formulaBar.getBoundingClientRect();
+        const at = cell.getBoundingClientRect();
+        if (bar.width === 0 || at.width === 0 || cell.offsetWidth === 0) return;
+        const scale = at.width / cell.offsetWidth;
+        const barLeft = bar.left + formulaBar.clientLeft * (bar.width / formulaBar.offsetWidth);
+        const barWidth = formulaBar.clientWidth * (bar.width / formulaBar.offsetWidth);
+        const cellLeft = at.left + cell.clientLeft * scale;
+        cell.style.setProperty('--water-width', `${barWidth / scale}px`);
+        cell.style.setProperty('--water-x', `${(barLeft - cellLeft) / scale}px`);
+    };
+
     const startEdit = (initial?: string): void => {
         const card = selectedCard();
         if (!card || !selection) return;
@@ -965,6 +984,13 @@ export const createCardCanvas = (
         // the caret alone shows the card is being written in.
         element.classList.add('is-editing');
         followFormulaBar(cell);
+        showWaterThrough(cell);
+        // The hole stays over the same water while the canvas scrolls or the
+        // window changes size under it.
+        const follow = (): void => showWaterThrough(cell);
+        scroller.addEventListener('scroll', follow, { passive: true });
+        window.addEventListener('resize', follow);
+        window.visualViewport?.addEventListener('resize', follow);
         text.querySelector('.card-cell-value')?.replaceChildren();
         const input = el('textarea', `card-cell-editor align-${card.align.across}`);
         input.rows = 1;
@@ -980,6 +1006,9 @@ export const createCardCanvas = (
             if (finished) return;
             finished = true;
             editor = null;
+            scroller.removeEventListener('scroll', follow);
+            window.removeEventListener('resize', follow);
+            window.visualViewport?.removeEventListener('resize', follow);
             if (commit) writeCard(card, input.value);
             input.remove();
             scroller.focus();
