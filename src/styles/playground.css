@@ -2454,6 +2454,73 @@ body:not([data-page="sheet"]) .app-tagline {
     }
 }
 
+/* A checkbox: a box as tall as the shape's text, in blue (what can be
+   operated, in the design language), filled deep blue with a white tick
+   when ticked. A click on it ticks or unticks it. */
+.card-check {
+    display: inline-grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 1.15em;
+    height: 1.15em;
+    border: 0.1em solid oklch(0.44 0.13 262.2);
+    border-radius: 0.18em;
+    background: oklch(1 0 0);
+    cursor: pointer;
+    vertical-align: middle;
+
+    &.is-checked {
+        background: oklch(0.44 0.13 262.2);
+    }
+
+    svg {
+        width: 100%;
+        height: 100%;
+        fill: none;
+        stroke: oklch(1 0 0);
+        stroke-width: 2.2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+}
+
+/* A dropdown: its choice, then the arrow that opens its options, in the
+   mid blue a small operable mark takes. */
+.card-cell-value:has(.card-drop) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    max-width: 100%;
+}
+
+.card-drop-value {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.card-drop {
+    flex: none;
+    width: 0;
+    height: 0;
+    border-inline: 0.32em solid transparent;
+    border-top: 0.4em solid oklch(0.542 0.254 262.2);
+    /* A larger target than the arrow it draws. */
+    padding: 0;
+    outline: 0.35em solid transparent;
+    cursor: pointer;
+}
+
+/* A choice no longer among the options: in deep red, underlined. */
+.card-cell.is-off-list .card-drop-value {
+    color: oklch(0.44 0.13 36.6);
+    text-decoration: underline dotted;
+    text-underline-offset: 0.15em;
+    padding-block-end: 0.3em;
+    margin-block-end: -0.3em;
+}
+
 /* The text being written stands where the value stands, with no frame. */
 .card-cell-editor {
     flex: 1;

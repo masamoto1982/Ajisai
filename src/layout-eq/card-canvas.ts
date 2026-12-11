@@ -8,9 +8,9 @@
 // pointer and the keys. What a formula works out to is `sheet-engine.ts`'s,
 // which asks the workbook's guest language, in turn with runs.
 
-import type { GuestCatalog, GuestLanguage, GuestValue } from './guest-language';
+import type { GuestCatalog, GuestLanguage, GuestValue, Notation } from './guest-language';
 import { isPlainText, SheetEngine, type ShapeResult } from './sheet-engine';
-import { exactText, isNumber, overZero, showValue } from './value-display';
+import { AJISAI_NOTATION, exactText, isNumber, overZero, showValue } from './value-display';
 import {
     alignCards,
     arrangeApart,
@@ -61,6 +61,15 @@ import {
     snapToGrid,
     SQUARE,
     engineShapes,
+    dropdownOptions,
+    formulaOf,
+    inputKind,
+    INPUT_KIND_NAMES,
+    INPUT_KINDS,
+    plainValue,
+    sameValue,
+    setInputKind,
+    type InputKind,
     savedLanguage,
     type NameRules,
     type Alignment,
@@ -173,6 +182,8 @@ export const createCardCanvas = (
     let picked = new Set<string>();
     // Each filled card's value, by card id.
     let values = new Map<string, ShapeResult>();
+    // The results of each card's extra formulas (a dropdown's options), by card id.
+    let extraValues = new Map<string, ReadonlyMap<string, ShapeResult>>();
     /** The sheets and shapes deleted in this session, so a formula that reads one can say so. */
     const deleted = new Map<string, 'sheet' | 'shape'>();
     /** Works the shapes out, doing again only what a change reaches. */
@@ -222,7 +233,8 @@ export const createCardCanvas = (
     formula.rows = 1;
     formula.spellcheck = false;
     formula.autocomplete = 'off';
-    formula.placeholder = 'Select a shape, then type a value or a formula';
+    const FORMULA_PLACEHOLDER = 'Select a shape, then type a value or a formula';
+    formula.placeholder = FORMULA_PLACEHOLDER;
     formula.title = 'Enter puts the formula in the shape; Shift+Enter starts a new line';
     formula.setAttribute('aria-label', 'Formula');
     const message = el('div', 'canvas-message');
@@ -299,10 +311,11 @@ export const createCardCanvas = (
         // card by its name from any sheet.
         const shapes = engineShapes(sheets);
         void runExclusive(async () => engine.update(shapes))
-            .then(({ results, changed }) => {
+            .then(({ results, extras, changed }) => {
                 for (const id of changed) unpainted.add(id);
                 if (run !== generation) return;
                 values = results;
+                extraValues = extras;
                 paintValues(unpainted);
                 const waiting = afterRecompute;
                 afterRecompute = [];
@@ -394,6 +407,52 @@ export const createCardCanvas = (
         else cell.title = text.startsWith('≈') ? exactText(value) : '';
     };
 
+    /** Draws a checkbox in `shown`: a box, ticked or not, as large as the shape's text. */
+    const paintCheckbox = (cell: HTMLElement, shown: HTMLElement, checked: boolean): void => {
+        cell.classList.remove('is-number', 'is-over-zero');
+        const box = el('span', `card-check${checked ? ' is-checked' : ''}`);
+        box.setAttribute('role', 'checkbox');
+        box.setAttribute('aria-checked', String(checked));
+        box.title = checked ? `${notation().true}: click to untick` : `${notation().false}: click to tick`;
+        if (checked) {
+            const svg = document.createElementNS(SVG, 'svg');
+            svg.setAttribute('viewBox', '0 0 16 16');
+            svg.setAttribute('aria-hidden', 'true');
+            const tick = document.createElementNS(SVG, 'path');
+            tick.setAttribute('d', 'M3.5 8.5l3 3 6-7');
+            svg.append(tick);
+            box.append(svg);
+        }
+        shown.replaceChildren(box);
+        cell.removeAttribute('title');
+    };
+
+    /**
+     * Draws a dropdown in `shown`: its choice, as any value is written, and
+     * the arrow that opens its options; a choice no longer among them is
+     * marked, and says so when pointed at.
+     */
+    const paintDropdown = (card: Card, cell: HTMLElement, shown: HTMLElement): void => {
+        const choice = card.cell?.choice ?? null;
+        const value = el('span', 'card-drop-value');
+        if (choice) paintValue(cell, value, choice);
+        else {
+            cell.classList.remove('is-number', 'is-over-zero');
+            cell.removeAttribute('title');
+        }
+        const arrow = el('span', 'card-drop');
+        arrow.setAttribute('aria-hidden', 'true');
+        shown.replaceChildren(value, arrow);
+        const offered = dropdownOptions(extraValues.get(card.id)?.get('options'));
+        if (choice && 'options' in offered && !offered.options.some((option) => sameValue(option, choice))) {
+            cell.classList.add('is-off-list');
+            cell.title = 'This choice is no longer among the options';
+        }
+    };
+
+    /** How the formulas' language writes NIL, a List and the truth values. */
+    const notation = (): Notation => guest.notation ?? AJISAI_NOTATION;
+
     /** Writes the cards' values on their cells: only those of `only`, or every one. */
     const paintValues = (only?: ReadonlySet<string>): void => {
         const cards = new Map(sheet().cards.map((card) => [card.id, card]));
@@ -411,7 +470,12 @@ export const createCardCanvas = (
             if (!card || !shown) continue;
             const result = values.get(card.id);
             cell.classList.toggle('is-error', result?.error !== undefined);
-            if (!card.cell || !result) {
+            cell.classList.remove('is-off-list');
+            if (card.cell?.kind === 'checkbox' && result?.error === undefined) {
+                paintCheckbox(cell, shown, card.cell.checked === true);
+            } else if (card.cell?.kind === 'dropdown' && result?.error === undefined) {
+                paintDropdown(card, cell, shown);
+            } else if (!card.cell || !result) {
                 shown.textContent = '';
                 cell.removeAttribute('title');
                 cell.classList.remove('is-number', 'is-over-zero');
@@ -871,10 +935,19 @@ export const createCardCanvas = (
             formula.disabled = true;
             return;
         }
-        formula.disabled = false;
         nameBox.disabled = false;
         if (document.activeElement !== nameBox) nameBox.value = card.name;
-        if (document.activeElement !== formula) formula.value = card.cell?.text ?? '';
+        // A checkbox is set by a click alone; a dropdown's formula is the List of its options.
+        const kind = inputKind(card);
+        formula.disabled = kind === 'checkbox';
+        formulaBar.dataset.kind = kind;
+        fx.textContent = kind === 'dropdown' ? '▾' : 'fx';
+        formula.placeholder = kind === 'dropdown'
+            ? `The options, as a List: ${notation().list([notation().quote('tea'), notation().quote('coffee')])}, or a shape holding one`
+            : FORMULA_PLACEHOLDER;
+        if (document.activeElement !== formula) {
+            formula.value = kind === 'checkbox' ? (card.cell?.checked ? notation().true : notation().false) : card.cell?.text ?? '';
+        }
     };
 
     /**
@@ -894,6 +967,13 @@ export const createCardCanvas = (
     /** Puts `text` in `card`: text or a formula, decided now, once (`isPlainText`). */
     const writeCard = (card: Card, text: string): void => {
         if ((card.cell?.text ?? '') === text) return;
+        if (card.cell?.kind === 'checkbox') return;
+        if (card.cell?.kind === 'dropdown') {
+            card.cell = { ...card.cell, text };
+            unpainted.add(card.id);
+            changed();
+            return;
+        }
         setCardText(card, text, isPlainText(text, shapeNames(), guest) ? 'text' : 'formula');
         // Painted even if its value is the one it had: an empty cell shows nothing, a NIL shows NIL.
         unpainted.add(card.id);
@@ -1002,9 +1082,57 @@ export const createCardCanvas = (
         cell.style.setProperty('--water-x', `${(barLeft - cellLeft) / scale}px`);
     };
 
+    /** Ticks or unticks a checkbox. */
+    const toggle = (card: Card): void => {
+        if (card.cell?.kind !== 'checkbox') return;
+        card.cell = { ...card.cell, checked: !card.cell.checked };
+        unpainted.add(card.id);
+        changed();
+    };
+
+    /** Opens a dropdown's options under it, its choice marked; choosing one makes it the choice. */
+    const openDropdown = (card: Card): void => {
+        const element = surface.querySelector<HTMLElement>(`.card[data-card="${CSS.escape(card.id)}"]`);
+        if (card.cell?.kind !== 'dropdown' || !element) return;
+        const offered = dropdownOptions(extraValues.get(card.id)?.get('options'));
+        if ('problem' in offered) {
+            say(offered.problem);
+            formula.focus();
+            return;
+        }
+        const choice = card.cell.choice ?? null;
+        const box = element.getBoundingClientRect();
+        const show = (value: GuestValue): string => showValue(value, undefined, { notation: notation() });
+        const entries: MenuEntry[] = offered.options.map((option): MenuEntry => ({
+            label: `${show(option)}${choice && sameValue(option, choice) ? ' ✓' : ''}`,
+            run: () => {
+                const cell = card.cell;
+                if (cell?.kind !== 'dropdown') return;
+                card.cell = { ...cell, choice: plainValue(option) };
+                unpainted.add(card.id);
+                changed();
+            }
+        }));
+        if (entries.length === 0) entries.push({ label: 'The List of options is empty', disabled: true });
+        showPopupMenu({ x: box.left, y: box.bottom + 2 }, card.name, entries);
+    };
+
+    /** What a shape's input does when used: a checkbox toggles, a dropdown opens; false for a value. */
+    const useInput = (card: Card): boolean => {
+        if (card.cell?.kind === 'checkbox') toggle(card);
+        else if (card.cell?.kind === 'dropdown') openDropdown(card);
+        else return false;
+        return true;
+    };
+
     const startEdit = (initial?: string): void => {
         const card = selectedCard();
         if (!card || !selection) return;
+        // An input is not typed into: it is used.
+        if (inputKind(card) !== 'value') {
+            if (initial === undefined || initial === ' ') useInput(card);
+            return;
+        }
         const element = surface.querySelector<HTMLElement>(`.card[data-card="${card.id}"]`);
         const cell = element?.querySelector<HTMLElement>('.card-cell');
         const text = cell?.querySelector<HTMLElement>('.card-text');
@@ -1063,7 +1191,17 @@ export const createCardCanvas = (
 
     const clearSelected = (): void => {
         const card = selectedCard();
-        if (card && selection) writeCard(card, '');
+        if (!card || !selection) return;
+        // An input empties to its own blank: unticked, or nothing chosen.
+        const cell = card.cell;
+        if (cell?.kind === 'checkbox' || cell?.kind === 'dropdown') {
+            if (cell.kind === 'checkbox' ? !cell.checked : !cell.choice) return;
+            card.cell = cell.kind === 'checkbox' ? { ...cell, checked: false } : { ...cell, choice: null };
+            unpainted.add(card.id);
+            changed();
+            return;
+        }
+        writeCard(card, '');
     };
 
     /** Moves the chosen cards one square, as a drawing program nudges shapes, unless one would land over another. */
@@ -1310,6 +1448,9 @@ export const createCardCanvas = (
             });
             return;
         }
+        // A click on a checkbox's box ticks it, and on a dropdown's arrow
+        // opens it; a press there that moves on moves the shape as anywhere.
+        const control = (event.target as HTMLElement).closest('.card-check, .card-drop') !== null;
         if (selection?.cardId !== card.id) select({ cardId: card.id });
         // A card is taken anywhere, as a shape is in a drawing program: a
         // press selects it, and moving on from it moves it.
@@ -1319,7 +1460,10 @@ export const createCardCanvas = (
             if ((pressMenuShown || longPressHeld) && !moving) return;
             moving ??= startMove([card], card, startX, startY);
             moving(move);
-        }, () => moving?.(null));
+        }, (travelled) => {
+            moving?.(null);
+            if (control && !travelled && !pressMenuShown && !longPressHeld) useInput(card);
+        });
     });
 
     /**
@@ -1428,6 +1572,8 @@ export const createCardCanvas = (
     };
 
     surface.addEventListener('dblclick', (event) => {
+        // A double-click on an input's own control has used it twice already.
+        if ((event.target as HTMLElement).closest('.card-check, .card-drop')) return;
         if (cellUnder(event.clientX, event.clientY)) startEdit();
     });
 
@@ -1529,6 +1675,18 @@ export const createCardCanvas = (
      * touch screen): the chosen shapes' style, then aligning and spacing as
      * far as their count allows, their outline, and deleting them.
      */
+    /** Makes the chosen shapes `kind` of input, or values again, keeping what each holds as far as it can. */
+    const makeKind = (kind: InputKind): void => {
+        const cards = chosenCards();
+        const show = (value: GuestValue): string => showValue(value, undefined, { notation: notation() });
+        const valueOf = (card: Card): GuestValue | undefined => values.get(card.id)?.value;
+        if (!setInputKind(cards, kind, valueOf, (value) => formulaOf(value, notation(), show))) return;
+        for (const card of cards) unpainted.add(card.id);
+        if (kind === 'dropdown') say('Write the options in the formula bar, as a List or the name of a shape holding one');
+        draw();
+        changed();
+    };
+
     const openShapeMenu = (at: { x: number; y: number }): void => {
         const count = chosenCards().length;
         if (count === 0) return;
@@ -1556,6 +1714,14 @@ export const createCardCanvas = (
                 ]
             });
         }
+        // What the shapes are to the person using them: a value, or an input.
+        const kinds = new Set(chosenCards().map(inputKind));
+        const kindMark = (kind: InputKind): string => (kinds.size === 1 && kinds.has(kind) ? `${INPUT_KIND_NAMES[kind]} ✓` : INPUT_KIND_NAMES[kind]);
+        entries.push({
+            label: 'Kind',
+            detail: el('span', undefined, kinds.size === 1 ? INPUT_KIND_NAMES[[...kinds][0]!] : ''),
+            side: INPUT_KINDS.map((kind): MenuEntry => ({ label: kindMark(kind), run: () => makeKind(kind) }))
+        });
         // The outline, as a drawing program's tools offer it: the shape's own
         // marked, and every count of corners one step further.
         const own = new Set(chosenCards().map((card) => card.corners));

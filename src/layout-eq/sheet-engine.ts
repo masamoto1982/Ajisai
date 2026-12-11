@@ -15,8 +15,22 @@ export interface EngineShape {
     readonly name: string;
     /** The name of the sheet it stands on. */
     readonly sheet: string;
-    /** What it holds: a formula, plain text, or nothing. */
-    readonly cell: { readonly kind: 'formula' | 'text'; readonly text: string } | null;
+    /**
+     * What it holds: a formula, plain text, an input (a checkbox ticked or
+     * not; a dropdown and its choice), or nothing.
+     */
+    readonly cell: {
+        readonly kind: 'formula' | 'text' | 'checkbox' | 'dropdown';
+        readonly text: string;
+        readonly checked?: boolean;
+        readonly choice?: GuestValue | null;
+    } | null;
+    /**
+     * Formulas the shape has besides its value, which no other shape reads
+     * (a dropdown's options), each by what it is for: each may read any
+     * shape, the shape itself by its own name.
+     */
+    readonly extras?: readonly (readonly [string, string])[];
 }
 
 export type ShapeResult = { readonly value: GuestValue; readonly error?: undefined } | { readonly error: string; readonly value?: undefined };
@@ -37,6 +51,18 @@ interface Kept {
     readonly cell: string;
     readonly plan: Plan;
     readonly result: ShapeResult;
+    /** Its extra formulas, each by what it is for: its text, plan and result. */
+    readonly extras?: ReadonlyMap<string, { readonly text: string; readonly plan: Plan; readonly result: ShapeResult }>;
+}
+
+/** What `SheetEngine.update` answers. */
+export interface Worked {
+    /** Each shape's value or error, by id. */
+    readonly results: Map<string, ShapeResult>;
+    /** The results of each shape's extra formulas, by id and by what each is for. */
+    readonly extras: Map<string, ReadonlyMap<string, ShapeResult>>;
+    /** The shapes whose result, or the result of an extra formula of theirs, is not the one it was. */
+    readonly changed: Set<string>;
 }
 
 /**
@@ -82,7 +108,7 @@ export class SheetEngine {
      * the one they had before. A shape whose result is unchanged keeps the
      * very result object it had.
      */
-    update(shapes: readonly EngineShape[]): { results: Map<string, ShapeResult>; changed: Set<string> } {
+    update(shapes: readonly EngineShape[]): Worked {
         const guest = this.cachedGuest();
         const byName = new Map(shapes.map((shape) => [shape.name.toUpperCase(), shape]));
         const sheets = new Set(shapes.map((shape) => shape.sheet.toUpperCase()));
@@ -141,12 +167,38 @@ export class SheetEngine {
             if (!results.has(shape.id)) settle(shape.id, { error: 'Circular reference' });
         }
 
+        // A shape's extra formulas read shapes, but none reads them: worked
+        // out once every value is, each again only when its text, what it
+        // reads, or a value it reads changed.
+        const extras = new Map<string, ReadonlyMap<string, ShapeResult>>();
+        const keptExtras = new Map<string, Map<string, { text: string; plan: Plan; result: ShapeResult }>>();
+        const valuesChanged = new Set(changed);
+        for (const shape of shapes) {
+            if (!shape.extras || shape.extras.length === 0) continue;
+            const before = this.kept.get(shape.id)?.extras;
+            const mine = new Map<string, { text: string; plan: Plan; result: ShapeResult }>();
+            const shown = new Map<string, ShapeResult>();
+            for (const [purpose, text] of shape.extras) {
+                const extraPlan = readsOf(text, byName, sheets, guest, this.gone);
+                const was = before?.get(purpose);
+                const fresh = !was || was.text !== text || !samePlan(was.plan, extraPlan) || extraPlan.reads.some(([, source]) => valuesChanged.has(source));
+                let result = fresh ? workOutText(text, extraPlan, byId, results, guest) : was.result;
+                if (was && fresh && sameResult(was.result, result)) result = was.result;
+                if (!was || result !== was.result) changed.add(shape.id);
+                mine.set(purpose, { text, plan: extraPlan, result });
+                shown.set(purpose, result);
+            }
+            if (before && [...before.keys()].some((purpose) => !mine.has(purpose))) changed.add(shape.id);
+            keptExtras.set(shape.id, mine);
+            extras.set(shape.id, shown);
+        }
+
         const kept = new Map<string, Kept>();
         for (const shape of shapes) {
-            kept.set(shape.id, { cell: cellKey(shape), plan: plans.get(shape.id)!, result: results.get(shape.id)! });
+            kept.set(shape.id, { cell: cellKey(shape), plan: plans.get(shape.id)!, result: results.get(shape.id)!, extras: keptExtras.get(shape.id) });
         }
         this.kept = kept;
-        return { results, changed };
+        return { results, extras, changed };
     }
 
     /** The guest, answering `read` and `reserved` from what it said before. */
@@ -190,7 +242,13 @@ export class SheetEngine {
 export const evaluateShapes = (shapes: readonly EngineShape[], guest: GuestLanguage): Map<string, ShapeResult> =>
     new SheetEngine(guest).update(shapes).results;
 
-const cellKey = (shape: EngineShape): string => (shape.cell ? `${shape.cell.kind}:${shape.cell.text}` : '');
+const cellKey = (shape: EngineShape): string => {
+    const { cell } = shape;
+    if (!cell) return '';
+    if (cell.kind === 'checkbox') return `checkbox:${cell.checked === true}`;
+    if (cell.kind === 'dropdown') return `dropdown:${JSON.stringify(cell.choice ?? null)}`;
+    return `${cell.kind}:${cell.text}`;
+};
 
 const samePlan = (a: Plan, b: Plan): boolean =>
     a.problem === b.problem &&
@@ -215,7 +273,18 @@ const plan = (
         return { reads: [], problem: `'${shape.name}' already means something in ${guest.name}; rename this shape`, gone: null };
     }
     if (shape.cell?.kind !== 'formula') return { reads: [], problem: null, gone: null };
-    const read = guest.read(shape.cell.text);
+    return readsOf(shape.cell.text, byName, sheets, guest, deleted);
+};
+
+/** What the formula `text` reads, and what keeps it from running if anything does. */
+const readsOf = (
+    text: string,
+    byName: ReadonlyMap<string, EngineShape>,
+    sheets: ReadonlySet<string>,
+    guest: GuestLanguage,
+    deleted: ReadonlyMap<string, 'sheet' | 'shape'>
+): Plan => {
+    const read = guest.read(text);
     if (isGuestError(read)) return { reads: [], problem: `${read.error} (${AS_TEXT_HINT})`, gone: null };
     const reads: [string, string][] = [];
     let gone: string | null = null;
@@ -248,14 +317,29 @@ const plan = (
 
 const workOut = (
     shape: EngineShape,
+    plan: Plan,
+    byId: ReadonlyMap<string, EngineShape>,
+    results: ReadonlyMap<string, ShapeResult>,
+    guest: GuestLanguage
+): ShapeResult => {
+    if (plan.problem !== null) return { error: plan.problem };
+    const { cell } = shape;
+    if (!cell) return { value: NIL };
+    if (cell.kind === 'text') return { value: { t: 'str', v: cell.text.trim() } };
+    if (cell.kind === 'checkbox') return { value: { t: 'bool', v: cell.checked === true } };
+    if (cell.kind === 'dropdown') return { value: cell.choice ?? NIL };
+    return workOutText(cell.text, plan, byId, results, guest);
+};
+
+/** The value of the formula `text`, given the values `results` holds of what it reads. */
+const workOutText = (
+    text: string,
     { reads, problem, gone }: Plan,
     byId: ReadonlyMap<string, EngineShape>,
     results: ReadonlyMap<string, ShapeResult>,
     guest: GuestLanguage
 ): ShapeResult => {
     if (problem !== null) return { error: problem };
-    if (!shape.cell) return { value: NIL };
-    if (shape.cell.kind === 'text') return { value: { t: 'str', v: shape.cell.text.trim() } };
     const values: Record<string, GuestValue> = {};
     for (const [name, source] of reads) {
         const read = results.get(source);
@@ -264,7 +348,7 @@ const workOut = (
         }
         values[name] = read.value;
     }
-    const value = guest.evaluate(shape.cell.text, values);
+    const value = guest.evaluate(text, values);
     return isGuestError(value) ? { error: gone ?? value.error } : { value };
 };
 
