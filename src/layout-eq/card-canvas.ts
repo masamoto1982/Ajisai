@@ -245,7 +245,13 @@ export const createCardCanvas = (
     // Under the header only the formula bar; the page is centred on the
     // desk, and what a command says floats over the desk's top.
     const work = el('div', 'canvas-work');
-    work.append(scroller, previousBtn, nextBtn, message);
+    // Which sheet this is, of how many, always in sight at the desk's foot;
+    // pressed, it lists every sheet to go straight to any of them.
+    const sheetPlace = el('button', 'canvas-sheet-place');
+    sheetPlace.type = 'button';
+    sheetPlace.title = 'Go to another sheet (Ctrl+PageUp / Ctrl+PageDown turn one sheet)';
+    sheetPlace.setAttribute('aria-haspopup', 'menu');
+    work.append(scroller, previousBtn, nextBtn, sheetPlace, message);
     root.append(formulaBar, work);
 
     /**
@@ -1518,6 +1524,7 @@ export const createCardCanvas = (
         showPopupMenu(at, 'New shape', [
             ...(onPage ? newShapeEntries(make) : []),
             { label: `Turn ${sheet().name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true) },
+            ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry] : []),
             'separator',
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
@@ -1572,8 +1579,15 @@ export const createCardCanvas = (
         const target = event.target as HTMLElement;
         const nowhere = target === document.body || target === document.documentElement;
         if (!(root.contains(target) || (nowhere && root.isConnected && root.getClientRects().length > 0))) return;
-        if (target.closest('input, textarea, [contenteditable="true"]')) return;
         const key = event.key.toLowerCase();
+        if (key === 'pageup' || key === 'pagedown') {
+            if (flipped) return;
+            if (key === 'pageup') turnBack();
+            else if (active < sheets.length - 1) showSheetAt(active + 1);
+            event.preventDefault();
+            return;
+        }
+        if (target.closest('input, textarea, [contenteditable="true"]')) return;
         if (key === 'z' && !event.shiftKey) undo();
         else if (key === 'y' || (key === 'z' && event.shiftKey)) redo();
         else return;
@@ -1625,8 +1639,12 @@ export const createCardCanvas = (
         if (active > 0) showSheetAt(active - 1);
     };
 
-    /** The buttons at the page's sides: none before the first sheet, and + after the last. */
+    /** The buttons at the page's sides: none before the first sheet, and + after the last; and the sheet's place among them. */
     function paintTurns(): void {
+        const name = el('span', 'canvas-sheet-place-name', sheet().name);
+        const count = el('span', 'canvas-sheet-place-count', `${active + 1} / ${sheets.length}`);
+        sheetPlace.replaceChildren(name, count);
+        sheetPlace.setAttribute('aria-label', `${sheet().name}, sheet ${active + 1} of ${sheets.length}: go to another sheet`);
         previousBtn.hidden = active === 0;
         const last = active === sheets.length - 1;
         nextBtn.classList.toggle('is-add', last);
@@ -1637,6 +1655,21 @@ export const createCardCanvas = (
     }
     previousBtn.addEventListener('click', turnBack);
     nextBtn.addEventListener('click', turnForward);
+    /** Every sheet, numbered, the shown one marked: choosing one shows it. */
+    const sheetEntries = (): MenuEntry[] => sheets.map((each, index): MenuEntry => ({
+        label: `${index + 1}  ${each.name}`,
+        detail: el('span', 'canvas-sheet-entry-shapes', index === active ? '✓' : `${each.cards.length}`),
+        title: `${each.cards.length} ${each.cards.length === 1 ? 'shape' : 'shapes'}`,
+        run: () => showSheetAt(index)
+    }));
+    sheetPlace.addEventListener('click', () => {
+        const box = sheetPlace.getBoundingClientRect();
+        showPopupMenu({ x: box.left, y: box.top }, 'Sheets', [
+            ...sheetEntries(),
+            'separator',
+            { label: 'Add sheet', icon: menuIcon(ICONS.add), run: () => addSheet() }
+        ]);
+    });
 
     // A swipe across the desk turns the sheet, where the page cannot scroll
     // that way any further, so a swipe that scrolls the page still does.
