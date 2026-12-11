@@ -503,7 +503,8 @@ export const createCardCanvas = (
         element.append(paper);
         // A selected card is marked outside its edge, never inside: a faint
         // glow, at its darkest the desk's grey, and handles at its
-        // corners and edge midpoints that shape it.
+        // corners and edge midpoints that shape it. Several chosen together
+        // each wear handles, and any of them shapes them all at once.
         if (selection?.cardId === card.id || picked.has(card.id)) {
             element.classList.add('is-active');
             const glow = el('div', 'card-glow');
@@ -511,13 +512,11 @@ export const createCardCanvas = (
             if (outline) halo.style.clipPath = outline;
             glow.append(halo);
             element.append(glow);
-            if (selection?.cardId === card.id) {
-                for (const at of HANDLES) {
-                    const handle = el('div', 'card-handle');
-                    handle.dataset.at = at;
-                    handle.dataset.card = card.id;
-                    element.append(handle);
-                }
+            for (const at of HANDLES) {
+                const handle = el('div', 'card-handle');
+                handle.dataset.at = at;
+                handle.dataset.card = card.id;
+                element.append(handle);
             }
         }
         return element;
@@ -1226,7 +1225,7 @@ export const createCardCanvas = (
         // A press elsewhere finishes the edit in progress first.
         editor?.blur();
         const right = event.button === 2;
-        // A handle of the selected card shapes it.
+        // A handle of a chosen card shapes it, with the others chosen.
         const handle = (event.target as HTMLElement).closest<HTMLElement>('.card-handle');
         const shaped = findCard(handle?.dataset.card);
         if (handle && shaped && !right) {
@@ -1296,48 +1295,67 @@ export const createCardCanvas = (
     /**
      * Shapes `card` by the handle `at`, taken at the press `event`: the edges
      * the handle stands on follow the pointer, square by square, the card
-     * never smaller than one square; let go over another card, it goes back
-     * as it was.
+     * never smaller than one square. When `card` is one of several chosen,
+     * every chosen card's same edges move by the same amount, as a drawing
+     * program resizes a selection. Let go with any of them over another
+     * card, they all go back as they were.
      */
     const startResize = (event: PointerEvent, card: Card, at: Handle): void => {
-        const element = surface.querySelector<HTMLElement>(`.card[data-card="${card.id}"]`);
-        if (!element) return;
-        const before = cardRect(card);
-        const others = sheet().cards.filter((other) => other !== card).map(cardRect);
+        const cards = picked.has(card.id) && picked.size > 1 ? chosenCards() : [card];
+        const shapes = cards.flatMap((each) => {
+            const element = surface.querySelector<HTMLElement>(`.card[data-card="${each.id}"]`);
+            return element ? [{ card: each, element, before: cardRect(each), shaped: cardRect(each) }] : [];
+        });
+        if (shapes.length === 0) return;
+        const others = sheet().cards.filter((other) => !cards.includes(other)).map(cardRect);
         const from = surfacePoint(event);
         // A shape is not stretched past the page's edge.
         const bound = page();
-        let shaped = before;
         let blocked = false;
-        element.classList.add('is-resizing');
+        for (const shape of shapes) shape.element.classList.add('is-resizing');
         follow(event, (move) => {
             const to = surfacePoint(move);
-            const dx = to.x - from.x;
-            const dy = to.y - from.y;
-            let left = before.x;
-            let top = before.y;
-            let right = before.x + before.width;
-            let bottom = before.y + before.height;
-            if (at.includes('w')) left = Math.min(snapToGrid(before.x + dx), right - SQUARE);
-            if (at.includes('e')) right = Math.max(Math.min(snapToGrid(right + dx), Math.max(bound.width, right)), left + SQUARE);
-            if (at.includes('n')) top = Math.min(snapToGrid(before.y + dy), bottom - SQUARE);
-            if (at.includes('s')) bottom = Math.max(Math.min(snapToGrid(bottom + dy), Math.max(bound.height, bottom)), top + SQUARE);
-            shaped = { x: left, y: top, width: right - left, height: bottom - top };
-            blocked = others.some((other) => rectsOverlap(shaped, other));
-            placeElement(element, shaped);
-            element.classList.toggle('is-blocked', blocked);
+            // Every shape's edges move by the same whole number of squares.
+            const dx = Math.round((to.x - from.x) / SQUARE) * SQUARE;
+            const dy = Math.round((to.y - from.y) / SQUARE) * SQUARE;
+            for (const shape of shapes) {
+                const { before } = shape;
+                let left = before.x;
+                let top = before.y;
+                let right = before.x + before.width;
+                let bottom = before.y + before.height;
+                if (at.includes('w')) left = Math.min(Math.max(0, before.x + dx), right - SQUARE);
+                if (at.includes('e')) right = Math.max(Math.min(right + dx, Math.max(bound.width, right)), left + SQUARE);
+                if (at.includes('n')) top = Math.min(Math.max(0, before.y + dy), bottom - SQUARE);
+                if (at.includes('s')) bottom = Math.max(Math.min(bottom + dy, Math.max(bound.height, bottom)), top + SQUARE);
+                shape.shaped = { x: left, y: top, width: right - left, height: bottom - top };
+            }
+            // Clear of every card left as it is, and of each other.
+            blocked = shapes.some((shape, index) =>
+                others.some((other) => rectsOverlap(shape.shaped, other)) ||
+                shapes.some((another, other) => other > index && rectsOverlap(shape.shaped, another.shaped)));
+            for (const shape of shapes) {
+                placeElement(shape.element, shape.shaped);
+                shape.element.classList.toggle('is-blocked', blocked);
+            }
         }, () => {
-            element.classList.remove('is-resizing', 'is-blocked');
+            for (const shape of shapes) shape.element.classList.remove('is-resizing', 'is-blocked');
             if (blocked) {
-                placeElement(element, before);
-                say('Shapes cannot overlap: a shape cannot grow over another.');
+                for (const shape of shapes) placeElement(shape.element, shape.before);
+                say(shapes.length > 1
+                    ? 'Shapes cannot overlap: one of the shapes would grow over another.'
+                    : 'Shapes cannot overlap: a shape cannot grow over another.');
                 return;
             }
             say('');
-            if (shaped.x === before.x && shaped.y === before.y && shaped.width === before.width && shaped.height === before.height) return;
-            card.x = shaped.x;
-            card.y = shaped.y;
-            resizeCard(card, shaped.height / SQUARE, shaped.width / SQUARE);
+            const same = (a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean =>
+                a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+            if (shapes.every((shape) => same(shape.shaped, shape.before))) return;
+            for (const shape of shapes) {
+                shape.card.x = shape.shaped.x;
+                shape.card.y = shape.shaped.y;
+                resizeCard(shape.card, shape.shaped.height / SQUARE, shape.shaped.width / SQUARE);
+            }
             draw();
             onChanged();
         });
