@@ -8,9 +8,9 @@
 // pointer and the keys. What a formula works out to is `sheet-engine.ts`'s,
 // which asks the workbook's guest language, in turn with runs.
 
-import type { GuestCatalog, GuestLanguage, GuestValue } from './guest-language';
+import type { GuestCatalog, GuestLanguage, GuestValue, Notation } from './guest-language';
 import { isPlainText, SheetEngine, type ShapeResult } from './sheet-engine';
-import { exactText, isNumber, overZero, showValue } from './value-display';
+import { AJISAI_NOTATION, exactText, isNumber, overZero, showValue } from './value-display';
 import {
     alignCards,
     arrangeApart,
@@ -61,6 +61,22 @@ import {
     snapToGrid,
     SQUARE,
     engineShapes,
+    activeRule,
+    checkVerdict,
+    type ValueCheck,
+    NEW_RULE,
+    RULE_LOOKS,
+    ruleExtra,
+    type StyleRule,
+    dropdownOptions,
+    formulaOf,
+    inputKind,
+    INPUT_KIND_NAMES,
+    INPUT_KINDS,
+    plainValue,
+    sameValue,
+    setInputKind,
+    type InputKind,
     savedLanguage,
     type NameRules,
     type Alignment,
@@ -173,6 +189,8 @@ export const createCardCanvas = (
     let picked = new Set<string>();
     // Each filled card's value, by card id.
     let values = new Map<string, ShapeResult>();
+    // The results of each card's extra formulas (a dropdown's options), by card id.
+    let extraValues = new Map<string, ReadonlyMap<string, ShapeResult>>();
     /** The sheets and shapes deleted in this session, so a formula that reads one can say so. */
     const deleted = new Map<string, 'sheet' | 'shape'>();
     /** Works the shapes out, doing again only what a change reaches. */
@@ -222,7 +240,8 @@ export const createCardCanvas = (
     formula.rows = 1;
     formula.spellcheck = false;
     formula.autocomplete = 'off';
-    formula.placeholder = 'Select a shape, then type a value or a formula';
+    const FORMULA_PLACEHOLDER = 'Select a shape, then type a value or a formula';
+    formula.placeholder = FORMULA_PLACEHOLDER;
     formula.title = 'Enter puts the formula in the shape; Shift+Enter starts a new line';
     formula.setAttribute('aria-label', 'Formula');
     const message = el('div', 'canvas-message');
@@ -299,10 +318,11 @@ export const createCardCanvas = (
         // card by its name from any sheet.
         const shapes = engineShapes(sheets);
         void runExclusive(async () => engine.update(shapes))
-            .then(({ results, changed }) => {
+            .then(({ results, extras, changed }) => {
                 for (const id of changed) unpainted.add(id);
                 if (run !== generation) return;
                 values = results;
+                extraValues = extras;
                 paintValues(unpainted);
                 const waiting = afterRecompute;
                 afterRecompute = [];
@@ -394,6 +414,70 @@ export const createCardCanvas = (
         else cell.title = text.startsWith('≈') ? exactText(value) : '';
     };
 
+    /**
+     * Gives `card`'s cell the look of its conditional style's rule that
+     * holds now, or its own style when none does. The shape's line and
+     * shadow stay its own.
+     */
+    const paintLook = (card: Card, cell: HTMLElement): void => {
+        const rule = activeRule(card, extraValues.get(card.id));
+        cell.style.background = cssColor(rule?.fill ?? card.style.fill);
+        cell.style.setProperty('--card-ink', cssColor(rule?.textColor ?? card.style.textColor));
+        cell.classList.toggle('is-ruled', rule !== null);
+        // A value its validation finds wrong, or a validation that is wrong itself, is flagged at the shape's corner.
+        const verdict = checkVerdict(card, extraValues.get(card.id));
+        const element = cell.closest<HTMLElement>('.card');
+        const flag = element?.querySelector<HTMLElement>('.card-flag');
+        element?.classList.toggle('is-invalid', verdict !== null);
+        if (flag) flag.title = verdict?.message ?? '';
+    };
+
+    /** Draws a checkbox in `shown`: a box, ticked or not, as large as the shape's text. */
+    const paintCheckbox = (cell: HTMLElement, shown: HTMLElement, checked: boolean): void => {
+        cell.classList.remove('is-number', 'is-over-zero');
+        const box = el('span', `card-check${checked ? ' is-checked' : ''}`);
+        box.setAttribute('role', 'checkbox');
+        box.setAttribute('aria-checked', String(checked));
+        box.title = checked ? `${notation().true}: click to untick` : `${notation().false}: click to tick`;
+        if (checked) {
+            const svg = document.createElementNS(SVG, 'svg');
+            svg.setAttribute('viewBox', '0 0 16 16');
+            svg.setAttribute('aria-hidden', 'true');
+            const tick = document.createElementNS(SVG, 'path');
+            tick.setAttribute('d', 'M3.5 8.5l3 3 6-7');
+            svg.append(tick);
+            box.append(svg);
+        }
+        shown.replaceChildren(box);
+        cell.removeAttribute('title');
+    };
+
+    /**
+     * Draws a dropdown in `shown`: its choice, as any value is written, and
+     * the arrow that opens its options; a choice not among them is
+     * marked, and says so when pointed at.
+     */
+    const paintDropdown = (card: Card, cell: HTMLElement, shown: HTMLElement): void => {
+        const choice = card.cell?.choice ?? null;
+        const value = el('span', 'card-drop-value');
+        if (choice) paintValue(cell, value, choice);
+        else {
+            cell.classList.remove('is-number', 'is-over-zero');
+            cell.removeAttribute('title');
+        }
+        const arrow = el('span', 'card-drop');
+        arrow.setAttribute('aria-hidden', 'true');
+        shown.replaceChildren(value, arrow);
+        const offered = dropdownOptions(extraValues.get(card.id)?.get('options'));
+        if (choice && 'options' in offered && !offered.options.some((option) => sameValue(option, choice))) {
+            cell.classList.add('is-off-list');
+            cell.title = 'This choice is not among the options';
+        }
+    };
+
+    /** How the formulas' language writes NIL, a List and the truth values. */
+    const notation = (): Notation => guest.notation ?? AJISAI_NOTATION;
+
     /** Writes the cards' values on their cells: only those of `only`, or every one. */
     const paintValues = (only?: ReadonlySet<string>): void => {
         const cards = new Map(sheet().cards.map((card) => [card.id, card]));
@@ -411,7 +495,13 @@ export const createCardCanvas = (
             if (!card || !shown) continue;
             const result = values.get(card.id);
             cell.classList.toggle('is-error', result?.error !== undefined);
-            if (!card.cell || !result) {
+            cell.classList.remove('is-off-list');
+            paintLook(card, cell);
+            if (card.cell?.kind === 'checkbox' && result?.error === undefined) {
+                paintCheckbox(cell, shown, card.cell.checked === true);
+            } else if (card.cell?.kind === 'dropdown' && result?.error === undefined) {
+                paintDropdown(card, cell, shown);
+            } else if (!card.cell || !result) {
                 shown.textContent = '';
                 cell.removeAttribute('title');
                 cell.classList.remove('is-number', 'is-over-zero');
@@ -499,6 +589,10 @@ export const createCardCanvas = (
         text.append(el('span', 'card-cell-value'));
         cell.append(text);
         paper.append(cell);
+        const flag = el('span', 'card-flag');
+        flag.setAttribute('role', 'img');
+        flag.setAttribute('aria-label', 'Validation');
+        paper.append(flag);
         const line = outlineLine(card);
         if (line) paper.append(line);
         element.append(paper);
@@ -871,10 +965,19 @@ export const createCardCanvas = (
             formula.disabled = true;
             return;
         }
-        formula.disabled = false;
         nameBox.disabled = false;
         if (document.activeElement !== nameBox) nameBox.value = card.name;
-        if (document.activeElement !== formula) formula.value = card.cell?.text ?? '';
+        // A checkbox is set by a click alone; a dropdown's formula is the List of its options.
+        const kind = inputKind(card);
+        formula.disabled = kind === 'checkbox';
+        formulaBar.dataset.kind = kind;
+        fx.textContent = kind === 'dropdown' ? '▾' : 'fx';
+        formula.placeholder = kind === 'dropdown'
+            ? `The options, as a List: ${notation().list([notation().quote('tea'), notation().quote('coffee')])}, or a shape holding one`
+            : FORMULA_PLACEHOLDER;
+        if (document.activeElement !== formula) {
+            formula.value = kind === 'checkbox' ? (card.cell?.checked ? notation().true : notation().false) : card.cell?.text ?? '';
+        }
     };
 
     /**
@@ -894,10 +997,42 @@ export const createCardCanvas = (
     /** Puts `text` in `card`: text or a formula, decided now, once (`isPlainText`). */
     const writeCard = (card: Card, text: string): void => {
         if ((card.cell?.text ?? '') === text) return;
+        if (card.cell?.kind === 'checkbox') return;
+        if (card.cell?.kind === 'dropdown') {
+            card.cell = { ...card.cell, text };
+            unpainted.add(card.id);
+            changed();
+            return;
+        }
+        const before = card.cell;
         setCardText(card, text, isPlainText(text, shapeNames(), guest) ? 'text' : 'formula');
         // Painted even if its value is the one it had: an empty cell shows nothing, a NIL shows NIL.
         unpainted.add(card.id);
-        changed();
+        changedValue(card, before);
+    };
+
+    /**
+     * A change of what `card` holds, from `before`: kept and recorded as
+     * any change is, unless the shape's validation refuses a value that
+     * breaks it, when the shape is put back as it was, nothing recorded,
+     * and a note says why.
+     */
+    const changedValue = (card: Card, before: Card['cell']): void => {
+        if (!card.check?.refuse || card.check.when.trim() === '') {
+            changed();
+            return;
+        }
+        recompute(() => {
+            const verdict = checkVerdict(card, extraValues.get(card.id));
+            if (!verdict?.broken) {
+                onChanged();
+                return;
+            }
+            card.cell = before;
+            unpainted.add(card.id);
+            recompute();
+            say(`${card.name} was left as it was: ${verdict.message}`);
+        });
     };
 
     formula.addEventListener('keydown', (event) => {
@@ -1002,9 +1137,58 @@ export const createCardCanvas = (
         cell.style.setProperty('--water-x', `${(barLeft - cellLeft) / scale}px`);
     };
 
+    /** Ticks or unticks a checkbox. */
+    const toggle = (card: Card): void => {
+        if (card.cell?.kind !== 'checkbox') return;
+        const before = card.cell;
+        card.cell = { ...card.cell, checked: !card.cell.checked };
+        unpainted.add(card.id);
+        changedValue(card, before);
+    };
+
+    /** Opens a dropdown's options under it, its choice marked; choosing one makes it the choice. */
+    const openDropdown = (card: Card): void => {
+        const element = surface.querySelector<HTMLElement>(`.card[data-card="${CSS.escape(card.id)}"]`);
+        if (card.cell?.kind !== 'dropdown' || !element) return;
+        const offered = dropdownOptions(extraValues.get(card.id)?.get('options'));
+        if ('problem' in offered) {
+            say(offered.problem);
+            formula.focus();
+            return;
+        }
+        const choice = card.cell.choice ?? null;
+        const box = element.getBoundingClientRect();
+        const show = (value: GuestValue): string => showValue(value, undefined, { notation: notation() });
+        const entries: MenuEntry[] = offered.options.map((option): MenuEntry => ({
+            label: `${show(option)}${choice && sameValue(option, choice) ? ' ✓' : ''}`,
+            run: () => {
+                const cell = card.cell;
+                if (cell?.kind !== 'dropdown') return;
+                card.cell = { ...cell, choice: plainValue(option) };
+                unpainted.add(card.id);
+                changedValue(card, cell);
+            }
+        }));
+        if (entries.length === 0) entries.push({ label: 'The List of options is empty', disabled: true });
+        showPopupMenu({ x: box.left, y: box.bottom + 2 }, card.name, entries);
+    };
+
+    /** What a shape's input does when used: a checkbox toggles, a dropdown opens; false for a value. */
+    const useInput = (card: Card): boolean => {
+        if (card.cell?.kind === 'checkbox') toggle(card);
+        else if (card.cell?.kind === 'dropdown') openDropdown(card);
+        else return false;
+        return true;
+    };
+
     const startEdit = (initial?: string): void => {
         const card = selectedCard();
         if (!card || !selection) return;
+        // An input is not typed into: it is used.
+        if (inputKind(card) !== 'value') {
+            if (initial === undefined || initial === ' ') useInput(card);
+            return;
+        }
         const element = surface.querySelector<HTMLElement>(`.card[data-card="${card.id}"]`);
         const cell = element?.querySelector<HTMLElement>('.card-cell');
         const text = cell?.querySelector<HTMLElement>('.card-text');
@@ -1063,7 +1247,17 @@ export const createCardCanvas = (
 
     const clearSelected = (): void => {
         const card = selectedCard();
-        if (card && selection) writeCard(card, '');
+        if (!card || !selection) return;
+        // An input empties to its own blank: unticked, or nothing chosen.
+        const cell = card.cell;
+        if (cell?.kind === 'checkbox' || cell?.kind === 'dropdown') {
+            if (cell.kind === 'checkbox' ? !cell.checked : !cell.choice) return;
+            card.cell = cell.kind === 'checkbox' ? { ...cell, checked: false } : { ...cell, choice: null };
+            unpainted.add(card.id);
+            changedValue(card, cell);
+            return;
+        }
+        writeCard(card, '');
     };
 
     /** Moves the chosen cards one square, as a drawing program nudges shapes, unless one would land over another. */
@@ -1310,6 +1504,9 @@ export const createCardCanvas = (
             });
             return;
         }
+        // A click on a checkbox's box ticks it, and on a dropdown's arrow
+        // opens it; a press there that moves on moves the shape as anywhere.
+        const control = (event.target as HTMLElement).closest('.card-check, .card-drop') !== null;
         if (selection?.cardId !== card.id) select({ cardId: card.id });
         // A card is taken anywhere, as a shape is in a drawing program: a
         // press selects it, and moving on from it moves it.
@@ -1319,7 +1516,10 @@ export const createCardCanvas = (
             if ((pressMenuShown || longPressHeld) && !moving) return;
             moving ??= startMove([card], card, startX, startY);
             moving(move);
-        }, () => moving?.(null));
+        }, (travelled) => {
+            moving?.(null);
+            if (control && !travelled && !pressMenuShown && !longPressHeld) useInput(card);
+        });
     });
 
     /**
@@ -1428,6 +1628,8 @@ export const createCardCanvas = (
     };
 
     surface.addEventListener('dblclick', (event) => {
+        // A double-click on an input's own control has used it twice already.
+        if ((event.target as HTMLElement).closest('.card-check, .card-drop')) return;
         if (cellUnder(event.clientX, event.clientY)) startEdit();
     });
 
@@ -1529,6 +1731,209 @@ export const createCardCanvas = (
      * touch screen): the chosen shapes' style, then aligning and spacing as
      * far as their count allows, their outline, and deleting them.
      */
+    /**
+     * The conditional style of the selected shape, as a panel beside its
+     * menu item: each rule's formula, its look and what it gives now, and a
+     * button that adds a rule. A formula is kept as it is written, and the
+     * shapes are worked out again, when it is let go or Enter is pressed.
+     */
+    const rulesPanel = (card: Card): SideMenu => () => {
+        const panel = el('div', 'canvas-choices is-rules');
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Conditional style');
+        const statuses: HTMLElement[] = [];
+        /** Says under each rule what its formula gives now. */
+        const paintStatus = (): void => {
+            const results = extraValues.get(card.id);
+            (card.rules ?? []).forEach((rule, index) => {
+                const status = statuses[index];
+                if (!status) return;
+                const result = results?.get(ruleExtra(index));
+                status.className = 'canvas-rule-status';
+                if (rule.when.trim() === '') status.textContent = 'Write a formula that gives TRUE or FALSE';
+                else if (!result) status.textContent = '';
+                else if (result.error !== undefined) {
+                    status.textContent = result.error;
+                    status.classList.add('is-error');
+                } else {
+                    const now = showValue(result.value, undefined, { notation: notation() });
+                    const holds = result.value.t === 'bool' && result.value.v;
+                    status.textContent = holds ? `Now ${now}: applies` : `Now ${now}: does not apply`;
+                    if (holds) status.classList.add('is-on');
+                }
+            });
+        };
+        /** Sets the rules; `focus` redraws the panel, then puts the focus there, so Escape still closes it. */
+        const setRules = (next: readonly StyleRule[], focus?: string): void => {
+            card.rules = next;
+            unpainted.add(card.id);
+            onChanged();
+            recompute(paintStatus);
+            if (focus === undefined) return;
+            render();
+            panel.querySelector<HTMLElement>(focus)?.focus();
+        };
+        const example = guest.name === 'Lua' ? `${card.name} > 100` : `${card.name} 100 GT`;
+        const render = (): void => {
+            panel.replaceChildren();
+            statuses.length = 0;
+            const note = el('p', 'canvas-rules-note', `The first rule whose formula gives ${notation().true} styles ${card.name}; a formula reads its value as ${card.name}`);
+            panel.append(note);
+            const rules = card.rules ?? [];
+            rules.forEach((rule, index) => {
+                const row = el('div', 'canvas-rule');
+                const input = el('input', 'canvas-rule-when');
+                input.type = 'text';
+                input.spellcheck = false;
+                input.autocomplete = 'off';
+                input.value = rule.when;
+                input.placeholder = example;
+                input.setAttribute('aria-label', `Rule ${index + 1} formula`);
+                const commit = (): void => {
+                    const now = card.rules?.[index];
+                    if (!now || now.when === input.value) return;
+                    setRules(rules.map((each, at) => (at === index ? { ...each, when: input.value } : each)));
+                };
+                input.addEventListener('change', commit);
+                input.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commit();
+                    }
+                    // Escape closes the panel; any other key is the field's.
+                    if (event.key !== 'Escape') event.stopPropagation();
+                });
+                const remove = el('button', 'canvas-rule-remove', '×');
+                remove.type = 'button';
+                remove.title = 'Remove this rule';
+                remove.setAttribute('aria-label', `Remove rule ${index + 1}`);
+                remove.addEventListener('click', () => setRules(rules.filter((_, at) => at !== index), '.canvas-rule-add'));
+                const looks = el('div', 'canvas-rule-looks');
+                for (const look of RULE_LOOKS) {
+                    const button = el('button', 'canvas-rule-look', 'Aa');
+                    button.type = 'button';
+                    button.style.background = cssColor(look.fill);
+                    button.style.color = cssColor(look.textColor);
+                    const chosen = look.fill === rule.fill && look.textColor === rule.textColor;
+                    button.setAttribute('aria-pressed', String(chosen));
+                    button.title = `${look.fill.split('-')[0]} ${look.textColor === 'white' ? 'deep' : 'pale'}`;
+                    button.addEventListener('click', () => {
+                        commit();
+                        const now = card.rules ?? [];
+                        setRules(now.map((each, at) => (at === index ? { ...each, ...look } : each)), `.canvas-rule:nth-of-type(${index + 1}) [aria-pressed="true"]`);
+                    });
+                    looks.append(button);
+                }
+                const status = el('div', 'canvas-rule-status');
+                statuses.push(status);
+                row.append(el('span', 'canvas-rule-number', String(index + 1)), input, remove, looks, status);
+                panel.append(row);
+            });
+            const add = el('button', 'canvas-rule-add', 'Add rule');
+            add.type = 'button';
+            add.addEventListener('click', () => {
+                setRules([...(card.rules ?? []), NEW_RULE], `.canvas-rule:nth-of-type(${rules.length + 1}) .canvas-rule-when`);
+            });
+            panel.append(add);
+            paintStatus();
+            // A panel grown by a rule stays inside the window.
+            requestAnimationFrame(() => {
+                const box = panel.getBoundingClientRect();
+                if (box.bottom > window.innerHeight - 4) panel.style.top = `${Math.max(4, window.innerHeight - box.height - 4)}px`;
+            });
+        };
+        render();
+        return panel;
+    };
+
+    /**
+     * The validation of the selected shape, as a panel beside its menu
+     * item: the formula its value must meet, the message shown when it
+     * does not, whether a value that breaks it is refused, and what it says
+     * of the value now.
+     */
+    const checkPanel = (card: Card): SideMenu => () => {
+        const panel = el('div', 'canvas-choices is-rules');
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Validation');
+        const current = (): ValueCheck => card.check ?? { when: '', message: '', refuse: false };
+        const status = el('div', 'canvas-rule-status');
+        const paintStatus = (): void => {
+            const verdict = checkVerdict(card, extraValues.get(card.id));
+            status.className = 'canvas-rule-status';
+            if (current().when.trim() === '') status.textContent = 'Write a formula that gives TRUE for a good value';
+            else if (!verdict) status.textContent = 'The value now meets it';
+            else {
+                status.textContent = verdict.broken ? `The value now breaks it: ${verdict.message}` : verdict.message;
+                status.classList.add('is-error');
+            }
+            if (!verdict && current().when.trim() !== '') status.classList.add('is-on');
+        };
+        const setCheck = (next: ValueCheck | undefined): void => {
+            if (next) card.check = next;
+            else delete card.check;
+            unpainted.add(card.id);
+            onChanged();
+            recompute(paintStatus);
+        };
+        const field = (value: string, placeholder: string, label: string, mono: boolean, commit: (text: string) => void): HTMLInputElement => {
+            const input = el('input', mono ? 'canvas-rule-when' : 'canvas-rule-when is-words');
+            input.type = 'text';
+            input.spellcheck = !mono;
+            input.autocomplete = 'off';
+            input.value = value;
+            input.placeholder = placeholder;
+            input.setAttribute('aria-label', label);
+            input.addEventListener('change', () => commit(input.value));
+            input.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    commit(input.value);
+                }
+                if (event.key !== 'Escape') event.stopPropagation();
+            });
+            return input;
+        };
+        panel.append(el('p', 'canvas-rules-note', `${card.name}'s value must meet a formula that reads it as ${card.name}; a value that breaks it is marked at the shape's corner`));
+        const when = field(current().when, guest.name === 'Lua' ? `${card.name} > 0` : `${card.name} 0 GT`, 'Validation formula', true, (text) => {
+            if (text !== current().when) setCheck({ ...current(), when: text });
+        });
+        const message = field(current().message, 'Message, such as: a number above 0', 'Validation message', false, (text) => {
+            if (text !== current().message) setCheck({ ...current(), message: text });
+        });
+        const refuse = el('label', 'canvas-check-refuse');
+        const box = el('input');
+        box.type = 'checkbox';
+        box.checked = current().refuse;
+        box.addEventListener('change', () => setCheck({ ...current(), refuse: box.checked }));
+        refuse.append(box, el('span', undefined, 'Refuse a value that breaks it'));
+        const remove = el('button', 'canvas-rule-add', 'Remove validation');
+        remove.type = 'button';
+        remove.addEventListener('click', () => {
+            when.value = '';
+            message.value = '';
+            box.checked = false;
+            setCheck(undefined);
+        });
+        const fields = el('div', 'canvas-check-fields');
+        fields.append(when, message, refuse, status, remove);
+        panel.append(fields);
+        paintStatus();
+        return panel;
+    };
+
+    /** Makes the chosen shapes `kind` of input, or values again, keeping what each holds as far as it can. */
+    const makeKind = (kind: InputKind): void => {
+        const cards = chosenCards();
+        const show = (value: GuestValue): string => showValue(value, undefined, { notation: notation() });
+        const valueOf = (card: Card): GuestValue | undefined => values.get(card.id)?.value;
+        if (!setInputKind(cards, kind, valueOf, (value) => formulaOf(value, notation(), show))) return;
+        for (const card of cards) unpainted.add(card.id);
+        if (kind === 'dropdown') say('Write the options in the formula bar, as a List or the name of a shape holding one');
+        draw();
+        changed();
+    };
+
     const openShapeMenu = (at: { x: number; y: number }): void => {
         const count = chosenCards().length;
         if (count === 0) return;
@@ -1556,6 +1961,27 @@ export const createCardCanvas = (
                 ]
             });
         }
+        // What the shapes are to the person using them: a value, or an input.
+        const kinds = new Set(chosenCards().map(inputKind));
+        const kindMark = (kind: InputKind): string => (kinds.size === 1 && kinds.has(kind) ? `${INPUT_KIND_NAMES[kind]} ✓` : INPUT_KIND_NAMES[kind]);
+        const ruled = chosenCards()[0]!;
+        entries.push({
+            label: 'Conditional style',
+            ...(count === 1
+                ? { side: rulesPanel(ruled), detail: el('span', undefined, (ruled.rules ?? []).length > 0 ? String(ruled.rules!.length) : '') }
+                : { disabled: true, title: 'Choose one shape to give it a conditional style' })
+        });
+        entries.push({
+            label: 'Validation',
+            ...(count === 1
+                ? { side: checkPanel(ruled), detail: el('span', undefined, ruled.check && ruled.check.when.trim() !== '' ? (ruled.check.refuse ? 'Refuse' : 'Warn') : '') }
+                : { disabled: true, title: 'Choose one shape to give it a validation' })
+        });
+        entries.push({
+            label: 'Kind',
+            detail: el('span', undefined, kinds.size === 1 ? INPUT_KIND_NAMES[[...kinds][0]!] : ''),
+            side: INPUT_KINDS.map((kind): MenuEntry => ({ label: kindMark(kind), run: () => makeKind(kind) }))
+        });
         // The outline, as a drawing program's tools offer it: the shape's own
         // marked, and every count of corners one step further.
         const own = new Set(chosenCards().map((card) => card.corners));

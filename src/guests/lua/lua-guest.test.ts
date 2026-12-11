@@ -3,7 +3,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { GuestLanguage, GuestValue } from '../../layout-eq/guest-language';
-import { evaluateShapes, isPlainText, type EngineShape } from '../../layout-eq/sheet-engine';
+import { evaluateShapes, isPlainText, SheetEngine, type EngineShape } from '../../layout-eq/sheet-engine';
 import { showValue } from '../../layout-eq/value-display';
 import { loadLuaGuest, luaLiteral } from './lua-guest';
 import { luaReferences, luaTokens } from './lua-lexer';
@@ -127,5 +127,20 @@ describe('a Lua workbook', () => {
         const results = evaluateShapes(shapes, lua);
         expect(results.get('s3')?.value && showValue(results.get('s3')!.value!)).toBe('≈396');
         expect(results.get('s4')?.error).toBe('Circular reference');
+    });
+});
+
+describe('inputs in a Lua workbook', () => {
+    it('reads a checkbox and a dropdown, and works out a dropdown\'s options as a List', () => {
+        const done: EngineShape = { id: 'done', name: 'done', sheet: 'Sheet1', cell: { kind: 'checkbox', text: '', checked: true } };
+        const drink: EngineShape = {
+            id: 'drink', name: 'drink', sheet: 'Sheet1',
+            cell: { kind: 'dropdown', text: "{'Tea', 'Coffee'}", choice: { t: 'str', v: 'Tea' } },
+            extras: [['options', "{'Tea', 'Coffee'}"]]
+        };
+        const total: EngineShape = { id: 'total', name: 'total', sheet: 'Sheet1', cell: { kind: 'formula', text: 'done and (drink .. "!") or "-"' } };
+        const { results, extras } = new SheetEngine(lua).update([done, drink, total]);
+        expect(results.get('total')!.value).toMatchObject({ t: 'str', v: 'Tea!' });
+        expect(extras.get('drink')!.get('options')!.value).toMatchObject({ t: 'list', items: [{ t: 'str', v: 'Tea' }, { t: 'str', v: 'Coffee' }] });
     });
 });

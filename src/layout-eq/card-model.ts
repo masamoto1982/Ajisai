@@ -10,17 +10,24 @@
 // `sheet-engine.ts`'s; what only the language knows (how a name is written
 // in a formula, whether a name is taken) it is asked through `NameRules`.
 
+import type { GuestValue, Notation } from './guest-language';
 import type { EngineShape } from './sheet-engine';
 
 /**
  * What a cell is: a formula (`120`, `'tea'`, `price qty MUL`), worked out by
  * the guest language, or text (`Unit price`), shown as typed. Which it is
  * is decided once, when it is typed (`isPlainText` in `sheet-engine.ts`),
- * so a name defined later never turns a label into an error. The kind is
- * kept with every cell so that other kinds (a button, a checkbox, a
- * selector) join it later without changing how a card is saved.
+ * so a name defined later never turns a label into an error. A cell may
+ * also be an input, set by a click rather than typed: a checkbox, whose
+ * value is TRUE or FALSE, or a dropdown, whose value is the element of a
+ * List (its options, a formula) last chosen.
  */
-export type CellKind = 'formula' | 'text';
+export type CellKind = 'formula' | 'text' | 'checkbox' | 'dropdown';
+
+/** What a shape is to the person using it: a value typed in, or an input set by a click. */
+export type InputKind = 'value' | 'checkbox' | 'dropdown';
+export const INPUT_KINDS: readonly InputKind[] = ['value', 'checkbox', 'dropdown'];
+export const INPUT_KIND_NAMES: Readonly<Record<InputKind, string>> = { value: 'Value', checkbox: 'Checkbox', dropdown: 'Dropdown' };
 
 /** What the model asks of the language formulas are written in. */
 export interface NameRules {
@@ -34,7 +41,12 @@ export interface NameRules {
 
 export interface CardCell {
     readonly kind: CellKind;
+    /** The formula or the text; a dropdown's, the formula of its options; a checkbox's, nothing. */
     readonly text: string;
+    /** A checkbox's: whether it is ticked. */
+    readonly checked?: boolean;
+    /** A dropdown's: the option last chosen, as a plain value (no guest's own form), or none yet. */
+    readonly choice?: GuestValue | null;
 }
 
 /** A card: one cell, named, placed and shaped on the canvas. */
@@ -59,7 +71,108 @@ export interface Card {
     style: CardStyle;
     /** What the card holds; none while it is empty. */
     cell: CardCell | null;
+    /** Its conditional style: the first rule whose formula gives TRUE restyles it. */
+    rules?: readonly StyleRule[];
+    /** Its validation: what its value must meet. */
+    check?: ValueCheck;
 }
+
+/**
+ * What a shape's value must meet, as a spreadsheet's data validation:
+ * `when`, a formula that may read the shape by its own name, must not give
+ * FALSE. A value that breaks it is marked, `message` saying why; with
+ * `refuse`, a value put in the shape that breaks it is not kept.
+ */
+export interface ValueCheck {
+    readonly when: string;
+    readonly message: string;
+    readonly refuse: boolean;
+}
+
+/** What the engine is told of a shape's validation. */
+export const CHECK_EXTRA = 'check';
+
+/**
+ * What `card`'s validation says of its value now, given the results of its
+ * extra formulas: nothing while it holds (TRUE), cannot tell (NIL, as an
+ * empty shape) or has no formula; else whether the value breaks it (FALSE)
+ * or the formula itself is wrong (an error, or neither TRUE nor FALSE),
+ * and the message to show.
+ */
+export const checkVerdict = (
+    card: Card,
+    results: ReadonlyMap<string, { readonly value?: GuestValue; readonly error?: string }> | undefined
+): { readonly broken: boolean; readonly message: string } | null => {
+    const check = card.check;
+    if (!check || check.when.trim() === '') return null;
+    const result = results?.get(CHECK_EXTRA);
+    if (!result) return null;
+    if (result.error !== undefined) return { broken: false, message: `The validation formula has an error: ${result.error}` };
+    const value = result.value!;
+    if (value.t === 'nil' || (value.t === 'bool' && value.v)) return null;
+    if (value.t !== 'bool') return { broken: false, message: 'The validation formula must give TRUE or FALSE' };
+    return { broken: true, message: check.message.trim() !== '' ? check.message.trim() : `The value does not meet ${check.when.trim()}` };
+};
+
+/** A saved validation read back as untrusted. */
+const readCheck = (value: unknown): ValueCheck | undefined => {
+    if (value === null || typeof value !== 'object') return undefined;
+    const { when, message, refuse } = value as Record<string, unknown>;
+    return typeof when === 'string' ? { when, message: typeof message === 'string' ? message : '', refuse: refuse === true } : undefined;
+};
+
+/**
+ * A rule of a shape's conditional style: while `when`, a formula of the
+ * workbook's language that may read the shape itself by its own name,
+ * gives TRUE, the shape is filled and its text coloured so. FALSE, NIL
+ * (unknown) or an error leaves the shape as it is.
+ */
+export interface StyleRule {
+    readonly when: string;
+    readonly fill: CardColor;
+    readonly textColor: CardColor;
+}
+
+/**
+ * The looks a rule may give, in the design language's four hues and grey:
+ * pale (density 1 fill, deep text) and deep (deep fill, white text).
+ */
+export const RULE_LOOKS: readonly Pick<StyleRule, 'fill' | 'textColor'>[] = [
+    ...(['grey', 'blue', 'green', 'red', 'orange'] as const).map((hue) => ({ fill: `${hue}-1`, textColor: `${hue}-4` })),
+    ...(['grey', 'blue', 'green', 'red', 'orange'] as const).map((hue) => ({ fill: `${hue}-4`, textColor: 'white' }))
+];
+
+/** A new rule: its formula still to be written, the look of a warning (pale red). */
+export const NEW_RULE: StyleRule = { when: '', fill: 'red-1', textColor: 'red-4' };
+
+/** What the engine is told of a rule, by its place: `rule0`, `rule1`, … */
+export const ruleExtra = (index: number): string => `rule${index}`;
+
+/**
+ * The rule that styles `card` now, given the results of its extra
+ * formulas: the first whose formula gave TRUE, or none.
+ */
+export const activeRule = (
+    card: Card,
+    results: ReadonlyMap<string, { readonly value?: GuestValue; readonly error?: string }> | undefined
+): StyleRule | null => {
+    const rules = card.rules ?? [];
+    for (let index = 0; index < rules.length; index += 1) {
+        const value = results?.get(ruleExtra(index))?.value;
+        if (value?.t === 'bool' && value.v) return rules[index]!;
+    }
+    return null;
+};
+
+/** Saved rules read back as untrusted: each well-formed rule kept. */
+const readRules = (value: unknown): StyleRule[] =>
+    Array.isArray(value)
+        ? value.flatMap((item: unknown) => {
+            if (item === null || typeof item !== 'object') return [];
+            const { when, fill, textColor } = item as Record<string, unknown>;
+            return typeof when === 'string' && isCardColor(fill) && isCardColor(textColor) ? [{ when, fill, textColor }] : [];
+        })
+        : [];
 
 /** One square's side, in pixels: the grid's pitch, fine as grid paper's. */
 export const SQUARE = 8;
@@ -333,6 +446,63 @@ export const setCardText = (card: Card, text: string, kind: CellKind = 'formula'
     card.cell = text.trim() === '' ? null : { kind, text };
 };
 
+/** What `card` is to the person using it. */
+export const inputKind = (card: Card): InputKind =>
+    card.cell?.kind === 'checkbox' || card.cell?.kind === 'dropdown' ? card.cell.kind : 'value';
+
+/**
+ * `value` as a value a shape keeps with it: its data and how its language
+ * writes it exactly, without any guest's own lossless form, which belongs
+ * to one language and one run (a book's language may change).
+ */
+export const plainValue = (value: GuestValue): GuestValue => {
+    switch (value.t) {
+        case 'list':
+            return { t: 'list', items: value.items.map(plainValue) };
+        case 'record':
+            return { t: 'record', entries: value.entries.map(([key, item]) => [plainValue(key), plainValue(item)] as const) };
+        default: {
+            const { own: _own, ...rest } = value;
+            return rest as GuestValue;
+        }
+    }
+};
+
+/** Whether `a` and `b` are the same value, however each guest keeps it. */
+export const sameValue = (a: GuestValue, b: GuestValue): boolean => {
+    const data = (value: GuestValue): string => JSON.stringify(plainValue(value), (key, item: unknown) => (key === 'exact' || key === 'scale' ? undefined : item));
+    return data(a) === data(b);
+};
+
+/** `value` written as a formula of the language of `notation`: a String quoted, anything else as written exactly. */
+export const formulaOf = (value: GuestValue, notation: Notation, show: (value: GuestValue) => string): string =>
+    value.t === 'str' ? notation.quote(value.v) : (value.exact ?? show(value));
+
+/**
+ * Makes each of `cards` a `kind` of input, from the value `values` gives it
+ * now: a value made a checkbox is ticked if it is TRUE; made a dropdown, it
+ * is the dropdown's choice, with no options yet; a checkbox or a dropdown
+ * made a value again holds its value as a formula (`write`). Whether any changed.
+ */
+export const setInputKind = (
+    cards: readonly Card[],
+    kind: InputKind,
+    valueOf: (card: Card) => GuestValue | undefined,
+    write: (value: GuestValue) => string
+): boolean => {
+    let changed = false;
+    for (const card of cards) {
+        if (inputKind(card) === kind) continue;
+        const value = valueOf(card);
+        const known = value !== undefined && value.t !== 'nil' ? plainValue(value) : null;
+        if (kind === 'checkbox') card.cell = { kind, text: '', checked: known?.t === 'bool' && known.v };
+        else if (kind === 'dropdown') card.cell = { kind, text: '', choice: known };
+        else card.cell = known ? { kind: 'formula', text: write(known) } : null;
+        changed = true;
+    }
+    return changed;
+};
+
 /** A card's new shape, in squares: at least one, at most the grid's bounds. */
 export const resizeCard = (card: Card, rows: number, columns: number): void => {
     card.rows = Math.min(Math.max(1, Math.floor(rows)), MAX_ROWS);
@@ -417,7 +587,14 @@ export const renameCard = (cards: Card[], card: Card, name: string, rules: NameR
 /** Every formula of `cards` with the name `from` written `to`. */
 const renameInFormulas = (cards: readonly Card[], from: string, to: string, rules: NameRules, sheets: readonly string[]): void => {
     for (const card of cards) {
-        if (card.cell?.kind !== 'formula') continue;
+        if (card.rules?.some((rule) => rules.rename(rule.when, from, to, sheets) !== rule.when)) {
+            card.rules = card.rules.map((rule) => ({ ...rule, when: rules.rename(rule.when, from, to, sheets) }));
+        }
+        if (card.check) {
+            const when = rules.rename(card.check.when, from, to, sheets);
+            if (when !== card.check.when) card.check = { ...card.check, when };
+        }
+        if (card.cell?.kind !== 'formula' && card.cell?.kind !== 'dropdown') continue;
         const text = rules.rename(card.cell.text, from, to, sheets);
         if (text !== card.cell.text) card.cell = { ...card.cell, text };
     }
@@ -639,6 +816,8 @@ export interface SavedCard {
     readonly align: CardAlign;
     readonly style: CardStyle;
     readonly cell: CardCell | null;
+    readonly rules?: readonly StyleRule[];
+    readonly check?: ValueCheck;
 }
 
 export const saveCards = (cards: readonly Card[]): SavedCard[] =>
@@ -651,7 +830,9 @@ export const saveCards = (cards: readonly Card[]): SavedCard[] =>
         corners: card.corners,
         align: card.align,
         style: card.style,
-        cell: card.cell
+        cell: card.cell,
+        ...(card.rules && card.rules.length > 0 ? { rules: card.rules } : {}),
+        ...(card.check ? { check: card.check } : {})
     }));
 
 const finite = (value: unknown, fallback: number): number =>
@@ -665,7 +846,60 @@ const textOf = (cell: unknown): string | undefined => {
 /** A saved cell's kind, when it was saved with one of today's. */
 const kindOf = (cell: unknown): CellKind | undefined => {
     const kind = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).kind : undefined;
-    return kind === 'formula' || kind === 'text' ? kind : undefined;
+    return kind === 'formula' || kind === 'text' || kind === 'checkbox' || kind === 'dropdown' ? kind : undefined;
+};
+
+/** A saved value read back as untrusted: the value if it is well formed, else null. */
+export const readSavedValue = (value: unknown, depth = 0): GuestValue | null => {
+    if (value === null || typeof value !== 'object' || depth > 32) return null;
+    const saved = value as Record<string, unknown>;
+    const exact = typeof saved.exact === 'string' ? { exact: saved.exact } : {};
+    const integer = (text: unknown): text is string => typeof text === 'string' && /^-?\d+$/u.test(text);
+    switch (saved.t) {
+        case 'num':
+            return integer(saved.n) && integer(saved.d) ? { t: 'num', n: saved.n, d: saved.d, ...exact } : null;
+        case 'real':
+            return (saved.sign === '' || saved.sign === '-') && (saved.exponent === null || Number.isInteger(saved.exponent)) && typeof saved.digits === 'string' && /^\d*$/u.test(saved.digits)
+                ? { t: 'real', sign: saved.sign, exponent: saved.exponent as number | null, digits: saved.digits, ...exact }
+                : null;
+        case 'float':
+            return typeof saved.v === 'number' ? { t: 'float', v: saved.v, ...exact } : null;
+        case 'str':
+        case 'sym':
+            return typeof saved.v === 'string' ? { t: saved.t, v: saved.v, ...exact } : null;
+        case 'bool':
+            return typeof saved.v === 'boolean' ? { t: 'bool', v: saved.v, ...exact } : null;
+        case 'nil':
+            return { t: 'nil', ...exact };
+        case 'list': {
+            if (!Array.isArray(saved.items)) return null;
+            const items = saved.items.map((item: unknown) => readSavedValue(item, depth + 1));
+            return items.every((item): item is GuestValue => item !== null) ? { t: 'list', items, ...exact } : null;
+        }
+        case 'record': {
+            if (!Array.isArray(saved.entries)) return null;
+            const entries: (readonly [GuestValue, GuestValue])[] = [];
+            for (const entry of saved.entries as unknown[]) {
+                if (!Array.isArray(entry) || entry.length !== 2) return null;
+                const key = readSavedValue(entry[0], depth + 1);
+                const item = readSavedValue(entry[1], depth + 1);
+                if (!key || !item) return null;
+                entries.push([key, item]);
+            }
+            return { t: 'record', entries, ...exact };
+        }
+        default:
+            return null;
+    }
+};
+
+/** A saved cell read back: an input as it was, a formula or text if it holds any text, else none. */
+const readSavedCell = (cell: unknown): CardCell | null => {
+    const kind = kindOf(cell);
+    const text = textOf(cell);
+    if (kind === 'checkbox') return { kind, text: '', checked: (cell as Record<string, unknown>).checked === true };
+    if (kind === 'dropdown') return { kind, text: text ?? '', choice: readSavedValue((cell as Record<string, unknown>).choice) };
+    return text !== undefined && text.trim() !== '' ? { kind: kind ?? 'formula', text } : null;
 };
 
 /**
@@ -706,12 +940,15 @@ export const readSavedCards = (
         const corners = isCorners(saved.corners) ? saved.corners : DEFAULT_CARD.corners;
         const align = isAlign(saved.align) ? { across: saved.align.across, down: saved.align.down } : DEFAULT_ALIGN;
         const style = readStyle(saved.style);
-        const text = textOf(saved.cell);
         const kind = kindOf(saved.cell);
         const card: Card = {
             id: makeId(), name, x, y, rows: DEFAULT_CARD.rows, columns: DEFAULT_CARD.columns, corners, align, style,
-            cell: text !== undefined && text.trim() !== '' ? { kind: kind ?? 'formula', text } : null
+            cell: readSavedCell(saved.cell)
         };
+        const rules = readRules(saved.rules);
+        if (rules.length > 0) card.rules = rules;
+        const check = readCheck(saved.check);
+        if (check) card.check = check;
         if (card.cell && kind === undefined) undecided.push(card);
         resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         regrid(card, pitch);
@@ -990,4 +1227,25 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
  * it stands on.
  */
 export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
-    sheets.flatMap((sheet) => sheet.cards.map((card) => ({ id: card.id, name: card.name, sheet: sheet.name, cell: card.cell })));
+    sheets.flatMap((sheet) => sheet.cards.map((card): EngineShape => {
+        const shape = { id: card.id, name: card.name, sheet: sheet.name, cell: card.cell };
+        // A dropdown's options, and its rules, are formulas of its own, which no shape reads.
+        const extras: [string, string][] = [];
+        if (card.cell?.kind === 'dropdown' && card.cell.text.trim() !== '') extras.push(['options', card.cell.text]);
+        (card.rules ?? []).forEach((rule, index) => {
+            if (rule.when.trim() !== '') extras.push([ruleExtra(index), rule.when]);
+        });
+        if (card.check && card.check.when.trim() !== '') extras.push([CHECK_EXTRA, card.check.when]);
+        return extras.length > 0 ? { ...shape, extras } : shape;
+    }));
+
+/**
+ * What a dropdown offers, from the result of its options formula: the
+ * elements of the List it gave, or why there are none.
+ */
+export const dropdownOptions = (result: { readonly value?: GuestValue; readonly error?: string } | undefined): { options: readonly GuestValue[] } | { problem: string } => {
+    if (!result) return { problem: 'No options yet: write a List of them in the formula bar' };
+    if (result.error !== undefined) return { problem: `The options formula has an error: ${result.error}` };
+    if (result.value?.t !== 'list') return { problem: 'The options formula must give a List' };
+    return { options: result.value.items };
+};

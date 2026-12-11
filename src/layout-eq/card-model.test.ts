@@ -44,8 +44,21 @@ import {
     sizeOverlaps,
     snapRect,
     SQUARE,
+    engineShapes,
+    formulaOf,
+    inputKind,
+    plainValue,
+    readSavedValue,
+    sameValue,
+    setInputKind,
+    activeRule,
+    ruleExtra,
+    checkVerdict,
+    CHECK_EXTRA,
     type Card
 } from './card-model';
+import type { GuestValue } from './guest-language';
+import { AJISAI_NOTATION, showValue } from './value-display';
 
 /**
  * A stand-in for a guest language: words are split at spaces, `MUL` and
@@ -550,5 +563,128 @@ describe('duplicating shapes', () => {
         const half = at(0, 0, 99, 70);
         const [copy] = duplicateCards([half], [half], makeId, page)!;
         expect({ x: copy!.x, y: copy!.y }).toEqual({ x: 70 * SQUARE, y: 0 });
+    });
+});
+
+describe('inputs: checkboxes and dropdowns', () => {
+    const three: GuestValue = { t: 'num', n: '3', d: '1', own: 'ajisai:3', exact: '3' };
+    const write = (value: GuestValue): string => formulaOf(value, AJISAI_NOTATION, (each) => showValue(each));
+
+    it('makes a value an input and back, keeping what it holds', () => {
+        const tick = blank();
+        const pick = blank([tick]);
+        setCardText(tick, 'TRUE');
+        setCardText(pick, "'tea'");
+        const now = new Map<Card, GuestValue>([[tick, { t: 'bool', v: true }], [pick, { t: 'str', v: 'tea', own: 'x' }]]);
+        expect(setInputKind([tick], 'checkbox', (card) => now.get(card), write)).toBe(true);
+        expect(tick.cell).toEqual({ kind: 'checkbox', text: '', checked: true });
+        expect(setInputKind([pick], 'dropdown', (card) => now.get(card), write)).toBe(true);
+        expect(pick.cell).toEqual({ kind: 'dropdown', text: '', choice: { t: 'str', v: 'tea' } });
+        expect(inputKind(pick)).toBe('dropdown');
+        // Already that kind: nothing changes.
+        expect(setInputKind([pick], 'dropdown', () => undefined, write)).toBe(false);
+        // Back to values: each holds its value as a formula.
+        setInputKind([tick, pick], 'value', (card) => (card === tick ? { t: 'bool', v: true } : { t: 'str', v: 'tea' }), write);
+        expect([tick.cell, pick.cell]).toEqual([{ kind: 'formula', text: 'TRUE' }, { kind: 'formula', text: "'tea'" }]);
+        // A value that is not TRUE makes an unticked box; NIL, a dropdown with nothing chosen.
+        setInputKind([tick], 'checkbox', () => three, write);
+        expect(tick.cell?.checked).toBe(false);
+        setInputKind([pick], 'dropdown', () => ({ t: 'nil' }), write);
+        expect(pick.cell?.choice).toBeNull();
+        setInputKind([pick], 'value', () => ({ t: 'nil' }), write);
+        expect(pick.cell).toBeNull();
+    });
+
+    it('keeps a value without any guest\'s own form, and tells values alike however kept', () => {
+        expect(plainValue({ t: 'list', items: [three] })).toEqual({ t: 'list', items: [{ t: 'num', n: '3', d: '1', exact: '3' }] });
+        expect(sameValue(three, { t: 'num', n: '3', d: '1' })).toBe(true);
+        expect(sameValue(three, { t: 'num', n: '3', d: '2' })).toBe(false);
+        expect(write({ t: 'num', n: '1', d: '3', exact: '1/3' })).toBe('1/3');
+    });
+
+    it('saves inputs and reads them back, an ill-formed choice as none', () => {
+        const tick = blank();
+        const pick = blank([tick]);
+        tick.name = 'done';
+        pick.name = 'size';
+        tick.cell = { kind: 'checkbox', text: '', checked: true };
+        pick.cell = { kind: 'dropdown', text: "[ 'S' 'M' ] price", choice: { t: 'list', items: [{ t: 'str', v: 'S' }, { t: 'record', entries: [[{ t: 'str', v: 'k' }, { t: 'nil' }]] }] } };
+        const saved = saveCards([tick, pick]);
+        const read = readSavedCards(JSON.parse(JSON.stringify(saved)), makeId);
+        expect(saveCards(read)).toEqual(saved);
+        expect(readSavedCards([{ name: 'a', cell: { kind: 'dropdown', text: 'x', choice: { t: 'num', n: '1.5', d: '1' } } }], makeId)[0]!.cell)
+            .toEqual({ kind: 'dropdown', text: 'x', choice: null });
+        expect(readSavedValue({ t: 'list', items: [{ t: 'bool', v: 'yes' }] })).toBeNull();
+        // A dropdown's options are renamed as a formula's are, and worked out as its extra formula.
+        renameCard([tick, pick], tick, 'finished', rules);
+        const pickShape = engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [tick, pick] }])[1]!;
+        expect(pickShape.extras).toEqual([['options', "[ 'S' 'M' ] price"]]);
+    });
+});
+
+describe('conditional style', () => {
+    it('applies the first rule whose formula gave TRUE, never one that gave FALSE, NIL or an error', () => {
+        const card = blank();
+        card.rules = [
+            { when: 'a', fill: 'red-1', textColor: 'red-4' },
+            { when: 'b', fill: 'green-1', textColor: 'green-4' },
+            { when: 'c', fill: 'blue-4', textColor: 'white' }
+        ];
+        const results = (...values: ({ value: GuestValue } | { error: string })[]) =>
+            new Map(values.map((value, index) => [ruleExtra(index), value]));
+        const T = { value: { t: 'bool', v: true } as GuestValue };
+        const F = { value: { t: 'bool', v: false } as GuestValue };
+        const NIL = { value: { t: 'nil' } as GuestValue };
+        expect(activeRule(card, results(F, T, T))?.fill).toBe('green-1');
+        expect(activeRule(card, results(NIL, { error: 'x' }, T))?.fill).toBe('blue-4');
+        expect(activeRule(card, results(F, NIL, { value: { t: 'num', n: '1', d: '1' } }))).toBeNull();
+        expect(activeRule(card, undefined)).toBeNull();
+    });
+
+    it('saves rules, renames their references, and hands their formulas to the engine', () => {
+        const price = blank();
+        const stock = blank([price]);
+        price.name = 'price';
+        stock.name = 'stock';
+        price.rules = [{ when: 'price 1000 GT', fill: 'red-1', textColor: 'red-4' }, { when: '', fill: 'grey-1', textColor: 'grey-4' }];
+        const saved = saveCards([price, stock]);
+        expect(saved[1]).not.toHaveProperty('rules');
+        const read = readSavedCards(JSON.parse(JSON.stringify(saved)), makeId);
+        expect(saveCards(read)).toEqual(saved);
+        expect(readSavedCards([{ name: 'a', rules: [{ when: 'x', fill: 'pink', textColor: 'red-4' }, { when: 'y', fill: 'red-1', textColor: 'red-4' }, 3] }], makeId)[0]!.rules)
+            .toEqual([{ when: 'y', fill: 'red-1', textColor: 'red-4' }]);
+        renameCard([price, stock], price, 'cost', rules);
+        expect(price.rules[0]!.when).toBe('cost 1000 GT');
+        // A rule with no formula yet is not worked out.
+        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [price, stock] }])[0]!.extras).toEqual([['rule0', 'cost 1000 GT']]);
+    });
+});
+
+describe('validation', () => {
+    it('finds a value wrong only when its formula gives FALSE, and a formula wrong when it fails or gives neither', () => {
+        const card = blank();
+        card.name = 'qty';
+        const verdict = (value: { value: GuestValue } | { error: string }) => checkVerdict(card, new Map([[CHECK_EXTRA, value]]));
+        expect(verdict({ value: { t: 'bool', v: false } })).toBeNull();
+        card.check = { when: 'qty 0 GT', message: '', refuse: false };
+        expect(verdict({ value: { t: 'bool', v: true } })).toBeNull();
+        expect(verdict({ value: { t: 'nil' } })).toBeNull();
+        expect(verdict({ value: { t: 'bool', v: false } })).toEqual({ broken: true, message: 'The value does not meet qty 0 GT' });
+        card.check = { ...card.check, message: 'A number above 0' };
+        expect(verdict({ value: { t: 'bool', v: false } })?.message).toBe('A number above 0');
+        expect(verdict({ error: 'Unknown word' })).toEqual({ broken: false, message: 'The validation formula has an error: Unknown word' });
+        expect(verdict({ value: { t: 'num', n: '1', d: '1' } })?.broken).toBe(false);
+    });
+
+    it('saves a validation, renames its references and hands its formula to the engine', () => {
+        const card = blank();
+        card.name = 'qty';
+        card.check = { when: 'qty 0 GT', message: 'above 0', refuse: true };
+        const saved = saveCards([card]);
+        expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        expect(readSavedCards([{ name: 'a', check: { when: 'x', refuse: 'yes' } }], makeId)[0]!.check).toEqual({ when: 'x', message: '', refuse: false });
+        renameCard([card], card, 'count', rules);
+        expect(card.check.when).toBe('count 0 GT');
+        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[CHECK_EXTRA, 'count 0 GT']]);
     });
 });

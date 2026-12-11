@@ -223,3 +223,53 @@ describe('working only what a change reaches', () => {
         }
     });
 });
+
+describe('inputs and extra formulas', () => {
+    it('reads a checkbox as a truth value and a dropdown as its choice, NIL before one is made', () => {
+        const box: EngineShape = { id: 'box', name: 'done', sheet: 'Sheet1', cell: { kind: 'checkbox', text: '', checked: true } };
+        const pick: EngineShape = { id: 'pick', name: 'size', sheet: 'Sheet1', cell: { kind: 'dropdown', text: '', choice: { t: 'num', n: '3', d: '1' } } };
+        const none: EngineShape = { id: 'none', name: 'blank', sheet: 'Sheet1', cell: { kind: 'dropdown', text: '', choice: null } };
+        const results = evaluateShapes([box, pick, none, shape('twice', 'size size ADD')], toy);
+        expect(results.get('box')!.value).toEqual({ t: 'bool', v: true });
+        expect(results.get('pick')!.value).toEqual({ t: 'num', n: '3', d: '1' });
+        expect(results.get('none')!.value).toEqual({ t: 'nil' });
+        expect([...results.values()].at(-1)!.value).toMatchObject({ n: '6' });
+    });
+
+    it('works extra formulas out after every value, reading the shape itself and others, and again only when what they read changes', () => {
+        const engine = new SheetEngine(toy);
+        const price = shape('price', '5');
+        const pick = (choice: string, options: string): EngineShape => ({
+            id: 'pick', name: 'size', sheet: 'Sheet1',
+            cell: { kind: 'dropdown', text: options, choice: { t: 'num', n: choice, d: '1' } },
+            extras: [['options', options]]
+        });
+        let worked = engine.update([price, pick('2', 'price size MUL')]);
+        expect(worked.extras.get('pick')!.get('options')!.value).toMatchObject({ n: '10' });
+        const before = engine.evaluations;
+        worked = engine.update([price, pick('2', 'price size MUL')]);
+        expect(engine.evaluations).toBe(before);
+        expect(worked.changed.size).toBe(0);
+        // Its own value changed: the extra reads it, so it is worked out again.
+        worked = engine.update([price, pick('3', 'price size MUL')]);
+        expect(worked.extras.get('pick')!.get('options')!.value).toMatchObject({ n: '15' });
+        expect(worked.changed.has('pick')).toBe(true);
+        // Another shape it reads changed.
+        worked = engine.update([{ ...price, cell: { kind: 'formula', text: '7' } }, pick('3', 'price size MUL')]);
+        expect(worked.extras.get('pick')!.get('options')!.value).toMatchObject({ n: '21' });
+        // An extra no shape reads: a shape reading the dropdown is no circle.
+        worked = engine.update([price, pick('3', 'nothing')]);
+        expect(worked.extras.get('pick')!.get('options')!.error).toMatch(/Unknown word/u);
+    });
+});
+
+describe('extra formulas taken away', () => {
+    it('says the shape changed when its last extra formula is gone', () => {
+        const engine = new SheetEngine(toy);
+        const one: EngineShape = { id: 'one', name: 'one', sheet: 'Sheet1', cell: { kind: 'formula', text: '1' }, extras: [['rule0', 'one 1 ADD']] };
+        expect(engine.update([one]).extras.get('one')!.get('rule0')!.value).toMatchObject({ n: '2' });
+        const worked = engine.update([{ ...one, extras: undefined }]);
+        expect(worked.changed.has('one')).toBe(true);
+        expect(worked.extras.has('one')).toBe(false);
+    });
+});
