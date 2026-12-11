@@ -761,6 +761,66 @@ export interface Sheet {
  * A and B paper size, so it prints whole on any of them: 140 squares by 99
  * (140/99 is √2 to within 0.004%), standing wide or high.
  */
+/**
+ * Copies of `chosen` (some of `cards`, the cards of one sheet), as a drawing
+ * program's Duplicate makes them: the same outline, size, style and
+ * contents, laid out as the originals are among themselves, moved together
+ * to the nearest place on the grid where no copy lies over a shape and all
+ * of them stay on `page`. A copy keeps a square's room from every shape
+ * when it can, and touches one only when nothing roomier is left. Each is
+ * named after its original (`price` → `price1`, `shape3` → `shape4`: the
+ * first number free), apart from `named` (every card of the workbook),
+ * `reserved` (the sheets' names) and what `taken` says the language uses.
+ * A copied formula is the same text, so it reads what its original read.
+ * Null when there is no room for them on the page.
+ */
+export const duplicateCards = (
+    cards: readonly Card[],
+    chosen: readonly Card[],
+    makeId: () => string,
+    page: Rect,
+    named: readonly Card[] = cards,
+    reserved: readonly string[] = [],
+    taken: (name: string) => boolean = () => false
+): Card[] | null => {
+    if (chosen.length === 0) return null;
+    const rects = chosen.map(cardRect);
+    const left = Math.min(...rects.map((rect) => rect.x));
+    const top = Math.min(...rects.map((rect) => rect.y));
+    const right = Math.max(...rects.map((rect) => rect.x + rect.width));
+    const bottom = Math.max(...rects.map((rect) => rect.y + rect.height));
+    const others = cards.map(cardRect);
+    const fits = (dx: number, dy: number, room: number): boolean =>
+        rects.every((rect) => {
+            const moved = { ...rect, x: rect.x + dx, y: rect.y + dy };
+            const spaced = { x: moved.x - room, y: moved.y - room, width: moved.width + 2 * room, height: moved.height + 2 * room };
+            return !others.some((other) => rectsOverlap(spaced, other));
+        });
+    // Every offset that keeps the group on the page, nearest first; of two
+    // as near, the one further down, then further right, as a copy is
+    // looked for below or beside what it copies.
+    const offsets: [number, number][] = [];
+    for (let dx = page.x - left; right + dx <= page.x + page.width; dx += SQUARE) {
+        for (let dy = page.y - top; bottom + dy <= page.y + page.height; dy += SQUARE) offsets.push([dx, dy]);
+    }
+    offsets.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]) || b[1] - a[1] || b[0] - a[0]);
+    const place = offsets.find(([dx, dy]) => fits(dx, dy, SQUARE)) ?? offsets.find(([dx, dy]) => fits(dx, dy, 0));
+    if (!place) return null;
+    const [dx, dy] = place;
+    const copies: Card[] = [];
+    for (const card of chosen) {
+        const stem = card.name.replace(/[0-9]+$/u, '').slice(0, MAX_NAME - 4) || 'shape';
+        const refused = [...reserved];
+        let name = freshCardName([...named, ...copies], stem, refused);
+        while (taken(name)) {
+            refused.push(name);
+            name = freshCardName([...named, ...copies], stem, refused);
+        }
+        copies.push({ ...card, id: makeId(), name, x: card.x + dx, y: card.y + dy, cell: card.cell && { ...card.cell } });
+    }
+    return copies;
+};
+
 export type Orientation = 'landscape' | 'portrait';
 export const PAGE_LONG = 140;
 export const PAGE_SHORT = 99;
