@@ -25,6 +25,7 @@ import {
     DEFAULT_STYLE,
     DENSITIES,
     distributeCards,
+    duplicateCards,
     FONT_NAMES,
     FONTS,
     HUES,
@@ -917,6 +918,35 @@ export const createCardCanvas = (
         const card = selectedCard();
         if (card && selection) writeCard(card, formula.value);
     });
+    /**
+     * Duplicates the chosen shapes, as a drawing program does: copies laid
+     * out as they are, at the nearest free place on the page, named apart,
+     * their formulas as written; the copies are then the ones chosen, and
+     * one undo takes them all away.
+     */
+    const duplicate = (): void => {
+        const originals = chosenCards();
+        if (originals.length === 0) return;
+        editor?.blur();
+        const copies = duplicateCards(sheet().cards, originals, makeId, page(), bookCards(sheets), sheetNames(sheets), rules.reserved);
+        if (!copies) {
+            say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}: shapes cannot overlap.`);
+            return;
+        }
+        sheet().cards.push(...copies);
+        if (copies.length === 1) {
+            selection = { cardId: copies[0]!.id };
+            picked = new Set();
+        } else {
+            selection = null;
+            picked = new Set(copies.map((card) => card.id));
+        }
+        say(`Duplicated as ${copies.map((card) => card.name).join(', ')}.`);
+        draw();
+        changed();
+        surface.querySelector(`.card[data-card="${copies[0]!.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        scroller.focus({ preventScroll: true });
+    };
 
     // ── Selecting and editing cards ──────────────────────────────────────────
     const select = (next: Selection | null): void => {
@@ -1541,6 +1571,7 @@ export const createCardCanvas = (
                 ]
             },
             'separator',
+            { label: count === 1 ? 'Duplicate shape' : `Duplicate ${count} shapes`, shortcut: 'Ctrl+D', run: duplicate },
             { label: count === 1 ? 'Delete shape' : `Delete ${count} shapes`, shortcut: 'Del', run: deleteCard }
         );
         showPopupMenu(at, 'Shape', entries);
@@ -1635,6 +1666,12 @@ export const createCardCanvas = (
             return;
         }
         if (target.closest('input, textarea, [contenteditable="true"]')) return;
+        if (key === 'd' && !event.shiftKey) {
+            // Duplicate, as a drawing program's Ctrl+D (Cmd+D) is, never the browser's bookmark.
+            event.preventDefault();
+            if (!flipped) duplicate();
+            return;
+        }
         if (key === 'z' && !event.shiftKey) undo();
         else if (key === 'y' || (key === 'z' && event.shiftKey)) redo();
         else return;

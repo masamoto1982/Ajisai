@@ -20,6 +20,7 @@ import {
     readStyle,
     styleCards,
     distributeCards,
+    duplicateCards,
     isCardName,
     isSheetName,
     nameFrom,
@@ -486,5 +487,68 @@ describe('a new sheet', () => {
         expect(second.cards).toEqual([]);
         second.name = 'Sheet17';
         expect(freshSheetName([first, second])).toBe('Sheet18');
+    });
+});
+
+describe('duplicating shapes', () => {
+    const at = (x: number, y: number, rows = 4, columns = 12, name?: string): Card => {
+        const card = newCardAt([], makeId(), { x, y }, 4)!;
+        resizeCard(card, rows, columns);
+        if (name) card.name = name;
+        return card;
+    };
+    const page = pageRect('landscape');
+
+    it('puts a copy of one shape just below it, a square apart, with its contents, style and a fresh name', () => {
+        const price = at(32, 32, 4, 12, 'price');
+        setCardText(price, '120');
+        price.style = { ...price.style, fill: 'blue-2' };
+        const copies = duplicateCards([price], [price], makeId, page)!;
+        expect(copies).toHaveLength(1);
+        const [copy] = copies as [Card];
+        expect(copy.id).not.toBe(price.id);
+        expect(copy.name).toBe('price1');
+        expect({ x: copy.x, y: copy.y }).toEqual({ x: 32, y: 32 + 5 * SQUARE });
+        expect(copy.cell).toEqual(price.cell);
+        expect(copy.style).toEqual(price.style);
+        expect([copy.rows, copy.columns, copy.corners]).toEqual([price.rows, price.columns, price.corners]);
+    });
+
+    it('names a copy of shape3 shape4, skipping names taken anywhere in the book or by the language', () => {
+        const three = at(32, 32, 4, 12, 'shape3');
+        const elsewhere = at(0, 0, 1, 1, 'shape1');
+        const copies = duplicateCards([three], [three], makeId, page, [three, elsewhere], ['shape2'], (name) => name === 'shape4')!;
+        expect(copies[0]!.name).toBe('shape5');
+    });
+
+    it('keeps the layout of several shapes, never lies over a shape, and names each copy apart', () => {
+        const a = at(32, 32, 4, 12, 'a');
+        const b = at(32 + 12 * SQUARE, 32, 4, 12, 'b');
+        const below = at(32, 32 + 5 * SQUARE, 4, 12, 'c');
+        const cards = [a, b, below];
+        const copies = duplicateCards(cards, [a, b], makeId, page)!;
+        expect(copies.map((card) => card.name)).toEqual(['a1', 'b1']);
+        expect(copies[1]!.x - copies[0]!.x).toBe(b.x - a.x);
+        expect(copies[1]!.y - copies[0]!.y).toBe(b.y - a.y);
+        expect(cardsOverlap([...cards, ...copies])).toBe(false);
+        expect(cardsFitPage([...cards, ...copies], 'landscape')).toBe(true);
+    });
+
+    it('keeps formulas as written, so a copy reads what its original read', () => {
+        const total = at(32, 32, 4, 12, 'total');
+        setCardText(total, 'price qty MUL');
+        const [copy] = duplicateCards([total], [total], makeId, page)!;
+        expect(copy!.cell).toEqual({ kind: 'formula', text: 'price qty MUL' });
+    });
+
+    it('answers null when the page has no room left', () => {
+        const big = at(0, 0, 99, 140);
+        expect(duplicateCards([big], [big], makeId, page)).toBeNull();
+    });
+
+    it('touches a shape only when no roomier place is left', () => {
+        const half = at(0, 0, 99, 70);
+        const [copy] = duplicateCards([half], [half], makeId, page)!;
+        expect({ x: copy!.x, y: copy!.y }).toEqual({ x: 70 * SQUARE, y: 0 });
     });
 });
