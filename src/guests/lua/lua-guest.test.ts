@@ -16,7 +16,7 @@ beforeAll(async () => {
 const value = (text: string, values: Record<string, GuestValue> = {}): GuestValue | { error: string } => lua.evaluate(text, values);
 const shown = (text: string, values: Record<string, GuestValue> = {}): string => {
     const result = value(text, values);
-    return 'error' in result ? `error: ${result.error}` : showValue(result);
+    return 'error' in result ? `error: ${result.error}` : showValue(result, undefined, { notation: lua.notation });
 };
 const num = (n: string, d = '1'): GuestValue => ({ t: 'num', n, d });
 
@@ -29,8 +29,13 @@ describe('reading a Lua formula', () => {
     it('takes plain words for text, and says why it cannot read what is not Lua', () => {
         expect(lua.read('Unit cost')).toMatchObject({ plain: true });
         expect(lua.read('price')).toMatchObject({ names: ['price'], plain: true });
-        expect(lua.read('price *')).toMatchObject({ error: expect.stringContaining('formula:1:') });
+        expect(lua.read('price *')).toEqual({ error: "syntax error near '*'" });
+        expect(lua.read('1 +\n2 +')).toMatchObject({ error: expect.stringMatching(/^Line 2: /u) });
         expect(isPlainText('Unit cost', new Set(), lua)).toBe(true);
+        expect(isPlainText('Unit cost', new Set(['COST']), lua)).toBe(true);
+        // What Lua cannot read is a formula in error, never text.
+        expect(isPlainText('price *', new Set(['PRICE']), lua)).toBe(false);
+        expect(isPlainText('"tea":upper()', new Set(), lua)).toBe(false);
         expect(isPlainText('price * 2', new Set(['PRICE']), lua)).toBe(false);
     });
 
@@ -56,7 +61,9 @@ describe('working a Lua formula out', () => {
             t: 'record',
             entries: [[num('3'), { t: 'str', v: 'x' }], [{ t: 'str', v: 'a' }, num('1')], [{ t: 'str', v: 'b' }, num('2')]]
         });
-        expect(shown('{ 1, 2 }')).toBe('[ 1 2 ]');
+        expect(shown('{ 1, 2 }')).toBe('{1, 2}');
+        expect(shown('{ b = "x", a = 1, [3] = true, ["two words"] = 2 }')).toBe('{[3] = true, a = 1, b = "x", ["two words"] = 2}'.replaceAll(' = ', '\u00a0=\u00a0'));
+        expect(shown('nil')).toBe('nil');
     });
 
     it('runs a chunk that returns, and is NIL when it returns nothing', () => {
@@ -66,13 +73,13 @@ describe('working a Lua formula out', () => {
 
     it('refuses more than one value, a function and a runaway loop, and has nothing it was not given', () => {
         expect(shown('return 1, 2')).toBe('error: A shape holds one value; this formula gives 2');
-        expect(shown('print')).toBe('NIL');
+        expect(shown('print')).toBe('nil');
         expect(shown('function() end')).toBe('error: a shape holds a value, not a function');
         expect(shown('while true do end')).toBe('error: This formula ran too long (more than 10000000 steps)');
         expect(shown('("x"):rep(1 << 30)')).toMatch(/longer than 16 MiB/u);
-        expect(shown('os.time()')).toMatch(/global 'os'/u);
-        expect(shown('io')).toBe('NIL');
-        expect(shown('math.random()')).toMatch(/field 'random'/u);
+        expect(shown('os.time()')).toMatch(/^error: os is not available in Layout Eq: /u);
+        expect(shown('io')).toBe('nil');
+        expect(shown('math.random()')).toMatch(/^error: math\.random is not available in Layout Eq: /u);
     });
 
     it('keeps each formula apart from every other', () => {

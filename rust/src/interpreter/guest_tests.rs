@@ -215,3 +215,15 @@ fn a_typed_words_value_carries_its_types_digits() {
     let (_, scale) = Interpreter::evaluate_formula(&mut scratch, "RAW", &HashMap::new()).unwrap();
     assert_eq!(scale, None);
 }
+
+#[test]
+fn an_unknown_word_is_named_as_the_formula_writes_it() {
+    let interp = session("");
+    let message = evaluate(&interp, "Sheet2.cost 2 MUL", &[]).unwrap_err();
+    assert!(
+        message.starts_with("Unknown word: Sheet2.cost"),
+        "{message}"
+    );
+    let message = evaluate(&interp, "price qty MUL", &[("qty", Value::from_int(3))]).unwrap_err();
+    assert!(message.starts_with("Unknown word: price"), "{message}");
+}

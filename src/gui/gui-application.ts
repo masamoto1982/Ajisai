@@ -336,8 +336,10 @@ function bindInteractionEvents(context: GuiEventBindingContext): void {
             e.preventDefault();
             // The Sheet takes Escape too, to put back what a field holds or
             // to drop the selection; everywhere else Abort is all Escape does.
+            // So does a key pressed while nothing has the focus and the Sheet shows.
             const target = e.target instanceof Element ? e.target : null;
-            if (!target?.closest('.sheet-page')) e.stopImmediatePropagation();
+            const onSheet = target?.closest('.sheet-page') || (document.body.dataset.page === 'sheet' && (target === null || target === document.body));
+            if (!onSheet) e.stopImmediatePropagation();
         }
         if (e.key === 'Enter' && e.ctrlKey && e.altKey) {
             if (confirm(RESET_CONFIRM_MESSAGE)) {

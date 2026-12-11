@@ -7,7 +7,7 @@
 // ship in `public/vendor/wasmoon/LICENSE` and THIRD-PARTY-LICENSES.md.
 
 import type { LuaEngine } from 'wasmoon';
-import type { GuestLanguage, GuestValue } from '../../layout-eq/guest-language';
+import type { GuestLanguage, GuestValue, Notation } from '../../layout-eq/guest-language';
 import { KEYWORDS, luaReferences, luaTokens } from './lua-lexer';
 import { RUNTIME, SAFE_GLOBALS, SAFE_LIBRARIES } from './lua-runtime';
 
@@ -68,6 +68,28 @@ export const luaLiteral = (value: GuestValue): string => {
     }
 };
 
+/** Standard Lua a formula cannot reach: what would read the world outside the shapes, or change from one working out to the next. */
+const OUTSIDE = new Set([
+    'os', 'io', 'debug', 'package', 'require', 'load', 'loadfile', 'dofile', 'loadstring', 'collectgarbage',
+    'print', 'coroutine', 'setmetatable', 'getmetatable'
+]);
+const OUTSIDE_FIELDS = new Set(['random', 'randomseed']);
+const OUTSIDE_WHY = 'a formula reads only shapes and gives the same value every time, so it has no clock, files, printing or random numbers';
+
+/**
+ * Lua's own message as a shape says it: the chunk's name left out (a
+ * formula's line said only when it has more than one), and a name that is
+ * missing because a formula may not use it said to be so.
+ */
+export const luaMessage = (message: string, text: string): string => {
+    const missing = /attempt to (?:index|call) a nil value \((global|field|method) '([A-Za-z_][A-Za-z0-9_]*)'\)/u.exec(message);
+    if (missing && ((missing[1] === 'global' && OUTSIDE.has(missing[2]!)) || (missing[1] !== 'global' && OUTSIDE_FIELDS.has(missing[2]!)))) {
+        const name = missing[1] === 'global' ? missing[2]! : `math.${missing[2]!}`;
+        return `${name} is not available in Layout Eq: ${OUTSIDE_WHY}`;
+    }
+    return message.replace(/^formula:([0-9]+): /u, (_whole, line: string) => (text.includes('\n') ? `Line ${line}: ` : ''));
+};
+
 /** A value as the runtime wrote it, its floats made numbers again. */
 const fromWritten = (written: unknown): GuestValue => {
     const value = written as { t: string; v?: unknown; items?: unknown[]; entries?: [unknown, unknown][] };
@@ -81,19 +103,32 @@ const fromWritten = (written: unknown): GuestValue => {
     return value as GuestValue;
 };
 
+/** How Lua writes a table, nil and the truth values: a shape shows a Lua value as Lua code makes it. */
+const LUA_NOTATION: Notation = {
+    nil: 'nil',
+    true: 'true',
+    false: 'false',
+    list: (items) => (items.length === 0 ? '{}' : `{${items.join(', ')}}`),
+    // A key written bare is a name; any other (a quoted string, a number, a truth value) goes in brackets.
+    record: (entries) => `{${entries.map(([key, item]) => `${/^[A-Za-z_][A-Za-z0-9_]*$/u.test(key) && !KEYWORDS.has(key) ? key : `[${key}]`}\u00a0=\u00a0${item}`).join(', ')}}`,
+    quote: (text) => stringLiteral(text),
+    bareKey: (text) => /^[A-Za-z_][A-Za-z0-9_]*$/u.test(text) && !KEYWORDS.has(text)
+};
+
 /** The guest, over an engine the runtime is already loaded into. */
 export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']): GuestLanguage => {
     const check = engine.global.get('layout_eq_check') as (code: string) => string;
     const run = engine.global.get('layout_eq_run') as (code: string, values: string) => string;
     return {
         name: 'Lua',
+        notation: LUA_NOTATION,
         ...(credit ? { credit } : {}),
         read: (text) => {
             const tokens = luaTokens(text);
             const plain = tokens.length > 0 && tokens.every((token) => token.kind === 'name');
             // Plain words are read as words even where they are not Lua (`Unit cost`).
             const problem = plain ? '' : check(text);
-            if (problem !== '') return { error: problem };
+            if (problem !== '') return { error: luaMessage(problem, text) };
             const names = new Map<string, string>();
             for (const { head, field } of luaReferences(tokens)) {
                 const add = (name: string): void => {
@@ -107,7 +142,7 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
         evaluate: (text, values) => {
             const source = `{${Object.entries(values).map(([name, value]) => `[${stringLiteral(name)}] = ${luaLiteral(value)}`).join(', ')}}`;
             const written = run(text, source);
-            if (written.startsWith('!')) return { error: written.slice(1) };
+            if (written.startsWith('!')) return { error: luaMessage(written.slice(1), text) };
             return fromWritten(JSON.parse(written));
         },
         rename: (text, from, to, sheets = []) => {

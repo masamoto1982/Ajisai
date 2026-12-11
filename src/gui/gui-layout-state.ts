@@ -436,11 +436,17 @@ export const applyExecutionAreaState = (
     syncDesktopView(deps);
 };
 
+/**
+ * The editor's hint: the touch sheet on a phone, the keyboard sheet
+ * wherever a mouse is the main pointer, even in a narrow window, where
+ * Shift+Enter runs the code and a triple-tap cannot be made.
+ */
 export const updateEditorPlaceholder = (elements: GUIElements, mobile: MobileHandler): void => {
+    const touch = typeof window.matchMedia !== 'function' || window.matchMedia('(pointer: coarse)').matches;
     applyEditorHint(
         elements.codeInput,
         elements.editorHint,
-        mobile.isMobile() ? MOBILE_EDITOR_HINT : DESKTOP_EDITOR_HINT
+        mobile.isMobile() && touch ? MOBILE_EDITOR_HINT : DESKTOP_EDITOR_HINT
     );
 };
 

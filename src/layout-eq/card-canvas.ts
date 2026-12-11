@@ -8,9 +8,9 @@
 // pointer and the keys. What a formula works out to is `sheet-engine.ts`'s,
 // which asks the workbook's guest language, in turn with runs.
 
-import type { GuestCatalog, GuestLanguage } from './guest-language';
+import type { GuestCatalog, GuestLanguage, GuestValue } from './guest-language';
 import { isPlainText, SheetEngine, type ShapeResult } from './sheet-engine';
-import { exactText, showValue } from './value-display';
+import { exactText, isNumber, overZero, showValue } from './value-display';
 import {
     alignCards,
     arrangeApart,
@@ -41,6 +41,7 @@ import {
     TEXT_SIZES,
     type CardStyle,
     type LineStyle,
+    nameProblem,
     newSheet,
     readSavedBook,
     rectHolds,
@@ -146,9 +147,6 @@ const iconButton = (label: string, title: string, paths: string): HTMLButtonElem
     return button;
 };
 
-// A value reads as a number when it starts as one does; numbers sit right,
-// as a spreadsheet sets them.
-const looksNumeric = (text: string): boolean => /^(≈?-?[0-9]|-?[0-9])/.test(text);
 
 export const createCardCanvas = (
     firstGuest: GuestLanguage,
@@ -174,8 +172,15 @@ export const createCardCanvas = (
     let picked = new Set<string>();
     // Each filled card's value, by card id.
     let values = new Map<string, ShapeResult>();
+    /** The sheets and shapes deleted in this session, so a formula that reads one can say so. */
+    const deleted = new Map<string, 'sheet' | 'shape'>();
     /** Works the shapes out, doing again only what a change reaches. */
-    let engine = new SheetEngine(guest);
+    const engineFor = (language: GuestLanguage): SheetEngine => {
+        const made = new SheetEngine(language);
+        made.gone = deleted;
+        return made;
+    };
+    let engine = engineFor(guest);
     /** The cards whose value changed since their cells were last painted. */
     let unpainted = new Set<string>();
     /** What the model asks of the guest language. */
@@ -188,7 +193,8 @@ export const createCardCanvas = (
     let generation = 0;
     // Undo and redo: the workbook's sheets as saved, after each change.
     const history = createHistory();
-    const snapshot = (): string => JSON.stringify(saveBook(sheets, 0).sheets);
+    // The language is part of each state, so undo takes a change of language back too.
+    const snapshot = (): string => JSON.stringify({ language, sheets: saveBook(sheets, 0).sheets });
     /** A change: recorded for undo, then saved with the session. */
     const onChanged = (): void => {
         history.record(snapshot());
@@ -210,11 +216,13 @@ export const createCardCanvas = (
     nameBox.autocomplete = 'off';
     nameBox.setAttribute('aria-label', 'Shape name');
     nameBox.title = 'The selected shape\'s name: type a new one and press Enter to rename it';
-    const formula = el('input', 'canvas-formula');
-    formula.type = 'text';
+    // A formula may run over several lines (Shift+Enter starts the next).
+    const formula = el('textarea', 'canvas-formula');
+    formula.rows = 1;
     formula.spellcheck = false;
     formula.autocomplete = 'off';
     formula.placeholder = 'Select a shape, then type a value or a formula';
+    formula.title = 'Enter puts the formula in the shape; Shift+Enter starts a new line';
     formula.setAttribute('aria-label', 'Formula');
     const message = el('div', 'canvas-message');
     message.setAttribute('aria-live', 'polite');
@@ -240,7 +248,20 @@ export const createCardCanvas = (
     work.append(scroller, previousBtn, nextBtn, message);
     root.append(formulaBar, work);
 
-    const say = (text: string): void => { message.textContent = text; };
+    /**
+     * Shows `text` over the desk's top for as long as it takes to read
+     * (four seconds and a little more per word, at most nine), or until the
+     * canvas is pressed: a note never stays over the shapes it covers.
+     */
+    let sayTimer = 0;
+    const say = (text: string): void => {
+        message.textContent = text;
+        window.clearTimeout(sayTimer);
+        if (text !== '') sayTimer = window.setTimeout(() => { message.textContent = ''; }, Math.min(9000, 4000 + 50 * text.length));
+    };
+    scroller.addEventListener('pointerdown', () => {
+        if (message.textContent !== '' && starting === null) say('');
+    }, { capture: true });
 
     const findCard = (id: string | undefined): Card | undefined => sheet().cards.find((card) => card.id === id);
     const selectedCard = (): Card | undefined =>
@@ -259,7 +280,10 @@ export const createCardCanvas = (
     };
 
     // ── Working the cards out ────────────────────────────────────────────────
-    const recompute = (): void => {
+    /** What waits for the shapes to be worked out as they stand now (a later change makes it wait for that). */
+    let afterRecompute: ((results: ReadonlyMap<string, ShapeResult>) => void)[] = [];
+    const recompute = (after?: (results: ReadonlyMap<string, ShapeResult>) => void): void => {
+        if (after) afterRecompute.push(after);
         // A refresh can come before the saved book is restored, or while
         // its language starts; there is nothing to work out until then.
         if (sheets.length === 0 || starting !== null) return;
@@ -273,6 +297,9 @@ export const createCardCanvas = (
                 if (run !== generation) return;
                 values = results;
                 paintValues(unpainted);
+                const waiting = afterRecompute;
+                afterRecompute = [];
+                for (const each of waiting) each(results);
             })
             .catch((error: unknown) => {
                 if (run === generation) say(`The shapes could not be worked out: ${String(error)}`);
@@ -294,7 +321,7 @@ export const createCardCanvas = (
             (started) => {
                 if (starting !== name) return;
                 guest = started;
-                engine = new SheetEngine(started);
+                engine = engineFor(started);
                 say('');
             },
             (error: unknown) => {
@@ -312,10 +339,52 @@ export const createCardCanvas = (
             recompute();
         });
     };
+    /**
+     * Says that the workbook's formulas are now in the new language, and
+     * what that did: how many shapes now show an error, and which have a
+     * name the language uses (each to be renamed).
+     */
+    const announceLanguage = (results: ReadonlyMap<string, ShapeResult>): void => {
+        const cards = bookCards(sheets);
+        const failing = cards.filter((card) => results.get(card.id)?.error !== undefined).length;
+        const clashing = cards.filter((card) => guest.reserved(card.name)).map((card) => card.name);
+        let text = `Every sheet's formulas are now ${guest.name}.`;
+        if (failing > 0) text += ` ${failing} ${failing === 1 ? 'shape shows' : 'shapes show'} an error`;
+        if (clashing.length > 0) {
+            text += `${failing > 0 ? ';' : ''} ${clashing.length === 1 ? 'a name' : `${clashing.length} names`} ${guest.name} uses (${clashing.slice(0, 5).join(', ')}${clashing.length > 5 ? ', …' : ''}) must be renamed`;
+        }
+        if (failing > 0 || clashing.length > 0) text += '. Undo (Ctrl+Z) changes the language back.';
+        say(text);
+    };
     /** Works every shape out afresh: the guest's library changed, so any formula may read differently. */
     const recomputeAll = (): void => {
         engine.reset();
         recompute();
+    };
+
+    /**
+     * Writes a formula's value on its cell. A number too wide for its shape
+     * is written with fewer significant digits, down to three, rather than
+     * cut; one of the two points over zero (1/0, 0/0) is marked, and says
+     * what it is when pointed at.
+     */
+    const paintValue = (cell: HTMLElement, shown: HTMLElement, value: GuestValue): void => {
+        const options = { notation: guest.notation };
+        let text = showValue(value, undefined, options);
+        const number = isNumber(value);
+        cell.classList.toggle('is-number', number);
+        shown.textContent = text;
+        if (number && text.startsWith('≈')) {
+            for (let significant = 9; significant >= 3 && shown.scrollWidth > shown.clientWidth; significant -= 1) {
+                text = showValue(value, undefined, { ...options, significant });
+                shown.textContent = text;
+            }
+        }
+        const point = overZero(value);
+        cell.classList.toggle('is-over-zero', point !== null);
+        if (point === '1/0') cell.title = '1/0: a number divided by zero. It is a value, not an error: a formula that reads it gets 1/0';
+        else if (point === '0/0') cell.title = '0/0: zero divided by zero, a value that has no size. A formula that reads it gets 0/0 (every sum or product with it is 0/0)';
+        else cell.title = text.startsWith('≈') ? exactText(value) : '';
     };
 
     /** Writes the cards' values on their cells: only those of `only`, or every one. */
@@ -338,16 +407,17 @@ export const createCardCanvas = (
             if (!card.cell || !result) {
                 shown.textContent = '';
                 cell.removeAttribute('title');
-                cell.classList.remove('is-number');
+                cell.classList.remove('is-number', 'is-over-zero');
             } else if (result.error !== undefined) {
                 shown.textContent = '!';
                 cell.title = result.error;
-                cell.classList.remove('is-number');
+                cell.classList.remove('is-number', 'is-over-zero');
+            } else if (card.cell.kind === 'text') {
+                shown.textContent = card.cell.text.trim();
+                cell.removeAttribute('title');
+                cell.classList.remove('is-number', 'is-over-zero');
             } else {
-                const text = card.cell.kind === 'text' ? card.cell.text.trim() : showValue(result.value);
-                shown.textContent = text;
-                cell.title = text.startsWith('≈') ? exactText(result.value) : '';
-                cell.classList.toggle('is-number', card.cell.kind === 'formula' && looksNumeric(text));
+                paintValue(cell, shown, result.value);
             }
         }
         paintFormulaBar();
@@ -724,14 +794,22 @@ export const createCardCanvas = (
         ];
     };
 
-    const commitName = (): void => {
+    /**
+     * Renames the selected shape to what the name box holds. A name it
+     * cannot take is refused with the rule it breaks; on Enter the typed
+     * name stays, selected, to be mended (`keep`), else the box shows the
+     * shape's name again.
+     */
+    const commitName = (keep = false): void => {
         const card = selection ? selectedCard() : undefined;
         if (!card) return;
         const name = nameBox.value.trim();
         if (name === card.name) return;
-        if (!renameCard(bookCards(sheets), card, name, rules, sheetNames(sheets))) {
-            say(`'${name}' cannot name a shape: use letters, digits and _ (not starting with a digit, at most 40), not a name ${guest.name} uses, and not another shape's or sheet's name.`);
-            nameBox.value = card.name;
+        const problem = nameProblem(sheets, card, name, rules, guest.name);
+        if (problem !== null || !renameCard(bookCards(sheets), card, name, rules, sheetNames(sheets))) {
+            say(`${problem ?? `'${name}' cannot be a name`}. ${card.name} keeps its name.`);
+            if (keep) nameBox.select();
+            else nameBox.value = card.name;
             return;
         }
         say('');
@@ -739,11 +817,14 @@ export const createCardCanvas = (
         changed();
     };
 
-    nameBox.addEventListener('change', commitName);
+    nameBox.addEventListener('change', () => commitName());
     nameBox.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
             event.preventDefault();
-            commitName();
+            const before = selectedCard()?.name;
+            commitName(true);
+            // Refused, the typed name stays where it can be mended.
+            if (selectedCard()?.name === before && nameBox.value.trim() !== before) return;
             scroller.focus({ preventScroll: true });
         } else if (event.key === 'Escape') {
             event.preventDefault();
@@ -763,6 +844,7 @@ export const createCardCanvas = (
         const gone = chosenCards();
         if (gone.length === 0) return;
         sheet().cards = sheet().cards.filter((other) => !gone.includes(other));
+        for (const card of gone) deleted.set(card.name.toUpperCase(), 'shape');
         selection = null;
         picked = new Set();
         const names = gone.map((card) => card.name).join(', ');
@@ -789,6 +871,20 @@ export const createCardCanvas = (
         if (document.activeElement !== formula) formula.value = card.cell?.text ?? '';
     };
 
+    /**
+     * Whether an Enter pressed in `field` starts a new line of the formula
+     * rather than putting it in: so with Shift (the browser does it) or Alt
+     * (as a spreadsheet does, done here).
+     */
+    const newLine = (event: KeyboardEvent, field: HTMLTextAreaElement): boolean => {
+        if (event.shiftKey) return true;
+        if (!event.altKey) return false;
+        event.preventDefault();
+        field.setRangeText('\n', field.selectionStart, field.selectionEnd, 'end');
+        field.dispatchEvent(new Event('input'));
+        return true;
+    };
+
     /** Puts `text` in `card`: text or a formula, decided now, once (`isPlainText`). */
     const writeCard = (card: Card, text: string): void => {
         if ((card.cell?.text ?? '') === text) return;
@@ -801,6 +897,7 @@ export const createCardCanvas = (
     formula.addEventListener('keydown', (event) => {
         const card = selectedCard();
         if (!card || !selection) return;
+        if (event.key === 'Enter' && newLine(event, formula)) return;
         if (event.key === 'Enter') {
             event.preventDefault();
             writeCard(card, formula.value);
@@ -831,7 +928,7 @@ export const createCardCanvas = (
         draw();
     };
 
-    let editor: HTMLInputElement | null = null;
+    let editor: HTMLTextAreaElement | null = null;
 
     /**
      * Puts the moving gradient's animations on `cell` at the formula bar's
@@ -863,7 +960,8 @@ export const createCardCanvas = (
         element.classList.add('is-editing');
         followFormulaBar(cell);
         text.querySelector('.card-cell-value')?.replaceChildren();
-        const input = el('input', `card-cell-editor align-${card.align.across}`);
+        const input = el('textarea', `card-cell-editor align-${card.align.across}`);
+        input.rows = 1;
         input.spellcheck = false;
         input.autocomplete = 'off';
         input.value = initial ?? card.cell?.text ?? '';
@@ -882,6 +980,10 @@ export const createCardCanvas = (
             draw();
         };
         input.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && newLine(event, input)) {
+                event.stopPropagation();
+                return;
+            }
             if (event.key === 'Enter' || event.key === 'Tab') {
                 event.preventDefault();
                 finish(true);
@@ -1435,31 +1537,63 @@ export const createCardCanvas = (
     const applyState = (state: string | null): void => {
         if (state === null) return;
         editor?.blur();
-        const before = saveBook(sheets, 0).sheets.map((each) => JSON.stringify(each));
-        const target = JSON.parse(state) as unknown[];
-        const changedAt = target.findIndex((each, index) => JSON.stringify(each) !== before[index]);
-        ({ sheets } = readSavedBook({ grid: SQUARE, sheets: target, active: 0 }, makeId, rules));
-        active = Math.min(changedAt === -1 ? active : changedAt, sheets.length - 1);
-        selection = null;
-        picked = new Set();
-        say('');
-        draw();
-        recompute();
-        saveSession();
+        const { language: written, sheets: target } = JSON.parse(state) as { language: string; sheets: unknown[] };
+        const put = (): void => {
+            const before = saveBook(sheets, 0).sheets.map((each) => JSON.stringify(each));
+            const changedAt = target.findIndex((each, index) => JSON.stringify(each) !== before[index]);
+            ({ sheets } = readSavedBook({ grid: SQUARE, sheets: target, active: 0 }, makeId, rules));
+            active = Math.min(changedAt === -1 ? active : changedAt, sheets.length - 1);
+            selection = null;
+            picked = new Set();
+            draw();
+            recompute();
+            saveSession();
+        };
+        if (written === language) {
+            say('');
+            put();
+            return;
+        }
+        // The step changed the language: it is changed back, and said so.
+        useLanguage(written, () => {
+            put();
+            say(`Formulas in ${guest.name} again, on every sheet.`);
+        });
     };
     const undo = (): void => applyState(history.undo());
     const redo = (): void => applyState(history.redo());
     // Ctrl+Z and Ctrl+Y (Ctrl+Shift+Z too) anywhere on the Sheet but in a
     // field, which keeps its own undo for the text being typed.
-    root.addEventListener('keydown', (event) => {
+    // On the document, so that they work while nothing has the focus too
+    // (a button pressed on a sheet's back can be drawn again, and the focus
+    // lost with it), as long as the Sheet shows.
+    document.addEventListener('keydown', (event) => {
         if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
         const target = event.target as HTMLElement;
+        const nowhere = target === document.body || target === document.documentElement;
+        if (!(root.contains(target) || (nowhere && root.isConnected && root.getClientRects().length > 0))) return;
         if (target.closest('input, textarea, [contenteditable="true"]')) return;
         const key = event.key.toLowerCase();
         if (key === 'z' && !event.shiftKey) undo();
         else if (key === 'y' || (key === 'z' && event.shiftKey)) redo();
         else return;
         event.preventDefault();
+    });
+
+    // Escape when nothing has the keyboard (a button pressed on the sheet's
+    // back can be drawn again, and the focus lost with it): it turns the
+    // back over, or lets go of what is chosen, as it does on the canvas.
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !root.isConnected || root.getClientRects().length === 0) return;
+        const focused = document.activeElement;
+        if (focused && focused !== document.body) return;
+        if (document.querySelector('.menu-bar-list')) return;
+        if (flipped) flip(false);
+        else if (picked.size > 0) pick([]);
+        else if (selection) select(null);
+        else return;
+        event.preventDefault();
+        scroller.focus({ preventScroll: true });
     });
 
     // ── Sheets: turning through them, and each one's back ───────────────────
@@ -1539,6 +1673,8 @@ export const createCardCanvas = (
         const shapes = count === 0 ? 'It has no shapes.' : `${count === 1 ? 'Its shape goes' : `Its ${count} shapes go`} with it; a formula that reads them will say so.`;
         if (!window.confirm(`Delete ${gone.name}? ${shapes}`)) return;
         sheets.splice(active, 1);
+        deleted.set(gone.name.toUpperCase(), 'sheet');
+        for (const card of gone.cards) deleted.set(card.name.toUpperCase(), 'shape');
         active = Math.min(active, sheets.length - 1);
         flipped = false;
         selection = null;
@@ -1612,28 +1748,30 @@ export const createCardCanvas = (
         name.maxLength = 40;
         name.setAttribute('aria-label', 'Sheet name');
         name.title = 'The sheet\'s name, read in formulas as a shape\'s is (Sheet1.price): type a new one and press Enter';
-        const commit = (): void => {
+        const commit = (keep = false): boolean => {
             const typed = name.value.trim();
-            if (typed === shown.name) return;
-            if (renameSheet(sheets, shown, typed, rules)) {
+            if (typed === shown.name) return true;
+            const problem = nameProblem(sheets, shown, typed, rules, guest.name);
+            if (problem === null && renameSheet(sheets, shown, typed, rules)) {
                 say('');
                 changed();
-            } else {
-                say(`'${typed}' cannot name a sheet: use letters, digits and _ (not starting with a digit, at most 40), not a name ${guest.name} uses, and not another sheet's or shape's name.`);
-                name.value = shown.name;
+                return true;
             }
+            say(`${problem ?? `'${typed}' cannot be a name`}. ${shown.name} keeps its name.`);
+            if (!keep) name.value = shown.name;
+            return false;
         };
         name.addEventListener('keydown', (event) => {
             event.stopPropagation();
             if (event.key === 'Enter') {
-                commit();
+                commit(true);
                 name.select();
             } else if (event.key === 'Escape') {
                 name.value = shown.name;
                 flip(false);
             }
         });
-        name.addEventListener('blur', commit);
+        name.addEventListener('blur', () => commit());
         const choice = (label: string, pressed: boolean, run: () => void): HTMLButtonElement => {
             const button = el('button', 'btn sheet-back-btn', label);
             button.type = 'button';
@@ -1658,8 +1796,8 @@ export const createCardCanvas = (
             written.append(choice(name, name === language, () => {
                 if (name === language || starting !== null) return;
                 useLanguage(name, () => {
-                    say(`Every sheet's formulas are now ${guest.name}.`);
-                    saveSession();
+                    onChanged();
+                    recompute(announceLanguage);
                 });
             }));
         }

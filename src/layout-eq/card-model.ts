@@ -368,6 +368,37 @@ export const freshCardName = (cards: readonly Card[], stem = 'shape', reserved: 
 };
 
 /**
+ * Why `name` cannot name `own` (a shape, a sheet, or a new sheet for
+ * `null`) in the workbook of `sheets`, in words that say which rule it
+ * breaks, or null when it can. `language` is the guest's name.
+ */
+export const nameProblem = (
+    sheets: readonly Sheet[],
+    own: Card | Sheet | null,
+    name: string,
+    rules: Pick<NameRules, 'reserved'>,
+    language: string
+): string | null => {
+    if (name === '') return 'A name cannot be empty';
+    if (name.length > MAX_NAME) return `'${name}' is too long: a name has at most ${MAX_NAME} characters`;
+    const odd = [...name].find((char) => !/[A-Za-z0-9_]/u.test(char));
+    if (odd !== undefined) return `'${name}' cannot be a name: '${odd}' is not a letter A–Z, a digit or _`;
+    if (/^[0-9]/u.test(name)) return `'${name}' cannot be a name: a name cannot start with a digit`;
+    if (rules.reserved(name)) return `'${name}' cannot be a name: ${language} already uses it`;
+    const upper = name.toUpperCase();
+    for (const sheet of sheets) {
+        if (sheet !== own && sheet.name.toUpperCase() === upper) {
+            return `'${name}' cannot be a name: the sheet ${sheet.name} has it${sheet.name === name ? '' : ' (names ignore case)'}`;
+        }
+        const other = sheet.cards.find((card) => card !== own && card.name.toUpperCase() === upper);
+        if (other) {
+            return `'${name}' cannot be a name: a shape on ${sheet.name} has it${other.name === name ? '' : ` as ${other.name} (names ignore case)`}; a name is the workbook's, not one sheet's`;
+        }
+    }
+    return null;
+};
+
+/**
  * Renames `card` among `cards` (every card of the workbook), refusing a
  * name not shaped as a name, one the language uses, and one another card or
  * a sheet (`sheetNames`) has, and rewrites each reference to it: `name`,
@@ -777,9 +808,18 @@ export const renameSheet = (sheets: readonly Sheet[], sheet: Sheet, name: string
     return true;
 };
 
-/** The first `Sheet1`, `Sheet2`, ... that no sheet or shape is named. */
+/**
+ * The next sheet's name: `Sheet` and the number after the highest any
+ * sheet so named has (a deleted sheet's number is not used again while a
+ * later one stands), the first after it that no sheet or shape is named.
+ */
 export const freshSheetName = (sheets: readonly Sheet[]): string => {
-    for (let n = 1; ; n += 1) {
+    let highest = 0;
+    for (const sheet of sheets) {
+        const numbered = /^sheet([0-9]{1,9})$/iu.exec(sheet.name);
+        if (numbered) highest = Math.max(highest, Number(numbered[1]));
+    }
+    for (let n = highest + 1; ; n += 1) {
         const name = `Sheet${n}`;
         if (sheetNameFree(sheets, null, name)) return name;
     }
@@ -788,12 +828,12 @@ export const freshSheetName = (sheets: readonly Sheet[]): string => {
 /** Every card of the workbook, sheet by sheet. */
 export const bookCards = (sheets: readonly Sheet[]): Card[] => sheets.flatMap((sheet) => sheet.cards);
 
-/** A new sheet, holding one new card named apart from every card of the workbook. */
-export const newSheet = (sheets: readonly Sheet[], makeId: () => string): Sheet => ({
+/** A new sheet: an empty page, or, for a new workbook (`withShape`), one holding a first card. */
+export const newSheet = (sheets: readonly Sheet[], makeId: () => string, withShape = false): Sheet => ({
     id: makeId(),
     name: freshSheetName(sheets),
     orientation: 'landscape',
-    cards: [newCard([], makeId(), bookCards(sheets), [...sheetNames(sheets), freshSheetName(sheets)])]
+    cards: withShape ? [newCard([], makeId(), bookCards(sheets), [...sheetNames(sheets), freshSheetName(sheets)])] : []
 });
 
 /** The workbook as the session saves it: its sheets in tab order, and the one shown. */
@@ -881,7 +921,7 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
             if (card.cell && rules.isPlainText(card.cell.text, names)) card.cell = { kind: 'text', text: card.cell.text };
         }
     }
-    if (sheets.length === 0) sheets.push(newSheet([], makeId));
+    if (sheets.length === 0) sheets.push(newSheet([], makeId, true));
     return { sheets, active: Math.min(Math.max(0, active), sheets.length - 1) };
 };
 
