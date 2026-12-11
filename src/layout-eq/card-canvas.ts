@@ -454,7 +454,7 @@ export const createCardCanvas = (
 
     /**
      * Draws a dropdown in `shown`: its choice, as any value is written, and
-     * the arrow that opens its options; a choice no longer among them is
+     * the arrow that opens its options; a choice not among them is
      * marked, and says so when pointed at.
      */
     const paintDropdown = (card: Card, cell: HTMLElement, shown: HTMLElement): void => {
@@ -471,7 +471,7 @@ export const createCardCanvas = (
         const offered = dropdownOptions(extraValues.get(card.id)?.get('options'));
         if (choice && 'options' in offered && !offered.options.some((option) => sameValue(option, choice))) {
             cell.classList.add('is-off-list');
-            cell.title = 'This choice is no longer among the options';
+            cell.title = 'This choice is not among the options';
         }
     };
 
