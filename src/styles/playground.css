@@ -1911,6 +1911,55 @@ body:not([data-page="sheet"]) .app-tagline {
 /* The buttons at either side of the page that turn to the sheet before or
    after it, the one after the last adding a sheet: round, over the desk,
    halfway down what shows of it. */
+/* Which sheet is shown, of how many, at the desk's foot, in the style of
+   the turning buttons; pressed, it lists the sheets to go to any of them. */
+.canvas-sheet-place {
+    position: absolute;
+    bottom: var(--space-sm);
+    left: 50%;
+    z-index: 6;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-xs);
+    max-width: calc(100% - 8rem);
+    padding: 0.3rem 0.8rem;
+    border: var(--border-main);
+    border-radius: 999px;
+    background: var(--color-white);
+    box-shadow: 0 1px 4px oklch(0% 0 0 / 0.12);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    cursor: pointer;
+
+    &:hover {
+        border-color: var(--color-medium);
+    }
+}
+
+.canvas-sheet-place-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-stack-mono);
+    font-weight: var(--weight-bold);
+}
+
+.canvas-sheet-place-count {
+    flex: none;
+    color: var(--color-text-light);
+    font-variant-numeric: tabular-nums;
+}
+
+.sheet-canvas.shows-back .canvas-sheet-place {
+    display: none;
+}
+
+.canvas-sheet-entry-shapes {
+    color: var(--color-text-light);
+    font-variant-numeric: tabular-nums;
+}
+
 .canvas-turn {
     position: absolute;
     top: 50%;
