@@ -3,11 +3,15 @@
 // value or starts with `≈`: a number whose denominator has no prime factor
 // but 2 and 5 is written as its decimal in full while that takes at most
 // fifteen significant digits, and every other number is rounded to ten, a
-// tie away from zero (`1/3` is `≈0.3333333333`). A binary float is written
-// as the exact rational it is, so `0.1` from a float is `≈0.1`. Nothing here
-// is part of the value: what a formula reads is the value itself.
+// tie away from zero (`1/3` is `≈0.3333333333`), or to fewer where the shape
+// is too narrow for ten. A binary float is written as its language writes
+// it, the shortest decimal that reads back as that float, while that takes
+// at most fifteen significant digits; else rounded to fifteen and marked
+// (`≈518.4` for 518.4000000000001). Lists, records, NIL and truth values
+// are written in the notation of the language the formulas are in. Nothing
+// here is part of the value: what a formula reads is the value itself.
 
-import type { GuestValue } from './guest-language';
+import type { GuestValue, Notation } from './guest-language';
 
 const SIGNIFICANT = 10;
 const EXACT_DIGITS = 15;
@@ -58,20 +62,20 @@ const roundDigits = (digits: string, count: number): bigint => {
  * seventeen, cut), rounded and marked: ten significant digits, fixed while
  * the exponent is from -6 to 14, else scientific (`≈1.2676506e30`).
  */
-const approximate = (sign: string, exponent: number | null, digits: string): string => {
+const approximate = (sign: string, exponent: number | null, digits: string, significant = SIGNIFICANT): string => {
     if (exponent === null) return '≈0';
     if (exponent >= MIN_EXPONENT && exponent <= MAX_EXPONENT) {
-        const places = Math.max(0, SIGNIFICANT - 1 - exponent);
+        const places = Math.max(0, significant - 1 - exponent);
         const kept = roundDigits(digits, exponent + 1 + places);
         return `≈${sign}${trimZeros(spell(kept, places))}`;
     }
-    let mantissa = roundDigits(digits, SIGNIFICANT);
+    let mantissa = roundDigits(digits, significant);
     let e = exponent;
-    if (mantissa >= pow10(SIGNIFICANT)) {
+    if (mantissa >= pow10(significant)) {
         mantissa /= 10n;
         e += 1;
     }
-    return `≈${sign}${trimZeros(spell(mantissa, SIGNIFICANT - 1))}e${e}`;
+    return `≈${sign}${trimZeros(spell(mantissa, significant - 1))}e${e}`;
 };
 
 const strip = (n: bigint, factor: bigint): [number, bigint] => {
@@ -102,8 +106,8 @@ const gcd = (a: bigint, b: bigint): bigint => {
     return x;
 };
 
-/** A number `n / d` as Layout Eq writes it. */
-export const showRational = (numerator: bigint, denominator: bigint): string => {
+/** A number `n / d` as Layout Eq writes it, an approximation to `significant` digits. */
+export const showRational = (numerator: bigint, denominator: bigint, significant = SIGNIFICANT): string => {
     if (denominator === 0n) return `${numerator === 0n ? 0 : 1}/0`;
     const divisor = gcd(numerator, denominator);
     const sign = numerator < 0n !== denominator < 0n ? -1n : 1n;
@@ -116,7 +120,28 @@ export const showRational = (numerator: bigint, denominator: bigint): string => 
         && exponent !== null && exponent >= MIN_EXPONENT && exponent <= MAX_EXPONENT) {
         return exact;
     }
-    return approximate(n < 0n ? '-' : '', exponent, exponent === null ? '' : leadingDigits(abs(n), d, exponent, 17));
+    return approximate(n < 0n ? '-' : '', exponent, exponent === null ? '' : leadingDigits(abs(n), d, exponent, 17), significant);
+};
+
+/** A decimal numeral (`518.4`, `1e+21`, `-2.5e-7`) as the rational it names. */
+const rationalOfDecimal = (text: string): [bigint, bigint] => {
+    const [mantissa = '0', power = '0'] = text.toLowerCase().split('e');
+    const [whole = '0', part = ''] = mantissa.split('.');
+    const n = BigInt(`${whole}${part}`.replace(/^(-?)$/u, '$10'));
+    const e = Number(power) - part.length;
+    return e >= 0 ? [n * pow10(e), 1n] : [n, pow10(-e)];
+};
+
+const FLOAT_DIGITS = 15;
+
+/**
+ * A finite float as Layout Eq writes it: the shortest decimal that reads
+ * back as it, while that has at most fifteen significant digits; any other
+ * float is rounded as a number that is no decimal is, and marked.
+ */
+const showFloat = (v: number, significant: number): string => {
+    const [n, d] = Number(v.toPrecision(FLOAT_DIGITS)) === v ? rationalOfDecimal(String(v)) : rationalOfFloat(v);
+    return showRational(n, d, significant);
 };
 
 /** The exact rational a binary float is; NaN is `0/0` and either infinity `1/0`. */
@@ -150,54 +175,94 @@ const scaled = (n: bigint, d: bigint, scale: number): string | null => {
     return `${value < 0n ? '-' : ''}${spell(abs(value), scale)}`;
 };
 
-const showNumber = (value: GuestValue, scale: number | undefined): string | null => {
+const showNumber = (value: GuestValue, scale: number | undefined, significant: number): string | null => {
     switch (value.t) {
         case 'num': {
             const [n, d] = [BigInt(value.n), BigInt(value.d)];
-            return (scale === undefined ? null : scaled(n, d, scale)) ?? showRational(n, d);
+            return (scale === undefined ? null : scaled(n, d, scale)) ?? showRational(n, d, significant);
         }
         case 'float': {
             const [n, d] = rationalOfFloat(value.v);
-            return (scale === undefined ? null : scaled(n, d, scale)) ?? showRational(n, d);
+            if (scale !== undefined) {
+                const fixed = scaled(n, d, scale);
+                if (fixed !== null) return fixed;
+            }
+            return Number.isFinite(value.v) ? showFloat(value.v, significant) : showRational(n, d, significant);
         }
         case 'real':
-            return approximate(value.sign, value.exponent, value.digits);
+            return approximate(value.sign, value.exponent, value.digits, significant);
         default:
             return null;
     }
 };
 
+/** Ajisai's notation, which a language that gives none is written in. */
+export const AJISAI_NOTATION: Notation = {
+    nil: 'NIL',
+    true: 'TRUE',
+    false: 'FALSE',
+    // The brackets stay with their first and last elements, so a narrow shape breaks a List between elements only.
+    list: (items) => (items.length === 0 ? '[ ]' : `[\u00a0${items.join(' ')}\u00a0]`),
+    record: (entries) => (entries.length === 0 ? '{ }' : `{\u00a0${entries.map(([key, item]) => `${key}: ${item}`).join(', ')}\u00a0}`),
+    quote: (text) => `'${text}'`,
+    bareKey: () => true
+};
+
+/** How a value is written: its notation, and the most significant digits an approximation may have. */
+export interface ShowOptions {
+    readonly notation?: Notation;
+    readonly significant?: number;
+}
+
 /** A value inside a List or Record: a String in quotes, as a program writes it. */
-const showInside = (value: GuestValue, scale: number | undefined): string =>
-    value.t === 'str' ? `'${value.v}'` : showValue(value, scale);
+const showInside = (value: GuestValue, scale: number | undefined, options: ShowOptions): string =>
+    value.t === 'str' ? (options.notation ?? AJISAI_NOTATION).quote(value.v) : showValue(value, scale, options);
 
 /**
  * `value` as a shape shows it: a String as its text, a number by the rule
- * above (or with its declared type's digits), a List as `[ … ]` and a
- * Record as `{ key: value, … }` of their elements.
+ * above (or with its declared type's digits), a List, a Record, NIL and a
+ * truth value in the language's notation (Ajisai's: `[ … ]`,
+ * `{ key: value, … }`, NIL, TRUE).
  */
-export const showValue = (value: GuestValue, scale: number | undefined = value.scale): string => {
-    const number = showNumber(value, scale);
+export const showValue = (value: GuestValue, scale: number | undefined = value.scale, options: ShowOptions = {}): string => {
+    const notation = options.notation ?? AJISAI_NOTATION;
+    const number = showNumber(value, scale, options.significant ?? SIGNIFICANT);
     if (number !== null) return number;
     switch (value.t) {
         case 'str':
             return value.v;
         case 'bool':
-            return value.v ? 'TRUE' : 'FALSE';
+            return value.v ? notation.true : notation.false;
         case 'nil':
-            return 'NIL';
+            return notation.nil;
         case 'sym':
             return value.v;
         case 'list':
-            return value.items.length === 0 ? '[ ]' : `[ ${value.items.map((item) => showInside(item, scale)).join(' ')} ]`;
+            return notation.list(value.items.map((item) => showInside(item, scale, options)));
         case 'record':
-            return value.entries.length === 0
-                ? '{ }'
-                : `{ ${value.entries.map(([key, item]) => `${key.t === 'str' ? key.v : showInside(key, undefined)}: ${showInside(item, scale)}`).join(', ')} }`;
+            return notation.record(value.entries.map(([key, item]) => [
+                key.t === 'str' && notation.bareKey(key.v) ? key.v : showInside(key, undefined, options),
+                showInside(item, scale, options)
+            ] as const));
         default:
             return '';
     }
 };
+
+/**
+ * Which of the two points over zero `value` is, if it is one: `1/0`, a
+ * number divided by zero, or `0/0`, zero divided by zero (from a float,
+ * an infinity or NaN). A shape marks them, as they read as numbers and
+ * are not.
+ */
+export const overZero = (value: GuestValue): '1/0' | '0/0' | null => {
+    if (value.t === 'num' && BigInt(value.d) === 0n) return BigInt(value.n) === 0n ? '0/0' : '1/0';
+    if (value.t === 'float' && !Number.isFinite(value.v)) return Number.isNaN(value.v) ? '0/0' : '1/0';
+    return null;
+};
+
+/** Whether `value` is a number of any kind. */
+export const isNumber = (value: GuestValue): boolean => value.t === 'num' || value.t === 'float' || value.t === 'real';
 
 /** `value` written exactly, as its language writes it where it says, else as shown. */
 export const exactText = (value: GuestValue): string =>

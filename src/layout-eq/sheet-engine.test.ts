@@ -91,8 +91,19 @@ describe('working a workbook out', () => {
             b: 'Circular reference',
             self: 'Circular reference',
             unknown: 'Unknown word: nothing',
-            odd: 'Toy has no parentheses'
+            odd: "Toy has no parentheses (to show it as text, write it in quotes: 'like this')"
         });
+    });
+
+    it('says a formula that fails reading a deleted sheet or shape reads what was deleted', () => {
+        const engine = new SheetEngine(toy);
+        engine.gone = new Map([['SHEET2', 'sheet'], ['COST', 'shape']]);
+        const results = engine.update([
+            { id: 'x', name: 'x', sheet: 'Sheet1', cell: { kind: 'formula', text: 'Sheet2.cost 2 MUL' } },
+            { id: 'y', name: 'y', sheet: 'Sheet1', cell: { kind: 'formula', text: 'cost 2 MUL' } }
+        ]).results;
+        expect(results.get('x')?.error).toBe('The sheet Sheet2 was deleted; this formula reads Sheet2.cost');
+        expect(results.get('y')?.error).toBe('The shape cost was deleted; this formula reads it');
     });
 
     it('holds text as typed, an empty shape as NIL, and refuses a name the language uses', () => {
@@ -106,13 +117,16 @@ describe('working a workbook out', () => {
 });
 
 describe('telling text from a formula', () => {
-    it('is text when the language reads plain words, none a shape\'s name, or cannot read it', () => {
-        const names = new Set(['PRICE']);
+    it('is text when the language reads plain words, the first no shape\'s name; never what it cannot read', () => {
+        const names = new Set(['PRICE', 'COST']);
         expect(isPlainText('Unit cost', names, toy)).toBe(true);
-        expect(isPlainText('Unit price', names, toy)).toBe(false);
+        expect(isPlainText('Unit price', names, toy)).toBe(true);
+        expect(isPlainText('Total', names, toy)).toBe(true);
+        expect(isPlainText('price', names, toy)).toBe(false);
+        expect(isPlainText('price FOO', names, toy)).toBe(false);
         expect(isPlainText('price 2 MUL', names, toy)).toBe(false);
         expect(isPlainText('42', names, toy)).toBe(false);
-        expect(isPlainText('(a note)', names, toy)).toBe(true);
+        expect(isPlainText('(a note)', names, toy)).toBe(false);
     });
 });
 

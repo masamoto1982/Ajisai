@@ -25,6 +25,8 @@ interface Plan {
     /** The value each reference reads, by the name as written, from the shape that holds it. */
     readonly reads: readonly (readonly [string, string])[];
     readonly problem: string | null;
+    /** What it says when it fails, if a name it reads was a deleted sheet's or shape's. */
+    readonly gone: string | null;
 }
 
 const NIL: GuestValue = { t: 'nil' };
@@ -55,6 +57,12 @@ export class SheetEngine {
     private kept = new Map<string, Kept>();
     /** How many formulas the guest was asked to work out, all told. */
     evaluations = 0;
+    /**
+     * The names of sheets and shapes deleted from the workbook, upper-cased,
+     * each with what it was: a formula that fails reading one says it was
+     * deleted, rather than only what its language makes of the name.
+     */
+    gone: ReadonlyMap<string, 'sheet' | 'shape'> = new Map();
 
     constructor(private readonly guest: GuestLanguage) {}
 
@@ -83,7 +91,7 @@ export class SheetEngine {
         /** Shapes to work out again whatever their sources do. */
         const stale = new Set<string>();
         for (const shape of shapes) {
-            const shapePlan = plan(shape, byName, sheets, guest);
+            const shapePlan = plan(shape, byName, sheets, guest, this.gone);
             plans.set(shape.id, shapePlan);
             const before = this.kept.get(shape.id);
             if (!before || before.cell !== cellKey(shape) || !samePlan(before.plan, shapePlan)) stale.add(shape.id);
@@ -186,6 +194,7 @@ const cellKey = (shape: EngineShape): string => (shape.cell ? `${shape.cell.kind
 
 const samePlan = (a: Plan, b: Plan): boolean =>
     a.problem === b.problem &&
+    a.gone === b.gone &&
     a.reads.length === b.reads.length &&
     a.reads.every(([name, source], index) => b.reads[index]![0] === name && b.reads[index]![1] === source);
 
@@ -199,22 +208,33 @@ const plan = (
     shape: EngineShape,
     byName: ReadonlyMap<string, EngineShape>,
     sheets: ReadonlySet<string>,
-    guest: GuestLanguage
+    guest: GuestLanguage,
+    deleted: ReadonlyMap<string, 'sheet' | 'shape'>
 ): Plan => {
     if (guest.reserved(shape.name)) {
-        return { reads: [], problem: `'${shape.name}' already means something in ${guest.name}; rename this shape` };
+        return { reads: [], problem: `'${shape.name}' already means something in ${guest.name}; rename this shape`, gone: null };
     }
-    if (shape.cell?.kind !== 'formula') return { reads: [], problem: null };
+    if (shape.cell?.kind !== 'formula') return { reads: [], problem: null, gone: null };
     const read = guest.read(shape.cell.text);
-    if (isGuestError(read)) return { reads: [], problem: read.error };
+    if (isGuestError(read)) return { reads: [], problem: `${read.error} (${AS_TEXT_HINT})`, gone: null };
     const reads: [string, string][] = [];
+    let gone: string | null = null;
+    for (const name of read.names) {
+        const dot = name.indexOf('.');
+        const head = dot > 0 ? name.slice(0, dot) : name;
+        if (gone === null && !byName.has(head.toUpperCase()) && !sheets.has(head.toUpperCase())) {
+            const was = deleted.get(head.toUpperCase());
+            if (was === 'sheet' && dot > 0) gone = `The sheet ${head} was deleted; this formula reads ${name}`;
+            else if (was === 'shape' && dot < 0) gone = `The shape ${name} was deleted; this formula reads it`;
+        }
+    }
     for (const name of read.names) {
         const dot = name.indexOf('.');
         if (dot > 0 && sheets.has(name.slice(0, dot).toUpperCase())) {
             const sheet = name.slice(0, dot);
             const target = byName.get(name.slice(dot + 1).toUpperCase());
             if (!target || target.sheet.toUpperCase() !== sheet.toUpperCase()) {
-                return { reads: [], problem: `${sheet} has no shape named '${name.slice(dot + 1)}'` };
+                return { reads: [], problem: `${sheet} has no shape named '${name.slice(dot + 1)}'`, gone: null };
             }
             reads.push([name, target.id]);
             continue;
@@ -223,12 +243,12 @@ const plan = (
         // A name that is no shape's is the language's to answer for.
         if (target) reads.push([name, target.id]);
     }
-    return { reads, problem: null };
+    return { reads, problem: null, gone };
 };
 
 const workOut = (
     shape: EngineShape,
-    { reads, problem }: Plan,
+    { reads, problem, gone }: Plan,
     byId: ReadonlyMap<string, EngineShape>,
     results: ReadonlyMap<string, ShapeResult>,
     guest: GuestLanguage
@@ -245,16 +265,23 @@ const workOut = (
         values[name] = read.value;
     }
     const value = guest.evaluate(shape.cell.text, values);
-    return isGuestError(value) ? { error: value.error } : { value };
+    return isGuestError(value) ? { error: gone ?? value.error } : { value };
 };
 
 /**
  * Whether `text`, entered in a shape, is plain text rather than a formula:
- * its language reads it as plain words (or cannot read it at all) and none
- * of its words names a shape. Decided once, when the text is entered.
+ * its language reads it as plain words, the first of which names no shape
+ * (`Unit cost` is text whatever shapes there are; `price` and `price FOO`
+ * are formulas, as a formula starts from what it reads). Text its language
+ * cannot read is a formula in error, never text: a slip of the keyboard is
+ * shown, not kept as words. Decided once, when the text is entered.
  */
 export const isPlainText = (text: string, shapeNames: ReadonlySet<string>, guest: GuestLanguage): boolean => {
     const read = guest.read(text);
-    if (isGuestError(read)) return true;
-    return read.plain && !read.names.some((name) => shapeNames.has(name.toUpperCase()));
+    if (isGuestError(read) || !read.plain) return false;
+    const first = read.names[0];
+    return first === undefined || !shapeNames.has(first.toUpperCase());
 };
+
+/** What is said after a formula that cannot be read, so its writer knows how to keep it as words. */
+export const AS_TEXT_HINT = "to show it as text, write it in quotes: 'like this'";

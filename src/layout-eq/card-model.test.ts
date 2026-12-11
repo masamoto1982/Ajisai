@@ -23,6 +23,8 @@ import {
     isCardName,
     isSheetName,
     nameFrom,
+    nameProblem,
+    freshSheetName,
     type NameRules,
     newCard,
     newSheet,
@@ -300,8 +302,8 @@ describe('saving cards', () => {
 
 describe('sheets', () => {
     it('names sheets apart and keeps card names unique across the workbook', () => {
-        const first = newSheet([], makeId);
-        const second = newSheet([first], makeId);
+        const first = newSheet([], makeId, true);
+        const second = newSheet([first], makeId, true);
         expect([first.name, second.name]).toEqual(['Sheet1', 'Sheet2']);
         expect(bookCards([first, second]).map((card) => card.name)).toEqual(['shape1', 'shape2']);
         // A card added to one sheet is named apart from every sheet's cards,
@@ -318,8 +320,8 @@ describe('sheets', () => {
     });
 
     it('reads a shape through its sheet, and renames both kinds of reference', () => {
-        const first = newSheet([], makeId);
-        const second = newSheet([first], makeId);
+        const first = newSheet([], makeId, true);
+        const second = newSheet([first], makeId, true);
         const price = first.cards[0]!;
         setCardText(price, '120');
         const total = second.cards[0]!;
@@ -336,8 +338,8 @@ describe('sheets', () => {
     });
 
     it('saves a workbook and reads it back, and reads old saves as one sheet', () => {
-        const first = newSheet([], makeId);
-        const second = newSheet([first], makeId);
+        const first = newSheet([], makeId, true);
+        const second = newSheet([first], makeId, true);
         second.name = 'Calc';
         setCardText(second.cards[0]!, 'card1 2 MUL');
         const saved = saveBook([first, second], 1);
@@ -444,7 +446,7 @@ describe('a sheet\'s page', () => {
         const tall = readSavedBook({ sheets: [{ name: 'B', cards: [{ name: 'low', x: 0, y: 120 * SQUARE }] }], grid: SQUARE }, makeId);
         expect(tall.sheets[0]!.orientation).toBe('portrait');
         expect(readSavedBook({ sheets: [{ name: 'C', orientation: 'sideways', cards: [] }] }, makeId).sheets[0]!.orientation).toBe('landscape');
-        expect(newSheet([], makeId).orientation).toBe('landscape');
+        expect(newSheet([], makeId, true).orientation).toBe('landscape');
     });
 
     it('holds a shape only wholly within it, and keeps an arrangement only if every shape stays on it', () => {
@@ -454,5 +456,35 @@ describe('a sheet\'s page', () => {
         expect(cardsFitPage([card], 'portrait')).toBe(false);
         expect(arrangeApart([card], () => { card.x += SQUARE; return true; }, pageRect('landscape'))).toBe('outside');
         expect(card.x).toBe(128 * SQUARE);
+    });
+});
+
+describe('saying why a name is refused', () => {
+    it('names the rule a name breaks, and where the name already is', () => {
+        const first = newSheet([], makeId, true);
+        const second = newSheet([first], makeId);
+        const card = newCard(second.cards, makeId(), bookCards([first, second]));
+        second.cards.push(card);
+        const problem = (name: string): string | null => nameProblem([first, second], card, name, rules, 'Toy');
+        expect(problem('price')).toBeNull();
+        expect(problem('')).toBe('A name cannot be empty');
+        expect(problem('x'.repeat(41))).toMatch(/is too long: a name has at most 40 characters$/u);
+        expect(problem('価格')).toBe("'価格' cannot be a name: '価' is not a letter A–Z, a digit or _");
+        expect(problem('1st')).toBe("'1st' cannot be a name: a name cannot start with a digit");
+        expect(problem('mul')).toBe("'mul' cannot be a name: Toy already uses it");
+        expect(problem('SHAPE1')).toBe("'SHAPE1' cannot be a name: a shape on Sheet1 has it as shape1 (names ignore case); a name is the workbook's, not one sheet's");
+        expect(problem('Sheet2')).toBe("'Sheet2' cannot be a name: the sheet Sheet2 has it");
+        expect(problem(card.name)).toBeNull();
+    });
+});
+
+describe('a new sheet', () => {
+    it('is an empty page, numbered after the highest sheet', () => {
+        const first = newSheet([], makeId, true);
+        expect(first.cards).toHaveLength(1);
+        const second = newSheet([first], makeId);
+        expect(second.cards).toEqual([]);
+        second.name = 'Sheet17';
+        expect(freshSheetName([first, second])).toBe('Sheet18');
     });
 });

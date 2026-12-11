@@ -96,7 +96,7 @@ impl Interpreter {
         if !scratch.dictionary_changes_this_run.is_empty() {
             return Err("A formula cannot change the dictionary".to_string());
         }
-        ran.map_err(|error| error.to_string())?;
+        ran.map_err(|error| as_written(text, error.to_string()))?;
         let scales = scratch.stack_display_scales();
         match scratch.get_stack().as_slice() {
             [] => Ok((Value::nil(), None)),
@@ -124,6 +124,35 @@ impl Interpreter {
     /// or deleted, so a scratch made before is stale after.
     pub fn dictionary_generation(&self) -> u64 {
         self.dictionary_epoch
+    }
+}
+
+/// `message` with the unknown word it names spelled as `text` writes it:
+/// Ajisai reads names ignoring case and says them upper-cased, but a
+/// shape's formula is the writer's own text, so its message keeps their
+/// spelling (`Unknown word: Sheet2.cost`, not `SHEET2.COST`).
+fn as_written(text: &str, message: String) -> String {
+    const UNKNOWN: &str = "Unknown word: ";
+    let Some(rest) = message.strip_prefix(UNKNOWN) else {
+        return message;
+    };
+    let name_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+    let named = &rest[..name_end];
+    let Ok((tokens, _)) = crate::tokenizer::tokenize_with_spans(text) else {
+        return message;
+    };
+    let written = tokens.iter().find_map(|token| match token {
+        Token::Symbol(name)
+            if crate::word_name::canonical_word_name(name.as_str()) == named
+                && name.as_str() != named =>
+        {
+            Some(name.as_str().to_string())
+        }
+        _ => None,
+    });
+    match written {
+        Some(spelled) => format!("{UNKNOWN}{spelled}{}", &rest[name_end..]),
+        None => message,
     }
 }
 

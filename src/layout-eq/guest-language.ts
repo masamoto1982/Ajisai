@@ -68,8 +68,25 @@ export interface GuestLanguage {
     rename(text: string, from: string, to: string, sheets?: readonly string[]): string;
     /** Whether `name` already means something in the language, so no shape may take it. */
     reserved(name: string): boolean;
+    /** How the language writes a List, a Record, NIL and the truth values; Ajisai's when not given. */
+    readonly notation?: Notation;
     /** The notice owed to the language's makers, shown where the language is chosen, and where to read their licenses. */
     readonly credit?: { readonly text: string; readonly href: string };
+}
+
+/** How a language writes what is not a number or text: a shape writes a value in the notation of the language its formulas are in. */
+export interface Notation {
+    readonly nil: string;
+    readonly true: string;
+    readonly false: string;
+    /** A List of the elements, each already written. */
+    list(items: readonly string[]): string;
+    /** A Record of the entries, each key and value already written (a String key as its bare text when `bareKey` says it can be). */
+    record(entries: readonly (readonly [string, string])[]): string;
+    /** A String inside a List or Record. */
+    quote(text: string): string;
+    /** Whether a String key may be written bare. */
+    bareKey(text: string): boolean;
 }
 
 /** The languages a workbook may be written in, one per workbook. */

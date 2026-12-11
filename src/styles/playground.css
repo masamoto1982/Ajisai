@@ -1559,8 +1559,10 @@ body:not([data-page="sheet"]) .app-tagline {
             --sheet-inset: var(--space-xs);
         }
 
+        /* Hidden, not taken away: its room stays, so the page never moves
+           up and down under the finger as shapes are chosen and let go. */
         & .sheet-canvas:not(.has-selection) .canvas-formula-bar {
-            display: none;
+            visibility: hidden;
         }
 
         & .canvas-name-box {
@@ -1766,6 +1768,12 @@ body:not([data-page="sheet"]) .app-tagline {
     color: var(--color-text);
     font-family: var(--font-stack-mono);
     font-size: var(--text-sm);
+    /* A formula of several lines (Shift+Enter) grows the field to show them. */
+    line-height: 1.4;
+    resize: none;
+    overflow-y: auto;
+    field-sizing: content;
+    max-height: calc(6lh + 0.5rem);
 }
 
 
@@ -2349,6 +2357,15 @@ body:not([data-page="sheet"]) .app-tagline {
         color: var(--color-output-error);
         font-weight: var(--weight-bold);
     }
+
+    /* 1/0 and 0/0 are values, not errors, but read as numbers and are not:
+       written in the design language's attention colour (orange, deep),
+       bold and slanted, and explained when pointed at. */
+    &.is-over-zero {
+        color: oklch(0.44 0.092 76.6);
+        font-weight: var(--weight-bold);
+        font-style: italic;
+    }
 }
 
 /* Where the value is set: the room the outline holds (placed by
@@ -2387,7 +2404,9 @@ body:not([data-page="sheet"]) .app-tagline {
 /* The text being written stands where the value stands, with no frame. */
 .card-cell-editor {
     flex: 1;
-    align-self: stretch;
+    /* As tall as its lines, set where the value is set (top, middle or bottom). */
+    field-sizing: content;
+    max-height: 100%;
     min-width: 0;
     padding: 0;
     border: none;
@@ -2395,6 +2414,8 @@ body:not([data-page="sheet"]) .app-tagline {
     background: transparent;
     color: inherit;
     font: inherit;
+    resize: none;
+    overflow: hidden;
 
     &.align-left { text-align: left; }
     &.align-center { text-align: center; }

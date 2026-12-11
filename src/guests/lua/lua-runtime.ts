@@ -100,9 +100,14 @@ local function export(v, depth)
 end
 
 local function compile(code, env)
-  local chunk = load("return " .. code, "=formula", "t", env)
+  local chunk, as_value = load("return " .. code, "=formula", "t", env)
   if chunk then return chunk end
-  return load(code, "=formula", "t", env)
+  local statements, problem = load(code, "=formula", "t", env)
+  if statements then return statements end
+  -- Text that cannot even start as statements was meant as a value: say
+  -- what is wrong with it as one.
+  if problem:match("^formula:1: unexpected symbol near") then return nil, as_value end
+  return nil, problem
 end
 
 function layout_eq_check(code)
