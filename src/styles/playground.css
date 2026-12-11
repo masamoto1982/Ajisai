@@ -319,8 +319,6 @@ footer,
         oklch(var(--mv-l) var(--mv-c-a) var(--mv-h-a)) 0%,
         oklch(calc(var(--mv-l) + 1%) var(--mv-c-b) var(--mv-h-b)) 100%
     );
-    /* The gradient's start: what shows behind the formula bar's name box. */
-    --utsuroi-start: oklch(var(--mv-l) var(--mv-c-a) var(--mv-h-a));
     background: var(--utsuroi);
     animation:
         mv-hydrangea-hues 260s ease-in-out infinite,
@@ -2231,8 +2229,10 @@ body:not([data-page="sheet"]) .app-tagline {
         z-index: 5;
     }
 
-    /* While it is written in, the shape is the water (see 移ろい): the very
-       colour behind the formula bar's name box, moving with it (startEdit
+    /* While it is written in, the shape is a hole dug through the sand to
+       the water (see 移ろい): one water lies under the whole canvas, so the
+       hole shows the very stretch of the gradient straight above it in the
+       formula bar (startEdit lays it there, --water-width and --water-x, and
        sets its animations to the bar's time), its own fill and line unseen
        until it is let go; no glow. */
     &.is-editing .card-glow,
@@ -2241,7 +2241,10 @@ body:not([data-page="sheet"]) .app-tagline {
     }
 
     &.is-editing .card-cell {
-        background: var(--utsuroi-start) !important;
+        background: var(--utsuroi) !important;
+        background-size: var(--water-width, 100%) 100% !important;
+        background-position: var(--water-x, 0) 0 !important;
+        background-repeat: no-repeat !important;
     }
 
     /* Over another card: let go here and it goes back as it was. */
