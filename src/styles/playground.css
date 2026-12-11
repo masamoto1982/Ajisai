@@ -1559,12 +1559,6 @@ body:not([data-page="sheet"]) .app-tagline {
             --sheet-inset: var(--space-xs);
         }
 
-        /* Hidden, not taken away: its room stays, so the page never moves
-           up and down under the finger as shapes are chosen and let go. */
-        & .sheet-canvas:not(.has-selection) .canvas-formula-bar {
-            visibility: hidden;
-        }
-
         & .canvas-name-box {
             width: 6rem;
         }
@@ -1774,6 +1768,13 @@ body:not([data-page="sheet"]) .app-tagline {
     overflow-y: auto;
     field-sizing: content;
     max-height: calc(6lh + 0.5rem);
+
+    /* The hint stays on one line, cut short on a narrow screen, so the bar is one line high until a formula needs more. */
+    &::placeholder {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
 }
 
 
