@@ -71,7 +71,62 @@ export interface Card {
     style: CardStyle;
     /** What the card holds; none while it is empty. */
     cell: CardCell | null;
+    /** Its conditional style: the first rule whose formula gives TRUE restyles it. */
+    rules?: readonly StyleRule[];
 }
+
+/**
+ * A rule of a shape's conditional style: while `when`, a formula of the
+ * workbook's language that may read the shape itself by its own name,
+ * gives TRUE, the shape is filled and its text coloured so. FALSE, NIL
+ * (unknown) or an error leaves the shape as it is.
+ */
+export interface StyleRule {
+    readonly when: string;
+    readonly fill: CardColor;
+    readonly textColor: CardColor;
+}
+
+/**
+ * The looks a rule may give, in the design language's four hues and grey:
+ * pale (density 1 fill, deep text) and deep (deep fill, white text).
+ */
+export const RULE_LOOKS: readonly Pick<StyleRule, 'fill' | 'textColor'>[] = [
+    ...(['grey', 'blue', 'green', 'red', 'orange'] as const).map((hue) => ({ fill: `${hue}-1`, textColor: `${hue}-4` })),
+    ...(['grey', 'blue', 'green', 'red', 'orange'] as const).map((hue) => ({ fill: `${hue}-4`, textColor: 'white' }))
+];
+
+/** A new rule: its formula still to be written, the look of a warning (pale red). */
+export const NEW_RULE: StyleRule = { when: '', fill: 'red-1', textColor: 'red-4' };
+
+/** What the engine is told of a rule, by its place: `rule0`, `rule1`, … */
+export const ruleExtra = (index: number): string => `rule${index}`;
+
+/**
+ * The rule that styles `card` now, given the results of its extra
+ * formulas: the first whose formula gave TRUE, or none.
+ */
+export const activeRule = (
+    card: Card,
+    results: ReadonlyMap<string, { readonly value?: GuestValue; readonly error?: string }> | undefined
+): StyleRule | null => {
+    const rules = card.rules ?? [];
+    for (let index = 0; index < rules.length; index += 1) {
+        const value = results?.get(ruleExtra(index))?.value;
+        if (value?.t === 'bool' && value.v) return rules[index]!;
+    }
+    return null;
+};
+
+/** Saved rules read back as untrusted: each well-formed rule kept. */
+const readRules = (value: unknown): StyleRule[] =>
+    Array.isArray(value)
+        ? value.flatMap((item: unknown) => {
+            if (item === null || typeof item !== 'object') return [];
+            const { when, fill, textColor } = item as Record<string, unknown>;
+            return typeof when === 'string' && isCardColor(fill) && isCardColor(textColor) ? [{ when, fill, textColor }] : [];
+        })
+        : [];
 
 /** One square's side, in pixels: the grid's pitch, fine as grid paper's. */
 export const SQUARE = 8;
@@ -486,6 +541,9 @@ export const renameCard = (cards: Card[], card: Card, name: string, rules: NameR
 /** Every formula of `cards` with the name `from` written `to`. */
 const renameInFormulas = (cards: readonly Card[], from: string, to: string, rules: NameRules, sheets: readonly string[]): void => {
     for (const card of cards) {
+        if (card.rules?.some((rule) => rules.rename(rule.when, from, to, sheets) !== rule.when)) {
+            card.rules = card.rules.map((rule) => ({ ...rule, when: rules.rename(rule.when, from, to, sheets) }));
+        }
         if (card.cell?.kind !== 'formula' && card.cell?.kind !== 'dropdown') continue;
         const text = rules.rename(card.cell.text, from, to, sheets);
         if (text !== card.cell.text) card.cell = { ...card.cell, text };
@@ -708,6 +766,7 @@ export interface SavedCard {
     readonly align: CardAlign;
     readonly style: CardStyle;
     readonly cell: CardCell | null;
+    readonly rules?: readonly StyleRule[];
 }
 
 export const saveCards = (cards: readonly Card[]): SavedCard[] =>
@@ -720,7 +779,8 @@ export const saveCards = (cards: readonly Card[]): SavedCard[] =>
         corners: card.corners,
         align: card.align,
         style: card.style,
-        cell: card.cell
+        cell: card.cell,
+        ...(card.rules && card.rules.length > 0 ? { rules: card.rules } : {})
     }));
 
 const finite = (value: unknown, fallback: number): number =>
@@ -833,6 +893,8 @@ export const readSavedCards = (
             id: makeId(), name, x, y, rows: DEFAULT_CARD.rows, columns: DEFAULT_CARD.columns, corners, align, style,
             cell: readSavedCell(saved.cell)
         };
+        const rules = readRules(saved.rules);
+        if (rules.length > 0) card.rules = rules;
         if (card.cell && kind === undefined) undecided.push(card);
         resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         regrid(card, pitch);
@@ -1113,8 +1175,13 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
 export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
     sheets.flatMap((sheet) => sheet.cards.map((card): EngineShape => {
         const shape = { id: card.id, name: card.name, sheet: sheet.name, cell: card.cell };
-        // A dropdown's options are a formula of its own, which no shape reads.
-        return card.cell?.kind === 'dropdown' && card.cell.text.trim() !== '' ? { ...shape, extras: [['options', card.cell.text]] } : shape;
+        // A dropdown's options, and its rules, are formulas of its own, which no shape reads.
+        const extras: [string, string][] = [];
+        if (card.cell?.kind === 'dropdown' && card.cell.text.trim() !== '') extras.push(['options', card.cell.text]);
+        (card.rules ?? []).forEach((rule, index) => {
+            if (rule.when.trim() !== '') extras.push([ruleExtra(index), rule.when]);
+        });
+        return extras.length > 0 ? { ...shape, extras } : shape;
     }));
 
 /**

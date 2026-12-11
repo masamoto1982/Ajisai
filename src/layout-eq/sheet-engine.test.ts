@@ -262,3 +262,14 @@ describe('inputs and extra formulas', () => {
         expect(worked.extras.get('pick')!.get('options')!.error).toMatch(/Unknown word/u);
     });
 });
+
+describe('extra formulas taken away', () => {
+    it('says the shape changed when its last extra formula is gone', () => {
+        const engine = new SheetEngine(toy);
+        const one: EngineShape = { id: 'one', name: 'one', sheet: 'Sheet1', cell: { kind: 'formula', text: '1' }, extras: [['rule0', 'one 1 ADD']] };
+        expect(engine.update([one]).extras.get('one')!.get('rule0')!.value).toMatchObject({ n: '2' });
+        const worked = engine.update([{ ...one, extras: undefined }]);
+        expect(worked.changed.has('one')).toBe(true);
+        expect(worked.extras.has('one')).toBe(false);
+    });
+});

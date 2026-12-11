@@ -51,6 +51,8 @@ import {
     readSavedValue,
     sameValue,
     setInputKind,
+    activeRule,
+    ruleExtra,
     type Card
 } from './card-model';
 import type { GuestValue } from './guest-language';
@@ -615,5 +617,43 @@ describe('inputs: checkboxes and dropdowns', () => {
         renameCard([tick, pick], tick, 'finished', rules);
         const pickShape = engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [tick, pick] }])[1]!;
         expect(pickShape.extras).toEqual([['options', "[ 'S' 'M' ] price"]]);
+    });
+});
+
+describe('conditional style', () => {
+    it('applies the first rule whose formula gave TRUE, never one that gave FALSE, NIL or an error', () => {
+        const card = blank();
+        card.rules = [
+            { when: 'a', fill: 'red-1', textColor: 'red-4' },
+            { when: 'b', fill: 'green-1', textColor: 'green-4' },
+            { when: 'c', fill: 'blue-4', textColor: 'white' }
+        ];
+        const results = (...values: ({ value: GuestValue } | { error: string })[]) =>
+            new Map(values.map((value, index) => [ruleExtra(index), value]));
+        const T = { value: { t: 'bool', v: true } as GuestValue };
+        const F = { value: { t: 'bool', v: false } as GuestValue };
+        const NIL = { value: { t: 'nil' } as GuestValue };
+        expect(activeRule(card, results(F, T, T))?.fill).toBe('green-1');
+        expect(activeRule(card, results(NIL, { error: 'x' }, T))?.fill).toBe('blue-4');
+        expect(activeRule(card, results(F, NIL, { value: { t: 'num', n: '1', d: '1' } }))).toBeNull();
+        expect(activeRule(card, undefined)).toBeNull();
+    });
+
+    it('saves rules, renames their references, and hands their formulas to the engine', () => {
+        const price = blank();
+        const stock = blank([price]);
+        price.name = 'price';
+        stock.name = 'stock';
+        price.rules = [{ when: 'price 1000 GT', fill: 'red-1', textColor: 'red-4' }, { when: '', fill: 'grey-1', textColor: 'grey-4' }];
+        const saved = saveCards([price, stock]);
+        expect(saved[1]).not.toHaveProperty('rules');
+        const read = readSavedCards(JSON.parse(JSON.stringify(saved)), makeId);
+        expect(saveCards(read)).toEqual(saved);
+        expect(readSavedCards([{ name: 'a', rules: [{ when: 'x', fill: 'pink', textColor: 'red-4' }, { when: 'y', fill: 'red-1', textColor: 'red-4' }, 3] }], makeId)[0]!.rules)
+            .toEqual([{ when: 'y', fill: 'red-1', textColor: 'red-4' }]);
+        renameCard([price, stock], price, 'cost', rules);
+        expect(price.rules[0]!.when).toBe('cost 1000 GT');
+        // A rule with no formula yet is not worked out.
+        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [price, stock] }])[0]!.extras).toEqual([['rule0', 'cost 1000 GT']]);
     });
 });

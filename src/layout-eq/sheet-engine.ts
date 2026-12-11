@@ -174,8 +174,12 @@ export class SheetEngine {
         const keptExtras = new Map<string, Map<string, { text: string; plan: Plan; result: ShapeResult }>>();
         const valuesChanged = new Set(changed);
         for (const shape of shapes) {
-            if (!shape.extras || shape.extras.length === 0) continue;
             const before = this.kept.get(shape.id)?.extras;
+            if (!shape.extras || shape.extras.length === 0) {
+                // Its extra formulas are gone: what they showed goes too.
+                if (before && before.size > 0) changed.add(shape.id);
+                continue;
+            }
             const mine = new Map<string, { text: string; plan: Plan; result: ShapeResult }>();
             const shown = new Map<string, ShapeResult>();
             for (const [purpose, text] of shape.extras) {

@@ -61,6 +61,11 @@ import {
     snapToGrid,
     SQUARE,
     engineShapes,
+    activeRule,
+    NEW_RULE,
+    RULE_LOOKS,
+    ruleExtra,
+    type StyleRule,
     dropdownOptions,
     formulaOf,
     inputKind,
@@ -407,6 +412,18 @@ export const createCardCanvas = (
         else cell.title = text.startsWith('≈') ? exactText(value) : '';
     };
 
+    /**
+     * Gives `card`'s cell the look of its conditional style's rule that
+     * holds now, or its own style when none does. The shape's line and
+     * shadow stay its own.
+     */
+    const paintLook = (card: Card, cell: HTMLElement): void => {
+        const rule = activeRule(card, extraValues.get(card.id));
+        cell.style.background = cssColor(rule?.fill ?? card.style.fill);
+        cell.style.setProperty('--card-ink', cssColor(rule?.textColor ?? card.style.textColor));
+        cell.classList.toggle('is-ruled', rule !== null);
+    };
+
     /** Draws a checkbox in `shown`: a box, ticked or not, as large as the shape's text. */
     const paintCheckbox = (cell: HTMLElement, shown: HTMLElement, checked: boolean): void => {
         cell.classList.remove('is-number', 'is-over-zero');
@@ -471,6 +488,7 @@ export const createCardCanvas = (
             const result = values.get(card.id);
             cell.classList.toggle('is-error', result?.error !== undefined);
             cell.classList.remove('is-off-list');
+            paintLook(card, cell);
             if (card.cell?.kind === 'checkbox' && result?.error === undefined) {
                 paintCheckbox(cell, shown, card.cell.checked === true);
             } else if (card.cell?.kind === 'dropdown' && result?.error === undefined) {
@@ -1675,6 +1693,121 @@ export const createCardCanvas = (
      * touch screen): the chosen shapes' style, then aligning and spacing as
      * far as their count allows, their outline, and deleting them.
      */
+    /**
+     * The conditional style of the selected shape, as a panel beside its
+     * menu item: each rule's formula, its look and what it gives now, and a
+     * button that adds a rule. A formula is kept as it is written, and the
+     * shapes are worked out again, when it is let go or Enter is pressed.
+     */
+    const rulesPanel = (card: Card): SideMenu => () => {
+        const panel = el('div', 'canvas-choices is-rules');
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Conditional style');
+        const statuses: HTMLElement[] = [];
+        /** Says under each rule what its formula gives now. */
+        const paintStatus = (): void => {
+            const results = extraValues.get(card.id);
+            (card.rules ?? []).forEach((rule, index) => {
+                const status = statuses[index];
+                if (!status) return;
+                const result = results?.get(ruleExtra(index));
+                status.className = 'canvas-rule-status';
+                if (rule.when.trim() === '') status.textContent = 'Write a formula that gives TRUE or FALSE';
+                else if (!result) status.textContent = '';
+                else if (result.error !== undefined) {
+                    status.textContent = result.error;
+                    status.classList.add('is-error');
+                } else {
+                    const now = showValue(result.value, undefined, { notation: notation() });
+                    const holds = result.value.t === 'bool' && result.value.v;
+                    status.textContent = holds ? `Now ${now}: applies` : `Now ${now}: does not apply`;
+                    if (holds) status.classList.add('is-on');
+                }
+            });
+        };
+        /** Sets the rules; `focus` redraws the panel, then puts the focus there, so Escape still closes it. */
+        const setRules = (next: readonly StyleRule[], focus?: string): void => {
+            card.rules = next;
+            unpainted.add(card.id);
+            onChanged();
+            recompute(paintStatus);
+            if (focus === undefined) return;
+            render();
+            panel.querySelector<HTMLElement>(focus)?.focus();
+        };
+        const example = guest.name === 'Lua' ? `${card.name} > 100` : `${card.name} 100 GT`;
+        const render = (): void => {
+            panel.replaceChildren();
+            statuses.length = 0;
+            const note = el('p', 'canvas-rules-note', `The first rule whose formula gives ${notation().true} styles ${card.name}; a formula reads its value as ${card.name}`);
+            panel.append(note);
+            const rules = card.rules ?? [];
+            rules.forEach((rule, index) => {
+                const row = el('div', 'canvas-rule');
+                const input = el('input', 'canvas-rule-when');
+                input.type = 'text';
+                input.spellcheck = false;
+                input.autocomplete = 'off';
+                input.value = rule.when;
+                input.placeholder = example;
+                input.setAttribute('aria-label', `Rule ${index + 1} formula`);
+                const commit = (): void => {
+                    const now = card.rules?.[index];
+                    if (!now || now.when === input.value) return;
+                    setRules(rules.map((each, at) => (at === index ? { ...each, when: input.value } : each)));
+                };
+                input.addEventListener('change', commit);
+                input.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commit();
+                    }
+                    // Escape closes the panel; any other key is the field's.
+                    if (event.key !== 'Escape') event.stopPropagation();
+                });
+                const remove = el('button', 'canvas-rule-remove', '×');
+                remove.type = 'button';
+                remove.title = 'Remove this rule';
+                remove.setAttribute('aria-label', `Remove rule ${index + 1}`);
+                remove.addEventListener('click', () => setRules(rules.filter((_, at) => at !== index), '.canvas-rule-add'));
+                const looks = el('div', 'canvas-rule-looks');
+                for (const look of RULE_LOOKS) {
+                    const button = el('button', 'canvas-rule-look', 'Aa');
+                    button.type = 'button';
+                    button.style.background = cssColor(look.fill);
+                    button.style.color = cssColor(look.textColor);
+                    const chosen = look.fill === rule.fill && look.textColor === rule.textColor;
+                    button.setAttribute('aria-pressed', String(chosen));
+                    button.title = `${look.fill.split('-')[0]} ${look.textColor === 'white' ? 'deep' : 'pale'}`;
+                    button.addEventListener('click', () => {
+                        commit();
+                        const now = card.rules ?? [];
+                        setRules(now.map((each, at) => (at === index ? { ...each, ...look } : each)), `.canvas-rule:nth-of-type(${index + 1}) [aria-pressed="true"]`);
+                    });
+                    looks.append(button);
+                }
+                const status = el('div', 'canvas-rule-status');
+                statuses.push(status);
+                row.append(el('span', 'canvas-rule-number', String(index + 1)), input, remove, looks, status);
+                panel.append(row);
+            });
+            const add = el('button', 'canvas-rule-add', 'Add rule');
+            add.type = 'button';
+            add.addEventListener('click', () => {
+                setRules([...(card.rules ?? []), NEW_RULE], `.canvas-rule:nth-of-type(${rules.length + 1}) .canvas-rule-when`);
+            });
+            panel.append(add);
+            paintStatus();
+            // A panel grown by a rule stays inside the window.
+            requestAnimationFrame(() => {
+                const box = panel.getBoundingClientRect();
+                if (box.bottom > window.innerHeight - 4) panel.style.top = `${Math.max(4, window.innerHeight - box.height - 4)}px`;
+            });
+        };
+        render();
+        return panel;
+    };
+
     /** Makes the chosen shapes `kind` of input, or values again, keeping what each holds as far as it can. */
     const makeKind = (kind: InputKind): void => {
         const cards = chosenCards();
@@ -1717,6 +1850,13 @@ export const createCardCanvas = (
         // What the shapes are to the person using them: a value, or an input.
         const kinds = new Set(chosenCards().map(inputKind));
         const kindMark = (kind: InputKind): string => (kinds.size === 1 && kinds.has(kind) ? `${INPUT_KIND_NAMES[kind]} ✓` : INPUT_KIND_NAMES[kind]);
+        const ruled = chosenCards()[0]!;
+        entries.push({
+            label: 'Conditional style',
+            ...(count === 1
+                ? { side: rulesPanel(ruled), detail: el('span', undefined, (ruled.rules ?? []).length > 0 ? String(ruled.rules!.length) : '') }
+                : { disabled: true, title: 'Choose one shape to give it a conditional style' })
+        });
         entries.push({
             label: 'Kind',
             detail: el('span', undefined, kinds.size === 1 ? INPUT_KIND_NAMES[[...kinds][0]!] : ''),
