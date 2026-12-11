@@ -53,6 +53,8 @@ import {
     setInputKind,
     activeRule,
     ruleExtra,
+    checkVerdict,
+    CHECK_EXTRA,
     type Card
 } from './card-model';
 import type { GuestValue } from './guest-language';
@@ -655,5 +657,34 @@ describe('conditional style', () => {
         expect(price.rules[0]!.when).toBe('cost 1000 GT');
         // A rule with no formula yet is not worked out.
         expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [price, stock] }])[0]!.extras).toEqual([['rule0', 'cost 1000 GT']]);
+    });
+});
+
+describe('validation', () => {
+    it('finds a value wrong only when its formula gives FALSE, and a formula wrong when it fails or gives neither', () => {
+        const card = blank();
+        card.name = 'qty';
+        const verdict = (value: { value: GuestValue } | { error: string }) => checkVerdict(card, new Map([[CHECK_EXTRA, value]]));
+        expect(verdict({ value: { t: 'bool', v: false } })).toBeNull();
+        card.check = { when: 'qty 0 GT', message: '', refuse: false };
+        expect(verdict({ value: { t: 'bool', v: true } })).toBeNull();
+        expect(verdict({ value: { t: 'nil' } })).toBeNull();
+        expect(verdict({ value: { t: 'bool', v: false } })).toEqual({ broken: true, message: 'The value does not meet qty 0 GT' });
+        card.check = { ...card.check, message: 'A number above 0' };
+        expect(verdict({ value: { t: 'bool', v: false } })?.message).toBe('A number above 0');
+        expect(verdict({ error: 'Unknown word' })).toEqual({ broken: false, message: 'The validation formula has an error: Unknown word' });
+        expect(verdict({ value: { t: 'num', n: '1', d: '1' } })?.broken).toBe(false);
+    });
+
+    it('saves a validation, renames its references and hands its formula to the engine', () => {
+        const card = blank();
+        card.name = 'qty';
+        card.check = { when: 'qty 0 GT', message: 'above 0', refuse: true };
+        const saved = saveCards([card]);
+        expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        expect(readSavedCards([{ name: 'a', check: { when: 'x', refuse: 'yes' } }], makeId)[0]!.check).toEqual({ when: 'x', message: '', refuse: false });
+        renameCard([card], card, 'count', rules);
+        expect(card.check.when).toBe('count 0 GT');
+        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[CHECK_EXTRA, 'count 0 GT']]);
     });
 });

@@ -73,7 +73,53 @@ export interface Card {
     cell: CardCell | null;
     /** Its conditional style: the first rule whose formula gives TRUE restyles it. */
     rules?: readonly StyleRule[];
+    /** Its validation: what its value must meet. */
+    check?: ValueCheck;
 }
+
+/**
+ * What a shape's value must meet, as a spreadsheet's data validation:
+ * `when`, a formula that may read the shape by its own name, must not give
+ * FALSE. A value that breaks it is marked, `message` saying why; with
+ * `refuse`, a value put in the shape that breaks it is not kept.
+ */
+export interface ValueCheck {
+    readonly when: string;
+    readonly message: string;
+    readonly refuse: boolean;
+}
+
+/** What the engine is told of a shape's validation. */
+export const CHECK_EXTRA = 'check';
+
+/**
+ * What `card`'s validation says of its value now, given the results of its
+ * extra formulas: nothing while it holds (TRUE), cannot tell (NIL, as an
+ * empty shape) or has no formula; else whether the value breaks it (FALSE)
+ * or the formula itself is wrong (an error, or neither TRUE nor FALSE),
+ * and the message to show.
+ */
+export const checkVerdict = (
+    card: Card,
+    results: ReadonlyMap<string, { readonly value?: GuestValue; readonly error?: string }> | undefined
+): { readonly broken: boolean; readonly message: string } | null => {
+    const check = card.check;
+    if (!check || check.when.trim() === '') return null;
+    const result = results?.get(CHECK_EXTRA);
+    if (!result) return null;
+    if (result.error !== undefined) return { broken: false, message: `The validation formula has an error: ${result.error}` };
+    const value = result.value!;
+    if (value.t === 'nil' || (value.t === 'bool' && value.v)) return null;
+    if (value.t !== 'bool') return { broken: false, message: 'The validation formula must give TRUE or FALSE' };
+    return { broken: true, message: check.message.trim() !== '' ? check.message.trim() : `The value does not meet ${check.when.trim()}` };
+};
+
+/** A saved validation read back as untrusted. */
+const readCheck = (value: unknown): ValueCheck | undefined => {
+    if (value === null || typeof value !== 'object') return undefined;
+    const { when, message, refuse } = value as Record<string, unknown>;
+    return typeof when === 'string' ? { when, message: typeof message === 'string' ? message : '', refuse: refuse === true } : undefined;
+};
 
 /**
  * A rule of a shape's conditional style: while `when`, a formula of the
@@ -544,6 +590,10 @@ const renameInFormulas = (cards: readonly Card[], from: string, to: string, rule
         if (card.rules?.some((rule) => rules.rename(rule.when, from, to, sheets) !== rule.when)) {
             card.rules = card.rules.map((rule) => ({ ...rule, when: rules.rename(rule.when, from, to, sheets) }));
         }
+        if (card.check) {
+            const when = rules.rename(card.check.when, from, to, sheets);
+            if (when !== card.check.when) card.check = { ...card.check, when };
+        }
         if (card.cell?.kind !== 'formula' && card.cell?.kind !== 'dropdown') continue;
         const text = rules.rename(card.cell.text, from, to, sheets);
         if (text !== card.cell.text) card.cell = { ...card.cell, text };
@@ -767,6 +817,7 @@ export interface SavedCard {
     readonly style: CardStyle;
     readonly cell: CardCell | null;
     readonly rules?: readonly StyleRule[];
+    readonly check?: ValueCheck;
 }
 
 export const saveCards = (cards: readonly Card[]): SavedCard[] =>
@@ -780,7 +831,8 @@ export const saveCards = (cards: readonly Card[]): SavedCard[] =>
         align: card.align,
         style: card.style,
         cell: card.cell,
-        ...(card.rules && card.rules.length > 0 ? { rules: card.rules } : {})
+        ...(card.rules && card.rules.length > 0 ? { rules: card.rules } : {}),
+        ...(card.check ? { check: card.check } : {})
     }));
 
 const finite = (value: unknown, fallback: number): number =>
@@ -895,6 +947,8 @@ export const readSavedCards = (
         };
         const rules = readRules(saved.rules);
         if (rules.length > 0) card.rules = rules;
+        const check = readCheck(saved.check);
+        if (check) card.check = check;
         if (card.cell && kind === undefined) undecided.push(card);
         resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         regrid(card, pitch);
@@ -1181,6 +1235,7 @@ export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
         (card.rules ?? []).forEach((rule, index) => {
             if (rule.when.trim() !== '') extras.push([ruleExtra(index), rule.when]);
         });
+        if (card.check && card.check.when.trim() !== '') extras.push([CHECK_EXTRA, card.check.when]);
         return extras.length > 0 ? { ...shape, extras } : shape;
     }));
 
