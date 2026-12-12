@@ -131,7 +131,49 @@ export interface StyleRule {
     readonly when: string;
     readonly fill: CardColor;
     readonly textColor: CardColor;
+    /** A sound played once each time the formula turns TRUE, or none. */
+    readonly sound?: RuleSound;
 }
+
+/**
+ * The sounds a rule may play, one for each hue's meaning in the design
+ * language: notice (blue), done (green), alarm (red), attention (orange).
+ */
+export const RULE_SOUNDS = ['notice', 'done', 'alarm', 'attention'] as const;
+export type RuleSound = (typeof RULE_SOUNDS)[number];
+export const RULE_SOUND_NAMES: Readonly<Record<RuleSound, string>> = { notice: 'Notice', done: 'Done', alarm: 'Alarm', attention: 'Attention' };
+export const RULE_SOUND_HUES: Readonly<Record<RuleSound, string>> = { notice: 'blue', done: 'green', alarm: 'red', attention: 'orange' };
+export const isRuleSound = (value: unknown): value is RuleSound => (RULE_SOUNDS as readonly unknown[]).includes(value);
+
+/** Where a rule's truth is kept from one working out to the next: its shape and its place. */
+export type RuleTruth = ReadonlyMap<string, boolean>;
+
+/**
+ * Which sounds to play now: those of the rules whose formula gives TRUE
+ * now and did not before (`before`, from the last working out), each sound
+ * once however many rules rang it, and every rule's truth now. A rule new
+ * since `before` counts as having been FALSE; with no `before` (the
+ * workbook just read) nothing rings.
+ */
+export const risingSounds = (
+    cards: readonly Card[],
+    extras: ReadonlyMap<string, ReadonlyMap<string, { readonly value?: GuestValue; readonly error?: string }>>,
+    before: RuleTruth | null
+): { sounds: RuleSound[]; truth: Map<string, boolean> } => {
+    const truth = new Map<string, boolean>();
+    const sounds = new Set<RuleSound>();
+    for (const card of cards) {
+        (card.rules ?? []).forEach((rule, index) => {
+            if (!rule.sound) return;
+            const value = extras.get(card.id)?.get(ruleExtra(index))?.value;
+            const now = value?.t === 'bool' && value.v;
+            const key = `${card.id}:${index}`;
+            truth.set(key, now);
+            if (now && before && before.get(key) !== true) sounds.add(rule.sound);
+        });
+    }
+    return { sounds: RULE_SOUNDS.filter((sound) => sounds.has(sound)), truth };
+};
 
 /**
  * The looks a rule may give, in the design language's four hues and grey:
@@ -169,8 +211,9 @@ const readRules = (value: unknown): StyleRule[] =>
     Array.isArray(value)
         ? value.flatMap((item: unknown) => {
             if (item === null || typeof item !== 'object') return [];
-            const { when, fill, textColor } = item as Record<string, unknown>;
-            return typeof when === 'string' && isCardColor(fill) && isCardColor(textColor) ? [{ when, fill, textColor }] : [];
+            const { when, fill, textColor, sound } = item as Record<string, unknown>;
+            if (typeof when !== 'string' || !isCardColor(fill) || !isCardColor(textColor)) return [];
+            return [isRuleSound(sound) ? { when, fill, textColor, sound } : { when, fill, textColor }];
         })
         : [];
 

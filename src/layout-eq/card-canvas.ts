@@ -62,6 +62,12 @@ import {
     SQUARE,
     engineShapes,
     activeRule,
+    risingSounds,
+    RULE_SOUND_HUES,
+    RULE_SOUND_NAMES,
+    RULE_SOUNDS,
+    type RuleSound,
+    type RuleTruth,
     checkVerdict,
     type ValueCheck,
     NEW_RULE,
@@ -86,6 +92,7 @@ import {
     type Sheet
 } from './card-model';
 import { createHistory } from './card-history';
+import { playSound } from './rule-sounds';
 import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
 
 export interface CardCanvasCallbacks {
@@ -323,6 +330,7 @@ export const createCardCanvas = (
                 if (run !== generation) return;
                 values = results;
                 extraValues = extras;
+                ring();
                 paintValues(unpainted);
                 const waiting = afterRecompute;
                 afterRecompute = [];
@@ -349,6 +357,7 @@ export const createCardCanvas = (
                 if (starting !== name) return;
                 guest = started;
                 engine = engineFor(started);
+                ruleTruth = null;
                 say('');
             },
             (error: unknown) => {
@@ -430,6 +439,19 @@ export const createCardCanvas = (
         const flag = element?.querySelector<HTMLElement>('.card-flag');
         element?.classList.toggle('is-invalid', verdict !== null);
         if (flag) flag.title = verdict?.message ?? '';
+    };
+
+    /**
+     * The truth of every rule that has a sound, as last worked out, by its
+     * shape and place; none until a workbook's first working out, which
+     * rings nothing, so opening, restoring or changing the language is quiet.
+     */
+    let ruleTruth: RuleTruth | null = null;
+    /** Plays the sound of each rule that has just turned TRUE, each sound once. */
+    const ring = (): void => {
+        const { sounds, truth } = risingSounds(bookCards(sheets), extraValues, ruleTruth);
+        ruleTruth = truth;
+        for (const sound of sounds) playSound(sound);
     };
 
     /** Draws a checkbox in `shown`: a box, ticked or not, as large as the shape's text. */
@@ -1731,6 +1753,18 @@ export const createCardCanvas = (
      * touch screen): the chosen shapes' style, then aligning and spacing as
      * far as their count allows, their outline, and deleting them.
      */
+    /** A small speaker, for a sound's button. */
+    const speakerIcon = (): SVGSVGElement => {
+        const svg = document.createElementNS(SVG, 'svg');
+        for (const [name, value] of [['width', '12'], ['height', '12'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']] as const) {
+            svg.setAttribute(name, value);
+        }
+        const path = document.createElementNS(SVG, 'path');
+        path.setAttribute('d', 'M4 9h4l5-4v14l-5-4H4zM17 9a4 4 0 0 1 0 6');
+        svg.append(path);
+        return svg;
+    };
+
     /**
      * The conditional style of the selected shape, as a panel beside its
      * menu item: each rule's formula, its look and what it gives now, and a
@@ -1777,7 +1811,7 @@ export const createCardCanvas = (
         const render = (): void => {
             panel.replaceChildren();
             statuses.length = 0;
-            const note = el('p', 'canvas-rules-note', `The first rule whose formula gives ${notation().true} styles ${card.name}; a formula reads its value as ${card.name}`);
+            const note = el('p', 'canvas-rules-note', `The first rule whose formula gives ${notation().true} styles ${card.name}, and a rule's sound plays each time its formula turns ${notation().true}; a formula reads its value as ${card.name}`);
             panel.append(note);
             const rules = card.rules ?? [];
             rules.forEach((rule, index) => {
@@ -1824,9 +1858,31 @@ export const createCardCanvas = (
                     });
                     looks.append(button);
                 }
+                // Its sound: none, or one of four, each heard when chosen.
+                const sounds = el('div', 'canvas-rule-sounds');
+                const soundChoices: (RuleSound | undefined)[] = [undefined, ...RULE_SOUNDS];
+                for (const sound of soundChoices) {
+                    const button = el('button', `canvas-rule-sound${sound ? ` hue-${RULE_SOUND_HUES[sound]}` : ''}`);
+                    button.type = 'button';
+                    button.append(sound ? speakerIcon() : el('span', undefined, 'None'));
+                    if (sound) button.append(el('span', undefined, RULE_SOUND_NAMES[sound]));
+                    button.title = sound ? `Play ${RULE_SOUND_NAMES[sound].toLowerCase()} when it turns ${notation().true}` : 'Play no sound';
+                    button.setAttribute('aria-pressed', String(rule.sound === sound));
+                    button.addEventListener('click', () => {
+                        if (sound) playSound(sound);
+                        commit();
+                        const now = card.rules ?? [];
+                        const next = (each: StyleRule): StyleRule => {
+                            const { sound: _old, ...rest } = each;
+                            return sound ? { ...rest, sound } : rest;
+                        };
+                        setRules(now.map((each, at) => (at === index ? next(each) : each)), `.canvas-rule:nth-of-type(${index + 1}) .canvas-rule-sound[aria-pressed="true"]`);
+                    });
+                    sounds.append(button);
+                }
                 const status = el('div', 'canvas-rule-status');
                 statuses.push(status);
-                row.append(el('span', 'canvas-rule-number', String(index + 1)), input, remove, looks, status);
+                row.append(el('span', 'canvas-rule-number', String(index + 1)), input, remove, looks, sounds, status);
                 panel.append(row);
             });
             const add = el('button', 'canvas-rule-add', 'Add rule');
@@ -2467,6 +2523,7 @@ export const createCardCanvas = (
         restore: (saved) => {
             useLanguage(savedLanguage(saved) ?? languages.names[0] ?? guest.name, () => {
                 ({ sheets, active } = readSavedBook(saved, makeId, rules));
+                ruleTruth = null;
                 flipped = false;
                 history.reset(snapshot());
                 selection = null;

@@ -55,6 +55,7 @@ import {
     ruleExtra,
     checkVerdict,
     CHECK_EXTRA,
+    risingSounds,
     type Card
 } from './card-model';
 import type { GuestValue } from './guest-language';
@@ -686,5 +687,43 @@ describe('validation', () => {
         renameCard([card], card, 'count', rules);
         expect(card.check.when).toBe('count 0 GT');
         expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[CHECK_EXTRA, 'count 0 GT']]);
+    });
+});
+
+describe('rule sounds', () => {
+    const T: GuestValue = { t: 'bool', v: true };
+    const F: GuestValue = { t: 'bool', v: false };
+    const extras = (card: Card, ...values: GuestValue[]) =>
+        new Map([[card.id, new Map(values.map((value, index) => [ruleExtra(index), { value }]))]]);
+
+    it('rings each sound once when a rule turns TRUE, never on the first working out or while it stays TRUE', () => {
+        const card = blank();
+        card.rules = [
+            { when: 'a', fill: 'red-1', textColor: 'red-4', sound: 'alarm' },
+            { when: 'b', fill: 'red-1', textColor: 'red-4', sound: 'alarm' },
+            { when: 'c', fill: 'blue-1', textColor: 'blue-4', sound: 'notice' },
+            { when: 'd', fill: 'blue-1', textColor: 'blue-4' }
+        ];
+        const first = risingSounds([card], extras(card, T, F, F, T), null);
+        expect(first.sounds).toEqual([]);
+        const second = risingSounds([card], extras(card, T, T, T, T), first.truth);
+        expect(second.sounds).toEqual(['notice', 'alarm']);
+        expect(risingSounds([card], extras(card, T, T, T, T), second.truth).sounds).toEqual([]);
+        // NIL, an error or FALSE is not TRUE: back to TRUE rings again.
+        const off = risingSounds([card], new Map([[card.id, new Map<string, { value?: GuestValue; error?: string }>([
+            [ruleExtra(0), { value: T }], [ruleExtra(1), { value: T }], [ruleExtra(2), { error: 'x' }]
+        ])]]), second.truth);
+        expect(off.sounds).toEqual([]);
+        expect(risingSounds([card], extras(card, T, T, T), off.truth).sounds).toEqual(['notice']);
+    });
+
+    it('saves a rule\'s sound and drops one it does not know', () => {
+        const card = blank();
+        card.name = 'a';
+        card.rules = [{ when: 'x', fill: 'red-1', textColor: 'red-4', sound: 'done' }];
+        const saved = saveCards([card]);
+        expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        expect(readSavedCards([{ name: 'b', rules: [{ when: 'x', fill: 'red-1', textColor: 'red-4', sound: 'siren' }] }], makeId)[0]!.rules)
+            .toEqual([{ when: 'x', fill: 'red-1', textColor: 'red-4' }]);
     });
 });

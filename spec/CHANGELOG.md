@@ -17,6 +17,7 @@ specification to each other (scripts/lib/spec-version.mjs states the rule).
 
 ## 1.0.0-beta.19
 
+- **compatible** Presentation Profile — A conditional-style rule may have a sound (Notice, Done, Alarm or Attention, short tones the app makes itself) that plays once each time the rule's formula turns TRUE (`stock 0 EQ` with Alarm rings when stock reaches 0). No program's answer changes. (2026-12-12)
 - **compatible** Presentation Profile — Layout Eq's shapes take Google Sheets-style inputs and rules, each condition a formula in the workbook's language that reads the shape by its own name: Kind makes a shape a checkbox (TRUE/FALSE, ticked by a click) or a dropdown (its choice from a List its options formula gives); Conditional style restyles a shape by the first rule giving TRUE (`price 1000 GT` → pale red); Validation marks a value its formula finds FALSE with a red corner and, set to Refuse, puts back a value put in that breaks it. No program's answer changes. (2026-12-11)
 - **compatible** Presentation Profile — On a phone the formula bar always shows, as on a desktop, waiting for a selection while there is none, instead of leaving an empty band
 - **compatible** Presentation Profile — Layout Eq shows the shown sheet's name and place (`Sheet3 3 / 5`) at the desk's foot; pressed, it lists every sheet to go straight to one (also Go to sheet in the empty canvas's menu, and Ctrl+PageUp / Ctrl+PageDown)
