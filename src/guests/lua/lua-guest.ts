@@ -26,13 +26,17 @@ const floatLiteral = (value: number): string => {
     return value.toExponential(16);
 };
 
-/** A string as a Lua literal: printable ASCII as itself, anything else by its code point. */
+/**
+ * A string as a Lua literal: printable characters as themselves (Japanese
+ * among them, as UTF-8 in the source, which Lua reads byte for byte), a
+ * control character by its code point.
+ */
 const stringLiteral = (text: string): string => {
     let out = '"';
     for (const char of text) {
         const code = char.codePointAt(0)!;
         if (char === '"' || char === '\\') out += `\\${char}`;
-        else if (code >= 0x20 && code < 0x7f) out += char;
+        else if ((code >= 0x20 && code < 0x7f) || code >= 0xa0) out += char;
         else out += `\\u{${code.toString(16)}}`;
     }
     return `${out}"`;
@@ -150,17 +154,21 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
             if (written.startsWith('!')) return { error: luaMessage(written.slice(1), text) };
             return fromWritten(JSON.parse(written));
         },
-        rename: (text, from, to, sheets = []) => {
-            const sheetNames = new Set(sheets.map((name) => name.toUpperCase()));
-            const target = from.toUpperCase();
-            const edits: { start: number; end: number }[] = [];
+        rename: (text, replacements) => {
+            if (replacements.size === 0) return text;
+            const edits: { start: number; end: number; to: string }[] = [];
             for (const { head, field } of luaReferences(luaTokens(text))) {
-                if (head.text.toUpperCase() === target) edits.push(head);
-                // In `Sheet1.price`, the shape's name is the part after the sheet's.
-                if (field && field.text.toUpperCase() === target && sheetNames.has(head.text.toUpperCase())) edits.push(field);
+                // `Sheet1.price` as a whole, else the name before any field.
+                const whole = field ? replacements.get(`${head.text}.${field.text}`.toUpperCase()) : undefined;
+                if (whole !== undefined && field) {
+                    edits.push({ start: head.start, end: field.end, to: whole });
+                    continue;
+                }
+                const named = replacements.get(head.text.toUpperCase());
+                if (named !== undefined) edits.push({ start: head.start, end: head.end, to: named });
             }
             let out = text;
-            for (const { start, end } of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, start) + to + out.slice(end);
+            for (const { start, end, to } of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, start) + to + out.slice(end);
             return out;
         },
         reserved: (name) => RESERVED.has(name.toUpperCase()),

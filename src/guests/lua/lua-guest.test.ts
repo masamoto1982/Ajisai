@@ -29,7 +29,7 @@ describe('reading a Lua formula', () => {
     it('leaves out the names a formula declares, telling them from a shape\'s by case', () => {
         expect(lua.read('local _=B\nlocal g=G\nif g==nil then error("g nil") end\nreturn {n=1}')).toMatchObject({ names: ['B', 'G', 'error'] });
         expect(lua.read('local function f(a, b) return a + b end for i, v in ipairs(L) do end return f(x, i)')).toMatchObject({ names: ['ipairs', 'L', 'x'] });
-        expect(lua.rename('local g = G return g', 'G', 'Game', [])).toBe('local g = Game return g');
+        expect(lua.rename('local g = G return g', new Map([['G', 'Game']]))).toBe('local g = Game return g');
     });
 
     it('takes plain words for text, and says why it cannot read what is not Lua', () => {
@@ -100,6 +100,7 @@ describe('working a Lua formula out', () => {
             { t: 'float', v: 0.1 },
             { t: 'float', v: -Infinity },
             { t: 'str', v: 'tab\there' },
+            { t: 'str', v: '白のキング♔' },
             { t: 'list', items: [num('1'), { t: 'nil' }] }
         ] as GuestValue[]) {
             const back = value('x', { x: given });
@@ -108,15 +109,20 @@ describe('working a Lua formula out', () => {
             else expect(back).toEqual(given);
         }
         expect(luaLiteral(num('1', '3'))).toBe('3.3333333333333331e-1');
+        // Japanese is shown and written as itself, never escaped (K-04); a control character is.
+        expect(luaLiteral({ t: 'str', v: '白\n' })).toBe('"白\\u{a}"');
+        expect(shown('{ "白", x }', { x: { t: 'str', v: '黒' } })).toBe('{"白", "黒"}');
     });
 });
 
 describe('renaming and reserved names', () => {
-    it('renames the variable and the shape through its sheet, never a field', () => {
-        expect(lua.rename('price * 2 + t.price + Sheet1.price + "price"', 'price', 'cost', ['Sheet1'])).toBe(
-            'cost * 2 + t.price + Sheet1.cost + "price"'
+    it('rewrites only the references named: a variable, a shape through its sheet, never a field', () => {
+        expect(lua.rename('price * 2 + t.price + Sheet1.price + Sheet2.price + "price"', new Map([['PRICE', 'cost'], ['SHEET1.PRICE', 'Sheet1.cost']]))).toBe(
+            'cost * 2 + t.price + Sheet1.cost + Sheet2.price + "price"'
         );
-        expect(lua.rename('Sheet1.price', 'sheet1', 'Calc', ['Sheet1'])).toBe('Calc.price');
+        expect(lua.rename('Sheet1.price + Sheet1.qty', new Map([['SHEET1.PRICE', 'Calc.price']]))).toBe('Calc.price + Sheet1.qty');
+        // A value's field follows its name: `t.price` reads the shape t.
+        expect(lua.rename('t.price', new Map([['T', 'table']]))).toBe('table.price');
     });
 
     it('keeps keywords and what a formula reaches for itself', () => {

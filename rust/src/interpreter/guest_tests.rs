@@ -108,25 +108,40 @@ fn a_name_a_word_has_is_reserved() {
     assert!(!interp.is_reserved_name("price"));
 }
 
+fn renamed(text: &str, pairs: &[(&str, &str)]) -> String {
+    let replacements: HashMap<String, String> = pairs
+        .iter()
+        .map(|(from, to)| (from.to_string(), to.to_string()))
+        .collect();
+    rename_in_formula(text, &replacements)
+}
+
 #[test]
-fn renaming_rewrites_names_and_their_parts_but_not_quoted_text() {
+fn renaming_rewrites_the_references_named_but_not_quoted_text() {
     assert_eq!(
-        rename_in_formula("price qty MUL 'price'", "PRICE", "cost"),
+        renamed("price qty MUL 'price'", &[("PRICE", "cost")]),
         "cost qty MUL 'price'"
     );
+    // Only the reference named: Sheet1's price, not Sheet2's, nor the bare one.
     assert_eq!(
-        rename_in_formula("Sheet1.price  2\nMUL", "price", "cost"),
-        "Sheet1.cost  2\nMUL"
+        renamed(
+            "Sheet1.price  2\nMUL Sheet2.price price",
+            &[("SHEET1.PRICE", "Sheet1.cost")]
+        ),
+        "Sheet1.cost  2\nMUL Sheet2.price price"
     );
     assert_eq!(
-        rename_in_formula("Sheet1.price SHEET1.qty", "sheet1", "Data"),
+        renamed(
+            "Sheet1.price SHEET1.qty",
+            &[("sheet1.price", "Data.price"), ("SHEET1.QTY", "Data.qty")]
+        ),
         "Data.price Data.qty"
     );
     assert_eq!(
-        rename_in_formula("合計 価格 ADD", "価格", "値段"),
+        renamed("合計 価格 ADD", &[("価格", "値段")]),
         "合計 値段 ADD"
     );
-    assert_eq!(rename_in_formula("'unclosed", "x", "y"), "'unclosed");
+    assert_eq!(renamed("'unclosed", &[("x", "y")]), "'unclosed");
 }
 
 #[test]

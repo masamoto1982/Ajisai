@@ -222,11 +222,18 @@ export const createCardCanvas = (
     let unpainted = new Set<string>();
     /** What the model asks of the guest language. */
     const rules: NameRules = {
-        rename: (text, from, to, sheetNames) => guest.rename(text, from, to, sheetNames),
+        references: (text) => {
+            const read = guest.read(text);
+            return isGuestError(read) ? null : read.names;
+        },
+        rename: (text, replacements) => guest.rename(text, replacements),
         reserved: (name) => guest.reserved(name),
         isPlainText: (text, names) => isPlainText(text, names, guest)
     };
-    const shapeNames = (): Set<string> => new Set(bookCards(sheets).map((card) => card.name.toUpperCase()));
+    /** The sheet `card` stands on. */
+    const sheetOf = (card: Card): Sheet => sheets.find((each) => each.cards.includes(card)) ?? sheet();
+    /** The names of the shapes on `of` (the shown sheet unless given), upper-cased: a name is its sheet's own. */
+    const shapeNames = (of: Sheet = sheet()): Set<string> => new Set(of.cards.map((card) => card.name.toUpperCase()));
     /** The name of the input last used, which a state's Next value reads as TRIGGER; none before one is. */
     let trigger: string | null = null;
     const NIL_VALUE: GuestValue = { t: 'nil' };
@@ -259,6 +266,8 @@ export const createCardCanvas = (
     // A formula may run over several lines (Shift+Enter starts the next).
     const formula = el('textarea', 'canvas-formula');
     formula.rows = 1;
+    // A long formula stays on its one line, scrolling sideways, never wrapping onto a second (K-08); only Shift+Enter starts one.
+    formula.wrap = 'off';
     formula.spellcheck = false;
     formula.autocomplete = 'off';
     const FORMULA_PLACEHOLDER = 'Select a shape, then type a value or a formula';
@@ -525,8 +534,20 @@ export const createCardCanvas = (
         }
         const arrow = el('span', 'card-drop');
         arrow.setAttribute('aria-hidden', 'true');
-        shown.replaceChildren(value, arrow);
+        // Read out as a combobox, its choice as its value and its options as its description (K-09).
+        const box = el('span', 'card-drop-box');
+        box.setAttribute('role', 'combobox');
+        box.setAttribute('aria-label', card.name);
+        box.setAttribute('aria-haspopup', 'menu');
+        box.setAttribute('aria-expanded', 'false');
+        box.setAttribute('aria-readonly', 'true');
+        box.append(value, arrow);
+        shown.replaceChildren(box);
         const offered = dropdownOptions(extraValues.get(card.id)?.get('options'));
+        const show = (option: GuestValue): string => showValue(option, undefined, { notation: notation() });
+        box.setAttribute('aria-description', 'options' in offered
+            ? (offered.options.length === 0 ? 'No options' : `Options: ${offered.options.map(show).join(', ')}`)
+            : offered.problem);
         if (choice && 'options' in offered && !offered.options.some((option) => sameValue(option, choice))) {
             cell.classList.add('is-off-list');
             cell.title = 'This choice is not among the options';
@@ -1001,7 +1022,7 @@ export const createCardCanvas = (
         const name = nameBox.value.trim();
         if (name === card.name) return;
         const problem = nameProblem(sheets, card, name, rules, guest.name);
-        if (problem !== null || !renameCard(bookCards(sheets), card, name, rules, sheetNames(sheets))) {
+        if (problem !== null || !renameCard(sheets, card, name, rules)) {
             say(`${problem ?? `'${name}' cannot be a name`}. ${card.name} keeps its name.`);
             if (keep) nameBox.select();
             else nameBox.value = card.name;
@@ -1073,7 +1094,10 @@ export const createCardCanvas = (
         const list = (...items: string[]): string => notation().list(items);
         formula.placeholder = kind === 'dropdown'
             ? `The options, as a List: ${list(notation().quote('tea'), notation().quote('coffee'))}, or a shape holding one`
-            : kind === 'checkbox' || kind === 'button'
+            : kind === 'button'
+                // A button with no label of its own shows its name, here a faint example, never text typed after (K-06).
+                ? card.name
+            : kind === 'checkbox'
                 ? `The ${kind}'s label, as words (it is not worked out)`
             : kind === 'board' || kind === 'checkered'
                 ? `The picture, as a List of rows: ${list(list('1', '0'), list('0', '2'))}`
@@ -1175,7 +1199,7 @@ export const createCardCanvas = (
         const originals = chosenCards();
         if (originals.length === 0) return;
         editor?.blur();
-        const copies = duplicateCards(sheet().cards, originals, makeId, page(), bookCards(sheets), sheetNames(sheets), rules.reserved);
+        const copies = duplicateCards(sheet().cards, originals, makeId, page(), sheet().cards, sheetNames(sheets), rules.reserved);
         if (!copies) {
             say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}: shapes cannot overlap.`);
             return;
@@ -1280,7 +1304,7 @@ export const createCardCanvas = (
             }
         }));
         if (entries.length === 0) entries.push({ label: 'The List of options is empty', disabled: true });
-        showPopupMenu({ x: box.left, y: box.bottom + 2 }, card.name, entries);
+        showPopupMenu({ x: box.left, y: box.bottom + 2 }, card.name, entries, scroller);
     };
 
     /** Presses a button: its value, the times it has been pressed, goes up by one. */
@@ -1304,19 +1328,22 @@ export const createCardCanvas = (
      * Whether the formula `text` reads `card`, by its name or through its
      * sheet (`Sheet1.board`).
      */
-    const formulaReads = (text: string, card: Card): boolean => {
+    const formulaReads = (text: string, card: Card, reader: Sheet): boolean => {
         const read = guest.read(text);
         if (isGuestError(read)) return false;
         const name = card.name.toUpperCase();
+        const home = sheetOf(card);
         return read.names.some((each) => {
             const dot = each.indexOf('.');
-            return (dot > 0 ? each.slice(dot + 1) : each).toUpperCase() === name;
+            // By its name alone from its own sheet, or through its sheet from any.
+            if (dot < 0) return reader === home && each.toUpperCase() === name;
+            return each.slice(0, dot).toUpperCase() === home.name.toUpperCase() && each.slice(dot + 1).toUpperCase() === name;
         });
     };
 
-    /** Whether the formula `text` reads TRIGGER (and no shape has that name), so every input used moves it. */
-    const readsTrigger = (text: string): boolean => {
-        if (shapeNames().has(TRIGGER)) return false;
+    /** Whether the formula `text`, on `reader`, reads TRIGGER (and no shape there has that name), so every input used on its sheet moves it. */
+    const readsTrigger = (text: string, reader: Sheet): boolean => {
+        if (shapeNames(reader).has(TRIGGER)) return false;
         const read = guest.read(text);
         return !isGuestError(read) && read.names.some((name) => name.toUpperCase() === TRIGGER);
     };
@@ -1330,9 +1357,11 @@ export const createCardCanvas = (
      */
     const moveStates = (input: Card): boolean => {
         let moved = false;
-        for (const card of bookCards(sheets)) {
+        const inputSheet = sheetOf(input);
+        for (const reader of sheets) for (const card of reader.cards) {
             const cell = card.cell;
-            if (cell?.kind !== 'state' || !card.next || !(formulaReads(card.next, input) || readsTrigger(card.next))) continue;
+            // TRIGGER moves a state on any input of its own sheet.
+            if (cell?.kind !== 'state' || !card.next || !(formulaReads(card.next, input, reader) || (reader === inputSheet && readsTrigger(card.next, reader)))) continue;
             const result = extraValues.get(card.id)?.get(NEXT_EXTRA);
             if (!result) continue;
             if (result.error !== undefined) {
@@ -1716,10 +1745,12 @@ export const createCardCanvas = (
             });
             return;
         }
-        // A click on a checkbox's box ticks it, and on a dropdown's arrow
-        // opens it; a press there that moves on moves the shape as anywhere.
+        // A click on a checkbox's box ticks it, and anywhere on a dropdown
+        // opens it, chosen or not; a press there that moves on moves the
+        // shape as anywhere.
         const square = (event.target as HTMLElement).closest<HTMLElement>('.card-square');
-        const control = (event.target as HTMLElement).closest('.card-check, .card-drop, .card-button') !== null || square !== null;
+        const control = (event.target as HTMLElement).closest('.card-check, .card-button') !== null || square !== null ||
+            card.cell?.kind === 'dropdown';
         if (selection?.cardId !== card.id) select({ cardId: card.id });
         // A card is taken anywhere, as a shape is in a drawing program: a
         // press selects it, and moving on from it moves it.
@@ -1845,7 +1876,7 @@ export const createCardCanvas = (
 
     surface.addEventListener('dblclick', (event) => {
         // A double-click on an input's own control has used it twice already.
-        if ((event.target as HTMLElement).closest('.card-check, .card-drop, .card-button, .card-square')) return;
+        if ((event.target as HTMLElement).closest('.card-check, .card-drop, .card-button, .card-square') || cellUnder(event.clientX, event.clientY)?.card.cell?.kind === 'dropdown') return;
         if (cellUnder(event.clientX, event.clientY)) startEdit();
     });
 
@@ -2246,8 +2277,11 @@ export const createCardCanvas = (
             status.className = 'canvas-rule-status';
             const isInput = (each: Card): boolean =>
                 each.cell?.kind === 'checkbox' || each.cell?.kind === 'dropdown' || each.cell?.kind === 'board' || each.cell?.kind === 'button';
-            const anyInput = card.next ? readsTrigger(card.next) : false;
-            const inputs = bookCards(sheets).filter((each) => isInput(each) && (anyInput || (card.next && formulaReads(card.next, each))));
+            const reader = sheetOf(card);
+            const anyInput = card.next ? readsTrigger(card.next, reader) : false;
+            const inputs = sheets.flatMap((each) => each.cards.map((input) => [each, input] as const))
+                .filter(([home, each]) => isInput(each) && ((anyInput && home === reader) || (card.next && formulaReads(card.next, each, reader))))
+                .map(([home, each]) => (home === reader ? each.name : `${home.name}.${each.name}`));
             if (!card.next || card.next.trim() === '') status.textContent = 'No Next value: it stays at its start';
             else if (result?.error !== undefined) {
                 status.textContent = `The formula has an error: ${result.error}`;
@@ -2259,8 +2293,8 @@ export const createCardCanvas = (
                 const next = result ? showValue(result.value, undefined, { notation: notation() }) : '…';
                 const after = trigger === null ? '' : ` after ${trigger}`;
                 status.textContent = anyInput
-                    ? `Moves on when any input is used, ${TRIGGER} naming it; next${after}: ${next}`
-                    : `Moves on when ${inputs.map((each) => each.name).join(', ')} ${inputs.length === 1 ? 'is' : 'are'} used; next${after}: ${next}`;
+                    ? `Moves on when any input on ${reader.name} is used, ${TRIGGER} naming it; next${after}: ${next}`
+                    : `Moves on when ${inputs.join(', ')} ${inputs.length === 1 ? 'is' : 'are'} used; next${after}: ${next}`;
                 status.classList.add('is-on');
             }
         };
@@ -2408,7 +2442,7 @@ export const createCardCanvas = (
             { label: count === 1 ? 'Duplicate shape' : `Duplicate ${count} shapes`, shortcut: 'Ctrl+D', run: duplicate },
             { label: count === 1 ? 'Delete shape' : `Delete ${count} shapes`, shortcut: 'Del', run: deleteCard }
         );
-        showPopupMenu(at, 'Shape', entries);
+        showPopupMenu(at, 'Shape', entries, scroller);
     };
 
     /**
@@ -2420,7 +2454,7 @@ export const createCardCanvas = (
         const box = surface.getBoundingClientRect();
         const point = { x: at.x - box.left, y: at.y - box.top };
         const make = (corners: number): void => {
-            const card = newCardAt(sheet().cards, makeId(), point, corners, bookCards(sheets), sheetNames(sheets));
+            const card = newCardAt(sheet().cards, makeId(), point, corners, sheet().cards, sheetNames(sheets));
             if (card && !rectHolds(page(), cardRect(card))) {
                 say('There is no room for a new shape there: it would run past the page\'s edge.');
                 return;
@@ -2440,7 +2474,7 @@ export const createCardCanvas = (
             'separator',
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
-        ]);
+        ], scroller);
     };
     const newShapeEntries = (make: (corners: number) => void): MenuEntry[] => [
         ...OUTLINE_NAMES.map(([corners, name]): MenuEntry => ({ label: `New ${name.toLowerCase()}`, run: () => make(corners) })),
