@@ -54,7 +54,14 @@ import {
     activeRule,
     ruleExtra,
     checkVerdict,
+    isShown,
+    PICTURE_EXTRA,
+    NEXT_EXTRA,
+    boardGrid,
+    BOARD_COLOURS,
+    SHOW_EXTRA,
     CHECK_EXTRA,
+    risingSounds,
     type Card
 } from './card-model';
 import type { GuestValue } from './guest-language';
@@ -686,5 +693,130 @@ describe('validation', () => {
         renameCard([card], card, 'count', rules);
         expect(card.check.when).toBe('count 0 GT');
         expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[CHECK_EXTRA, 'count 0 GT']]);
+    });
+});
+
+describe('show when', () => {
+    it('shows a shape only while its formula gives TRUE, and when it fails', () => {
+        const card = blank();
+        const shown = (value: { value: GuestValue } | { error: string }) => isShown(card, new Map([[SHOW_EXTRA, value]]));
+        expect(shown({ value: { t: 'bool', v: false } })).toBe(true);
+        card.showWhen = 'done';
+        expect(shown({ value: { t: 'bool', v: true } })).toBe(true);
+        expect(shown({ value: { t: 'bool', v: false } })).toBe(false);
+        expect(shown({ value: { t: 'nil' } })).toBe(false);
+        expect(shown({ value: { t: 'num', n: '1', d: '1' } })).toBe(false);
+        expect(shown({ error: 'Unknown word' })).toBe(true);
+        expect(isShown(card, undefined)).toBe(true);
+    });
+
+    it('saves Show when, renames its references and hands its formula to the engine', () => {
+        const card = blank();
+        card.showWhen = 'done';
+        const saved = saveCards([card]);
+        expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        expect(readSavedCards([{ name: 'a', showWhen: '  ' }], makeId)[0]!.showWhen).toBeUndefined();
+        const done = blank();
+        done.name = 'done';
+        renameCard([card, done], done, 'finished', rules);
+        expect(card.showWhen).toBe('finished');
+        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[SHOW_EXTRA, 'finished']]);
+    });
+});
+
+describe('boards', () => {
+    const num = (n: number): GuestValue => ({ t: 'num', n: String(n), d: '1' });
+    const list = (...items: GuestValue[]): GuestValue => ({ t: 'list', items });
+    const str = (v: string): GuestValue => ({ t: 'str', v });
+    const show = (value: GuestValue): string => showValue(value, undefined, { notation: AJISAI_NOTATION });
+
+    it('draws a List of rows as squares: 1 to 9 and colour names fill, 0, FALSE and NIL leave empty, the rest is written', () => {
+        const grid = boardGrid(list(list(num(0), num(1), num(9)), list(str('red'), str('♔')), list({ t: 'bool', v: false }, { t: 'nil' }, num(12))), show);
+        expect(grid?.rows).toBe(3);
+        expect(grid?.columns).toBe(3);
+        expect(grid?.squares[0]).toEqual([{ fill: null, text: '' }, { fill: BOARD_COLOURS[0], text: '' }, { fill: 'grey-4', text: '' }]);
+        expect(grid?.squares[1]).toEqual([{ fill: 'red-3', text: '' }, { fill: null, text: '♔' }, { fill: null, text: '' }]);
+        expect(grid?.squares[2]![2]).toEqual({ fill: null, text: '12' });
+        expect(boardGrid(list(num(1), num(2)), show)?.rows).toBe(1);
+        expect(boardGrid(num(1), show)).toBeNull();
+        expect(boardGrid(list(), show)).toBeNull();
+    });
+
+    it('makes a shape a board whose picture is its formula, and back, keeping the formula', () => {
+        const card = blank();
+        card.cell = { kind: 'formula', text: '[ 1 2 ]' };
+        expect(setInputKind([card], 'checkered', () => undefined, () => '')).toBe(true);
+        expect(inputKind(card)).toBe('checkered');
+        expect(card.cell).toEqual({ kind: 'board', text: '[ 1 2 ]', pick: null, checkered: true });
+        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[PICTURE_EXTRA, '[ 1 2 ]']]);
+        card.cell = { ...card.cell, pick: { t: 'list', items: [num(1), num(2)] } };
+        const saved = saveCards([card]);
+        expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        setInputKind([card], 'board', () => undefined, () => '');
+        expect(card.cell).toMatchObject({ kind: 'board', checkered: false, pick: { t: 'list' } });
+        setInputKind([card], 'value', () => undefined, () => '');
+        expect(card.cell).toEqual({ kind: 'formula', text: '[ 1 2 ]' });
+        card.cell = { kind: 'checkbox', text: '', checked: true };
+        setInputKind([card], 'board', () => ({ t: 'bool', v: true }), () => 'TRUE');
+        expect(card.cell).toEqual({ kind: 'board', text: 'TRUE', pick: null, checkered: false });
+    });
+});
+
+describe('states', () => {
+    it('makes a shape a state from its formula, with a Next formula saved, renamed and handed to the engine', () => {
+        const card = blank();
+        card.name = 'count';
+        card.cell = { kind: 'formula', text: '0' };
+        setInputKind([card], 'state', () => undefined, () => '');
+        expect(inputKind(card)).toBe('state');
+        expect(card.cell).toEqual({ kind: 'state', text: '0' });
+        card.next = 'count 1 ADD';
+        card.cell = { ...card.cell, held: { t: 'num', n: '3', d: '1' } };
+        const saved = saveCards([card]);
+        expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        renameCard([card], card, 'tally', rules);
+        expect(card.next).toBe('tally 1 ADD');
+        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[NEXT_EXTRA, 'tally 1 ADD']]);
+        setInputKind([card], 'value', () => undefined, () => '');
+        expect(card.next).toBeUndefined();
+        expect(card.cell).toEqual({ kind: 'formula', text: '0' });
+    });
+});
+
+describe('rule sounds', () => {
+    const T: GuestValue = { t: 'bool', v: true };
+    const F: GuestValue = { t: 'bool', v: false };
+    const extras = (card: Card, ...values: GuestValue[]) =>
+        new Map([[card.id, new Map(values.map((value, index) => [ruleExtra(index), { value }]))]]);
+
+    it('rings each sound once when a rule turns TRUE, never on the first working out or while it stays TRUE', () => {
+        const card = blank();
+        card.rules = [
+            { when: 'a', fill: 'red-1', textColor: 'red-4', sound: 'alarm' },
+            { when: 'b', fill: 'red-1', textColor: 'red-4', sound: 'alarm' },
+            { when: 'c', fill: 'blue-1', textColor: 'blue-4', sound: 'notice' },
+            { when: 'd', fill: 'blue-1', textColor: 'blue-4' }
+        ];
+        const first = risingSounds([card], extras(card, T, F, F, T), null);
+        expect(first.sounds).toEqual([]);
+        const second = risingSounds([card], extras(card, T, T, T, T), first.truth);
+        expect(second.sounds).toEqual(['notice', 'alarm']);
+        expect(risingSounds([card], extras(card, T, T, T, T), second.truth).sounds).toEqual([]);
+        // NIL, an error or FALSE is not TRUE: back to TRUE rings again.
+        const off = risingSounds([card], new Map([[card.id, new Map<string, { value?: GuestValue; error?: string }>([
+            [ruleExtra(0), { value: T }], [ruleExtra(1), { value: T }], [ruleExtra(2), { error: 'x' }]
+        ])]]), second.truth);
+        expect(off.sounds).toEqual([]);
+        expect(risingSounds([card], extras(card, T, T, T), off.truth).sounds).toEqual(['notice']);
+    });
+
+    it('saves a rule\'s sound and drops one it does not know', () => {
+        const card = blank();
+        card.name = 'a';
+        card.rules = [{ when: 'x', fill: 'red-1', textColor: 'red-4', sound: 'done' }];
+        const saved = saveCards([card]);
+        expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        expect(readSavedCards([{ name: 'b', rules: [{ when: 'x', fill: 'red-1', textColor: 'red-4', sound: 'siren' }] }], makeId)[0]!.rules)
+            .toEqual([{ when: 'x', fill: 'red-1', textColor: 'red-4' }]);
     });
 });

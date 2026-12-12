@@ -236,6 +236,22 @@ describe('inputs and extra formulas', () => {
         expect([...results.values()].at(-1)!.value).toMatchObject({ n: '6' });
     });
 
+    it('reads a board as the square last clicked and a state as its start until it has moved on', () => {
+        const engine = new SheetEngine(toy);
+        const board: EngineShape = { id: 'b', name: 'view', sheet: 'Sheet1', cell: { kind: 'board', text: 'count', pick: null } };
+        const start = shape('start', '5');
+        const state = (held?: GuestValue): EngineShape => ({
+            id: 'c', name: 'count', sheet: 'Sheet1', cell: { kind: 'state', text: 'start', ...(held ? { held } : {}) }, extras: [['next', 'count 1 ADD']]
+        });
+        let worked = engine.update([board, start, state()]);
+        expect(worked.results.get('b')!.value).toEqual({ t: 'nil' });
+        expect(worked.results.get('c')!.value).toMatchObject({ n: '5' });
+        expect(worked.extras.get('c')!.get('next')!.value).toMatchObject({ n: '6' });
+        worked = engine.update([board, start, state({ t: 'num', n: '6', d: '1' })]);
+        expect(worked.results.get('c')!.value).toMatchObject({ n: '6' });
+        expect(worked.extras.get('c')!.get('next')!.value).toMatchObject({ n: '7' });
+    });
+
     it('works extra formulas out after every value, reading the shape itself and others, and again only when what they read changes', () => {
         const engine = new SheetEngine(toy);
         const price = shape('price', '5');

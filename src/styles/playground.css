@@ -1876,6 +1876,43 @@ body:not([data-page="sheet"]) .app-tagline {
     }
 }
 
+/* A rule's sound: none, or notice, done, alarm or attention, each in its
+   hue's deep colour, chosen as a look is. */
+.canvas-rule-sounds {
+    grid-column: 2 / -1;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+}
+
+.canvas-rule-sound {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 2px 2px;
+    overflow: hidden;
+    white-space: nowrap;
+    border: 1px solid var(--color-medium);
+    border-radius: 4px;
+    background: var(--color-white);
+    color: var(--color-text-light);
+    font: inherit;
+    font-size: 0.6875rem;
+    cursor: pointer;
+
+    &.hue-blue { color: oklch(0.44 0.13 262.2); }
+    &.hue-green { color: oklch(0.44 0.095 162.8); }
+    &.hue-red { color: oklch(0.44 0.13 36.6); }
+    &.hue-orange { color: oklch(0.44 0.092 76.6); }
+
+    &[aria-pressed="true"] {
+        outline: 2px solid oklch(0.44 0.13 262.2);
+        outline-offset: 1px;
+    }
+}
+
 .canvas-rule-status {
     grid-column: 2 / -1;
     min-height: 1em;
@@ -1913,6 +1950,20 @@ body:not([data-page="sheet"]) .app-tagline {
     align-items: center;
     gap: 6px;
     font-size: 0.8125rem;
+}
+
+/* A shape its Show when formula hides: a faint ghost with a dashed edge,
+   still there to be chosen; never printed. */
+.card.is-hidden {
+    opacity: 0.22;
+    outline: 1px dashed var(--color-text-light);
+    outline-offset: -1px;
+}
+
+@media print {
+    .card.is-hidden {
+        display: none;
+    }
 }
 
 /* A value its validation finds wrong: a deep red corner at the shape's
@@ -2626,6 +2677,54 @@ body:not([data-page="sheet"]) .app-tagline {
 
 /* A dropdown: its choice, then the arrow that opens its options, in the
    mid blue a small operable mark takes. */
+/* A board fills the shape's whole box, not the room its text is set in:
+   one square per element of its value's rows, hairline-ruled, or every
+   other one shaded on a checkered board. */
+.card-cell.is-board .card-text {
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    padding: 0;
+}
+
+.card-cell.is-board .card-cell-value {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+}
+
+.canvas-rule-when.is-lines {
+    min-height: 5.5em;
+    resize: vertical;
+    white-space: pre;
+}
+
+.card-board {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.card-square {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 0.5px var(--color-border);
+
+    .is-checkered & {
+        box-shadow: none;
+    }
+
+    .is-checkered &.is-dark {
+        background-color: oklch(0.87 0 0);
+    }
+}
+
 .card-cell-value:has(.card-drop) {
     display: inline-flex;
     align-items: center;

@@ -17,13 +17,17 @@ export interface EngineShape {
     readonly sheet: string;
     /**
      * What it holds: a formula, plain text, an input (a checkbox ticked or
-     * not; a dropdown and its choice), or nothing.
+     * not; a dropdown and its choice; a board and the square last clicked),
+     * a state (its start formula, and the value it has moved on to), or
+     * nothing.
      */
     readonly cell: {
-        readonly kind: 'formula' | 'text' | 'checkbox' | 'dropdown';
+        readonly kind: 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 'state';
         readonly text: string;
         readonly checked?: boolean;
         readonly choice?: GuestValue | null;
+        readonly pick?: GuestValue | null;
+        readonly held?: GuestValue;
     } | null;
     /**
      * Formulas the shape has besides its value, which no other shape reads
@@ -251,6 +255,8 @@ const cellKey = (shape: EngineShape): string => {
     if (!cell) return '';
     if (cell.kind === 'checkbox') return `checkbox:${cell.checked === true}`;
     if (cell.kind === 'dropdown') return `dropdown:${JSON.stringify(cell.choice ?? null)}`;
+    if (cell.kind === 'board') return `board:${JSON.stringify(cell.pick ?? null)}`;
+    if (cell.kind === 'state' && cell.held !== undefined) return `held:${JSON.stringify(cell.held)}`;
     return `${cell.kind}:${cell.text}`;
 };
 
@@ -276,8 +282,10 @@ const plan = (
     if (guest.reserved(shape.name)) {
         return { reads: [], problem: `'${shape.name}' already means something in ${guest.name}; rename this shape`, gone: null };
     }
-    if (shape.cell?.kind !== 'formula') return { reads: [], problem: null, gone: null };
-    return readsOf(shape.cell.text, byName, sheets, guest, deleted);
+    // A state is worked out from its start formula until it moves on.
+    const formula = shape.cell?.kind === 'formula' || (shape.cell?.kind === 'state' && shape.cell.held === undefined);
+    if (!formula) return { reads: [], problem: null, gone: null };
+    return readsOf(shape.cell!.text, byName, sheets, guest, deleted);
 };
 
 /** What the formula `text` reads, and what keeps it from running if anything does. */
@@ -332,6 +340,8 @@ const workOut = (
     if (cell.kind === 'text') return { value: { t: 'str', v: cell.text.trim() } };
     if (cell.kind === 'checkbox') return { value: { t: 'bool', v: cell.checked === true } };
     if (cell.kind === 'dropdown') return { value: cell.choice ?? NIL };
+    if (cell.kind === 'board') return { value: cell.pick ?? NIL };
+    if (cell.kind === 'state' && cell.held !== undefined) return { value: cell.held };
     return workOutText(cell.text, plan, byId, results, guest);
 };
 
