@@ -55,6 +55,8 @@ import {
     ruleExtra,
     checkVerdict,
     isShown,
+    boardGrid,
+    BOARD_COLOURS,
     SHOW_EXTRA,
     CHECK_EXTRA,
     risingSounds,
@@ -717,6 +719,42 @@ describe('show when', () => {
         renameCard([card, done], done, 'finished', rules);
         expect(card.showWhen).toBe('finished');
         expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[SHOW_EXTRA, 'finished']]);
+    });
+});
+
+describe('boards', () => {
+    const num = (n: number): GuestValue => ({ t: 'num', n: String(n), d: '1' });
+    const list = (...items: GuestValue[]): GuestValue => ({ t: 'list', items });
+    const str = (v: string): GuestValue => ({ t: 'str', v });
+    const show = (value: GuestValue): string => showValue(value, undefined, { notation: AJISAI_NOTATION });
+
+    it('draws a List of rows as squares: 1 to 9 and colour names fill, 0, FALSE and NIL leave empty, the rest is written', () => {
+        const grid = boardGrid(list(list(num(0), num(1), num(9)), list(str('red'), str('♔')), list({ t: 'bool', v: false }, { t: 'nil' }, num(12))), show);
+        expect(grid?.rows).toBe(3);
+        expect(grid?.columns).toBe(3);
+        expect(grid?.squares[0]).toEqual([{ fill: null, text: '' }, { fill: BOARD_COLOURS[0], text: '' }, { fill: 'grey-4', text: '' }]);
+        expect(grid?.squares[1]).toEqual([{ fill: 'red-3', text: '' }, { fill: null, text: '♔' }, { fill: null, text: '' }]);
+        expect(grid?.squares[2]![2]).toEqual({ fill: null, text: '12' });
+        expect(boardGrid(list(num(1), num(2)), show)?.rows).toBe(1);
+        expect(boardGrid(num(1), show)).toBeNull();
+        expect(boardGrid(list(), show)).toBeNull();
+    });
+
+    it('makes a shape a board keeping its formula, saves it, and makes a checkbox a board from its value', () => {
+        const card = blank();
+        card.cell = { kind: 'formula', text: '[ 1 2 ]' };
+        expect(setInputKind([card], 'checkered', () => undefined, () => '')).toBe(true);
+        expect(inputKind(card)).toBe('checkered');
+        expect(card.cell).toEqual({ kind: 'formula', text: '[ 1 2 ]' });
+        const saved = saveCards([card]);
+        expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        setInputKind([card], 'value', () => undefined, () => '');
+        expect(card.board).toBeUndefined();
+        expect(card.cell).toEqual({ kind: 'formula', text: '[ 1 2 ]' });
+        card.cell = { kind: 'checkbox', text: '', checked: true };
+        setInputKind([card], 'board', () => ({ t: 'bool', v: true }), () => 'TRUE');
+        expect(card.cell).toEqual({ kind: 'formula', text: 'TRUE' });
+        expect(inputKind(card)).toBe('board');
     });
 });
 

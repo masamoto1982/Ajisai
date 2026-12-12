@@ -2677,6 +2677,48 @@ body:not([data-page="sheet"]) .app-tagline {
 
 /* A dropdown: its choice, then the arrow that opens its options, in the
    mid blue a small operable mark takes. */
+/* A board fills the shape's whole box, not the room its text is set in:
+   one square per element of its value's rows, hairline-ruled, or every
+   other one shaded on a checkered board. */
+.card-cell.is-board .card-text {
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    padding: 0;
+}
+
+.card-cell.is-board .card-cell-value {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+}
+
+.card-board {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.card-square {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 0.5px var(--color-border);
+
+    .is-checkered & {
+        box-shadow: none;
+    }
+
+    .is-checkered &.is-dark {
+        background-color: oklch(0.87 0 0);
+    }
+}
+
 .card-cell-value:has(.card-drop) {
     display: inline-flex;
     align-items: center;

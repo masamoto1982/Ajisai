@@ -62,6 +62,8 @@ import {
     SQUARE,
     engineShapes,
     isShown,
+    boardGrid,
+    type BoardGrid,
     activeRule,
     risingSounds,
     RULE_SOUND_HUES,
@@ -503,6 +505,29 @@ export const createCardCanvas = (
         }
     };
 
+    /**
+     * Draws a board in `shown`: its value's rows as a grid of squares
+     * filling the shape's box, each filled or written as `boardGrid` says,
+     * every other square shaded on a checkered board.
+     */
+    const paintBoard = (card: Card, cell: HTMLElement, shown: HTMLElement, grid: BoardGrid): void => {
+        cell.classList.remove('is-number', 'is-over-zero');
+        cell.removeAttribute('title');
+        const board = el('div', `card-board${card.board?.checkered ? ' is-checkered' : ''}`);
+        board.style.gridTemplateColumns = `repeat(${grid.columns}, 1fr)`;
+        board.style.gridTemplateRows = `repeat(${grid.rows}, 1fr)`;
+        const square = Math.min((card.columns * SQUARE) / grid.columns, (card.rows * SQUARE) / grid.rows);
+        board.style.fontSize = `${Math.max(6, Math.round(square * 0.72))}px`;
+        grid.squares.forEach((row, r) =>
+            row.forEach((each, c) => {
+                const part = el('span', `card-square${(r + c) % 2 === 1 ? ' is-dark' : ''}`, each.text);
+                if (each.fill) part.style.background = cssColor(each.fill);
+                board.append(part);
+            })
+        );
+        shown.replaceChildren(board);
+    };
+
     /** How the formulas' language writes NIL, a List and the truth values. */
     const notation = (): Notation => guest.notation ?? AJISAI_NOTATION;
 
@@ -524,6 +549,8 @@ export const createCardCanvas = (
             const result = values.get(card.id);
             cell.classList.toggle('is-error', result?.error !== undefined);
             cell.classList.remove('is-off-list');
+            const grid = card.board && result?.value ? boardGrid(result.value, (value) => showValue(value, undefined, { notation: guest.notation })) : null;
+            cell.classList.toggle('is-board', grid !== null);
             paintLook(card, cell);
             if (card.cell?.kind === 'checkbox' && result?.error === undefined) {
                 paintCheckbox(cell, shown, card.cell.checked === true);
@@ -537,6 +564,8 @@ export const createCardCanvas = (
                 shown.textContent = '!';
                 cell.title = result.error;
                 cell.classList.remove('is-number', 'is-over-zero');
+            } else if (grid) {
+                paintBoard(card, cell, shown, grid);
             } else if (card.cell.kind === 'text') {
                 shown.textContent = card.cell.text.trim();
                 cell.removeAttribute('title');
@@ -1213,7 +1242,7 @@ export const createCardCanvas = (
         const card = selectedCard();
         if (!card || !selection) return;
         // An input is not typed into: it is used.
-        if (inputKind(card) !== 'value') {
+        if (card.cell?.kind === 'checkbox' || card.cell?.kind === 'dropdown') {
             if (initial === undefined || initial === ' ') useInput(card);
             return;
         }
@@ -2051,6 +2080,7 @@ export const createCardCanvas = (
         if (!setInputKind(cards, kind, valueOf, (value) => formulaOf(value, notation(), show))) return;
         for (const card of cards) unpainted.add(card.id);
         if (kind === 'dropdown') say('Write the options in the formula bar, as a List or the name of a shape holding one');
+        if (kind === 'board' || kind === 'checkered') say('A board draws a List of rows: 1 to 9 or a colour name fill a square, 0 leaves it empty, other values are written in it');
         draw();
         changed();
     };

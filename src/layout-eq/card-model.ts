@@ -24,10 +24,20 @@ import type { EngineShape } from './sheet-engine';
  */
 export type CellKind = 'formula' | 'text' | 'checkbox' | 'dropdown';
 
-/** What a shape is to the person using it: a value typed in, or an input set by a click. */
-export type InputKind = 'value' | 'checkbox' | 'dropdown';
-export const INPUT_KINDS: readonly InputKind[] = ['value', 'checkbox', 'dropdown'];
-export const INPUT_KIND_NAMES: Readonly<Record<InputKind, string>> = { value: 'Value', checkbox: 'Checkbox', dropdown: 'Dropdown' };
+/**
+ * What a shape is to the person using it: a value typed in, an input set
+ * by a click, or a board, a value drawn as a grid of squares.
+ */
+export type InputKind = 'value' | 'checkbox' | 'dropdown' | 'board' | 'checkered';
+export const INPUT_KINDS: readonly InputKind[] = ['value', 'checkbox', 'dropdown', 'board', 'checkered'];
+export const INPUT_KIND_NAMES: Readonly<Record<InputKind, string>> = {
+    value: 'Value', checkbox: 'Checkbox', dropdown: 'Dropdown', board: 'Board', checkered: 'Checkered board'
+};
+
+/** How a board shape draws its value: as squares, every other one shaded when checkered. */
+export interface BoardLook {
+    readonly checkered: boolean;
+}
 
 /** What the model asks of the language formulas are written in. */
 export interface NameRules {
@@ -77,6 +87,8 @@ export interface Card {
     check?: ValueCheck;
     /** A formula that must give TRUE for the shape to be shown; always shown without one. */
     showWhen?: string;
+    /** Drawn as a board: its value, a List of rows, as a grid of squares. */
+    board?: BoardLook;
 }
 
 /** What the engine is told of a shape's Show when formula. */
@@ -512,7 +524,11 @@ export const setCardText = (card: Card, text: string, kind: CellKind = 'formula'
 
 /** What `card` is to the person using it. */
 export const inputKind = (card: Card): InputKind =>
-    card.cell?.kind === 'checkbox' || card.cell?.kind === 'dropdown' ? card.cell.kind : 'value';
+    card.cell?.kind === 'checkbox' || card.cell?.kind === 'dropdown'
+        ? card.cell.kind
+        : card.board
+            ? card.board.checkered ? 'checkered' : 'board'
+            : 'value';
 
 /**
  * `value` as a value a shape keeps with it: its data and how its language
@@ -557,12 +573,18 @@ export const setInputKind = (
     let changed = false;
     for (const card of cards) {
         if (inputKind(card) === kind) continue;
+        changed = true;
+        const board = kind === 'board' || kind === 'checkered';
+        if (board) card.board = { checkered: kind === 'checkered' };
+        else delete card.board;
+        const kept = card.cell?.kind !== 'checkbox' && card.cell?.kind !== 'dropdown';
+        // A value made a board, or a board made a value, keeps its formula.
+        if (kept && (board || kind === 'value')) continue;
         const value = valueOf(card);
         const known = value !== undefined && value.t !== 'nil' ? plainValue(value) : null;
         if (kind === 'checkbox') card.cell = { kind, text: '', checked: known?.t === 'bool' && known.v };
         else if (kind === 'dropdown') card.cell = { kind, text: '', choice: known };
         else card.cell = known ? { kind: 'formula', text: write(known) } : null;
-        changed = true;
     }
     return changed;
 };
@@ -884,6 +906,7 @@ export interface SavedCard {
     readonly rules?: readonly StyleRule[];
     readonly check?: ValueCheck;
     readonly showWhen?: string;
+    readonly board?: BoardLook;
 }
 
 export const saveCards = (cards: readonly Card[]): SavedCard[] =>
@@ -899,7 +922,8 @@ export const saveCards = (cards: readonly Card[]): SavedCard[] =>
         cell: card.cell,
         ...(card.rules && card.rules.length > 0 ? { rules: card.rules } : {}),
         ...(card.check ? { check: card.check } : {}),
-        ...(card.showWhen ? { showWhen: card.showWhen } : {})
+        ...(card.showWhen ? { showWhen: card.showWhen } : {}),
+        ...(card.board ? { board: card.board } : {})
     }));
 
 const finite = (value: unknown, fallback: number): number =>
@@ -1017,6 +1041,7 @@ export const readSavedCards = (
         const check = readCheck(saved.check);
         if (check) card.check = check;
         if (typeof saved.showWhen === 'string' && saved.showWhen.trim() !== '') card.showWhen = saved.showWhen;
+        if (typeof saved.board === 'object' && saved.board !== null) card.board = { checkered: (saved.board as { checkered?: unknown }).checkered === true };
         if (card.cell && kind === undefined) undecided.push(card);
         resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         regrid(card, pitch);
@@ -1317,4 +1342,69 @@ export const dropdownOptions = (result: { readonly value?: GuestValue; readonly 
     if (result.error !== undefined) return { problem: `The options formula has an error: ${result.error}` };
     if (result.value?.t !== 'list') return { problem: 'The options formula must give a List' };
     return { options: result.value.items };
+};
+
+// ── Boards ──────────────────────────────────────────────────────────────────
+
+/**
+ * The colours a board gives the whole numbers 1 to 9, as a falling-block
+ * puzzle numbers its pieces: the four hues, mid then deep, then deep grey.
+ */
+export const BOARD_COLOURS: readonly CardColor[] = [
+    'blue-3', 'green-3', 'red-3', 'orange-3', 'blue-4', 'green-4', 'red-4', 'orange-4', 'grey-4'
+];
+/** A String naming a colour fills its square: a palette name, or a hue alone (its mid density). */
+const BOARD_NAMED: Readonly<Record<string, CardColor>> = {
+    blue: 'blue-3', green: 'green-3', red: 'red-3', orange: 'orange-3', grey: 'grey-3', gray: 'grey-3', black: 'black', white: 'white'
+};
+
+/** One square of a board: its fill, if any, and its text. */
+export interface BoardSquare {
+    readonly fill: CardColor | null;
+    readonly text: string;
+}
+
+export interface BoardGrid {
+    readonly rows: number;
+    readonly columns: number;
+    /** Row by row; a short row is filled out with empty squares. */
+    readonly squares: readonly (readonly BoardSquare[])[];
+}
+
+const EMPTY_SQUARE: BoardSquare = { fill: null, text: '' };
+
+/** How a board draws one element of its value. */
+export const boardSquare = (value: GuestValue, show: (value: GuestValue) => string): BoardSquare => {
+    switch (value.t) {
+        case 'nil':
+            return EMPTY_SQUARE;
+        case 'bool':
+            return value.v ? { fill: 'grey-4', text: '' } : EMPTY_SQUARE;
+        case 'str': {
+            const name = value.v.trim().toLowerCase();
+            const fill = name in PALETTE ? name : BOARD_NAMED[name];
+            return fill ? { fill, text: '' } : { fill: null, text: value.v };
+        }
+        case 'num':
+            if (value.d === '1' && value.n === '0') return EMPTY_SQUARE;
+            if (value.d === '1' && /^[1-9]$/u.test(value.n)) return { fill: BOARD_COLOURS[Number(value.n) - 1]!, text: '' };
+            return { fill: null, text: show(value) };
+        default:
+            return { fill: null, text: show(value) };
+    }
+};
+
+/**
+ * `value` as a board: a List of Lists is its rows, any other List one row;
+ * anything else is not a board. 0, FALSE and NIL leave a square empty; 1 to
+ * 9 fill it with a colour; a String naming a colour fills it; anything
+ * else is written in it.
+ */
+export const boardGrid = (value: GuestValue, show: (value: GuestValue) => string): BoardGrid | null => {
+    if (value.t !== 'list' || value.items.length === 0) return null;
+    const rows = value.items.every((item) => item.t === 'list') ? value.items.map((item) => (item.t === 'list' ? item.items : [])) : [value.items];
+    const columns = Math.max(...rows.map((row) => row.length));
+    if (columns === 0) return null;
+    const squares = rows.map((row) => Array.from({ length: columns }, (_, at) => (at < row.length ? boardSquare(row[at]!, show) : EMPTY_SQUARE)));
+    return { rows: rows.length, columns, squares };
 };
