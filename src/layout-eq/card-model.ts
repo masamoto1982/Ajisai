@@ -75,7 +75,28 @@ export interface Card {
     rules?: readonly StyleRule[];
     /** Its validation: what its value must meet. */
     check?: ValueCheck;
+    /** A formula that must give TRUE for the shape to be shown; always shown without one. */
+    showWhen?: string;
 }
+
+/** What the engine is told of a shape's Show when formula. */
+export const SHOW_EXTRA = 'show';
+
+/**
+ * Whether `card` is shown now, given the results of its extra formulas:
+ * with no Show when formula, or one that gives TRUE, or one in error (so
+ * the error can be seen and mended); hidden when it gives FALSE, NIL or
+ * anything else, as only TRUE passes a filter.
+ */
+export const isShown = (
+    card: Card,
+    results: ReadonlyMap<string, { readonly value?: GuestValue; readonly error?: string }> | undefined
+): boolean => {
+    if (!card.showWhen || card.showWhen.trim() === '') return true;
+    const result = results?.get(SHOW_EXTRA);
+    if (!result || result.error !== undefined) return true;
+    return result.value?.t === 'bool' && result.value.v;
+};
 
 /**
  * What a shape's value must meet, as a spreadsheet's data validation:
@@ -633,6 +654,7 @@ const renameInFormulas = (cards: readonly Card[], from: string, to: string, rule
         if (card.rules?.some((rule) => rules.rename(rule.when, from, to, sheets) !== rule.when)) {
             card.rules = card.rules.map((rule) => ({ ...rule, when: rules.rename(rule.when, from, to, sheets) }));
         }
+        if (card.showWhen) card.showWhen = rules.rename(card.showWhen, from, to, sheets);
         if (card.check) {
             const when = rules.rename(card.check.when, from, to, sheets);
             if (when !== card.check.when) card.check = { ...card.check, when };
@@ -861,6 +883,7 @@ export interface SavedCard {
     readonly cell: CardCell | null;
     readonly rules?: readonly StyleRule[];
     readonly check?: ValueCheck;
+    readonly showWhen?: string;
 }
 
 export const saveCards = (cards: readonly Card[]): SavedCard[] =>
@@ -875,7 +898,8 @@ export const saveCards = (cards: readonly Card[]): SavedCard[] =>
         style: card.style,
         cell: card.cell,
         ...(card.rules && card.rules.length > 0 ? { rules: card.rules } : {}),
-        ...(card.check ? { check: card.check } : {})
+        ...(card.check ? { check: card.check } : {}),
+        ...(card.showWhen ? { showWhen: card.showWhen } : {})
     }));
 
 const finite = (value: unknown, fallback: number): number =>
@@ -992,6 +1016,7 @@ export const readSavedCards = (
         if (rules.length > 0) card.rules = rules;
         const check = readCheck(saved.check);
         if (check) card.check = check;
+        if (typeof saved.showWhen === 'string' && saved.showWhen.trim() !== '') card.showWhen = saved.showWhen;
         if (card.cell && kind === undefined) undecided.push(card);
         resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         regrid(card, pitch);
@@ -1279,6 +1304,7 @@ export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
             if (rule.when.trim() !== '') extras.push([ruleExtra(index), rule.when]);
         });
         if (card.check && card.check.when.trim() !== '') extras.push([CHECK_EXTRA, card.check.when]);
+        if (card.showWhen && card.showWhen.trim() !== '') extras.push([SHOW_EXTRA, card.showWhen]);
         return extras.length > 0 ? { ...shape, extras } : shape;
     }));
 

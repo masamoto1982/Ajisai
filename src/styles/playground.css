@@ -1952,6 +1952,20 @@ body:not([data-page="sheet"]) .app-tagline {
     font-size: 0.8125rem;
 }
 
+/* A shape its Show when formula hides: a faint ghost with a dashed edge,
+   still there to be chosen; never printed. */
+.card.is-hidden {
+    opacity: 0.22;
+    outline: 1px dashed var(--color-text-light);
+    outline-offset: -1px;
+}
+
+@media print {
+    .card.is-hidden {
+        display: none;
+    }
+}
+
 /* A value its validation finds wrong: a deep red corner at the shape's
    top-right, as a spreadsheet marks a cell, saying why when pointed at. */
 .card-flag {

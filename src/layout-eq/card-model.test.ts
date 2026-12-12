@@ -54,6 +54,8 @@ import {
     activeRule,
     ruleExtra,
     checkVerdict,
+    isShown,
+    SHOW_EXTRA,
     CHECK_EXTRA,
     risingSounds,
     type Card
@@ -687,6 +689,34 @@ describe('validation', () => {
         renameCard([card], card, 'count', rules);
         expect(card.check.when).toBe('count 0 GT');
         expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[CHECK_EXTRA, 'count 0 GT']]);
+    });
+});
+
+describe('show when', () => {
+    it('shows a shape only while its formula gives TRUE, and when it fails', () => {
+        const card = blank();
+        const shown = (value: { value: GuestValue } | { error: string }) => isShown(card, new Map([[SHOW_EXTRA, value]]));
+        expect(shown({ value: { t: 'bool', v: false } })).toBe(true);
+        card.showWhen = 'done';
+        expect(shown({ value: { t: 'bool', v: true } })).toBe(true);
+        expect(shown({ value: { t: 'bool', v: false } })).toBe(false);
+        expect(shown({ value: { t: 'nil' } })).toBe(false);
+        expect(shown({ value: { t: 'num', n: '1', d: '1' } })).toBe(false);
+        expect(shown({ error: 'Unknown word' })).toBe(true);
+        expect(isShown(card, undefined)).toBe(true);
+    });
+
+    it('saves Show when, renames its references and hands its formula to the engine', () => {
+        const card = blank();
+        card.showWhen = 'done';
+        const saved = saveCards([card]);
+        expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        expect(readSavedCards([{ name: 'a', showWhen: '  ' }], makeId)[0]!.showWhen).toBeUndefined();
+        const done = blank();
+        done.name = 'done';
+        renameCard([card, done], done, 'finished', rules);
+        expect(card.showWhen).toBe('finished');
+        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[SHOW_EXTRA, 'finished']]);
     });
 });
 

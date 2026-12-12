@@ -61,6 +61,7 @@ import {
     snapToGrid,
     SQUARE,
     engineShapes,
+    isShown,
     activeRule,
     risingSounds,
     RULE_SOUND_HUES,
@@ -439,6 +440,11 @@ export const createCardCanvas = (
         const flag = element?.querySelector<HTMLElement>('.card-flag');
         element?.classList.toggle('is-invalid', verdict !== null);
         if (flag) flag.title = verdict?.message ?? '';
+        // A shape its Show when formula hides stays on the canvas as a faint
+        // ghost, so it can still be chosen and changed; it is not printed.
+        const shown = isShown(card, extraValues.get(card.id));
+        element?.classList.toggle('is-hidden', !shown);
+        if (element) element.title = shown ? '' : `Hidden: ${card.showWhen?.trim() ?? ''} is not ${notation().true}`;
     };
 
     /**
@@ -1978,6 +1984,65 @@ export const createCardCanvas = (
         return panel;
     };
 
+    /**
+     * The Show when formula of the selected shape, as a panel beside its
+     * menu item: the formula, and whether the shape is shown now.
+     */
+    const showPanel = (card: Card): SideMenu => () => {
+        const panel = el('div', 'canvas-choices is-rules');
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Show when');
+        const status = el('div', 'canvas-rule-status');
+        const paintStatus = (): void => {
+            const result = extraValues.get(card.id)?.get('show');
+            status.className = 'canvas-rule-status';
+            if (!card.showWhen || card.showWhen.trim() === '') status.textContent = 'Always shown';
+            else if (result?.error !== undefined) {
+                status.textContent = `Shown, as the formula has an error: ${result.error}`;
+                status.classList.add('is-error');
+            } else if (isShown(card, extraValues.get(card.id))) {
+                status.textContent = 'Shown now';
+                status.classList.add('is-on');
+            } else status.textContent = 'Hidden now';
+        };
+        const setShow = (text: string): void => {
+            if (text.trim() === '') delete card.showWhen;
+            else card.showWhen = text;
+            unpainted.add(card.id);
+            onChanged();
+            recompute(paintStatus);
+        };
+        const input = el('input', 'canvas-rule-when');
+        input.type = 'text';
+        input.spellcheck = false;
+        input.autocomplete = 'off';
+        input.value = card.showWhen ?? '';
+        input.placeholder = guest.name === 'Lua' ? 'done == true' : 'done';
+        input.setAttribute('aria-label', 'Show when formula');
+        const commit = (): void => {
+            if (input.value !== (card.showWhen ?? '')) setShow(input.value);
+        };
+        input.addEventListener('change', commit);
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                commit();
+            }
+            if (event.key !== 'Escape') event.stopPropagation();
+        });
+        const remove = el('button', 'canvas-rule-add', 'Always show');
+        remove.type = 'button';
+        remove.addEventListener('click', () => {
+            input.value = '';
+            setShow('');
+        });
+        const fields = el('div', 'canvas-check-fields');
+        fields.append(input, status, remove);
+        panel.append(el('p', 'canvas-rules-note', `${card.name} is shown while this formula gives ${notation().true}; hidden, it stays faint here to be chosen, and is not printed`), fields);
+        paintStatus();
+        return panel;
+    };
+
     /** Makes the chosen shapes `kind` of input, or values again, keeping what each holds as far as it can. */
     const makeKind = (kind: InputKind): void => {
         const cards = chosenCards();
@@ -2026,6 +2091,12 @@ export const createCardCanvas = (
             ...(count === 1
                 ? { side: rulesPanel(ruled), detail: el('span', undefined, (ruled.rules ?? []).length > 0 ? String(ruled.rules!.length) : '') }
                 : { disabled: true, title: 'Choose one shape to give it a conditional style' })
+        });
+        entries.push({
+            label: 'Show when',
+            ...(count === 1
+                ? { side: showPanel(ruled), detail: el('span', undefined, ruled.showWhen ? 'Formula' : '') }
+                : { disabled: true, title: 'Choose one shape to decide when it is shown' })
         });
         entries.push({
             label: 'Validation',
