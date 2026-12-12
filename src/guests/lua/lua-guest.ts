@@ -87,7 +87,9 @@ export const luaMessage = (message: string, text: string): string => {
         const name = missing[1] === 'global' ? missing[2]! : `math.${missing[2]!}`;
         return `${name} is not available in Layout Eq: ${OUTSIDE_WHY}`;
     }
-    return message.replace(/^formula:([0-9]+): /u, (_whole, line: string) => (text.includes('\n') ? `Line ${line}: ` : ''));
+    return message
+        .replace(/^formula:([0-9]+): /u, (_whole, line: string) => (text.includes('\n') ? `Line ${line}: ` : ''))
+        .replace(/(?:Shared code: )?shared:([0-9]+): /gu, (_whole, line: string) => `Shared code line ${line}: `);
 };
 
 /** A value as the runtime wrote it, its floats made numbers again. */
@@ -119,6 +121,7 @@ const LUA_NOTATION: Notation = {
 export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']): GuestLanguage => {
     const check = engine.global.get('layout_eq_check') as (code: string) => string;
     const run = engine.global.get('layout_eq_run') as (code: string, values: string) => string;
+    const setLibrary = engine.global.get('layout_eq_set_library') as (code: string) => string;
     return {
         name: 'Lua',
         notation: LUA_NOTATION,
@@ -129,15 +132,17 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
             // Plain words are read as words even where they are not Lua (`Unit cost`).
             const problem = plain ? '' : check(text);
             if (problem !== '') return { error: luaMessage(problem, text) };
-            const names = new Map<string, string>();
+            // Every spelling is kept: Lua tells `g` from `G`, so each
+            // spelling that names a shape is bound to its value.
+            const names = new Set<string>();
             for (const { head, field } of luaReferences(tokens)) {
                 const add = (name: string): void => {
-                    if (!names.has(name.toUpperCase())) names.set(name.toUpperCase(), name);
+                    names.add(name);
                 };
                 add(head.text);
                 if (field) add(`${head.text}.${field.text}`);
             }
-            return { names: [...names.values()], plain };
+            return { names: [...names], plain };
         },
         evaluate: (text, values) => {
             const source = `{${Object.entries(values).map(([name, value]) => `[${stringLiteral(name)}] = ${luaLiteral(value)}`).join(', ')}}`;
@@ -158,7 +163,11 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
             for (const { start, end } of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, start) + to + out.slice(end);
             return out;
         },
-        reserved: (name) => RESERVED.has(name.toUpperCase())
+        reserved: (name) => RESERVED.has(name.toUpperCase()),
+        setLibrary: (code) => {
+            const problem = setLibrary(code);
+            return problem === '' ? null : luaMessage(problem, code);
+        }
     };
 };
 

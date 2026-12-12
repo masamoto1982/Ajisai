@@ -1749,9 +1749,23 @@ body:not([data-page="sheet"]) .app-tagline {
     }
 }
 
-.canvas-formula {
+.canvas-formula-holder {
+    position: relative;
     flex: 1 1 12rem;
     min-width: 0;
+    height: calc(1.4em + 0.5rem + 2px);
+}
+
+/* One line high in the bar, so the page never moves; written in, a
+   formula of several lines shows them, up to six, over the canvas. */
+.canvas-formula {
+    position: absolute;
+    inset: 0 0 auto 0;
+    z-index: 30;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: calc(1.4em + 0.5rem + 2px);
     padding: 0.25rem 0.4rem;
     border: var(--border-main);
     border-radius: var(--radius-main);
@@ -1763,9 +1777,17 @@ body:not([data-page="sheet"]) .app-tagline {
     /* A formula of several lines (Shift+Enter) grows the field to show them. */
     line-height: 1.4;
     resize: none;
-    overflow-y: auto;
-    field-sizing: content;
-    max-height: calc(6lh + 0.5rem);
+    overflow: hidden;
+
+    &:focus {
+        height: auto;
+        field-sizing: content;
+        min-height: calc(1.4em + 0.5rem + 2px);
+        max-height: calc(6lh + 0.5rem);
+        overflow-y: auto;
+        background: var(--color-white);
+        box-shadow: var(--shadow-menu, 0 4px 12px rgb(0 0 0 / 0.12));
+    }
 
     /* The hint stays on one line, cut short on a narrow screen, so the bar is one line high until a formula needs more. */
     &::placeholder {
@@ -2281,6 +2303,143 @@ body:not([data-page="sheet"]) .app-tagline {
     font-size: var(--text-sm);
 }
 
+/* A large editor for code of many lines, over the page. */
+.code-editor-shade {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: grid;
+    place-items: center;
+    background: oklch(0% 0 0 / 0.25);
+}
+
+.code-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    width: min(64rem, 94vw);
+    height: min(48rem, 88vh);
+    padding: var(--space-sm);
+    border-radius: var(--radius-panel);
+    background: var(--color-white);
+    box-shadow: var(--shadow-popover);
+}
+
+.code-editor-title {
+    font-family: var(--font-stack-mono);
+    font-weight: var(--weight-bold);
+}
+
+.code-editor-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    border: var(--border-main);
+    border-radius: var(--radius-main);
+    font-family: var(--font-stack-mono);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+}
+
+.code-editor-gutter {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    min-width: 3.2em;
+    padding: 0.4rem 0.5rem 0.4rem 0;
+    overflow: hidden;
+    border-right: 1px solid var(--color-border);
+    background: var(--color-desk);
+    color: var(--color-text-light);
+    text-align: right;
+    user-select: none;
+
+    span.is-error {
+        color: var(--color-white);
+        background: var(--color-output-error);
+        font-weight: var(--weight-bold);
+    }
+}
+
+.code-editor-field {
+    flex: 1;
+    min-width: 0;
+    padding: 0.4rem 0.6rem;
+    border: none;
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    line-height: inherit;
+    resize: none;
+    white-space: pre;
+    overflow: auto;
+    tab-size: 2;
+
+    &:focus {
+        outline: none;
+    }
+}
+
+.code-editor-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+}
+
+.code-editor-status {
+    flex: 1;
+    margin: 0;
+    color: var(--color-text-light);
+    font-size: var(--text-sm);
+
+    &.is-error {
+        color: var(--color-output-error);
+    }
+}
+
+.canvas-rule-buttons {
+    display: flex;
+    gap: var(--space-xs);
+}
+
+/* The workbook's shared code: definitions every formula may use. */
+.sheet-back-shared {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    width: min(40rem, 100%);
+
+    .sheet-back-label {
+        align-self: flex-start;
+    }
+}
+
+.sheet-back-code {
+    width: 100%;
+    min-height: 8lh;
+    padding: 0.35rem 0.5rem;
+    border: var(--border-main);
+    border-radius: var(--radius-main);
+    background: var(--color-white);
+    color: var(--color-text);
+    font-family: var(--font-stack-mono);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    resize: vertical;
+    white-space: pre;
+    tab-size: 2;
+}
+
+.sheet-back-note {
+    margin: 0;
+    color: var(--color-text-light);
+    font-size: var(--text-xs);
+
+    &.is-error {
+        color: var(--color-output-error);
+    }
+}
+
 /* The notice owed to the makers of the formulas' language, under its choice. */
 .sheet-back-credit {
     margin: calc(var(--space-sm) * -1) 0 0;
@@ -2357,7 +2516,9 @@ body:not([data-page="sheet"]) .app-tagline {
        on the desk with room around it; its size is set by the sheet's way
        of standing (pageRect). */
     /* Centred across the desk, leaving room on either side. */
-    margin: var(--space-md) auto;
+    /* Below it, room for the sheet's place at the desk's foot, so the page
+       scrolls clear of it and no shape stays under it. */
+    margin: var(--space-md) auto calc(var(--space-md) + 3rem);
     background: var(--color-white);
     box-shadow: 0 0 0 1px var(--color-border), 0 2px 8px oklch(0% 0 0 / 0.08);
 }
@@ -2672,6 +2833,44 @@ body:not([data-page="sheet"]) .app-tagline {
         stroke-width: 2.2;
         stroke-linecap: round;
         stroke-linejoin: round;
+    }
+}
+
+/* A checkbox's label beside its box. */
+.card-cell-value:has(.card-check-label) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    max-width: 100%;
+}
+
+.card-check-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* A button: its label on a key edged in the deep blue of what can be
+   operated, pale blue when pressed. */
+.card-button {
+    display: inline-block;
+    max-width: 100%;
+    padding: 0.2em 0.8em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border: 1px solid oklch(0.44 0.13 262.2);
+    border-radius: 0.4em;
+    background: oklch(1 0 0);
+    color: oklch(0.44 0.13 262.2);
+    cursor: pointer;
+    box-shadow: 0 1px 0 oklch(0.44 0.13 262.2 / 0.35);
+
+    &:active {
+        background: oklch(0.95 0.028 262.2);
+        transform: translateY(1px);
+        box-shadow: none;
     }
 }
 

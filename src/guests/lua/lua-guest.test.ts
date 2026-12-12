@@ -26,6 +26,12 @@ describe('reading a Lua formula', () => {
         expect(read).toEqual({ names: ['price', 'qty', 't', 't.price', 's', 'Sheet1', 'Sheet1.cost'], plain: false });
     });
 
+    it('leaves out the names a formula declares, telling them from a shape\'s by case', () => {
+        expect(lua.read('local _=B\nlocal g=G\nif g==nil then error("g nil") end\nreturn {n=1}')).toMatchObject({ names: ['B', 'G', 'error'] });
+        expect(lua.read('local function f(a, b) return a + b end for i, v in ipairs(L) do end return f(x, i)')).toMatchObject({ names: ['ipairs', 'L', 'x'] });
+        expect(lua.rename('local g = G return g', 'G', 'Game', [])).toBe('local g = Game return g');
+    });
+
     it('takes plain words for text, and says why it cannot read what is not Lua', () => {
         expect(lua.read('Unit cost')).toMatchObject({ plain: true });
         expect(lua.read('price')).toMatchObject({ names: ['price'], plain: true });
@@ -127,6 +133,31 @@ describe('a Lua workbook', () => {
         const results = evaluateShapes(shapes, lua);
         expect(results.get('s3')?.value && showValue(results.get('s3')!.value!)).toBe('≈396');
         expect(results.get('s4')?.error).toBe('Circular reference');
+    });
+});
+
+describe('a state in a Lua workbook', () => {
+    it('reads itself by its name in a Next value whose local has the same name in another case', () => {
+        const next = 'local _=B\nlocal g=G\nif g==nil then error("g nil") end\nreturn {n=g.n+1}';
+        const board: EngineShape = { id: 'b', name: 'B', sheet: 'Sheet1', cell: { kind: 'board', text: '', pick: { t: 'list', items: [num('1'), num('1')] } } };
+        const state: EngineShape = { id: 'g', name: 'G', sheet: 'Sheet1', cell: { kind: 'state', text: 'return {n=5}' }, extras: [['next', next]] };
+        const { extras } = new SheetEngine(lua).update([board, state]);
+        expect(extras.get('g')!.get('next')!.value).toMatchObject({ t: 'record', entries: [[{ t: 'str', v: 'n' }, { t: 'num', n: '6' }]] });
+    });
+});
+
+describe('shared code in a Lua workbook', () => {
+    it('lets every formula use its definitions, which read no shape, and says why it cannot be read', () => {
+        expect(lua.setLibrary!('PIECES = {K = "K!"}\nfunction twice(n) return n * 2 end\nfunction peek() return price end')).toBeNull();
+        expect(shown('twice(price) .. PIECES.K', { price: num('4') })).toBe('8K!');
+        // A definition finds no shape: `price` inside it is the library's own (nil).
+        expect(shown('peek()', { price: num('4') })).toBe('nil');
+        // A formula changing a shared table changes it for itself alone.
+        expect(shown('(function() PIECES.K = "x" return PIECES.K end)()')).toBe('x');
+        expect(shown('PIECES.K')).toBe('K!');
+        expect(lua.setLibrary!('function (')).toMatch(/^Shared code line 1: /u);
+        expect(lua.setLibrary!('')).toBeNull();
+        expect(shown('twice')).toBe('nil');
     });
 });
 

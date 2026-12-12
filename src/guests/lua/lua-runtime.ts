@@ -116,9 +116,30 @@ function layout_eq_check(code)
   return problem
 end
 
+-- The workbook's shared code: definitions every formula may use. It runs
+-- afresh for each formula, in an environment of its own that holds no
+-- shape, so a definition cannot read a shape and no formula changes
+-- what another finds; what it defines is copied into the formula's.
+local library = nil
+
+function layout_eq_set_library(code)
+  if code:match("^%s*$") then library = nil return "" end
+  local chunk, problem = load(code, "=shared", "t", {})
+  if not chunk then library = nil return problem end
+  library = code
+  return ""
+end
+
 function layout_eq_run(code, values_source)
   local values = load("return " .. values_source, "=values", "t", {})()
   local env = environment()
+  local shared = nil
+  if library then
+    local own = environment()
+    local chunk, problem = load(library, "=shared", "t", own)
+    if not chunk then return "!Shared code: " .. problem end
+    shared = { chunk = chunk, env = own }
+  end
   for name, value in pairs(values) do
     local sheet, shape = name:match("^([%a_][%w_]*)%.([%a_][%w_]*)$")
     if sheet then
@@ -132,6 +153,14 @@ function layout_eq_run(code, values_source)
   local chunk, problem = compile(code, env)
   if not chunk then return "!" .. problem end
   sethook(function() error("This formula ran too long (more than " .. LIMIT .. " steps)", 0) end, "", LIMIT)
+  if shared then
+    local ok, failure = pcall(shared.chunk)
+    if not ok then sethook() return "!Shared code: " .. tostring(failure) end
+    -- A shape's value goes before a definition of the same name.
+    for name, value in pairs(shared.env) do
+      if values[name] == nil then env[name] = value end
+    end
+  end
   local results = pack(pcall(chunk))
   sethook()
   if not results[1] then return "!" .. tostring(results[2]) end

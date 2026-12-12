@@ -252,6 +252,20 @@ describe('inputs and extra formulas', () => {
         expect(worked.extras.get('c')!.get('next')!.value).toMatchObject({ n: '7' });
     });
 
+    it('lets only a Next value read the workbook\'s own values, such as TRIGGER, working it out again when they change', () => {
+        const engine = new SheetEngine(toy);
+        const button: EngineShape = { id: 'r', name: 'reset', sheet: 'Sheet1', cell: { kind: 'button', text: 'New', presses: 2 } };
+        const state: EngineShape = { id: 's', name: 'game', sheet: 'Sheet1', cell: { kind: 'state', text: '1' }, extras: [['next', 'TRIGGER'], ['rule0', 'TRIGGER']] };
+        // The toy language knows numbers only: the workbook's TRIGGER is given as one.
+        const n = (v: string): GuestValue => ({ t: 'num', n: v, d: '1' });
+        let worked = engine.update([button, state], { TRIGGER: n('7') });
+        expect(worked.results.get('r')!.value).toMatchObject({ n: '2' });
+        expect(worked.extras.get('s')!.get('next')!.value).toEqual(n('7'));
+        expect(worked.extras.get('s')!.get('rule0')!.error).toBeDefined();
+        worked = engine.update([button, state], { TRIGGER: n('8') });
+        expect(worked.extras.get('s')!.get('next')!.value).toEqual(n('8'));
+    });
+
     it('works extra formulas out after every value, reading the shape itself and others, and again only when what they read changes', () => {
         const engine = new SheetEngine(toy);
         const price = shape('price', '5');

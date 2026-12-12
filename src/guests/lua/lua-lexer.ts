@@ -109,14 +109,45 @@ export interface LuaReference {
  * constructor (`{ x = 1 }`). A local's name is counted too, which can only
  * make a formula wait for a shape it did not need.
  */
+/**
+ * The names `tokens` declare for themselves: after `local` (and `local
+ * function`), a function's parameters, and a `for` loop's variables. Lua
+ * tells names apart by case, so `local g = G` declares `g` and reads `G`.
+ */
+export const luaDeclared = (tokens: readonly LuaToken[]): Set<string> => {
+    const declared = new Set<string>();
+    /** The names listed from `from`, a comma between each (`local function f` lists `f`). */
+    const names = (from: number): void => {
+        for (let at = from; at < tokens.length; at += 1) {
+            const token = tokens[at]!;
+            if (token.kind === 'name') declared.add(token.text);
+            else if (!(token.kind === 'keyword' && token.text === 'function') && !(token.kind === 'symbol' && token.text === ',')) return;
+        }
+    };
+    tokens.forEach((token, index) => {
+        if (token.kind !== 'keyword') return;
+        if (token.text === 'local' || token.text === 'for') names(index + 1);
+        if (token.text === 'function') {
+            const open = tokens.findIndex((each, at) => at > index && each.kind === 'symbol' && each.text === '(');
+            if (open < 0) return;
+            for (let at = open + 1; at < tokens.length && tokens[at]!.text !== ')'; at += 1) {
+                if (tokens[at]!.kind === 'name') declared.add(tokens[at]!.text);
+            }
+        }
+    });
+    return declared;
+};
+
 export const luaReferences = (tokens: readonly LuaToken[]): LuaReference[] => {
     const references: LuaReference[] = [];
+    // A name the formula declares is its own, never a shape's.
+    const declared = luaDeclared(tokens);
     /** How many braces are open: inside one, `name =` after `{`, `,` or `;` is a key. */
     let braces = 0;
     tokens.forEach((token, index) => {
         if (token.kind === 'symbol' && token.text === '{') braces += 1;
         if (token.kind === 'symbol' && token.text === '}') braces = Math.max(0, braces - 1);
-        if (token.kind !== 'name') return;
+        if (token.kind !== 'name' || declared.has(token.text)) return;
         const before = tokens[index - 1];
         // `..` is concatenation, not a field: its second point is a token of its own.
         const afterPoint = before?.kind === 'symbol' && (before.text === ':' || (before.text === '.' && tokens[index - 2]?.text !== '.'));

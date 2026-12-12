@@ -22,12 +22,13 @@ export interface EngineShape {
      * nothing.
      */
     readonly cell: {
-        readonly kind: 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 'state';
+        readonly kind: 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button';
         readonly text: string;
         readonly checked?: boolean;
         readonly choice?: GuestValue | null;
         readonly pick?: GuestValue | null;
         readonly held?: GuestValue;
+        readonly presses?: number;
     } | null;
     /**
      * Formulas the shape has besides its value, which no other shape reads
@@ -45,6 +46,8 @@ interface Plan {
     readonly problem: string | null;
     /** What it says when it fails, if a name it reads was a deleted sheet's or shape's. */
     readonly gone: string | null;
+    /** The names it reads, as written, that are the workbook's own values rather than shapes' (an extra formula's `TRIGGER`). */
+    readonly globals?: readonly string[];
 }
 
 const NIL: GuestValue = { t: 'nil' };
@@ -85,6 +88,7 @@ export class SheetEngine {
     private readonly reads = new Map<string, FormulaRead | GuestError>();
     private readonly reservedNames = new Map<string, boolean>();
     private kept = new Map<string, Kept>();
+    private globalsKey = '[]';
     /** How many formulas the guest was asked to work out, all told. */
     evaluations = 0;
     /**
@@ -112,8 +116,13 @@ export class SheetEngine {
      * the one they had before. A shape whose result is unchanged keeps the
      * very result object it had.
      */
-    update(shapes: readonly EngineShape[]): Worked {
+    update(shapes: readonly EngineShape[], globals: Readonly<Record<string, GuestValue>> = {}): Worked {
         const guest = this.cachedGuest();
+        // Values only an extra formula may read, by name (upper-cased), and whether they changed since the last time.
+        const globalValues = new Map(Object.entries(globals).map(([name, value]) => [name.toUpperCase(), value]));
+        const globalsKey = JSON.stringify([...globalValues]);
+        const globalsChanged = globalsKey !== this.globalsKey;
+        this.globalsKey = globalsKey;
         const byName = new Map(shapes.map((shape) => [shape.name.toUpperCase(), shape]));
         const sheets = new Set(shapes.map((shape) => shape.sheet.toUpperCase()));
         const byId = new Map(shapes.map((shape) => [shape.id, shape]));
@@ -187,10 +196,13 @@ export class SheetEngine {
             const mine = new Map<string, { text: string; plan: Plan; result: ShapeResult }>();
             const shown = new Map<string, ShapeResult>();
             for (const [purpose, text] of shape.extras) {
-                const extraPlan = readsOf(text, byName, sheets, guest, this.gone);
+                // Only a state's Next value reads the workbook's own values (TRIGGER).
+                const own = purpose === 'next' ? globalValues : undefined;
+                const extraPlan = readsOf(text, byName, sheets, guest, this.gone, own, false);
                 const was = before?.get(purpose);
-                const fresh = !was || was.text !== text || !samePlan(was.plan, extraPlan) || extraPlan.reads.some(([, source]) => valuesChanged.has(source));
-                let result = fresh ? workOutText(text, extraPlan, byId, results, guest) : was.result;
+                const fresh = !was || was.text !== text || !samePlan(was.plan, extraPlan) || extraPlan.reads.some(([, source]) => valuesChanged.has(source))
+                    || (globalsChanged && (extraPlan.globals?.length ?? 0) > 0);
+                let result = fresh ? workOutText(text, extraPlan, byId, results, guest, own) : was.result;
                 if (was && fresh && sameResult(was.result, result)) result = was.result;
                 if (!was || result !== was.result) changed.add(shape.id);
                 mine.set(purpose, { text, plan: extraPlan, result });
@@ -256,6 +268,7 @@ const cellKey = (shape: EngineShape): string => {
     if (cell.kind === 'checkbox') return `checkbox:${cell.checked === true}`;
     if (cell.kind === 'dropdown') return `dropdown:${JSON.stringify(cell.choice ?? null)}`;
     if (cell.kind === 'board') return `board:${JSON.stringify(cell.pick ?? null)}`;
+    if (cell.kind === 'button') return `button:${cell.presses ?? 0}`;
     if (cell.kind === 'state' && cell.held !== undefined) return `held:${JSON.stringify(cell.held)}`;
     return `${cell.kind}:${cell.text}`;
 };
@@ -263,6 +276,7 @@ const cellKey = (shape: EngineShape): string => {
 const samePlan = (a: Plan, b: Plan): boolean =>
     a.problem === b.problem &&
     a.gone === b.gone &&
+    (a.globals ?? []).join() === (b.globals ?? []).join() &&
     a.reads.length === b.reads.length &&
     a.reads.every(([name, source], index) => b.reads[index]![0] === name && b.reads[index]![1] === source);
 
@@ -294,11 +308,15 @@ const readsOf = (
     byName: ReadonlyMap<string, EngineShape>,
     sheets: ReadonlySet<string>,
     guest: GuestLanguage,
-    deleted: ReadonlyMap<string, 'sheet' | 'shape'>
+    deleted: ReadonlyMap<string, 'sheet' | 'shape'>,
+    globals: ReadonlyMap<string, GuestValue> = new Map(),
+    shown = true
 ): Plan => {
     const read = guest.read(text);
-    if (isGuestError(read)) return { reads: [], problem: `${read.error} (${AS_TEXT_HINT})`, gone: null };
+    // Only what is typed into a shape may have been meant as text.
+    if (isGuestError(read)) return { reads: [], problem: shown ? `${read.error} (${AS_TEXT_HINT})` : read.error, gone: null };
     const reads: [string, string][] = [];
+    const used: string[] = [];
     let gone: string | null = null;
     for (const name of read.names) {
         const dot = name.indexOf('.');
@@ -321,10 +339,11 @@ const readsOf = (
             continue;
         }
         const target = byName.get(name.toUpperCase());
-        // A name that is no shape's is the language's to answer for.
+        // A name that is no shape's is the workbook's own value's, if it has one by that name, else the language's to answer for.
         if (target) reads.push([name, target.id]);
+        else if (globals.has(name.toUpperCase())) used.push(name);
     }
-    return { reads, problem: null, gone };
+    return used.length > 0 ? { reads, problem: null, gone, globals: used } : { reads, problem: null, gone };
 };
 
 const workOut = (
@@ -341,6 +360,7 @@ const workOut = (
     if (cell.kind === 'checkbox') return { value: { t: 'bool', v: cell.checked === true } };
     if (cell.kind === 'dropdown') return { value: cell.choice ?? NIL };
     if (cell.kind === 'board') return { value: cell.pick ?? NIL };
+    if (cell.kind === 'button') return { value: { t: 'num', n: String(cell.presses ?? 0), d: '1' } };
     if (cell.kind === 'state' && cell.held !== undefined) return { value: cell.held };
     return workOutText(cell.text, plan, byId, results, guest);
 };
@@ -348,13 +368,15 @@ const workOut = (
 /** The value of the formula `text`, given the values `results` holds of what it reads. */
 const workOutText = (
     text: string,
-    { reads, problem, gone }: Plan,
+    { reads, problem, gone, globals: used }: Plan,
     byId: ReadonlyMap<string, EngineShape>,
     results: ReadonlyMap<string, ShapeResult>,
-    guest: GuestLanguage
+    guest: GuestLanguage,
+    globals: ReadonlyMap<string, GuestValue> = new Map()
 ): ShapeResult => {
     if (problem !== null) return { error: problem };
     const values: Record<string, GuestValue> = {};
+    for (const name of used ?? []) values[name] = globals.get(name.toUpperCase())!;
     for (const [name, source] of reads) {
         const read = results.get(source);
         if (!read || read.error !== undefined) {

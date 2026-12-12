@@ -62,6 +62,7 @@ import {
     SQUARE,
     engineShapes,
     isShown,
+    TRIGGER,
     PICTURE_EXTRA,
     NEXT_EXTRA,
     boardGrid,
@@ -89,6 +90,7 @@ import {
     setInputKind,
     type InputKind,
     savedLanguage,
+    savedLibrary,
     type NameRules,
     type Alignment,
     type Card,
@@ -186,6 +188,10 @@ export const createCardCanvas = (
     const languages: GuestCatalog = callbacks.languages ?? { names: [firstGuest.name], load: async () => firstGuest };
     /** The language the workbook's formulas are written in, and its guest once started. */
     let language = firstGuest.name;
+    /** The workbook's shared code, for a language that keeps it with the workbook (Lua). */
+    let library = '';
+    /** Gives the guest the shared code; why it cannot be read, or null. */
+    const applyLibrary = (): string | null => guest.setLibrary?.(library) ?? null;
     let guest = firstGuest;
     /** The language being started, while it is: nothing is worked out until it is. */
     let starting: string | null = null;
@@ -221,11 +227,14 @@ export const createCardCanvas = (
         isPlainText: (text, names) => isPlainText(text, names, guest)
     };
     const shapeNames = (): Set<string> => new Set(bookCards(sheets).map((card) => card.name.toUpperCase()));
+    /** The name of the input last used, which a state's Next value reads as TRIGGER; none before one is. */
+    let trigger: string | null = null;
+    const NIL_VALUE: GuestValue = { t: 'nil' };
     let generation = 0;
     // Undo and redo: the workbook's sheets as saved, after each change.
     const history = createHistory();
     // The language is part of each state, so undo takes a change of language back too.
-    const snapshot = (): string => JSON.stringify({ language, sheets: saveBook(sheets, 0).sheets });
+    const snapshot = (): string => JSON.stringify({ language, library, sheets: saveBook(sheets, 0).sheets });
     /** A change: recorded for undo, then saved with the session. */
     const onChanged = (): void => {
         history.record(snapshot());
@@ -260,7 +269,12 @@ export const createCardCanvas = (
     message.setAttribute('aria-live', 'polite');
     const fx = el('span', 'canvas-fx', 'fx');
     fx.setAttribute('aria-hidden', 'true');
-    formulaBar.append(nameBox, fx, formula);
+    // The field stands in a holder one line high, so the bar never changes
+    // height and the page under it never moves; a formula of several lines
+    // shows them over the canvas while it is written in.
+    const formulaHolder = el('div', 'canvas-formula-holder');
+    formulaHolder.append(formula);
+    formulaBar.append(nameBox, fx, formulaHolder);
     const scroller = el('div', 'canvas-scroll');
     scroller.tabIndex = 0;
     scroller.setAttribute('aria-label', 'Shapes');
@@ -288,14 +302,14 @@ export const createCardCanvas = (
 
     /**
      * Shows `text` over the desk's top for as long as it takes to read
-     * (four seconds and a little more per word, at most nine), or until the
+     * (two and a half seconds and a little more per word, at most six), or until the
      * canvas is pressed: a note never stays over the shapes it covers.
      */
     let sayTimer = 0;
     const say = (text: string): void => {
         message.textContent = text;
         window.clearTimeout(sayTimer);
-        if (text !== '') sayTimer = window.setTimeout(() => { message.textContent = ''; }, Math.min(9000, 4000 + 50 * text.length));
+        if (text !== '') sayTimer = window.setTimeout(() => { message.textContent = ''; }, Math.min(6000, 2500 + 40 * text.length));
     };
     scroller.addEventListener('pointerdown', () => {
         if (message.textContent !== '' && starting === null) say('');
@@ -329,7 +343,8 @@ export const createCardCanvas = (
         // Every sheet's cards are worked out together: a formula reads a
         // card by its name from any sheet.
         const shapes = engineShapes(sheets);
-        void runExclusive(async () => engine.update(shapes))
+        const globals = { [TRIGGER]: trigger === null ? NIL_VALUE : { t: 'str', v: trigger } as GuestValue };
+        void runExclusive(async () => engine.update(shapes, globals))
             .then(({ results, extras, changed }) => {
                 for (const id of changed) unpainted.add(id);
                 if (run !== generation) return;
@@ -361,6 +376,7 @@ export const createCardCanvas = (
             (started) => {
                 if (starting !== name) return;
                 guest = started;
+                applyLibrary();
                 engine = engineFor(started);
                 ruleTruth = null;
                 say('');
@@ -465,7 +481,7 @@ export const createCardCanvas = (
     };
 
     /** Draws a checkbox in `shown`: a box, ticked or not, as large as the shape's text. */
-    const paintCheckbox = (cell: HTMLElement, shown: HTMLElement, checked: boolean): void => {
+    const paintCheckbox = (cell: HTMLElement, shown: HTMLElement, checked: boolean, label = ''): void => {
         cell.classList.remove('is-number', 'is-over-zero');
         const box = el('span', `card-check${checked ? ' is-checked' : ''}`);
         box.setAttribute('role', 'checkbox');
@@ -480,7 +496,17 @@ export const createCardCanvas = (
             svg.append(tick);
             box.append(svg);
         }
-        shown.replaceChildren(box);
+        shown.replaceChildren(box, ...(label ? [el('span', 'card-check-label', label)] : []));
+        cell.removeAttribute('title');
+    };
+
+    /** Draws a button in `shown`: its label on a blue-edged key, pressed by a click; its value is how many times it has been. */
+    const paintButton = (cell: HTMLElement, shown: HTMLElement, label: string, presses: number): void => {
+        cell.classList.remove('is-number', 'is-over-zero');
+        const button = el('span', 'card-button', label);
+        button.setAttribute('role', 'button');
+        button.title = `Pressed ${presses} ${presses === 1 ? 'time' : 'times'}: click to press`;
+        shown.replaceChildren(button);
         cell.removeAttribute('title');
     };
 
@@ -523,6 +549,10 @@ export const createCardCanvas = (
         grid.squares.forEach((row, r) =>
             row.forEach((each, c) => {
                 const part = el('span', `card-square${(r + c) % 2 === 1 ? ' is-dark' : ''}`, each.text);
+                // A longer text is set smaller, so the whole of it can be read in its square.
+                const length = [...each.text].length;
+                if (length > 1) part.style.fontSize = `${Math.max(6, Math.round(Math.min(square * 0.72, (square * 0.9) / (length * 0.62))))}px`;
+                if (each.color) part.style.color = cssColor(each.color);
                 part.dataset.row = String(r + 1);
                 part.dataset.column = String(c + 1);
                 if (each.fill) part.style.background = cssColor(each.fill);
@@ -559,7 +589,9 @@ export const createCardCanvas = (
             cell.classList.toggle('is-board', grid !== null);
             paintLook(card, cell);
             if (card.cell?.kind === 'checkbox' && result?.error === undefined) {
-                paintCheckbox(cell, shown, card.cell.checked === true);
+                paintCheckbox(cell, shown, card.cell.checked === true, card.cell.text.trim());
+            } else if (card.cell?.kind === 'button' && result?.error === undefined) {
+                paintButton(cell, shown, card.cell.text.trim() || card.name, card.cell.presses ?? 0);
             } else if (card.cell?.kind === 'dropdown' && result?.error === undefined) {
                 paintDropdown(card, cell, shown);
             } else if (!card.cell || !result) {
@@ -1026,25 +1058,30 @@ export const createCardCanvas = (
             nameBox.disabled = true;
             if (document.activeElement !== formula) formula.value = '';
             formula.disabled = true;
+            fx.textContent = 'fx';
+            formula.placeholder = FORMULA_PLACEHOLDER;
+            delete formulaBar.dataset.kind;
             return;
         }
         nameBox.disabled = false;
         if (document.activeElement !== nameBox) nameBox.value = card.name;
         // A checkbox is set by a click alone; a dropdown's formula is the List of its options.
         const kind = inputKind(card);
-        formula.disabled = kind === 'checkbox';
+        formula.disabled = false;
         formulaBar.dataset.kind = kind;
-        fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : 'fx';
+        fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : kind === 'checkbox' || kind === 'button' ? 'Aa' : 'fx';
         const list = (...items: string[]): string => notation().list(items);
         formula.placeholder = kind === 'dropdown'
             ? `The options, as a List: ${list(notation().quote('tea'), notation().quote('coffee'))}, or a shape holding one`
+            : kind === 'checkbox' || kind === 'button'
+                ? `The ${kind}'s label, as words (it is not worked out)`
             : kind === 'board' || kind === 'checkered'
                 ? `The picture, as a List of rows: ${list(list('1', '0'), list('0', '2'))}`
                 : kind === 'state'
                     ? 'The start value; the shape menu\'s Next value says how it moves on'
                     : FORMULA_PLACEHOLDER;
         if (document.activeElement !== formula) {
-            formula.value = kind === 'checkbox' ? (card.cell?.checked ? notation().true : notation().false) : card.cell?.text ?? '';
+            formula.value = card.cell?.text ?? '';
         }
     };
 
@@ -1065,8 +1102,8 @@ export const createCardCanvas = (
     /** Puts `text` in `card`: text or a formula, decided now, once (`isPlainText`). */
     const writeCard = (card: Card, text: string): void => {
         if ((card.cell?.text ?? '') === text) return;
-        if (card.cell?.kind === 'checkbox') return;
-        if (card.cell?.kind === 'dropdown' || card.cell?.kind === 'board') {
+        // A checkbox's or a button's text is its label, words not worked out.
+        if (card.cell?.kind === 'checkbox' || card.cell?.kind === 'button' || card.cell?.kind === 'dropdown' || card.cell?.kind === 'board') {
             card.cell = { ...card.cell, text };
             unpainted.add(card.id);
             changed();
@@ -1246,6 +1283,14 @@ export const createCardCanvas = (
         showPopupMenu({ x: box.left, y: box.bottom + 2 }, card.name, entries);
     };
 
+    /** Presses a button: its value, the times it has been pressed, goes up by one. */
+    const press = (card: Card): void => {
+        const cell = card.cell;
+        if (cell?.kind !== 'button') return;
+        card.cell = { ...cell, presses: (cell.presses ?? 0) + 1 };
+        used(card, cell);
+    };
+
     /** Makes the square at `row` and `column` (counted from 1) a board's value, as a click on it does. */
     const pickSquare = (card: Card, row: number, column: number): void => {
         const cell = card.cell;
@@ -1269,8 +1314,15 @@ export const createCardCanvas = (
         });
     };
 
+    /** Whether the formula `text` reads TRIGGER (and no shape has that name), so every input used moves it. */
+    const readsTrigger = (text: string): boolean => {
+        if (shapeNames().has(TRIGGER)) return false;
+        const read = guest.read(text);
+        return !isGuestError(read) && read.names.some((name) => name.toUpperCase() === TRIGGER);
+    };
+
     /**
-     * Moves on every state whose Next formula reads `input`, which has just
+     * Moves on every state whose Next formula reads `input`, or TRIGGER, which has just
      * been used, each to what its Next formula gives now (worked out from
      * the values as they stand after the use, so states that move together
      * read each other's value from before). A Next formula in error leaves
@@ -1280,7 +1332,7 @@ export const createCardCanvas = (
         let moved = false;
         for (const card of bookCards(sheets)) {
             const cell = card.cell;
-            if (cell?.kind !== 'state' || !card.next || !formulaReads(card.next, input)) continue;
+            if (cell?.kind !== 'state' || !card.next || !(formulaReads(card.next, input) || readsTrigger(card.next))) continue;
             const result = extraValues.get(card.id)?.get(NEXT_EXTRA);
             if (!result) continue;
             if (result.error !== undefined) {
@@ -1302,6 +1354,7 @@ export const createCardCanvas = (
      */
     const used = (card: Card, before: Card['cell']): void => {
         unpainted.add(card.id);
+        trigger = card.name;
         recompute(() => {
             const verdict = card.check?.refuse && card.check.when.trim() !== '' ? checkVerdict(card, extraValues.get(card.id)) : null;
             if (verdict?.broken) {
@@ -1321,6 +1374,7 @@ export const createCardCanvas = (
     const useInput = (card: Card): boolean => {
         if (card.cell?.kind === 'checkbox') toggle(card);
         else if (card.cell?.kind === 'dropdown') openDropdown(card);
+        else if (card.cell?.kind === 'button') press(card);
         else return false;
         return true;
     };
@@ -1329,7 +1383,7 @@ export const createCardCanvas = (
         const card = selectedCard();
         if (!card || !selection) return;
         // An input is not typed into: it is used.
-        if (card.cell?.kind === 'checkbox' || card.cell?.kind === 'dropdown') {
+        if (card.cell?.kind === 'checkbox' || card.cell?.kind === 'dropdown' || card.cell?.kind === 'button') {
             if (initial === undefined || initial === ' ') useInput(card);
             return;
         }
@@ -1466,7 +1520,11 @@ export const createCardCanvas = (
         if (event.key === 'Enter' || event.key === 'F2') {
             event.preventDefault();
             startEdit();
-        } else if (event.key === 'Delete' || event.key === 'Backspace') {
+        } else if (event.key === 'Delete') {
+            // Delete deletes the shape, as the shape menu says; Backspace empties it, as a spreadsheet's cell.
+            event.preventDefault();
+            deleteCard();
+        } else if (event.key === 'Backspace') {
             event.preventDefault();
             clearSelected();
         } else if (event.key === 'Escape') {
@@ -1537,7 +1595,9 @@ export const createCardCanvas = (
             openNewShapeMenu({ x, y });
             return;
         }
-        if (!picked.has(hit.card.id) && selection?.cardId !== hit.card.id) pick([hit.card]);
+        // A shape not chosen is selected, as a click selects it, so the name
+        // box and the formula bar show it too.
+        if (!picked.has(hit.card.id) && selection?.cardId !== hit.card.id) select({ cardId: hit.card.id });
         openShapeMenu({ x, y });
     };
     // The platform's own menu never opens over the canvas or the desk; a
@@ -1625,8 +1685,9 @@ export const createCardCanvas = (
         scroller.focus({ preventScroll: true });
         const card = hit.card;
         if (right) {
-            // A right-click on a card not yet chosen chooses it alone.
-            if (!picked.has(card.id) && selection?.cardId !== card.id) pick([card]);
+            // A right-click on a card not yet chosen selects it alone, as a
+            // click does, so the name box and the formula bar show it.
+            if (!picked.has(card.id) && selection?.cardId !== card.id) select({ cardId: card.id });
             follow(event, () => {}, (_travelled, last) => openPressMenu(last.clientX, last.clientY));
             return;
         }
@@ -1658,7 +1719,7 @@ export const createCardCanvas = (
         // A click on a checkbox's box ticks it, and on a dropdown's arrow
         // opens it; a press there that moves on moves the shape as anywhere.
         const square = (event.target as HTMLElement).closest<HTMLElement>('.card-square');
-        const control = (event.target as HTMLElement).closest('.card-check, .card-drop') !== null || square !== null;
+        const control = (event.target as HTMLElement).closest('.card-check, .card-drop, .card-button') !== null || square !== null;
         if (selection?.cardId !== card.id) select({ cardId: card.id });
         // A card is taken anywhere, as a shape is in a drawing program: a
         // press selects it, and moving on from it moves it.
@@ -1784,7 +1845,7 @@ export const createCardCanvas = (
 
     surface.addEventListener('dblclick', (event) => {
         // A double-click on an input's own control has used it twice already.
-        if ((event.target as HTMLElement).closest('.card-check, .card-drop, .card-square')) return;
+        if ((event.target as HTMLElement).closest('.card-check, .card-drop, .card-button, .card-square')) return;
         if (cellUnder(event.clientX, event.clientY)) startEdit();
     });
 
@@ -2175,7 +2236,7 @@ export const createCardCanvas = (
      * (of several lines if need be), which inputs move it on, what it would
      * move on to now, and Start over, back to its start formula's value.
      */
-    const nextPanel = (card: Card): SideMenu => () => {
+    const nextPanel = (card: Card): SideMenu => (closeMenu) => {
         const panel = el('div', 'canvas-choices is-rules');
         panel.setAttribute('role', 'dialog');
         panel.setAttribute('aria-label', 'Next value');
@@ -2183,18 +2244,23 @@ export const createCardCanvas = (
         const paintStatus = (): void => {
             const result = extraValues.get(card.id)?.get(NEXT_EXTRA);
             status.className = 'canvas-rule-status';
-            const inputs = bookCards(sheets).filter((each) =>
-                (each.cell?.kind === 'checkbox' || each.cell?.kind === 'dropdown' || each.cell?.kind === 'board') && card.next && formulaReads(card.next, each));
+            const isInput = (each: Card): boolean =>
+                each.cell?.kind === 'checkbox' || each.cell?.kind === 'dropdown' || each.cell?.kind === 'board' || each.cell?.kind === 'button';
+            const anyInput = card.next ? readsTrigger(card.next) : false;
+            const inputs = bookCards(sheets).filter((each) => isInput(each) && (anyInput || (card.next && formulaReads(card.next, each))));
             if (!card.next || card.next.trim() === '') status.textContent = 'No Next value: it stays at its start';
             else if (result?.error !== undefined) {
                 status.textContent = `The formula has an error: ${result.error}`;
                 status.classList.add('is-error');
             } else if (inputs.length === 0) {
-                status.textContent = 'It reads no checkbox, dropdown or board, so nothing moves it on';
+                status.textContent = `It reads no checkbox, dropdown, button or board, nor ${TRIGGER}, so nothing moves it on`;
                 status.classList.add('is-error');
             } else {
                 const next = result ? showValue(result.value, undefined, { notation: notation() }) : '…';
-                status.textContent = `Moves on when ${inputs.map((each) => each.name).join(', ')} ${inputs.length === 1 ? 'is' : 'are'} used; next: ${next}`;
+                const after = trigger === null ? '' : ` after ${trigger}`;
+                status.textContent = anyInput
+                    ? `Moves on when any input is used, ${TRIGGER} naming it; next${after}: ${next}`
+                    : `Moves on when ${inputs.map((each) => each.name).join(', ')} ${inputs.length === 1 ? 'is' : 'are'} used; next${after}: ${next}`;
                 status.classList.add('is-on');
             }
         };
@@ -2234,9 +2300,20 @@ export const createCardCanvas = (
             changed();
             recompute(paintStatus);
         });
+        const large = el('button', 'canvas-rule-add', 'Large editor');
+        large.type = 'button';
+        large.title = 'Edit the Next value with numbered lines, the line an error names marked';
+        large.addEventListener('click', () => {
+            closeMenu();
+            openCodeEditor(`${card.name}: Next value`, card.next ?? '', (text) => {
+                if (text !== (card.next ?? '')) setNext(text);
+            }, () => extraValues.get(card.id)?.get(NEXT_EXTRA)?.error ?? null);
+        });
+        const buttons = el('div', 'canvas-rule-buttons');
+        buttons.append(large, restart);
         const fields = el('div', 'canvas-check-fields');
-        fields.append(input, status, restart);
-        panel.append(el('p', 'canvas-rules-note', `Each time a checkbox, dropdown or board this formula reads is used, ${card.name} becomes what it gives; it reads ${card.name} as it was. Ctrl+Enter puts it in`), fields);
+        fields.append(input, status, buttons);
+        panel.append(el('p', 'canvas-rules-note', `Each time a checkbox, dropdown, button or board this formula reads is used, ${card.name} becomes what it gives; it reads ${card.name} as it was, and ${TRIGGER} as the name of the input used (reading ${TRIGGER}, any input moves it). Ctrl+Enter puts it in`), fields);
         paintStatus();
         return panel;
     };
@@ -2250,6 +2327,7 @@ export const createCardCanvas = (
         for (const card of cards) unpainted.add(card.id);
         if (kind === 'dropdown') say('Write the options in the formula bar, as a List or the name of a shape holding one');
         if (kind === 'board' || kind === 'checkered') say('Write the picture in the formula bar, a List of rows: 1 to 9 or a colour name fill a square, 0 leaves it empty, other values are written in it. A click on a square makes it the value, [row column]');
+        if (kind === 'button' || kind === 'checkbox') say(`Write the ${kind}'s label in the formula bar`);
         if (kind === 'state') say('Write the start value in the formula bar, and how it moves on under Next value in the shape menu');
         draw();
         changed();
@@ -2378,8 +2456,13 @@ export const createCardCanvas = (
     const applyState = (state: string | null): void => {
         if (state === null) return;
         editor?.blur();
-        const { language: written, sheets: target } = JSON.parse(state) as { language: string; sheets: unknown[] };
+        const { language: written, library: shared = '', sheets: target } = JSON.parse(state) as { language: string; library?: string; sheets: unknown[] };
         const put = (): void => {
+            if (shared !== library) {
+                library = shared;
+                applyLibrary();
+                engine.reset();
+            }
             const before = saveBook(sheets, 0).sheets.map((each) => JSON.stringify(each));
             const changedAt = target.findIndex((each, index) => JSON.stringify(each) !== before[index]);
             ({ sheets } = readSavedBook({ grid: SQUARE, sheets: target, active: 0 }, makeId, rules));
@@ -2575,6 +2658,130 @@ export const createCardCanvas = (
      * turned: the page narrows to an edge and opens again on the other side.
      */
     let flipped = false;
+    /**
+     * A large editor over the page for code of many lines: numbered lines,
+     * the line an error names (`Line 3: …`) marked, Ctrl+Enter or Apply
+     * putting it in and showing what is wrong now (`problem`), Close or
+     * Escape closing it.
+     */
+    function openCodeEditor(title: string, text: string, apply: (text: string) => void, problem: () => string | null): void {
+        const shade = el('div', 'code-editor-shade');
+        const box = el('div', 'code-editor');
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-label', title);
+        const heading = el('div', 'code-editor-title', title);
+        const body = el('div', 'code-editor-body');
+        const gutter = el('div', 'code-editor-gutter');
+        gutter.setAttribute('aria-hidden', 'true');
+        const field = el('textarea', 'code-editor-field');
+        field.spellcheck = false;
+        field.autocomplete = 'off';
+        field.value = text;
+        field.setAttribute('aria-label', title);
+        const status = el('p', 'code-editor-status');
+        const paint = (): void => {
+            const lines = field.value.split('\n').length;
+            const wrong = problem();
+            const at = wrong ? Number(/(?:^|: )Line ([0-9]+):/u.exec(wrong)?.[1] ?? 0) : 0;
+            gutter.replaceChildren(...Array.from({ length: lines }, (_, index) => el('span', index + 1 === at ? 'is-error' : '', String(index + 1))));
+            gutter.scrollTop = field.scrollTop;
+            status.classList.toggle('is-error', wrong !== null);
+            status.textContent = wrong ?? 'Ctrl+Enter applies; Escape closes';
+        };
+        const put = (): void => {
+            apply(field.value);
+            recompute(paint);
+        };
+        const close = (): void => {
+            shade.remove();
+            scroller.focus({ preventScroll: true });
+        };
+        field.addEventListener('input', paint);
+        field.addEventListener('scroll', () => { gutter.scrollTop = field.scrollTop; });
+        field.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault();
+                put();
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                close();
+            } else if (event.key === 'Tab' && !event.shiftKey) {
+                event.preventDefault();
+                field.setRangeText('  ', field.selectionStart, field.selectionEnd, 'end');
+                paint();
+            }
+            event.stopPropagation();
+        });
+        const applyButton = el('button', 'btn', 'Apply');
+        applyButton.type = 'button';
+        applyButton.addEventListener('click', put);
+        const closeButton = el('button', 'btn', 'Close');
+        closeButton.type = 'button';
+        closeButton.addEventListener('click', () => {
+            if (field.value !== text) put();
+            close();
+        });
+        const actions = el('div', 'code-editor-actions');
+        actions.append(status, applyButton, closeButton);
+        body.append(gutter, field);
+        box.append(heading, body, actions);
+        shade.append(box);
+        shade.addEventListener('pointerdown', (event) => {
+            if (event.target === shade) closeButton.click();
+        });
+        // Inside the page, where its keys (Escape) are the Sheet's to take.
+        root.append(shade);
+        paint();
+        field.focus();
+    }
+
+    /** The shared code's field on a sheet's back, with whether it can be read. */
+    function sharedCode(): HTMLElement {
+        const box = el('div', 'sheet-back-shared');
+        const label = el('label', 'sheet-back-label', 'Shared code');
+        const field = el('textarea', 'sheet-back-code');
+        field.id = 'sheet-back-shared-code';
+        label.htmlFor = field.id;
+        field.spellcheck = false;
+        field.autocomplete = 'off';
+        field.rows = 8;
+        field.value = library;
+        field.placeholder = `PIECES = {K = '♔', Q = '♕'}\nfunction twice(n) return n * 2 end`;
+        const status = el('p', 'sheet-back-note');
+        const paint = (problem: string | null): void => {
+            status.classList.toggle('is-error', problem !== null);
+            status.textContent = problem ?? `Every ${guest.name} formula may use what this defines; it reads no shape. Ctrl+Enter or leaving the field puts it in`;
+        };
+        paint(library.trim() === '' ? null : guest.setLibrary?.(library) ?? null);
+        const commit = (): void => {
+            if (field.value === library) return;
+            library = field.value;
+            paint(applyLibrary());
+            onChanged();
+            recomputeAll();
+        };
+        field.addEventListener('change', commit);
+        field.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault();
+                commit();
+            }
+            event.stopPropagation();
+        });
+        const large = el('button', 'btn sheet-back-btn', 'Large editor');
+        large.type = 'button';
+        large.addEventListener('click', () => {
+            openCodeEditor('Shared code', library, (text) => {
+                field.value = text;
+                commit();
+            }, () => (library.trim() === '' ? null : guest.setLibrary?.(library) ?? null));
+        });
+        const head = el('div', 'sheet-back-row');
+        head.append(label, large);
+        box.append(head, field, status);
+        return box;
+    }
+
     function flip(back: boolean): void {
         if (flipped === back) return;
         editor?.blur();
@@ -2672,6 +2879,7 @@ export const createCardCanvas = (
                     onChanged();
                     recompute(announceLanguage);
                 });
+                if (starting !== null) draw();
             }));
         }
         const credit = guest.credit ? el('p', 'sheet-back-credit') : null;
@@ -2682,6 +2890,9 @@ export const createCardCanvas = (
             licenses.rel = 'noopener';
             credit.append(`${guest.credit.text} · `, licenses);
         }
+        // Shared code, for a language that keeps it with the workbook:
+        // definitions every formula may use, which read no shape.
+        const shared = guest.setLibrary ? sharedCode() : null;
         const actions = el('div', 'sheet-back-row');
         const print = el('button', 'btn sheet-back-btn', 'Print…');
         print.type = 'button';
@@ -2691,9 +2902,14 @@ export const createCardCanvas = (
         // top-right, apart from the rest and from each other.
         const over = el('button', 'btn sheet-back-btn sheet-back-over', 'Turn back over');
         over.type = 'button';
+        // While a language starts, the back waits for it: the button says so and is pressed after.
+        if (starting !== null) {
+            over.disabled = true;
+            over.textContent = `Starting ${starting}…`;
+        }
         over.addEventListener('click', () => flip(false));
         const panel = el('div', 'sheet-back-panel');
-        panel.append(where, name, standing, written, ...(credit ? [credit] : []), actions);
+        panel.append(where, name, standing, written, ...(shared ? [shared] : []), ...(credit ? [credit] : []), actions);
         back.append(panel, over);
         if (sheets.length > 1) back.append(holdToDelete());
         return back;
@@ -2793,9 +3009,11 @@ export const createCardCanvas = (
 
     return {
         refresh: () => recomputeAll(),
-        save: () => saveBook(sheets, active, language),
+        save: () => saveBook(sheets, active, language, library),
         restore: (saved) => {
+            library = savedLibrary(saved);
             useLanguage(savedLanguage(saved) ?? languages.names[0] ?? guest.name, () => {
+                applyLibrary();
                 ({ sheets, active } = readSavedBook(saved, makeId, rules));
                 ruleTruth = null;
                 flipped = false;
