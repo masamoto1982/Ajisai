@@ -35,7 +35,6 @@ import {
     resizeCard,
     saveBook,
     renameSheet,
-    sheetNames,
     cardRect,
     saveCards,
     setCardText,
@@ -62,7 +61,8 @@ import {
     SHOW_EXTRA,
     CHECK_EXTRA,
     risingSounds,
-    type Card
+    type Card,
+    type Sheet
 } from './card-model';
 import type { GuestValue } from './guest-language';
 import { AJISAI_NOTATION, showValue } from './value-display';
@@ -74,12 +74,15 @@ import { AJISAI_NOTATION, showValue } from './value-display';
  */
 const WORDS = new Set(['MUL', 'ADD']);
 const rules: NameRules = {
-    rename: (text, from, to) => text.split(' ').map((word) => word.split('.')
-        .map((part) => (part.toUpperCase() === from.toUpperCase() ? to : part)).join('.')).join(' '),
+    references: (text) => text.split(/\s+/u).filter((word) => word !== '' && !/^[0-9]/u.test(word) && !WORDS.has(word.toUpperCase())),
+    rename: (text, replacements) => text.split(' ').map((word) => replacements.get(word.toUpperCase()) ?? word).join(' '),
     reserved: (name) => WORDS.has(name.toUpperCase()),
     isPlainText: (text, names) => text.trim().split(/\s+/u)
         .every((word) => !/^[0-9]/u.test(word) && !WORDS.has(word.toUpperCase()) && !names.has(word.toUpperCase()))
 };
+
+/** The cards as the one sheet of a workbook. */
+const oneSheet = (...cards: Card[]): Sheet[] => [{ id: 'sheet', name: 'Sheet1', orientation: 'landscape', cards }];
 
 let ids = 0;
 const makeId = (): string => `c${(ids += 1)}`;
@@ -144,13 +147,13 @@ describe('naming cards', () => {
         const first = blank();
         const second = blank([first]);
         setCardText(second, `${first.name} 1 ADD`);
-        expect(renameCard([first, second], first, 'prices', rules)).toBe(true);
+        expect(renameCard(oneSheet(first, second), first, 'prices', rules)).toBe(true);
         expect(second.cell?.text).toBe('prices 1 ADD');
-        expect(renameCard([first, second], second, 'PRICES', rules)).toBe(false);
-        expect(renameCard([first, second], second, 'mul', rules)).toBe(false);
+        expect(renameCard(oneSheet(first, second), second, 'PRICES', rules)).toBe(false);
+        expect(renameCard(oneSheet(first, second), second, 'mul', rules)).toBe(false);
         // Text is not a formula: it is left as typed.
         setCardText(second, 'prices list', 'text');
-        expect(renameCard([first, second], first, 'cost', rules)).toBe(true);
+        expect(renameCard(oneSheet(first, second), first, 'cost', rules)).toBe(true);
         expect(second.cell?.text).toBe('prices list');
     });
 });
@@ -299,7 +302,8 @@ describe('saving cards', () => {
         expect(read.sheets[0]!.cards.map((c) => [c.name, c.cell?.text])).toEqual([
             ['unit_price', '120'],
             ['__', 'unit_price 3 MUL'],
-            ['other', 'My data.unit_price']
+            // Not a reference: a sheet's name never held a space, so `My data.` never named this sheet.
+            ['other', 'My data.unit-price']
         ]);
     });
 
@@ -322,22 +326,25 @@ describe('saving cards', () => {
 });
 
 describe('sheets', () => {
-    it('names sheets apart and keeps card names unique across the workbook', () => {
+    it('names sheets apart, and each sheet\'s cards apart from one another (K-01)', () => {
         const first = newSheet([], makeId, true);
         const second = newSheet([first], makeId, true);
         expect([first.name, second.name]).toEqual(['Sheet1', 'Sheet2']);
-        expect(bookCards([first, second]).map((card) => card.name)).toEqual(['shape1', 'shape2']);
-        // A card added to one sheet is named apart from every sheet's cards,
-        // and placed among its own sheet's only.
-        const third = newCard(second.cards, makeId(), bookCards([first, second]));
-        expect(third.name).toBe('shape3');
+        // A name is its sheet's own: each sheet may have its shape1.
+        expect(bookCards([first, second]).map((card) => card.name)).toEqual(['shape1', 'shape1']);
+        // A card added to one sheet is named apart from that sheet's cards.
+        const third = newCard(second.cards, makeId());
+        expect(third.name).toBe('shape2');
+        expect(nameProblem([first, second], second.cards[0]!, 'shape1', rules, 'Test')).toBeNull();
+        second.cards.push(third);
+        expect(nameProblem([first, second], third, 'SHAPE1', rules, 'Test')).toMatch(/another shape on Sheet2 has it as shape1/u);
         // A sheet's name is shaped as a shape's is, and shares its names.
         for (const name of ['Sheet1', 'Sales', 'Q1_2026']) expect(isSheetName(name)).toBe(true);
         for (const name of ['', ' a', 'Q1 2026', 'x'.repeat(41), 'a\nb', 'a.b', '売上', '1st']) expect(isSheetName(name)).toBe(false);
         expect(sheetNameFree([first, second], first, 'sheet2')).toBe(false);
         expect(sheetNameFree([first, second], first, 'Sheet1')).toBe(true);
         expect(sheetNameFree([first, second], first, 'SHAPE2')).toBe(false);
-        expect(newCard(second.cards, makeId(), bookCards([first, second]), ['shape3']).name).toBe('shape4');
+        expect(newCard(second.cards, makeId(), second.cards, ['shape3']).name).toBe('shape4');
     });
 
     it('reads a shape through its sheet, and renames both kinds of reference', () => {
@@ -348,14 +355,15 @@ describe('sheets', () => {
         const total = second.cards[0]!;
         setCardText(total, 'Sheet1.shape1 shape1');
         // A shape may not take a sheet's name; renamed, it is renamed through its sheet too.
-        expect(renameCard(bookCards([first, second]), price, 'sheet2', rules, sheetNames([first, second]))).toBe(false);
-        expect(renameCard(bookCards([first, second]), price, 'price', rules, sheetNames([first, second]))).toBe(true);
-        expect(total.cell?.text).toBe('Sheet1.price price');
+        expect(renameCard([first, second], price, 'sheet2', rules)).toBe(false);
+        expect(renameCard([first, second], price, 'price', rules)).toBe(true);
+        // A name is its sheet's own: the bare shape1 on Sheet2 is Sheet2's shape1, left as it is.
+        expect(total.cell?.text).toBe('Sheet1.price shape1');
         // A sheet may not take a shape's name or the language's; renamed, its references follow.
         expect(renameSheet([first, second], first, 'PRICE', rules)).toBe(false);
         expect(renameSheet([first, second], first, 'Mul', rules)).toBe(false);
         expect(renameSheet([first, second], first, 'Data', rules)).toBe(true);
-        expect(total.cell?.text).toBe('Data.price price');
+        expect(total.cell?.text).toBe('Data.price shape1');
     });
 
     it('saves a workbook and reads it back, and reads old saves as one sheet', () => {
@@ -371,8 +379,8 @@ describe('sheets', () => {
         const old = readSavedBook([{ name: 'calc', rows: 2, columns: 2, cell: null }], makeId);
         expect(old.sheets.map((sheet) => [sheet.name, sheet.cards.map((card) => card.name)])).toEqual([['Sheet1', ['calc']]]);
         // A duplicate sheet name, or one a shape has, becomes a free one, and
-        // a name saved with spaces keeps what it can; a card name another
-        // sheet already has is dropped.
+        // a name saved with spaces keeps what it can; a card name its own
+        // sheet already has is dropped, one another sheet has is kept.
         const messy = readSavedBook({
             sheets: [
                 { name: 'A', cards: [{ name: 'x' }] },
@@ -384,7 +392,7 @@ describe('sheets', () => {
             active: 7
         }, makeId);
         expect(messy.sheets.map((sheet) => [sheet.name, sheet.cards.map((card) => card.name)]))
-            .toEqual([['A', ['x']], ['Sheet1', ['y']], ['B', ['z']], ['My_data', []], ['Sheet2', []]]);
+            .toEqual([['A', ['x']], ['Sheet1', ['y']], ['B', ['X', 'z']], ['My_data', []], ['Sheet2', []]]);
         expect(messy.active).toBe(4);
         for (const value of [null, {}, 'x', { sheets: [] }]) {
             const fresh = readSavedBook(value, makeId);
@@ -493,7 +501,10 @@ describe('saying why a name is refused', () => {
         expect(problem('価格')).toBe("'価格' cannot be a name: '価' is not a letter A–Z, a digit or _");
         expect(problem('1st')).toBe("'1st' cannot be a name: a name cannot start with a digit");
         expect(problem('mul')).toBe("'mul' cannot be a name: Toy already uses it");
-        expect(problem('SHAPE1')).toBe("'SHAPE1' cannot be a name: a shape on Sheet1 has it as shape1 (names ignore case); a name is the workbook's, not one sheet's");
+        // Sheet1's shape1 is Sheet1's: this shape on Sheet2 may take it too (K-01), but not a name its own sheet has.
+        expect(problem('SHAPE1')).toBeNull();
+        second.cards.push({ ...newCard(second.cards, makeId()), name: 'price' });
+        expect(problem('PRICE')).toBe("'PRICE' cannot be a name: another shape on Sheet2 has it as price (names ignore case)");
         expect(problem('Sheet2')).toBe("'Sheet2' cannot be a name: the sheet Sheet2 has it");
         expect(problem(card.name)).toBeNull();
     });
@@ -623,7 +634,7 @@ describe('inputs: checkboxes and dropdowns', () => {
             .toEqual({ kind: 'dropdown', text: 'x', choice: null });
         expect(readSavedValue({ t: 'list', items: [{ t: 'bool', v: 'yes' }] })).toBeNull();
         // A dropdown's options are renamed as a formula's are, and worked out as its extra formula.
-        renameCard([tick, pick], tick, 'finished', rules);
+        renameCard(oneSheet(tick, pick), tick, 'finished', rules);
         const pickShape = engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [tick, pick] }])[1]!;
         expect(pickShape.extras).toEqual([['options', "[ 'S' 'M' ] price"]]);
     });
@@ -660,7 +671,7 @@ describe('conditional style', () => {
         expect(saveCards(read)).toEqual(saved);
         expect(readSavedCards([{ name: 'a', rules: [{ when: 'x', fill: 'pink', textColor: 'red-4' }, { when: 'y', fill: 'red-1', textColor: 'red-4' }, 3] }], makeId)[0]!.rules)
             .toEqual([{ when: 'y', fill: 'red-1', textColor: 'red-4' }]);
-        renameCard([price, stock], price, 'cost', rules);
+        renameCard(oneSheet(price, stock), price, 'cost', rules);
         expect(price.rules[0]!.when).toBe('cost 1000 GT');
         // A rule with no formula yet is not worked out.
         expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [price, stock] }])[0]!.extras).toEqual([['rule0', 'cost 1000 GT']]);
@@ -690,7 +701,7 @@ describe('validation', () => {
         const saved = saveCards([card]);
         expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
         expect(readSavedCards([{ name: 'a', check: { when: 'x', refuse: 'yes' } }], makeId)[0]!.check).toEqual({ when: 'x', message: '', refuse: false });
-        renameCard([card], card, 'count', rules);
+        renameCard(oneSheet(card), card, 'count', rules);
         expect(card.check.when).toBe('count 0 GT');
         expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[CHECK_EXTRA, 'count 0 GT']]);
     });
@@ -718,7 +729,7 @@ describe('show when', () => {
         expect(readSavedCards([{ name: 'a', showWhen: '  ' }], makeId)[0]!.showWhen).toBeUndefined();
         const done = blank();
         done.name = 'done';
-        renameCard([card, done], done, 'finished', rules);
+        renameCard(oneSheet(card, done), done, 'finished', rules);
         expect(card.showWhen).toBe('finished');
         expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[SHOW_EXTRA, 'finished']]);
     });
@@ -809,7 +820,7 @@ describe('states', () => {
         card.cell = { ...card.cell, held: { t: 'num', n: '3', d: '1' } };
         const saved = saveCards([card]);
         expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
-        renameCard([card], card, 'tally', rules);
+        renameCard(oneSheet(card), card, 'tally', rules);
         expect(card.next).toBe('tally 1 ADD');
         expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[NEXT_EXTRA, 'tally 1 ADD']]);
         setInputKind([card], 'value', () => undefined, () => '');

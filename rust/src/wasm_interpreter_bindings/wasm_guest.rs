@@ -47,10 +47,14 @@ impl AjisaiInterpreter {
         })
     }
 
-    /// `text` with the name `from` written `to` (`interpreter::guest`).
+    /// `text` with each reference `replacements` (JSON: a reference as
+    /// read, to what to write instead) names rewritten (`interpreter::guest`).
     #[wasm_bindgen]
-    pub fn guest_rename(&self, text: &str, from: &str, to: &str) -> String {
-        rename_in_formula(text, from, to)
+    pub fn guest_rename(&self, text: &str, replacements: &str) -> String {
+        match serde_json::from_str::<HashMap<String, String>>(replacements) {
+            Ok(replacements) => rename_in_formula(text, &replacements),
+            Err(_) => text.to_string(),
+        }
     }
 
     /// Whether no shape may take `name`: a Word has it, or it is not one

@@ -61,11 +61,14 @@ export interface GuestLanguage {
      */
     evaluate(text: string, values: Readonly<Record<string, GuestValue>>): GuestValue | GuestError;
     /**
-     * `text` with the name `from` written `to` (and, in `Sheet1.from`, that
-     * part), quoted text left alone; `sheets` are the workbook's sheet
-     * names, for a language in which `a.b` may also read a field.
+     * `text` with each reference `replacements` names written as it says:
+     * a key is a reference as `read` reports it (`price`, `Sheet1.price`),
+     * upper-cased, and its value the whole reference to write instead
+     * (`cost`, `Sheet1.cost`); quoted text left alone. Layout Eq decides
+     * which references a rename reaches (a shape's name is its sheet's
+     * own), the language only finds them.
      */
-    rename(text: string, from: string, to: string, sheets?: readonly string[]): string;
+    rename(text: string, replacements: ReadonlyMap<string, string>): string;
     /** Whether `name` already means something in the language, so no shape may take it. */
     reserved(name: string): boolean;
     /** How the language writes a List, a Record, NIL and the truth values; Ajisai's when not given. */
