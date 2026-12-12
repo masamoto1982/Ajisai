@@ -38,6 +38,9 @@ const EXAMPLE_NAMES = new Set([
   // cell addresses in the Sheet's formulas (spec/gui-semantics.md, Sheet),
   // and the key that edits a cell
   'B2', 'B3', 'F2',
+  // the name a Layout Eq state's Next value reads for the input used
+  // (spec/gui-semantics.md, Sheet): Layout Eq's own, not a Word
+  'TRIGGER',
   // placeholder names, introduced by the Vector clause to show that `[ FOO ]`
   // holds the text FOO whether or not FOO is a defined Word
   'FOO', 'BAR',

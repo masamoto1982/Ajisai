@@ -762,6 +762,34 @@ describe('boards', () => {
     });
 });
 
+describe('board squares with a fill and a text', () => {
+    it('reads a Record as a square\'s fill, text and text colour', () => {
+        const key = (v: string): GuestValue => ({ t: 'str', v });
+        const record = (...entries: [string, GuestValue][]): GuestValue => ({ t: 'record', entries: entries.map(([k, v]) => [key(k), v] as const) });
+        const show = (value: GuestValue): string => showValue(value, undefined, { notation: AJISAI_NOTATION });
+        const grid = boardGrid({ t: 'list', items: [record(['text', key('♙')], ['fill', key('yellow')]), record(['fill', { t: 'num', n: '2', d: '1' }], ['color', key('white')]), record(['size', key('x')])] }, show);
+        expect(grid?.squares[0]).toEqual([
+            { fill: 'orange-2', text: '♙' },
+            { fill: BOARD_COLOURS[1], text: '', color: 'white' },
+            { fill: null, text: show(record(['size', key('x')])) }
+        ]);
+    });
+});
+
+describe('buttons', () => {
+    it('makes a shape a button labelled with its text, counting presses, saved', () => {
+        const card = blank();
+        card.name = 'reset';
+        card.cell = { kind: 'text', text: 'New game' };
+        setInputKind([card], 'button', () => undefined, () => '');
+        expect(card.cell).toEqual({ kind: 'button', text: 'New game', presses: 0 });
+        card.cell = { ...card.cell, presses: 3 };
+        const saved = saveCards([card]);
+        expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        expect(readSavedCards([{ name: 'b', cell: { kind: 'button', text: 'Go', presses: -1 } }], makeId)[0]!.cell).toEqual({ kind: 'button', text: 'Go', presses: 0 });
+    });
+});
+
 describe('states', () => {
     it('makes a shape a state from its formula, with a Next formula saved, renamed and handed to the engine', () => {
         const card = blank();

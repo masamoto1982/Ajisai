@@ -72,6 +72,13 @@ export interface GuestLanguage {
     readonly notation?: Notation;
     /** The notice owed to the language's makers, shown where the language is chosen, and where to read their licenses. */
     readonly credit?: { readonly text: string; readonly href: string };
+    /**
+     * Sets the workbook's shared code, definitions every formula may use
+     * and which read no shape, for a language that keeps its library with
+     * the workbook (Lua; Ajisai's library is the session's dictionary).
+     * Why it cannot be read, or null.
+     */
+    setLibrary?(code: string): string | null;
 }
 
 /** How a language writes what is not a number or text: a shape writes a value in the notation of the language its formulas are in. */

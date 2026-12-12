@@ -22,7 +22,7 @@ import type { EngineShape } from './sheet-engine';
  * value is TRUE or FALSE, or a dropdown, whose value is the element of a
  * List (its options, a formula) last chosen.
  */
-export type CellKind = 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 'state';
+export type CellKind = 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button';
 
 /**
  * What a shape is to the person using it: a value typed in; an input set
@@ -31,11 +31,14 @@ export type CellKind = 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 
  * is the square last clicked); or a state, a value that is kept and moves
  * on to its next value each time an input its Next formula reads is used.
  */
-export type InputKind = 'value' | 'checkbox' | 'dropdown' | 'board' | 'checkered' | 'state';
-export const INPUT_KINDS: readonly InputKind[] = ['value', 'checkbox', 'dropdown', 'board', 'checkered', 'state'];
+export type InputKind = 'value' | 'checkbox' | 'dropdown' | 'button' | 'board' | 'checkered' | 'state';
+export const INPUT_KINDS: readonly InputKind[] = ['value', 'checkbox', 'dropdown', 'button', 'board', 'checkered', 'state'];
 export const INPUT_KIND_NAMES: Readonly<Record<InputKind, string>> = {
-    value: 'Value', checkbox: 'Checkbox', dropdown: 'Dropdown', board: 'Board', checkered: 'Checkered board', state: 'State'
+    value: 'Value', checkbox: 'Checkbox', dropdown: 'Dropdown', button: 'Button', board: 'Board', checkered: 'Checkered board', state: 'State'
 };
+
+/** The name a state's Next value reads to learn which input moved it. */
+export const TRIGGER = 'TRIGGER';
 
 /** What the model asks of the language formulas are written in. */
 export interface NameRules {
@@ -49,7 +52,7 @@ export interface NameRules {
 
 export interface CardCell {
     readonly kind: CellKind;
-    /** The formula or the text; a dropdown's, the formula of its options; a checkbox's, nothing. */
+    /** The formula or the text; a dropdown's, the formula of its options; a checkbox's or a button's, its label. */
     readonly text: string;
     /** A checkbox's: whether it is ticked. */
     readonly checked?: boolean;
@@ -61,6 +64,8 @@ export interface CardCell {
     readonly checkered?: boolean;
     /** A state's: the value it has moved on to, as a plain value; none while it is its start formula's value. */
     readonly held?: GuestValue;
+    /** A button's: how many times it has been pressed. */
+    readonly presses?: number;
 }
 
 /** A card: one cell, named, placed and shaped on the canvas. */
@@ -535,7 +540,7 @@ export const setCardText = (card: Card, text: string, kind: CellKind = 'formula'
 export const inputKind = (card: Card): InputKind => {
     const kind = card.cell?.kind;
     if (kind === 'board') return card.cell?.checkered ? 'checkered' : 'board';
-    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' ? kind : 'value';
+    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' ? kind : 'value';
 };
 
 /** Whether `card` holds a formula it is worked out from, or draws with: a formula, a board's picture, a state's start. */
@@ -598,6 +603,7 @@ export const setInputKind = (
         const known = value !== undefined && value.t !== 'nil' ? plainValue(value) : null;
         const text = formula ?? (card.cell?.kind === 'text' ? write({ t: 'str', v: card.cell.text.trim() }) : known ? write(known) : '');
         if (kind === 'checkbox') card.cell = { kind, text: '', checked: known?.t === 'bool' && known.v };
+        else if (kind === 'button') card.cell = { kind, text: card.cell?.kind === 'text' ? card.cell.text.trim() : card.name, presses: 0 };
         else if (kind === 'dropdown') card.cell = { kind, text: '', choice: known };
         else if (kind === 'board' || kind === 'checkered') card.cell = { kind: 'board', text, pick: null, checkered: kind === 'checkered' };
         else if (kind === 'state') card.cell = { kind, text };
@@ -956,7 +962,7 @@ const textOf = (cell: unknown): string | undefined => {
 /** A saved cell's kind, when it was saved with one of today's. */
 const kindOf = (cell: unknown): CellKind | undefined => {
     const kind = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).kind : undefined;
-    return kind === 'formula' || kind === 'text' || kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'state' ? kind : undefined;
+    return kind === 'formula' || kind === 'text' || kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'state' || kind === 'button' ? kind : undefined;
 };
 
 /** A saved value read back as untrusted: the value if it is well formed, else null. */
@@ -1007,7 +1013,11 @@ export const readSavedValue = (value: unknown, depth = 0): GuestValue | null => 
 const readSavedCell = (cell: unknown): CardCell | null => {
     const kind = kindOf(cell);
     const text = textOf(cell);
-    if (kind === 'checkbox') return { kind, text: '', checked: (cell as Record<string, unknown>).checked === true };
+    if (kind === 'checkbox') return { kind, text: text ?? '', checked: (cell as Record<string, unknown>).checked === true };
+    if (kind === 'button') {
+        const presses = (cell as Record<string, unknown>).presses;
+        return { kind, text: text ?? '', presses: typeof presses === 'number' && Number.isSafeInteger(presses) && presses >= 0 ? presses : 0 };
+    }
     if (kind === 'dropdown') return { kind, text: text ?? '', choice: readSavedValue((cell as Record<string, unknown>).choice) };
     if (kind === 'board') {
         const saved = cell as Record<string, unknown>;
@@ -1259,16 +1269,25 @@ export interface SavedBook {
     readonly grid: number;
     /** The language its formulas are written in, by its name; without one, the first a workbook may have. */
     readonly language?: string;
+    /** Its shared code, definitions every formula may use, for a language that keeps one with the workbook (Lua). */
+    readonly library?: string;
     readonly sheets: readonly { readonly name: string; readonly orientation: Orientation; readonly cards: readonly SavedCard[] }[];
     readonly active: number;
 }
 
-export const saveBook = (sheets: readonly Sheet[], active: number, language?: string): SavedBook => ({
+export const saveBook = (sheets: readonly Sheet[], active: number, language?: string, library = ''): SavedBook => ({
     grid: SQUARE,
     ...(language === undefined ? {} : { language }),
+    ...(library.trim() === '' ? {} : { library }),
     sheets: sheets.map((sheet) => ({ name: sheet.name, orientation: sheet.orientation, cards: saveCards(sheet.cards) })),
     active
 });
+
+/** A saved workbook's shared code, or none. */
+export const savedLibrary = (value: unknown): string => {
+    const library = value !== null && typeof value === 'object' ? (value as Record<string, unknown>).library : undefined;
+    return typeof library === 'string' ? library : '';
+};
 
 /** The language a saved workbook's formulas are written in, if it names one. */
 export const savedLanguage = (value: unknown): string | null => {
@@ -1384,13 +1403,25 @@ export const BOARD_COLOURS: readonly CardColor[] = [
 ];
 /** A String naming a colour fills its square: a palette name, or a hue alone (its mid density). */
 const BOARD_NAMED: Readonly<Record<string, CardColor>> = {
-    blue: 'blue-3', green: 'green-3', red: 'red-3', orange: 'orange-3', grey: 'grey-3', gray: 'grey-3', black: 'black', white: 'white'
+    blue: 'blue-3', green: 'green-3', red: 'red-3', orange: 'orange-3', grey: 'grey-3', gray: 'grey-3', black: 'black', white: 'white',
+    // A highlight, as a marker pen's: the attention hue at its light density.
+    yellow: 'orange-2'
 };
 
-/** One square of a board: its fill, if any, and its text. */
+/** The colour `value` names on a board: 1 to 9, or a colour's name; none for anything else. */
+export const boardColour = (value: GuestValue | undefined): CardColor | null => {
+    if (!value) return null;
+    if (value.t === 'num' && value.d === '1' && /^[1-9]$/u.test(value.n)) return BOARD_COLOURS[Number(value.n) - 1]!;
+    if (value.t !== 'str') return null;
+    const name = value.v.trim().toLowerCase();
+    return name in PALETTE ? name : BOARD_NAMED[name] ?? null;
+};
+
+/** One square of a board: its fill, if any, its text, and the text's colour if it is given one. */
 export interface BoardSquare {
     readonly fill: CardColor | null;
     readonly text: string;
+    readonly color?: CardColor;
 }
 
 export interface BoardGrid {
@@ -1410,14 +1441,28 @@ export const boardSquare = (value: GuestValue, show: (value: GuestValue) => stri
         case 'bool':
             return value.v ? { fill: 'grey-4', text: '' } : EMPTY_SQUARE;
         case 'str': {
-            const name = value.v.trim().toLowerCase();
-            const fill = name in PALETTE ? name : BOARD_NAMED[name];
+            const fill = boardColour(value);
             return fill ? { fill, text: '' } : { fill: null, text: value.v };
         }
-        case 'num':
+        case 'num': {
             if (value.d === '1' && value.n === '0') return EMPTY_SQUARE;
-            if (value.d === '1' && /^[1-9]$/u.test(value.n)) return { fill: BOARD_COLOURS[Number(value.n) - 1]!, text: '' };
-            return { fill: null, text: show(value) };
+            const fill = boardColour(value);
+            return fill ? { fill, text: '' } : { fill: null, text: show(value) };
+        }
+        case 'record': {
+            // A Record (a Lua table with names) gives a square both: its
+            // `fill`, its `text`, and the text's `color`.
+            const field = (key: string): GuestValue | undefined =>
+                value.entries.find(([name]) => name.t === 'str' && name.v.toLowerCase() === key)?.[1];
+            const text = field('text');
+            const color = boardColour(field('color'));
+            if (!text && !field('fill') && !field('color')) return { fill: null, text: show(value) };
+            return {
+                fill: boardColour(field('fill')),
+                text: !text || text.t === 'nil' ? '' : text.t === 'str' ? text.v : show(text),
+                ...(color ? { color } : {})
+            };
+        }
         default:
             return { fill: null, text: show(value) };
     }
