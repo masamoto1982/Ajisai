@@ -55,6 +55,8 @@ import {
     ruleExtra,
     checkVerdict,
     isShown,
+    PICTURE_EXTRA,
+    NEXT_EXTRA,
     boardGrid,
     BOARD_COLOURS,
     SHOW_EXTRA,
@@ -740,21 +742,44 @@ describe('boards', () => {
         expect(boardGrid(list(), show)).toBeNull();
     });
 
-    it('makes a shape a board keeping its formula, saves it, and makes a checkbox a board from its value', () => {
+    it('makes a shape a board whose picture is its formula, and back, keeping the formula', () => {
         const card = blank();
         card.cell = { kind: 'formula', text: '[ 1 2 ]' };
         expect(setInputKind([card], 'checkered', () => undefined, () => '')).toBe(true);
         expect(inputKind(card)).toBe('checkered');
-        expect(card.cell).toEqual({ kind: 'formula', text: '[ 1 2 ]' });
+        expect(card.cell).toEqual({ kind: 'board', text: '[ 1 2 ]', pick: null, checkered: true });
+        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[PICTURE_EXTRA, '[ 1 2 ]']]);
+        card.cell = { ...card.cell, pick: { t: 'list', items: [num(1), num(2)] } };
         const saved = saveCards([card]);
         expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        setInputKind([card], 'board', () => undefined, () => '');
+        expect(card.cell).toMatchObject({ kind: 'board', checkered: false, pick: { t: 'list' } });
         setInputKind([card], 'value', () => undefined, () => '');
-        expect(card.board).toBeUndefined();
         expect(card.cell).toEqual({ kind: 'formula', text: '[ 1 2 ]' });
         card.cell = { kind: 'checkbox', text: '', checked: true };
         setInputKind([card], 'board', () => ({ t: 'bool', v: true }), () => 'TRUE');
-        expect(card.cell).toEqual({ kind: 'formula', text: 'TRUE' });
-        expect(inputKind(card)).toBe('board');
+        expect(card.cell).toEqual({ kind: 'board', text: 'TRUE', pick: null, checkered: false });
+    });
+});
+
+describe('states', () => {
+    it('makes a shape a state from its formula, with a Next formula saved, renamed and handed to the engine', () => {
+        const card = blank();
+        card.name = 'count';
+        card.cell = { kind: 'formula', text: '0' };
+        setInputKind([card], 'state', () => undefined, () => '');
+        expect(inputKind(card)).toBe('state');
+        expect(card.cell).toEqual({ kind: 'state', text: '0' });
+        card.next = 'count 1 ADD';
+        card.cell = { ...card.cell, held: { t: 'num', n: '3', d: '1' } };
+        const saved = saveCards([card]);
+        expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        renameCard([card], card, 'tally', rules);
+        expect(card.next).toBe('tally 1 ADD');
+        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[NEXT_EXTRA, 'tally 1 ADD']]);
+        setInputKind([card], 'value', () => undefined, () => '');
+        expect(card.next).toBeUndefined();
+        expect(card.cell).toEqual({ kind: 'formula', text: '0' });
     });
 });
 

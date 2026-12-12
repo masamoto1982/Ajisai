@@ -22,22 +22,20 @@ import type { EngineShape } from './sheet-engine';
  * value is TRUE or FALSE, or a dropdown, whose value is the element of a
  * List (its options, a formula) last chosen.
  */
-export type CellKind = 'formula' | 'text' | 'checkbox' | 'dropdown';
+export type CellKind = 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 'state';
 
 /**
- * What a shape is to the person using it: a value typed in, an input set
- * by a click, or a board, a value drawn as a grid of squares.
+ * What a shape is to the person using it: a value typed in; an input set
+ * by a click (a checkbox, a dropdown, or a board, whose picture is a
+ * formula drawn as a grid of squares, plain or checkered, and whose value
+ * is the square last clicked); or a state, a value that is kept and moves
+ * on to its next value each time an input its Next formula reads is used.
  */
-export type InputKind = 'value' | 'checkbox' | 'dropdown' | 'board' | 'checkered';
-export const INPUT_KINDS: readonly InputKind[] = ['value', 'checkbox', 'dropdown', 'board', 'checkered'];
+export type InputKind = 'value' | 'checkbox' | 'dropdown' | 'board' | 'checkered' | 'state';
+export const INPUT_KINDS: readonly InputKind[] = ['value', 'checkbox', 'dropdown', 'board', 'checkered', 'state'];
 export const INPUT_KIND_NAMES: Readonly<Record<InputKind, string>> = {
-    value: 'Value', checkbox: 'Checkbox', dropdown: 'Dropdown', board: 'Board', checkered: 'Checkered board'
+    value: 'Value', checkbox: 'Checkbox', dropdown: 'Dropdown', board: 'Board', checkered: 'Checkered board', state: 'State'
 };
-
-/** How a board shape draws its value: as squares, every other one shaded when checkered. */
-export interface BoardLook {
-    readonly checkered: boolean;
-}
 
 /** What the model asks of the language formulas are written in. */
 export interface NameRules {
@@ -57,6 +55,12 @@ export interface CardCell {
     readonly checked?: boolean;
     /** A dropdown's: the option last chosen, as a plain value (no guest's own form), or none yet. */
     readonly choice?: GuestValue | null;
+    /** A board's: the square last clicked, `[row column]` counted from 1, or none yet. */
+    readonly pick?: GuestValue | null;
+    /** A board's: whether every other square is shaded, as a chessboard's. */
+    readonly checkered?: boolean;
+    /** A state's: the value it has moved on to, as a plain value; none while it is its start formula's value. */
+    readonly held?: GuestValue;
 }
 
 /** A card: one cell, named, placed and shaped on the canvas. */
@@ -87,9 +91,14 @@ export interface Card {
     check?: ValueCheck;
     /** A formula that must give TRUE for the shape to be shown; always shown without one. */
     showWhen?: string;
-    /** Drawn as a board: its value, a List of rows, as a grid of squares. */
-    board?: BoardLook;
+    /** A state's Next formula: its next value, worked out each time an input the formula reads is used. */
+    next?: string;
 }
+
+/** What a board's picture formula is worked out for, among a shape's extra formulas. */
+export const PICTURE_EXTRA = 'picture';
+/** What a state's Next formula is worked out for. */
+export const NEXT_EXTRA = 'next';
 
 /** What the engine is told of a shape's Show when formula. */
 export const SHOW_EXTRA = 'show';
@@ -523,12 +532,15 @@ export const setCardText = (card: Card, text: string, kind: CellKind = 'formula'
 };
 
 /** What `card` is to the person using it. */
-export const inputKind = (card: Card): InputKind =>
-    card.cell?.kind === 'checkbox' || card.cell?.kind === 'dropdown'
-        ? card.cell.kind
-        : card.board
-            ? card.board.checkered ? 'checkered' : 'board'
-            : 'value';
+export const inputKind = (card: Card): InputKind => {
+    const kind = card.cell?.kind;
+    if (kind === 'board') return card.cell?.checkered ? 'checkered' : 'board';
+    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' ? kind : 'value';
+};
+
+/** Whether `card` holds a formula it is worked out from, or draws with: a formula, a board's picture, a state's start. */
+export const hasFormula = (card: Card): boolean =>
+    card.cell?.kind === 'formula' || card.cell?.kind === 'board' || card.cell?.kind === 'state';
 
 /**
  * `value` as a value a shape keeps with it: its data and how its language
@@ -574,17 +586,22 @@ export const setInputKind = (
     for (const card of cards) {
         if (inputKind(card) === kind) continue;
         changed = true;
-        const board = kind === 'board' || kind === 'checkered';
-        if (board) card.board = { checkered: kind === 'checkered' };
-        else delete card.board;
-        const kept = card.cell?.kind !== 'checkbox' && card.cell?.kind !== 'dropdown';
-        // A value made a board, or a board made a value, keeps its formula.
-        if (kept && (board || kind === 'value')) continue;
+        if (card.cell?.kind === 'board' && (kind === 'board' || kind === 'checkered')) {
+            card.cell = { ...card.cell, checkered: kind === 'checkered' };
+            continue;
+        }
+        if (kind !== 'state') delete card.next;
+        // A formula is kept as the formula of what the shape becomes: a
+        // board's picture, a state's start, or a value's own.
+        const formula = hasFormula(card) ? card.cell!.text : null;
         const value = valueOf(card);
         const known = value !== undefined && value.t !== 'nil' ? plainValue(value) : null;
+        const text = formula ?? (card.cell?.kind === 'text' ? write({ t: 'str', v: card.cell.text.trim() }) : known ? write(known) : '');
         if (kind === 'checkbox') card.cell = { kind, text: '', checked: known?.t === 'bool' && known.v };
         else if (kind === 'dropdown') card.cell = { kind, text: '', choice: known };
-        else card.cell = known ? { kind: 'formula', text: write(known) } : null;
+        else if (kind === 'board' || kind === 'checkered') card.cell = { kind: 'board', text, pick: null, checkered: kind === 'checkered' };
+        else if (kind === 'state') card.cell = { kind, text };
+        else card.cell = text.trim() !== '' ? { kind: 'formula', text } : null;
     }
     return changed;
 };
@@ -681,9 +698,11 @@ const renameInFormulas = (cards: readonly Card[], from: string, to: string, rule
             const when = rules.rename(card.check.when, from, to, sheets);
             if (when !== card.check.when) card.check = { ...card.check, when };
         }
-        if (card.cell?.kind !== 'formula' && card.cell?.kind !== 'dropdown') continue;
-        const text = rules.rename(card.cell.text, from, to, sheets);
-        if (text !== card.cell.text) card.cell = { ...card.cell, text };
+        if (card.next) card.next = rules.rename(card.next, from, to, sheets);
+        const cell = card.cell;
+        if (!cell || (!hasFormula(card) && cell.kind !== 'dropdown')) continue;
+        const text = rules.rename(cell.text, from, to, sheets);
+        if (text !== cell.text) card.cell = { ...cell, text };
     }
 };
 
@@ -906,7 +925,7 @@ export interface SavedCard {
     readonly rules?: readonly StyleRule[];
     readonly check?: ValueCheck;
     readonly showWhen?: string;
-    readonly board?: BoardLook;
+    readonly next?: string;
 }
 
 export const saveCards = (cards: readonly Card[]): SavedCard[] =>
@@ -923,7 +942,7 @@ export const saveCards = (cards: readonly Card[]): SavedCard[] =>
         ...(card.rules && card.rules.length > 0 ? { rules: card.rules } : {}),
         ...(card.check ? { check: card.check } : {}),
         ...(card.showWhen ? { showWhen: card.showWhen } : {}),
-        ...(card.board ? { board: card.board } : {})
+        ...(card.next ? { next: card.next } : {})
     }));
 
 const finite = (value: unknown, fallback: number): number =>
@@ -937,7 +956,7 @@ const textOf = (cell: unknown): string | undefined => {
 /** A saved cell's kind, when it was saved with one of today's. */
 const kindOf = (cell: unknown): CellKind | undefined => {
     const kind = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).kind : undefined;
-    return kind === 'formula' || kind === 'text' || kind === 'checkbox' || kind === 'dropdown' ? kind : undefined;
+    return kind === 'formula' || kind === 'text' || kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'state' ? kind : undefined;
 };
 
 /** A saved value read back as untrusted: the value if it is well formed, else null. */
@@ -990,6 +1009,14 @@ const readSavedCell = (cell: unknown): CardCell | null => {
     const text = textOf(cell);
     if (kind === 'checkbox') return { kind, text: '', checked: (cell as Record<string, unknown>).checked === true };
     if (kind === 'dropdown') return { kind, text: text ?? '', choice: readSavedValue((cell as Record<string, unknown>).choice) };
+    if (kind === 'board') {
+        const saved = cell as Record<string, unknown>;
+        return { kind, text: text ?? '', pick: readSavedValue(saved.pick), checkered: saved.checkered === true };
+    }
+    if (kind === 'state') {
+        const held = readSavedValue((cell as Record<string, unknown>).held);
+        return { kind, text: text ?? '', ...(held ? { held } : {}) };
+    }
     return text !== undefined && text.trim() !== '' ? { kind: kind ?? 'formula', text } : null;
 };
 
@@ -1041,7 +1068,7 @@ export const readSavedCards = (
         const check = readCheck(saved.check);
         if (check) card.check = check;
         if (typeof saved.showWhen === 'string' && saved.showWhen.trim() !== '') card.showWhen = saved.showWhen;
-        if (typeof saved.board === 'object' && saved.board !== null) card.board = { checkered: (saved.board as { checkered?: unknown }).checkered === true };
+        if (card.cell?.kind === 'state' && typeof saved.next === 'string' && saved.next.trim() !== '') card.next = saved.next;
         if (card.cell && kind === undefined) undecided.push(card);
         resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         regrid(card, pitch);
@@ -1325,6 +1352,8 @@ export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
         // A dropdown's options, and its rules, are formulas of its own, which no shape reads.
         const extras: [string, string][] = [];
         if (card.cell?.kind === 'dropdown' && card.cell.text.trim() !== '') extras.push(['options', card.cell.text]);
+        if (card.cell?.kind === 'board' && card.cell.text.trim() !== '') extras.push([PICTURE_EXTRA, card.cell.text]);
+        if (card.cell?.kind === 'state' && card.next && card.next.trim() !== '') extras.push([NEXT_EXTRA, card.next]);
         (card.rules ?? []).forEach((rule, index) => {
             if (rule.when.trim() !== '') extras.push([ruleExtra(index), rule.when]);
         });

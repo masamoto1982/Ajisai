@@ -2693,6 +2693,12 @@ body:not([data-page="sheet"]) .app-tagline {
     max-height: none;
 }
 
+.canvas-rule-when.is-lines {
+    min-height: 5.5em;
+    resize: vertical;
+    white-space: pre;
+}
+
 .card-board {
     display: grid;
     width: 100%;
