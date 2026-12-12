@@ -259,6 +259,8 @@ export const createCardCanvas = (
     // A formula may run over several lines (Shift+Enter starts the next).
     const formula = el('textarea', 'canvas-formula');
     formula.rows = 1;
+    // A long formula stays on its one line, scrolling sideways, never wrapping onto a second (K-08); only Shift+Enter starts one.
+    formula.wrap = 'off';
     formula.spellcheck = false;
     formula.autocomplete = 'off';
     const FORMULA_PLACEHOLDER = 'Select a shape, then type a value or a formula';
@@ -525,8 +527,20 @@ export const createCardCanvas = (
         }
         const arrow = el('span', 'card-drop');
         arrow.setAttribute('aria-hidden', 'true');
-        shown.replaceChildren(value, arrow);
+        // Read out as a combobox, its choice as its value and its options as its description (K-09).
+        const box = el('span', 'card-drop-box');
+        box.setAttribute('role', 'combobox');
+        box.setAttribute('aria-label', card.name);
+        box.setAttribute('aria-haspopup', 'menu');
+        box.setAttribute('aria-expanded', 'false');
+        box.setAttribute('aria-readonly', 'true');
+        box.append(value, arrow);
+        shown.replaceChildren(box);
         const offered = dropdownOptions(extraValues.get(card.id)?.get('options'));
+        const show = (option: GuestValue): string => showValue(option, undefined, { notation: notation() });
+        box.setAttribute('aria-description', 'options' in offered
+            ? (offered.options.length === 0 ? 'No options' : `Options: ${offered.options.map(show).join(', ')}`)
+            : offered.problem);
         if (choice && 'options' in offered && !offered.options.some((option) => sameValue(option, choice))) {
             cell.classList.add('is-off-list');
             cell.title = 'This choice is not among the options';
@@ -1073,7 +1087,10 @@ export const createCardCanvas = (
         const list = (...items: string[]): string => notation().list(items);
         formula.placeholder = kind === 'dropdown'
             ? `The options, as a List: ${list(notation().quote('tea'), notation().quote('coffee'))}, or a shape holding one`
-            : kind === 'checkbox' || kind === 'button'
+            : kind === 'button'
+                // A button with no label of its own shows its name, here a faint example, never text typed after (K-06).
+                ? card.name
+            : kind === 'checkbox'
                 ? `The ${kind}'s label, as words (it is not worked out)`
             : kind === 'board' || kind === 'checkered'
                 ? `The picture, as a List of rows: ${list(list('1', '0'), list('0', '2'))}`
@@ -1280,7 +1297,7 @@ export const createCardCanvas = (
             }
         }));
         if (entries.length === 0) entries.push({ label: 'The List of options is empty', disabled: true });
-        showPopupMenu({ x: box.left, y: box.bottom + 2 }, card.name, entries);
+        showPopupMenu({ x: box.left, y: box.bottom + 2 }, card.name, entries, scroller);
     };
 
     /** Presses a button: its value, the times it has been pressed, goes up by one. */
@@ -1716,10 +1733,12 @@ export const createCardCanvas = (
             });
             return;
         }
-        // A click on a checkbox's box ticks it, and on a dropdown's arrow
-        // opens it; a press there that moves on moves the shape as anywhere.
+        // A click on a checkbox's box ticks it, and anywhere on a dropdown
+        // opens it, chosen or not; a press there that moves on moves the
+        // shape as anywhere.
         const square = (event.target as HTMLElement).closest<HTMLElement>('.card-square');
-        const control = (event.target as HTMLElement).closest('.card-check, .card-drop, .card-button') !== null || square !== null;
+        const control = (event.target as HTMLElement).closest('.card-check, .card-button') !== null || square !== null ||
+            card.cell?.kind === 'dropdown';
         if (selection?.cardId !== card.id) select({ cardId: card.id });
         // A card is taken anywhere, as a shape is in a drawing program: a
         // press selects it, and moving on from it moves it.
@@ -1845,7 +1864,7 @@ export const createCardCanvas = (
 
     surface.addEventListener('dblclick', (event) => {
         // A double-click on an input's own control has used it twice already.
-        if ((event.target as HTMLElement).closest('.card-check, .card-drop, .card-button, .card-square')) return;
+        if ((event.target as HTMLElement).closest('.card-check, .card-drop, .card-button, .card-square') || cellUnder(event.clientX, event.clientY)?.card.cell?.kind === 'dropdown') return;
         if (cellUnder(event.clientX, event.clientY)) startEdit();
     });
 
@@ -2408,7 +2427,7 @@ export const createCardCanvas = (
             { label: count === 1 ? 'Duplicate shape' : `Duplicate ${count} shapes`, shortcut: 'Ctrl+D', run: duplicate },
             { label: count === 1 ? 'Delete shape' : `Delete ${count} shapes`, shortcut: 'Del', run: deleteCard }
         );
-        showPopupMenu(at, 'Shape', entries);
+        showPopupMenu(at, 'Shape', entries, scroller);
     };
 
     /**
@@ -2440,7 +2459,7 @@ export const createCardCanvas = (
             'separator',
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
-        ]);
+        ], scroller);
     };
     const newShapeEntries = (make: (corners: number) => void): MenuEntry[] => [
         ...OUTLINE_NAMES.map(([corners, name]): MenuEntry => ({ label: `New ${name.toLowerCase()}`, run: () => make(corners) })),

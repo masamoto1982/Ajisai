@@ -26,13 +26,17 @@ const floatLiteral = (value: number): string => {
     return value.toExponential(16);
 };
 
-/** A string as a Lua literal: printable ASCII as itself, anything else by its code point. */
+/**
+ * A string as a Lua literal: printable characters as themselves (Japanese
+ * among them, as UTF-8 in the source, which Lua reads byte for byte), a
+ * control character by its code point.
+ */
 const stringLiteral = (text: string): string => {
     let out = '"';
     for (const char of text) {
         const code = char.codePointAt(0)!;
         if (char === '"' || char === '\\') out += `\\${char}`;
-        else if (code >= 0x20 && code < 0x7f) out += char;
+        else if ((code >= 0x20 && code < 0x7f) || code >= 0xa0) out += char;
         else out += `\\u{${code.toString(16)}}`;
     }
     return `${out}"`;

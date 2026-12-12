@@ -603,7 +603,8 @@ export const setInputKind = (
         const known = value !== undefined && value.t !== 'nil' ? plainValue(value) : null;
         const text = formula ?? (card.cell?.kind === 'text' ? write({ t: 'str', v: card.cell.text.trim() }) : known ? write(known) : '');
         if (kind === 'checkbox') card.cell = { kind, text: '', checked: known?.t === 'bool' && known.v };
-        else if (kind === 'button') card.cell = { kind, text: card.cell?.kind === 'text' ? card.cell.text.trim() : card.name, presses: 0 };
+        // A button's label is only what is typed: with none, it shows its name, which the formula bar shows faintly as a hint.
+        else if (kind === 'button') card.cell = { kind, text: card.cell?.kind === 'text' ? card.cell.text.trim() : '', presses: 0 };
         else if (kind === 'dropdown') card.cell = { kind, text: '', choice: known };
         else if (kind === 'board' || kind === 'checkered') card.cell = { kind: 'board', text, pick: null, checkered: kind === 'checkered' };
         else if (kind === 'state') card.cell = { kind, text };

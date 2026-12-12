@@ -100,6 +100,7 @@ describe('working a Lua formula out', () => {
             { t: 'float', v: 0.1 },
             { t: 'float', v: -Infinity },
             { t: 'str', v: 'tab\there' },
+            { t: 'str', v: '白のキング♔' },
             { t: 'list', items: [num('1'), { t: 'nil' }] }
         ] as GuestValue[]) {
             const back = value('x', { x: given });
@@ -108,6 +109,9 @@ describe('working a Lua formula out', () => {
             else expect(back).toEqual(given);
         }
         expect(luaLiteral(num('1', '3'))).toBe('3.3333333333333331e-1');
+        // Japanese is shown and written as itself, never escaped (K-04); a control character is.
+        expect(luaLiteral({ t: 'str', v: '白\n' })).toBe('"白\\u{a}"');
+        expect(shown('{ "白", x }', { x: { t: 'str', v: '黒' } })).toBe('{"白", "黒"}');
     });
 });
 

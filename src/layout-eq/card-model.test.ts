@@ -788,6 +788,13 @@ describe('buttons', () => {
         expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
         expect(readSavedCards([{ name: 'b', cell: { kind: 'button', text: 'Go', presses: -1 } }], makeId)[0]!.cell).toEqual({ kind: 'button', text: 'Go', presses: 0 });
     });
+
+    it('leaves an unlabelled button\'s label empty, so typing in its formula bar is not added to its name (K-06)', () => {
+        const card = blank();
+        card.name = 'ChessReset';
+        setInputKind([card], 'button', () => undefined, () => '');
+        expect(card.cell).toEqual({ kind: 'button', text: '', presses: 0 });
+    });
 });
 
 describe('states', () => {

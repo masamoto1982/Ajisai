@@ -1826,9 +1826,11 @@ body:not([data-page="sheet"]) .app-tagline {
     }
 
     &.is-rules {
-        grid-template-columns: 1fr;
+        /* minmax(0, …): a long value in a status line wraps, never widens the panel past the window. */
+        grid-template-columns: minmax(0, 1fr);
         gap: 8px;
         width: min(20rem, calc(100vw - 8px));
+        overflow-wrap: anywhere;
         max-height: calc(100dvh - 8px);
         overflow-y: auto;
     }
@@ -2924,11 +2926,18 @@ body:not([data-page="sheet"]) .app-tagline {
     }
 }
 
-.card-cell-value:has(.card-drop) {
+.card-cell-value:has(.card-drop),
+.card-drop-box {
     display: inline-flex;
     align-items: center;
     gap: 0.3em;
     max-width: 100%;
+    min-width: 0;
+}
+
+/* A dropdown opens from a click anywhere on it, not its arrow alone. */
+.card-cell:has(.card-drop-box) {
+    cursor: pointer;
 }
 
 .card-drop-value {
