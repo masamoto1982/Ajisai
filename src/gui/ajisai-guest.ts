@@ -11,6 +11,6 @@ export const ajisaiGuest = (interpreter: AjisaiInterpreter): GuestLanguage => ({
     name: 'Ajisai',
     read: (text) => interpreter.guest_read(text),
     evaluate: (text, values) => interpreter.guest_evaluate(text, JSON.stringify(values)) as GuestValue | { error: string },
-    rename: (text, from, to) => interpreter.guest_rename(text, from, to),
+    rename: (text, replacements) => replacements.size === 0 ? text : interpreter.guest_rename(text, JSON.stringify(Object.fromEntries(replacements))),
     reserved: (name) => interpreter.guest_reserved(name)
 });

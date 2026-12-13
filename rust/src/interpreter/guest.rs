@@ -10,7 +10,8 @@
 //!   itself define, and whether the text is plain words rather than code;
 //! - `evaluate`: the formula's one value, given the value of each name it
 //!   refers to, worked out apart from the session;
-//! - `rename`: the formula with a name rewritten, quoted text left alone;
+//! - `rename`: the formula with the references Layout Eq names rewritten,
+//!   quoted text left alone;
 //! - `reserved`: whether a name already means something in the language,
 //!   so no shape may take it.
 //!
@@ -156,34 +157,39 @@ fn as_written(text: &str, message: String) -> String {
     }
 }
 
-/// `text` with every name that is `from` (ignoring case) written `to`, and
-/// in a dotted name (`Sheet1.price`) every part that is: a sheet's name and
-/// a shape's never share one, so the part says which was renamed. Quoted
-/// text and comments are left as they are. Text that cannot be read is
-/// returned unchanged.
-pub fn rename_in_formula(text: &str, from: &str, to: &str) -> String {
+/// `text` with each reference that `replacements` names written as it
+/// says: a key is a reference as `read` reports it (`price`,
+/// `Sheet1.price`), compared ignoring case, and its value the whole
+/// reference to write instead (`cost`, `Sheet1.cost`). Layout Eq decides
+/// which references a rename reaches, as only it knows which sheet a
+/// formula stands on; the language only finds them. Quoted text and
+/// comments are left as they are. Text that cannot be read is returned
+/// unchanged.
+pub fn rename_in_formula(text: &str, replacements: &HashMap<String, String>) -> String {
     let Ok((tokens, spans)) = crate::tokenizer::tokenize_with_spans(text) else {
         return text.to_string();
     };
-    let from = crate::word_name::canonical_word_name(from).into_owned();
+    let replacements: HashMap<String, &str> = replacements
+        .iter()
+        .map(|(from, to)| {
+            (
+                crate::word_name::canonical_word_name(from).into_owned(),
+                to.as_str(),
+            )
+        })
+        .collect();
     let starts = line_starts(text);
-    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    let mut edits: Vec<(usize, usize, &str)> = Vec::new();
     for (token, span) in tokens.iter().zip(&spans) {
         let Token::Symbol(name) = token else {
             continue;
         };
         let written = name.as_str();
-        let renamed: Vec<&str> = written
-            .split('.')
-            .map(|part| {
-                if crate::word_name::canonical_word_name(part) == from {
-                    to
-                } else {
-                    part
-                }
-            })
-            .collect();
-        let renamed = renamed.join(".");
+        let Some(&renamed) =
+            replacements.get(crate::word_name::canonical_word_name(written).as_ref())
+        else {
+            continue;
+        };
         if renamed == written {
             continue;
         }
@@ -196,7 +202,7 @@ pub fn rename_in_formula(text: &str, from: &str, to: &str) -> String {
     }
     let mut out = text.to_string();
     for (start, end, renamed) in edits.into_iter().rev() {
-        out.replace_range(start..end, &renamed);
+        out.replace_range(start..end, renamed);
     }
     out
 }
