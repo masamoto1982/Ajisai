@@ -51,6 +51,7 @@ import {
     sameValue,
     setInputKind,
     acceptedKeys,
+    stateMovers,
     clockRate,
     dueTicks,
     DEFAULT_KEYS,
@@ -961,5 +962,31 @@ describe('clocks and keys', () => {
         expect(engineShapes(oneSheet(back))[0]!.seed).toBe(12345);
         back.cell = { kind: 'state', text: '0' };
         expect(engineShapes(oneSheet(back))[0]!.seed).toBe(7);
+    });
+});
+
+describe('what moves a state on', () => {
+    const shape = (name: string, cell: Card['cell']): Card => {
+        const card = blank();
+        card.name = name;
+        card.cell = cell;
+        return card;
+    };
+    const book = (): Sheet[] => [
+        { id: 's1', name: 'Sheet1', orientation: 'landscape', cards: [
+            shape('agame', { kind: 'state', text: '0' }), shape('akeys', { kind: 'keys', text: '' }), shape('clk', { kind: 'clock', text: '', ticks: 0 }), shape('n', { kind: 'formula', text: '1' })
+        ] },
+        { id: 's2', name: 'Sheet2', orientation: 'landscape', cards: [shape('tick', { kind: 'button', text: '' })] }
+    ];
+
+    it('counts clocks and keys among the inputs, as Ajisai reads them (upper-cased)', () => {
+        const sheets = book();
+        expect(stateMovers(['AGAME', 'AKEYS', 'TRIGGER', 'STEP'], sheets[0]!, sheets)).toEqual({ any: true, inputs: ['akeys'] });
+        expect(stateMovers(['AGAME', 'CLK', 'SHEET2.TICK'], sheets[0]!, sheets)).toEqual({ any: false, inputs: ['clk', 'Sheet2.tick'] });
+        // Reading no input, nor TRIGGER, nothing moves it.
+        expect(stateMovers(['AGAME', 'N', 'ADD'], sheets[0]!, sheets)).toEqual({ any: false, inputs: [] });
+        // A shape named TRIGGER is read as that shape.
+        sheets[0]!.cards.push(shape('trigger', { kind: 'formula', text: '1' }));
+        expect(stateMovers(['TRIGGER'], sheets[0]!, sheets)).toEqual({ any: false, inputs: [] });
     });
 });

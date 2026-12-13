@@ -1578,6 +1578,41 @@ export const dropdownOptions = (result: { readonly value?: GuestValue; readonly 
     return { options: result.value.items };
 };
 
+// ── What moves a state on ──────────────────────────────────────────────────
+
+/** Whether `card` is an input whose use moves on the states reading it: a person's, or a clock's tick, or a key. */
+export const movesStates = (card: Card): boolean => {
+    const kind = card.cell?.kind;
+    return kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'button' || kind === 'clock' || kind === 'keys';
+};
+
+/** Whether the names `names`, read in a formula on `reader`, refer to `card`, standing on `home`: by its name alone from its own sheet, or through its sheet from any. */
+export const namesReach = (names: readonly string[], card: Card, home: Sheet, reader: Sheet): boolean => {
+    const name = card.name.toUpperCase();
+    return names.some((each) => {
+        const dot = each.indexOf('.');
+        if (dot < 0) return reader === home && each.toUpperCase() === name;
+        return each.slice(0, dot).toUpperCase() === home.name.toUpperCase() && each.slice(dot + 1).toUpperCase() === name;
+    });
+};
+
+/** Whether the names `names`, read in a formula on `reader`, include TRIGGER, which no shape there is named. */
+export const namesTrigger = (names: readonly string[], reader: Sheet): boolean =>
+    !reader.cards.some((card) => card.name.toUpperCase() === TRIGGER) && names.some((name) => name.toUpperCase() === TRIGGER);
+
+/**
+ * What moves on a state on `reader` whose Next value reads `names`: every
+ * input on its sheet when it reads TRIGGER (`any`), and the inputs it
+ * reads, a clock and a keys shape among them, each named as the state's
+ * sheet would write it. Nothing moves it when `any` is false and `inputs` is empty.
+ */
+export const stateMovers = (names: readonly string[], reader: Sheet, sheets: readonly Sheet[]): { any: boolean; inputs: string[] } => ({
+    any: namesTrigger(names, reader),
+    inputs: sheets.flatMap((home) => home.cards
+        .filter((card) => movesStates(card) && namesReach(names, card, home, reader))
+        .map((card) => (home === reader ? card.name : `${home.name}.${card.name}`)))
+});
+
 // ── Clocks and keys ─────────────────────────────────────────────────────────
 
 /** How many times a second a clock ticks when its formula is empty. */

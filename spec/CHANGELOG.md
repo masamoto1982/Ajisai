@@ -15,6 +15,11 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.20
+
+- **compatible** LANG.CONTRACT.CHECK — Diagnostics from a Layout Eq game trial: `RECORD` refused as `duplicateKey` or `shapeMismatch` now says it takes a Vector of every key, then a Vector of every value (`[ 'held' 'pressed' ] [ [ ] [ 'ArrowLeft' ] ] RECORD`); `SELECT`'s `shapeMismatch` names the phrasebook's new `CHOOSE` (`a b t CHOOSE`: a whole value chosen by one truth, NIL for an UNKNOWN truth), which is a User Word, not a Core Word. No program's answer changes. (2026-12-13)
+- **compatible** Presentation Profile — Layout Eq, from the stage-1 game trial: a state's Next value that reads a clock, a keys shape or `TRIGGER` is no longer warned that nothing moves it on, and its panel names clocks and keys; switching the language counts every shape that shows `!` (a board's picture, a clock's rate, a keys shape's keys too), sheet by sheet, once all are worked out, and asks first when the new language would leave any shape in error (the language stays the workbook's); undoing a clock's run takes its count of ticks back too; turning to another sheet lets go of its keys shapes' keys, moving nothing. No program's answer changes. (2026-12-13)
+
 ## 1.0.0-beta.19
 
 - **compatible** Presentation Profile — Layout Eq can move states without a person's hand (games, stage 1): Kind adds Clock (its formula, ticks a second, 60 when empty; ▶/❚❚ starts and stops it; Step one tick; ticks the shapes cannot keep up with are dropped and counted) and Keys (its formula, the `KeyboardEvent.code` keys it takes; its value `{ held pressed }`; it listens while no field or value shape takes the keys). A state's Next value alone reads `RANDOM` (Lua: `math.random` too), drawn from the state's Random seed, so a game plays the same from the same seed. States a clock or keys move are apart from undo (stopping a clock is one step) and saved at their start, unless set otherwise. No program's answer changes. (2026-12-13)
