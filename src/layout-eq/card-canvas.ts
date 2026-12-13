@@ -62,6 +62,11 @@ import {
     SQUARE,
     engineShapes,
     isShown,
+    IMAGE_FITS,
+    IMAGE_FIT_NAMES,
+    imageCardSize,
+    type CardImage,
+    type ImageFit,
     TRIGGER,
     PICTURE_EXTRA,
     NEXT_EXTRA,
@@ -451,7 +456,7 @@ export const createCardCanvas = (
      */
     const paintLook = (card: Card, cell: HTMLElement): void => {
         const rule = activeRule(card, extraValues.get(card.id));
-        cell.style.background = cssColor(rule?.fill ?? card.style.fill);
+        cell.style.backgroundColor = cssColor(rule?.fill ?? card.style.fill);
         cell.style.setProperty('--card-ink', cssColor(rule?.textColor ?? card.style.textColor));
         cell.classList.toggle('is-ruled', rule !== null);
         // A value its validation finds wrong, or a validation that is wrong itself, is flagged at the shape's corner.
@@ -650,8 +655,21 @@ export const createCardCanvas = (
     /** Marks a gesture leaves on an element for a moment; an element wearing one is drawn afresh. */
     const TRANSIENT = ['is-editing', 'is-resizing', 'is-moving', 'is-blocked'];
     /** Everything a shape's element is built from but its place and its value. */
+    /** Lays a shape's background image on its cell, over its fill, as its fit says; the outline cuts it. */
+    const paintImage = (cell: HTMLElement, image: CardImage | undefined): void => {
+        if (!image) return;
+        cell.style.backgroundImage = `url("${image.src}")`;
+        cell.style.backgroundRepeat = 'no-repeat';
+        cell.style.backgroundPosition = 'center';
+        cell.style.backgroundSize = image.fit === 'stretch' ? '100% 100%' : image.fit === 'fit' ? 'contain' : 'cover';
+        cell.classList.add('has-image');
+    };
+
     const drawnKey = (card: Card): string =>
-        JSON.stringify([card.rows, card.columns, card.corners, card.align, card.style, selection?.cardId === card.id ? 2 : picked.has(card.id) ? 1 : 0]);
+        JSON.stringify([
+            card.rows, card.columns, card.corners, card.align, card.style, selection?.cardId === card.id ? 2 : picked.has(card.id) ? 1 : 0,
+            card.image ? [card.image.fit, card.image.src.length, card.image.src.slice(-24)] : null
+        ]);
 
     const cardElement = (card: Card): HTMLElement => {
         const element = el('div', 'card');
@@ -673,7 +691,8 @@ export const createCardCanvas = (
         const cell = el('div', `card-cell font-${style.font}`);
         cell.dataset.card = card.id;
         if (outline) cell.style.clipPath = outline;
-        cell.style.background = cssColor(style.fill);
+        cell.style.backgroundColor = cssColor(style.fill);
+        paintImage(cell, card.image);
         cell.style.setProperty('--card-ink', cssColor(style.textColor));
         cell.style.fontSize = `${TEXT_SIZE_PX[style.textSize]}px`;
         // The value is set in the room its outline holds, by the card's alignment.
@@ -2394,6 +2413,26 @@ export const createCardCanvas = (
         // marked, and every count of corners one step further.
         const own = new Set(chosenCards().map((card) => card.corners));
         const mark = (corners: number, label: string): string => (own.size === 1 && own.has(corners) ? `${label} ✓` : label);
+        const fits = new Set(chosenCards().map((card) => card.image?.fit));
+        const pictured = chosenCards().some((card) => card.image);
+        entries.push({
+            label: 'Background image',
+            detail: el('span', undefined, pictured && fits.size === 1 && !fits.has(undefined) ? IMAGE_FIT_NAMES[[...fits][0]!] : ''),
+            side: [
+                { label: 'Choose image…', run: () => chooseImage((image) => setImage(() => ({ ...image, fit: imageFit(chosenCards()) }))) },
+                ...(pictured
+                    ? [
+                        'separator' as const,
+                        ...IMAGE_FITS.map((fit): MenuEntry => ({
+                            label: fits.size === 1 && fits.has(fit) ? `${IMAGE_FIT_NAMES[fit]} ✓` : IMAGE_FIT_NAMES[fit],
+                            run: () => setImage((card) => card.image && { ...card.image, fit })
+                        })),
+                        'separator' as const,
+                        { label: 'Remove image', run: () => setImage(() => undefined) }
+                    ]
+                    : [])
+            ]
+        });
         entries.push(
             {
                 label: 'Outline',
@@ -2962,6 +3001,147 @@ export const createCardCanvas = (
 
     // ── The toolbar ──────────────────────────────────────────────────────────
     /** Puts `card` on the shown sheet, selected. */
+    // ── Background images ───────────────────────────────────────────────────
+    /** The longest side, in pixels, a picture is kept at: a larger one is made smaller as it comes in, to keep the workbook light. */
+    const LONGEST_PICTURE = 1600;
+
+    /**
+     * `file`, a PNG, as a picture a shape can keep, with its size: kept as
+     * it is, byte for byte, or, larger than LONGEST_PICTURE on its longer
+     * side, made that size, still a PNG; or why it cannot be kept.
+     */
+    const readPicture = async (file: Blob): Promise<Omit<CardImage, 'fit'> | string> => {
+        if (file.type !== 'image/png') return 'Only PNG images can be used';
+        let bitmap: ImageBitmap;
+        try {
+            bitmap = await createImageBitmap(file);
+        } catch {
+            return 'That image could not be read';
+        }
+        const scale = Math.min(1, LONGEST_PICTURE / Math.max(bitmap.width, bitmap.height));
+        if (scale === 1) {
+            const { width, height } = bitmap;
+            bitmap.close();
+            const src = await new Promise<string>((resolve) => {
+                const reader = new FileReader();
+                reader.addEventListener('load', () => resolve(String(reader.result)));
+                reader.readAsDataURL(file);
+            });
+            return { src, width, height };
+        }
+        const width = Math.max(1, Math.round(bitmap.width * scale));
+        const height = Math.max(1, Math.round(bitmap.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d');
+        if (context) {
+            context.imageSmoothingEnabled = true;
+            context.imageSmoothingQuality = 'high';
+            context.drawImage(bitmap, 0, 0, width, height);
+        }
+        bitmap.close();
+        return { src: canvas.toDataURL('image/png'), width, height };
+    };
+
+    /** Asks for an image file and hands over the picture made from it. */
+    const chooseImage = (then: (image: Omit<CardImage, 'fit'>) => void): void => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/png';
+        input.addEventListener('change', () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            void readPicture(file).then((read) => {
+                if (typeof read === 'string') say(read);
+                else then(read);
+            });
+        });
+        input.click();
+    };
+
+    /** The fit the chosen shapes' images share, Stretch when they share none. */
+    const imageFit = (cards: readonly Card[]): ImageFit => {
+        const fits = new Set(cards.map((card) => card.image?.fit).filter((fit) => fit !== undefined));
+        return fits.size === 1 ? [...fits][0]! : 'stretch';
+    };
+
+    /** Gives each chosen shape the image `make` makes for it, or takes its image away; one change. */
+    const setImage = (make: (card: Card) => CardImage | undefined): void => {
+        let changedAny = false;
+        for (const card of chosenCards()) {
+            const image = make(card);
+            if (JSON.stringify(image) === JSON.stringify(card.image)) continue;
+            if (image) card.image = image;
+            else delete card.image;
+            changedAny = true;
+        }
+        if (!changedAny) return;
+        draw();
+        onChanged();
+    };
+
+    /**
+     * Makes a new rectangle holding `image`, its top-left at `point` on the
+     * canvas (or where a new shape would go), sized in the picture's
+     * proportions, unless it would lie over a shape or past the page.
+     */
+    const placeImage = (image: Omit<CardImage, 'fit'>, point: { x: number; y: number } | null): void => {
+        // Made among no shapes, so its own size, not a new shape's, decides whether it overlaps one.
+        const card = newCardAt([], makeId(), point ?? { x: SQUARE * 2, y: SQUARE * 2 }, 4, bookCards(sheets), sheetNames(sheets));
+        if (!card) return;
+        Object.assign(card, imageCardSize(image.width, image.height));
+        card.image = { ...image, fit: 'stretch' };
+        if (!rectHolds(page(), cardRect(card))) {
+            say('There is no room for the image there: it would run past the page\'s edge.');
+            return;
+        }
+        if (sheet().cards.some((other) => rectsOverlap(cardRect(card), cardRect(other)))) {
+            say('There is no room for the image there: shapes cannot overlap.');
+            return;
+        }
+        placeNew(card);
+    };
+
+    // An image file dropped on the page, or pasted, becomes a shape holding it.
+    scroller.addEventListener('dragover', (event) => {
+        if (flipped || ![...(event.dataTransfer?.items ?? [])].some((item) => item.kind === 'file')) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    });
+    scroller.addEventListener('drop', (event) => {
+        const files = [...(event.dataTransfer?.files ?? [])];
+        if (flipped || files.length === 0) return;
+        event.preventDefault();
+        const file = files.find((each) => each.type === 'image/png');
+        if (!file) {
+            say('Only PNG images can be used');
+            return;
+        }
+        const box = surface.getBoundingClientRect();
+        const point = { x: event.clientX - box.left, y: event.clientY - box.top };
+        void readPicture(file).then((read) => {
+            if (typeof read === 'string') say(read);
+            else placeImage(read, point);
+        });
+    });
+    document.addEventListener('paste', (event) => {
+        if (flipped || !root.isConnected || root.offsetParent === null) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest('input, textarea, [contenteditable="true"]')) return;
+        const file = [...(event.clipboardData?.files ?? [])].find((each) => each.type === 'image/png');
+        if (!file) return;
+        event.preventDefault();
+        // Where the page shows, a little in from its top-left.
+        const box = surface.getBoundingClientRect();
+        const seen = scroller.getBoundingClientRect();
+        const point = { x: Math.max(0, seen.left - box.left) + SQUARE * 2, y: Math.max(0, seen.top - box.top) + SQUARE * 2 };
+        void readPicture(file).then((read) => {
+            if (typeof read === 'string') say(read);
+            else placeImage(read, point);
+        });
+    });
+
     function placeNew(card: Card): void {
         say('');
         sheet().cards.push(card);
