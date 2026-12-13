@@ -120,6 +120,8 @@ export interface Card {
     undoAll?: boolean;
     /** A state's: whether the value it has moved on to is saved even when a clock or keys move it; by default only its start is. */
     keepValue?: boolean;
+    /** A picture behind its value, over its fill, cut to its outline. */
+    image?: CardImage;
 }
 
 /**
@@ -1063,6 +1065,7 @@ export interface SavedCard {
     readonly seed?: number;
     readonly undoAll?: boolean;
     readonly keepValue?: boolean;
+    readonly image?: CardImage;
 }
 
 /**
@@ -1098,7 +1101,8 @@ export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true): 
         ...(card.next ? { next: card.next } : {}),
         ...(card.seed !== undefined ? { seed: card.seed } : {}),
         ...(card.undoAll ? { undoAll: true } : {}),
-        ...(card.keepValue ? { keepValue: true } : {})
+        ...(card.keepValue ? { keepValue: true } : {}),
+        ...(card.image ? { image: card.image } : {})
     }));
 
 const finite = (value: unknown, fallback: number): number =>
@@ -1241,6 +1245,8 @@ export const readSavedCards = (
             if (saved.undoAll === true) card.undoAll = true;
             if (saved.keepValue === true) card.keepValue = true;
         }
+        const image = readImage(saved.image);
+        if (image) card.image = image;
         if (card.cell && kind === undefined) undecided.push(card);
         resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         regrid(card, pitch);
