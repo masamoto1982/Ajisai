@@ -100,7 +100,50 @@ export interface Card {
     showWhen?: string;
     /** A state's Next formula: its next value, worked out each time an input the formula reads is used. */
     next?: string;
+    /** A picture behind its value, over its fill, cut to its outline. */
+    image?: CardImage;
 }
+
+/**
+ * How a background image fills its shape: stretched to the shape's box, as
+ * a drawing program's background follows its shape out of proportion when
+ * the shape is reshaped; fitted whole inside it; or filling it, cut.
+ */
+export type ImageFit = 'stretch' | 'fit' | 'fill';
+export const IMAGE_FITS: readonly ImageFit[] = ['stretch', 'fit', 'fill'];
+export const IMAGE_FIT_NAMES: Readonly<Record<ImageFit, string>> = { stretch: 'Stretch', fit: 'Fit', fill: 'Fill' };
+
+export interface CardImage {
+    /** The picture, a PNG, as a data URL, kept with the workbook. */
+    readonly src: string;
+    readonly fit: ImageFit;
+    /** Its own width and height in pixels, as kept. */
+    readonly width: number;
+    readonly height: number;
+}
+
+/** A saved background image read back as untrusted: a picture's data URL with its fit, or none. */
+export const readImage = (value: unknown): CardImage | undefined => {
+    if (value === null || typeof value !== 'object') return undefined;
+    const saved = value as Record<string, unknown>;
+    if (typeof saved.src !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/u.test(saved.src)) return undefined;
+    const size = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(n) : 1);
+    const fit = IMAGE_FITS.includes(saved.fit as ImageFit) ? (saved.fit as ImageFit) : 'stretch';
+    return { src: saved.src, fit, width: size(saved.width), height: size(saved.height) };
+};
+
+/**
+ * The size, in squares, of a new shape for a picture `width` by `height`
+ * pixels: as wide as the picture up to `longest` pixels on its longer
+ * side, in its proportions as nearly as the grid allows.
+ */
+export const imageCardSize = (width: number, height: number, longest = 192): { rows: number; columns: number } => {
+    const scale = Math.min(1, longest / Math.max(width, height, 1));
+    return {
+        columns: Math.max(1, Math.round((width * scale) / SQUARE)),
+        rows: Math.max(1, Math.round((height * scale) / SQUARE))
+    };
+};
 
 /** What a board's picture formula is worked out for, among a shape's extra formulas. */
 export const PICTURE_EXTRA = 'picture';
@@ -987,6 +1030,7 @@ export interface SavedCard {
     readonly check?: ValueCheck;
     readonly showWhen?: string;
     readonly next?: string;
+    readonly image?: CardImage;
 }
 
 export const saveCards = (cards: readonly Card[]): SavedCard[] =>
@@ -1003,7 +1047,8 @@ export const saveCards = (cards: readonly Card[]): SavedCard[] =>
         ...(card.rules && card.rules.length > 0 ? { rules: card.rules } : {}),
         ...(card.check ? { check: card.check } : {}),
         ...(card.showWhen ? { showWhen: card.showWhen } : {}),
-        ...(card.next ? { next: card.next } : {})
+        ...(card.next ? { next: card.next } : {}),
+        ...(card.image ? { image: card.image } : {})
     }));
 
 const finite = (value: unknown, fallback: number): number =>
@@ -1134,6 +1179,8 @@ export const readSavedCards = (
         if (check) card.check = check;
         if (typeof saved.showWhen === 'string' && saved.showWhen.trim() !== '') card.showWhen = saved.showWhen;
         if (card.cell?.kind === 'state' && typeof saved.next === 'string' && saved.next.trim() !== '') card.next = saved.next;
+        const image = readImage(saved.image);
+        if (image) card.image = image;
         if (card.cell && kind === undefined) undecided.push(card);
         resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         regrid(card, pitch);
