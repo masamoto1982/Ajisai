@@ -122,6 +122,47 @@ export interface Card {
     keepValue?: boolean;
 }
 
+/**
+ * How a background image fills its shape: stretched to the shape's box, as
+ * a drawing program's background follows its shape out of proportion when
+ * the shape is reshaped; fitted whole inside it; or filling it, cut.
+ */
+export type ImageFit = 'stretch' | 'fit' | 'fill';
+export const IMAGE_FITS: readonly ImageFit[] = ['stretch', 'fit', 'fill'];
+export const IMAGE_FIT_NAMES: Readonly<Record<ImageFit, string>> = { stretch: 'Stretch', fit: 'Fit', fill: 'Fill' };
+
+export interface CardImage {
+    /** The picture, a PNG, as a data URL, kept with the workbook. */
+    readonly src: string;
+    readonly fit: ImageFit;
+    /** Its own width and height in pixels, as kept. */
+    readonly width: number;
+    readonly height: number;
+}
+
+/** A saved background image read back as untrusted: a picture's data URL with its fit, or none. */
+export const readImage = (value: unknown): CardImage | undefined => {
+    if (value === null || typeof value !== 'object') return undefined;
+    const saved = value as Record<string, unknown>;
+    if (typeof saved.src !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/u.test(saved.src)) return undefined;
+    const size = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(n) : 1);
+    const fit = IMAGE_FITS.includes(saved.fit as ImageFit) ? (saved.fit as ImageFit) : 'stretch';
+    return { src: saved.src, fit, width: size(saved.width), height: size(saved.height) };
+};
+
+/**
+ * The size, in squares, of a new shape for a picture `width` by `height`
+ * pixels: as wide as the picture up to `longest` pixels on its longer
+ * side, in its proportions as nearly as the grid allows.
+ */
+export const imageCardSize = (width: number, height: number, longest = 192): { rows: number; columns: number } => {
+    const scale = Math.min(1, longest / Math.max(width, height, 1));
+    return {
+        columns: Math.max(1, Math.round((width * scale) / SQUARE)),
+        rows: Math.max(1, Math.round((height * scale) / SQUARE))
+    };
+};
+
 /** What a board's picture formula is worked out for, among a shape's extra formulas. */
 export const PICTURE_EXTRA = 'picture';
 /** What a state's Next formula is worked out for. */

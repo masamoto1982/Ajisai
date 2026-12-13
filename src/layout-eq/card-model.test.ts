@@ -59,6 +59,8 @@ import {
     ruleExtra,
     checkVerdict,
     isShown,
+    readImage,
+    imageCardSize,
     PICTURE_EXTRA,
     NEXT_EXTRA,
     boardGrid,
@@ -810,6 +812,27 @@ describe('buttons', () => {
         card.name = 'ChessReset';
         setInputKind([card], 'button', () => undefined, () => '');
         expect(card.cell).toEqual({ kind: 'button', text: '', presses: 0 });
+    });
+});
+
+describe('background images', () => {
+    const src = 'data:image/png;base64,iVBORw0KGgo=';
+
+    it('keeps a picture\'s data URL with its fit, saved and read back, and refuses anything else', () => {
+        const card = blank();
+        card.image = { src, fit: 'fill', width: 40, height: 20 };
+        const saved = saveCards([card]);
+        expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        expect(readImage({ src, fit: 'odd', width: 0 })).toEqual({ src, fit: 'stretch', width: 1, height: 1 });
+        expect(readImage({ src: 'https://example.com/a.png', fit: 'fit' })).toBeUndefined();
+        expect(readImage({ src: 'data:image/svg+xml;base64,PHN2Zz4=', fit: 'fit' })).toBeUndefined();
+        expect(readImage({ src: 'data:image/jpeg;base64,/9j/', fit: 'fit' })).toBeUndefined();
+    });
+
+    it('sizes a new shape for a picture in its proportions, at most 192 pixels on its longer side', () => {
+        expect(imageCardSize(1600, 800)).toEqual({ columns: 24, rows: 12 });
+        expect(imageCardSize(40, 80)).toEqual({ columns: 5, rows: 10 });
+        expect(imageCardSize(2, 2)).toEqual({ columns: 1, rows: 1 });
     });
 });
 
