@@ -48,9 +48,10 @@ export class AjisaiInterpreter {
      */
     guest_read(text: string): any;
     /**
-     * `text` with the name `from` written `to` (`interpreter::guest`).
+     * `text` with each reference `replacements` (JSON: a reference as
+     * read, to what to write instead) names rewritten (`interpreter::guest`).
      */
-    guest_rename(text: string, from: string, to: string): string;
+    guest_rename(text: string, replacements: string): string;
     /**
      * Whether no shape may take `name`: a Word has it, or it is not one
      * word of Ajisai.

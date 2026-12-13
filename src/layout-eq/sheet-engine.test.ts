@@ -106,6 +106,16 @@ describe('working a workbook out', () => {
         expect(results.get('y')?.error).toBe('The shape cost was deleted; this formula reads it');
     });
 
+    it('reads a name alone on its own sheet, and another sheet\'s shape of the same name through it (K-01)', () => {
+        const results = new SheetEngine(toy).update([
+            { id: 'p1', name: 'price', sheet: 'Sheet1', cell: { kind: 'formula', text: '10' } },
+            { id: 'p2', name: 'price', sheet: 'Sheet2', cell: { kind: 'formula', text: '20' } },
+            { id: 't1', name: 'total', sheet: 'Sheet1', cell: { kind: 'formula', text: 'price 2 MUL' } },
+            { id: 't2', name: 'total', sheet: 'Sheet2', cell: { kind: 'formula', text: 'price Sheet1.price ADD' } }
+        ]).results;
+        expect([results.get('t1')?.value, results.get('t2')?.value]).toEqual([{ t: 'num', n: '20', d: '1' }, { t: 'num', n: '30', d: '1' }]);
+    });
+
     it('holds text as typed, an empty shape as NIL, and refuses a name the language uses', () => {
         expect(shown([
             shape('label', ' Unit price ', 'text'),

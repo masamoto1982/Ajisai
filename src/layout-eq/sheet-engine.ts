@@ -52,6 +52,9 @@ interface Plan {
 
 const NIL: GuestValue = { t: 'nil' };
 
+/** How the engine finds a shape: by its sheet's name and its own, ignoring case (a point is in neither). */
+const shapeKey = (sheet: string, name: string): string => `${sheet}.${name}`.toUpperCase();
+
 /** What the engine kept of a shape from the last time it worked the workbook out. */
 interface Kept {
     /** The shape's cell, as the text that decides its value: its kind and text, or nothing. */
@@ -123,7 +126,8 @@ export class SheetEngine {
         const globalsKey = JSON.stringify([...globalValues]);
         const globalsChanged = globalsKey !== this.globalsKey;
         this.globalsKey = globalsKey;
-        const byName = new Map(shapes.map((shape) => [shape.name.toUpperCase(), shape]));
+        // A shape's name is its sheet's own: each is found by its sheet's name and its own.
+        const byName = new Map(shapes.map((shape) => [shapeKey(shape.sheet, shape.name), shape]));
         const sheets = new Set(shapes.map((shape) => shape.sheet.toUpperCase()));
         const byId = new Map(shapes.map((shape) => [shape.id, shape]));
         const plans = new Map<string, Plan>();
@@ -198,7 +202,7 @@ export class SheetEngine {
             for (const [purpose, text] of shape.extras) {
                 // Only a state's Next value reads the workbook's own values (TRIGGER).
                 const own = purpose === 'next' ? globalValues : undefined;
-                const extraPlan = readsOf(text, byName, sheets, guest, this.gone, own, false);
+                const extraPlan = readsOf(text, shape.sheet, byName, sheets, guest, this.gone, own, false);
                 const was = before?.get(purpose);
                 const fresh = !was || was.text !== text || !samePlan(was.plan, extraPlan) || extraPlan.reads.some(([, source]) => valuesChanged.has(source))
                     || (globalsChanged && (extraPlan.globals?.length ?? 0) > 0);
@@ -241,7 +245,7 @@ export class SheetEngine {
                 count();
                 return guest.evaluate(text, values);
             },
-            rename: (text, from, to) => guest.rename(text, from, to),
+            rename: (text, replacements) => guest.rename(text, replacements),
             reserved: (name) => {
                 const key = name.toUpperCase();
                 let reserved = reservedNames.get(key);
@@ -299,12 +303,14 @@ const plan = (
     // A state is worked out from its start formula until it moves on.
     const formula = shape.cell?.kind === 'formula' || (shape.cell?.kind === 'state' && shape.cell.held === undefined);
     if (!formula) return { reads: [], problem: null, gone: null };
-    return readsOf(shape.cell!.text, byName, sheets, guest, deleted);
+    return readsOf(shape.cell!.text, shape.sheet, byName, sheets, guest, deleted);
 };
 
 /** What the formula `text` reads, and what keeps it from running if anything does. */
 const readsOf = (
     text: string,
+    /** The sheet the formula stands on, whose shapes it reads by their names alone. */
+    home: string,
     byName: ReadonlyMap<string, EngineShape>,
     sheets: ReadonlySet<string>,
     guest: GuestLanguage,
@@ -321,7 +327,7 @@ const readsOf = (
     for (const name of read.names) {
         const dot = name.indexOf('.');
         const head = dot > 0 ? name.slice(0, dot) : name;
-        if (gone === null && !byName.has(head.toUpperCase()) && !sheets.has(head.toUpperCase())) {
+        if (gone === null && !byName.has(shapeKey(home, head)) && !sheets.has(head.toUpperCase())) {
             const was = deleted.get(head.toUpperCase());
             if (was === 'sheet' && dot > 0) gone = `The sheet ${head} was deleted; this formula reads ${name}`;
             else if (was === 'shape' && dot < 0) gone = `The shape ${name} was deleted; this formula reads it`;
@@ -331,14 +337,14 @@ const readsOf = (
         const dot = name.indexOf('.');
         if (dot > 0 && sheets.has(name.slice(0, dot).toUpperCase())) {
             const sheet = name.slice(0, dot);
-            const target = byName.get(name.slice(dot + 1).toUpperCase());
-            if (!target || target.sheet.toUpperCase() !== sheet.toUpperCase()) {
+            const target = byName.get(shapeKey(sheet, name.slice(dot + 1)));
+            if (!target) {
                 return { reads: [], problem: `${sheet} has no shape named '${name.slice(dot + 1)}'`, gone: null };
             }
             reads.push([name, target.id]);
             continue;
         }
-        const target = byName.get(name.toUpperCase());
+        const target = byName.get(shapeKey(home, name));
         // A name that is no shape's is the workbook's own value's, if it has one by that name, else the language's to answer for.
         if (target) reads.push([name, target.id]);
         else if (globals.has(name.toUpperCase())) used.push(name);

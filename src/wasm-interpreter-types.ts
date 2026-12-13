@@ -109,8 +109,8 @@ export interface AjisaiInterpreter {
     // form of `src/layout-eq/guest-language.ts`), worked out apart from the
     // session: no stack, output, meter or dictionary of the session changes.
     guest_evaluate(text: string, values: string): unknown;
-    // The formula with the name `from` written `to`.
-    guest_rename(text: string, from: string, to: string): string;
+    // The formula with each reference named in `replacements` (JSON) rewritten.
+    guest_rename(text: string, replacements: string): string;
     // Whether a Word has `name`, or it is not one word of Ajisai.
     guest_reserved(name: string): boolean;
 

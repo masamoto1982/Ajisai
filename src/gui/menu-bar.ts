@@ -30,6 +30,9 @@ interface MenuLevel {
 
 const ROOT_LABEL = 'Menu';
 
+/** The open menus' Escape handlers, newest last: only the newest takes Escape. */
+const escapeHandlers: Array<(event: KeyboardEvent) => void> = [];
+
 /**
  * Places `element` beside `item`: to its right, else to its left, else over
  * it, as low as the window lets the whole of it show.
@@ -46,7 +49,7 @@ const placeBeside = (element: HTMLElement, item: HTMLElement): void => {
     element.style.top = `${top}px`;
 };
 
-/** Walks a list's items with the arrow keys, Escape (and in a side menu ArrowLeft) going back. */
+/** Walks a list's items with the arrow keys, ArrowLeft in a side menu going back (Escape is the menu's, wherever the focus is). */
 const walkKeys = (list: HTMLElement, back: () => void, leftGoesBack: boolean): void => {
     list.addEventListener('keydown', (event) => {
         const items = Array.from(list.querySelectorAll<HTMLButtonElement>(':scope > [role="menuitem"]:not(:disabled)'));
@@ -55,7 +58,7 @@ const walkKeys = (list: HTMLElement, back: () => void, leftGoesBack: boolean): v
             event.preventDefault();
             event.stopPropagation();
             items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
-        } else if (event.key === 'Escape' || (leftGoesBack && event.key === 'ArrowLeft')) {
+        } else if (leftGoesBack && event.key === 'ArrowLeft') {
             event.preventDefault();
             event.stopPropagation();
             back();
@@ -73,14 +76,43 @@ const walkKeys = (list: HTMLElement, back: () => void, leftGoesBack: boolean): v
 export const showPopupMenu = (
     anchor: HTMLElement | { readonly x: number; readonly y: number },
     label: string,
-    entries: readonly MenuEntry[]
+    entries: readonly MenuEntry[],
+    /** Where the keyboard goes back to when a menu opened at a point closes, as an anchor's goes back to it. */
+    returnTo?: HTMLElement
 ): void => {
+    const home = anchor instanceof HTMLElement ? anchor : returnTo;
+    /** The keyboard back home, unless what was run put it somewhere of its own. */
+    const goHome = (): void => {
+        const focused = document.activeElement;
+        if (!focused || focused === document.body) home?.focus({ preventScroll: true });
+    };
     const opened: HTMLElement[] = [];
     const close = (): void => {
         for (const element of opened) element.remove();
         opened.length = 0;
         document.removeEventListener('pointerdown', onOutside, true);
+        window.removeEventListener('keydown', onEscape, true);
+        const at = escapeHandlers.indexOf(onEscape);
+        if (at >= 0) escapeHandlers.splice(at, 1);
         window.removeEventListener('resize', close);
+    };
+    // Escape closes one level at a time, the deepest side menu first and the
+    // menu itself last, wherever the focus is (on an item, in a panel's
+    // field, or nowhere after a click on a menu's bare edge).
+    const onEscape = (event: KeyboardEvent): void => {
+        if (event.key !== 'Escape' || escapeHandlers[escapeHandlers.length - 1] !== onEscape) return;
+        event.preventDefault();
+        event.stopPropagation();
+        let parent: MenuLevel | null = null;
+        for (let level: MenuLevel | null = root; level?.side; level = level.side.level) parent = level;
+        if (!parent?.side) {
+            close();
+            home?.focus({ preventScroll: true });
+            return;
+        }
+        const { item } = parent.side;
+        closeSide(parent);
+        item.focus();
     };
     const onOutside = (event: PointerEvent): void => {
         if (!opened.some((element) => element.contains(event.target as Node))) close();
@@ -106,7 +138,7 @@ export const showPopupMenu = (
         if (typeof side === 'function') {
             element = side(close);
             element.addEventListener('keydown', (event) => {
-                if (event.key === 'Escape' || (event.key === 'ArrowLeft' && !(event.target instanceof HTMLInputElement))) {
+                if (event.key === 'ArrowLeft' && !(event.target instanceof HTMLInputElement)) {
                     event.preventDefault();
                     event.stopPropagation();
                     closeSide(level);
@@ -124,6 +156,15 @@ export const showPopupMenu = (
         document.body.append(element);
         opened.push(element);
         placeBeside(element, item);
+        // A panel that grows (a status line filled in after a formula is
+        // worked out) is placed again, so it never runs off the window.
+        if (typeof ResizeObserver !== 'undefined') {
+            const watch = new ResizeObserver(() => {
+                if (element.isConnected) placeBeside(element, item);
+                else watch.disconnect();
+            });
+            watch.observe(element);
+        }
         item.setAttribute('aria-expanded', 'true');
         level.side = { item, level: child, element };
         if (focus) element.querySelector<HTMLElement>('[aria-pressed="true"], button:not(:disabled), input')?.focus();
@@ -204,6 +245,7 @@ export const showPopupMenu = (
                 item.addEventListener('click', () => {
                     close();
                     entry.run?.();
+                    goHome();
                 });
             }
             list.append(item);
@@ -214,7 +256,7 @@ export const showPopupMenu = (
 
     const root = buildList(entries, label || ROOT_LABEL, () => {
         close();
-        if (anchor instanceof HTMLElement) anchor.focus();
+        home?.focus({ preventScroll: true });
     }, false);
     const { list } = root;
     document.body.append(list);
@@ -228,6 +270,8 @@ export const showPopupMenu = (
     list.style.top = `${top}px`;
     list.style.left = `${Math.max(4, Math.min(box.left, window.innerWidth - list.offsetWidth - 4))}px`;
     document.addEventListener('pointerdown', onOutside, true);
+    window.addEventListener('keydown', onEscape, true);
+    escapeHandlers.push(onEscape);
     window.addEventListener('resize', close);
     list.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
 };
