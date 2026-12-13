@@ -41,6 +41,9 @@ const EXAMPLE_NAMES = new Set([
   // the name a Layout Eq state's Next value reads for the input used
   // (spec/gui-semantics.md, Sheet): Layout Eq's own, not a Word
   'TRIGGER',
+  // the random number a Layout Eq state's Next value reads (spec/gui-semantics.md,
+  // Sheet): Layout Eq's own, not a Word
+  'RANDOM',
   // placeholder names, introduced by the Vector clause to show that `[ FOO ]`
   // holds the text FOO whether or not FOO is a defined Word
   'FOO', 'BAR',

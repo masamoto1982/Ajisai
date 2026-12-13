@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GuestLanguage, GuestValue } from './guest-language';
-import { evaluateShapes, isPlainText, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
+import { evaluateShapes, isPlainText, keysValue, randomStream, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
 
 const WORDS = new Set(['ADD', 'MUL']);
 const words = (text: string): string[] => text.trim().split(/\s+/u).filter((word) => word !== '');
@@ -104,6 +104,32 @@ describe('working a workbook out', () => {
         ]).results;
         expect(results.get('x')?.error).toBe('The sheet Sheet2 was deleted; this formula reads Sheet2.cost');
         expect(results.get('y')?.error).toBe('The shape cost was deleted; this formula reads it');
+    });
+
+    it('gives a state\'s Next value RANDOM from its seed, the same seed the same number, and the seed it moves on with', () => {
+        const state = (seed: number): EngineShape => ({ id: 's', name: 'game', sheet: 'Sheet1', cell: { kind: 'state', text: '1' }, seed, extras: [['next', 'RANDOM']] });
+        const next = (seed: number) => new SheetEngine(toy).update([state(seed)]).extras.get('s')?.get('next');
+        const first = randomStream(7);
+        const drawn = first.draw();
+        expect(next(7)).toEqual({ value: expect.objectContaining({ t: 'num' }), seed: first.seed });
+        // RANDOM is drawn / 2^32 in lowest terms; the toy gives back its numerator.
+        let numerator = drawn;
+        while (numerator !== 0 && numerator % 2 === 0) numerator /= 2;
+        expect((next(7)!.value as { n: string }).n).toBe(String(numerator));
+        expect(next(7)).toEqual(next(7));
+        expect(next(8)).not.toEqual(next(7));
+        // A shape's own formula has no RANDOM.
+        const plain = new SheetEngine(toy).update([{ id: 'x', name: 'x', sheet: 'Sheet1', cell: { kind: 'formula', text: 'RANDOM' } }]).results.get('x');
+        expect(plain).toEqual({ error: 'Unknown word: RANDOM' });
+    });
+
+    it('gives a clock its ticks and a keys shape the keys held and just pressed', () => {
+        const results = new SheetEngine(toy).update([
+            { id: 'c', name: 'tick', sheet: 'Sheet1', cell: { kind: 'clock', text: '60', ticks: 3 } },
+            { id: 'k', name: 'pad', sheet: 'Sheet1', cell: { kind: 'keys', text: '', keysHeld: ['ArrowLeft'], keysPressed: ['Space'] } }
+        ]).results;
+        expect(results.get('c')).toEqual({ value: { t: 'num', n: '3', d: '1' } });
+        expect(results.get('k')).toEqual({ value: keysValue(['ArrowLeft'], ['Space']) });
     });
 
     it('reads a name alone on its own sheet, and another sheet\'s shape of the same name through it (K-01)', () => {

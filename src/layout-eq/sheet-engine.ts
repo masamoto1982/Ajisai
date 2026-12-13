@@ -22,14 +22,23 @@ export interface EngineShape {
      * nothing.
      */
     readonly cell: {
-        readonly kind: 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button';
+        readonly kind: 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys';
         readonly text: string;
         readonly checked?: boolean;
         readonly choice?: GuestValue | null;
         readonly pick?: GuestValue | null;
         readonly held?: GuestValue;
         readonly presses?: number;
+        readonly ticks?: number;
+        readonly keysHeld?: readonly string[];
+        readonly keysPressed?: readonly string[];
     } | null;
+    /**
+     * A state's: the seed of the random numbers its Next value draws
+     * (`RANDOM`, and a guest's own random function there), from which
+     * the seed it would move on with is worked out.
+     */
+    readonly seed?: number;
     /**
      * Formulas the shape has besides its value, which no other shape reads
      * (a dropdown's options), each by what it is for: each may read any
@@ -38,7 +47,43 @@ export interface EngineShape {
     readonly extras?: readonly (readonly [string, string])[];
 }
 
-export type ShapeResult = { readonly value: GuestValue; readonly error?: undefined } | { readonly error: string; readonly value?: undefined };
+export type ShapeResult =
+    | { readonly value: GuestValue; readonly error?: undefined; /** A Next value's: the seed its state moves on with. */ readonly seed?: number }
+    | { readonly error: string; readonly value?: undefined; readonly seed?: undefined };
+
+/** The name under which a state's Next value reads a random number of its own, from 0 up to (not) 1. */
+export const RANDOM = 'RANDOM';
+
+/**
+ * Random numbers from `seed`, the same every time (mulberry32): each draw
+ * a whole number from 0 to 2^32 - 1, and `seed` the state after the draws.
+ */
+export const randomStream = (seed: number): { draw: () => number; readonly seed: number } => {
+    let state = seed >>> 0;
+    return {
+        draw: () => {
+            state = (state + 0x6d2b79f5) >>> 0;
+            let t = state;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0);
+        },
+        get seed() {
+            return state;
+        }
+    };
+};
+
+/** A draw as an exact number from 0 up to 1: `draw / 2^32`, in lowest terms. */
+const exactFraction = (draw: number): GuestValue => {
+    let n = BigInt(draw);
+    let d = 1n << 32n;
+    while (n !== 0n && n % 2n === 0n) {
+        n /= 2n;
+        d /= 2n;
+    }
+    return n === 0n ? { t: 'num', n: '0', d: '1' } : { t: 'num', n: String(n), d: String(d) };
+};
 
 interface Plan {
     /** The value each reference reads, by the name as written, from the shape that holds it. */
@@ -62,7 +107,15 @@ interface Kept {
     readonly plan: Plan;
     readonly result: ShapeResult;
     /** Its extra formulas, each by what it is for: its text, plan and result. */
-    readonly extras?: ReadonlyMap<string, { readonly text: string; readonly plan: Plan; readonly result: ShapeResult }>;
+    readonly extras?: ReadonlyMap<string, KeptExtra>;
+}
+
+/** An extra formula as kept: its text, plan and result, and for a Next value the seed it drew from. */
+interface KeptExtra {
+    readonly text: string;
+    readonly plan: Plan;
+    readonly result: ShapeResult;
+    readonly seed?: number;
 }
 
 /** What `SheetEngine.update` answers. */
@@ -188,7 +241,7 @@ export class SheetEngine {
         // out once every value is, each again only when its text, what it
         // reads, or a value it reads changed.
         const extras = new Map<string, ReadonlyMap<string, ShapeResult>>();
-        const keptExtras = new Map<string, Map<string, { text: string; plan: Plan; result: ShapeResult }>>();
+        const keptExtras = new Map<string, Map<string, KeptExtra>>();
         const valuesChanged = new Set(changed);
         for (const shape of shapes) {
             const before = this.kept.get(shape.id)?.extras;
@@ -197,19 +250,22 @@ export class SheetEngine {
                 if (before && before.size > 0) changed.add(shape.id);
                 continue;
             }
-            const mine = new Map<string, { text: string; plan: Plan; result: ShapeResult }>();
+            const mine = new Map<string, KeptExtra>();
             const shown = new Map<string, ShapeResult>();
             for (const [purpose, text] of shape.extras) {
-                // Only a state's Next value reads the workbook's own values (TRIGGER).
-                const own = purpose === 'next' ? globalValues : undefined;
+                // Only a state's Next value reads the workbook's own values
+                // (TRIGGER), and its random numbers, which its seed decides.
+                const next = purpose === 'next';
+                const stream = next ? randomStream(shape.seed ?? 1) : null;
+                const own = stream ? new Map([...globalValues, [RANDOM, exactFraction(stream.draw())]]) : undefined;
                 const extraPlan = readsOf(text, shape.sheet, byName, sheets, guest, this.gone, own, false);
                 const was = before?.get(purpose);
                 const fresh = !was || was.text !== text || !samePlan(was.plan, extraPlan) || extraPlan.reads.some(([, source]) => valuesChanged.has(source))
-                    || (globalsChanged && (extraPlan.globals?.length ?? 0) > 0);
-                let result = fresh ? workOutText(text, extraPlan, byId, results, guest, own) : was.result;
+                    || (globalsChanged && (extraPlan.globals?.length ?? 0) > 0) || was.seed !== shape.seed;
+                let result = fresh ? workOutText(text, extraPlan, byId, results, guest, own, stream) : was.result;
                 if (was && fresh && sameResult(was.result, result)) result = was.result;
                 if (!was || result !== was.result) changed.add(shape.id);
-                mine.set(purpose, { text, plan: extraPlan, result });
+                mine.set(purpose, { text, plan: extraPlan, result, ...(next ? { seed: shape.seed } : {}) });
                 shown.set(purpose, result);
             }
             if (before && [...before.keys()].some((purpose) => !mine.has(purpose))) changed.add(shape.id);
@@ -241,9 +297,9 @@ export class SheetEngine {
                 }
                 return read;
             },
-            evaluate: (text, values) => {
+            evaluate: (text, values, random) => {
                 count();
-                return guest.evaluate(text, values);
+                return random ? guest.evaluate(text, values, random) : guest.evaluate(text, values);
             },
             rename: (text, replacements) => guest.rename(text, replacements),
             reserved: (name) => {
@@ -273,6 +329,8 @@ const cellKey = (shape: EngineShape): string => {
     if (cell.kind === 'dropdown') return `dropdown:${JSON.stringify(cell.choice ?? null)}`;
     if (cell.kind === 'board') return `board:${JSON.stringify(cell.pick ?? null)}`;
     if (cell.kind === 'button') return `button:${cell.presses ?? 0}`;
+    if (cell.kind === 'clock') return `clock:${cell.ticks ?? 0}`;
+    if (cell.kind === 'keys') return `keys:${JSON.stringify([cell.keysHeld ?? [], cell.keysPressed ?? []])}`;
     if (cell.kind === 'state' && cell.held !== undefined) return `held:${JSON.stringify(cell.held)}`;
     return `${cell.kind}:${cell.text}`;
 };
@@ -287,7 +345,7 @@ const samePlan = (a: Plan, b: Plan): boolean =>
 const sameResult = (a: ShapeResult, b: ShapeResult): boolean =>
     a.error !== undefined || b.error !== undefined
         ? a.error === b.error
-        : JSON.stringify(a.value) === JSON.stringify(b.value);
+        : a.seed === b.seed && JSON.stringify(a.value) === JSON.stringify(b.value);
 
 /** What `shape` reads, and what keeps it from running if anything does. */
 const plan = (
@@ -367,8 +425,16 @@ const workOut = (
     if (cell.kind === 'dropdown') return { value: cell.choice ?? NIL };
     if (cell.kind === 'board') return { value: cell.pick ?? NIL };
     if (cell.kind === 'button') return { value: { t: 'num', n: String(cell.presses ?? 0), d: '1' } };
+    if (cell.kind === 'clock') return { value: { t: 'num', n: String(cell.ticks ?? 0), d: '1' } };
+    if (cell.kind === 'keys') return { value: keysValue(cell.keysHeld ?? [], cell.keysPressed ?? []) };
     if (cell.kind === 'state' && cell.held !== undefined) return { value: cell.held };
     return workOutText(cell.text, plan, byId, results, guest);
+};
+
+/** A keys shape's value: `{held, pressed}`, each a List of key codes as Strings. */
+export const keysValue = (held: readonly string[], pressed: readonly string[]): GuestValue => {
+    const list = (codes: readonly string[]): GuestValue => ({ t: 'list', items: codes.map((code) => ({ t: 'str', v: code })) });
+    return { t: 'record', entries: [[{ t: 'str', v: 'held' }, list(held)], [{ t: 'str', v: 'pressed' }, list(pressed)]] };
 };
 
 /** The value of the formula `text`, given the values `results` holds of what it reads. */
@@ -378,7 +444,9 @@ const workOutText = (
     byId: ReadonlyMap<string, EngineShape>,
     results: ReadonlyMap<string, ShapeResult>,
     guest: GuestLanguage,
-    globals: ReadonlyMap<string, GuestValue> = new Map()
+    globals: ReadonlyMap<string, GuestValue> = new Map(),
+    /** A Next value's random numbers, which a guest's own random function draws from too. */
+    stream: ReturnType<typeof randomStream> | null = null
 ): ShapeResult => {
     if (problem !== null) return { error: problem };
     const values: Record<string, GuestValue> = {};
@@ -390,8 +458,9 @@ const workOutText = (
         }
         values[name] = read.value;
     }
-    const value = guest.evaluate(text, values);
-    return isGuestError(value) ? { error: gone ?? value.error } : { value };
+    const value = stream ? guest.evaluate(text, values, () => stream.draw() / 2 ** 32) : guest.evaluate(text, values);
+    if (isGuestError(value)) return { error: gone ?? value.error };
+    return stream ? { value, seed: stream.seed } : { value };
 };
 
 /**

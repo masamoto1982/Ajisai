@@ -50,6 +50,11 @@ import {
     readSavedValue,
     sameValue,
     setInputKind,
+    acceptedKeys,
+    clockRate,
+    dueTicks,
+    DEFAULT_KEYS,
+    DEFAULT_RATE,
     activeRule,
     ruleExtra,
     checkVerdict,
@@ -864,5 +869,74 @@ describe('rule sounds', () => {
         expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
         expect(readSavedCards([{ name: 'b', rules: [{ when: 'x', fill: 'red-1', textColor: 'red-4', sound: 'siren' }] }], makeId)[0]!.rules)
             .toEqual([{ when: 'x', fill: 'red-1', textColor: 'red-4' }]);
+    });
+});
+
+describe('clocks and keys', () => {
+    const num = (n: number, d = 1): GuestValue => ({ t: 'num', n: String(n), d: String(d) });
+    const str = (v: string): GuestValue => ({ t: 'str', v });
+
+    it('reads how fast a clock ticks from its formula', () => {
+        expect(clockRate('', undefined)).toEqual({ rate: DEFAULT_RATE });
+        expect(clockRate('30', { value: num(30) })).toEqual({ rate: 30 });
+        expect(clockRate('1 2 DIV', { value: num(1, 2) })).toEqual({ rate: 0.5 });
+        expect(clockRate('x', { value: { t: 'float', v: 12.5 } })).toEqual({ rate: 12.5 });
+        expect(clockRate('0', { value: num(0) })).toHaveProperty('problem');
+        expect(clockRate('1000', { value: num(1000) })).toHaveProperty('problem');
+        expect(clockRate("'a'", { value: str('a') })).toHaveProperty('problem');
+        expect(clockRate('x', { error: 'Unknown word: x' })).toEqual({ problem: 'Its formula has an error: Unknown word: x' });
+    });
+
+    it('gives the ticks due, at most two at once, dropping the rest', () => {
+        expect(dueTicks(0, 60, 0)).toEqual({ give: 0, drop: 0 });
+        expect(dueTicks(1000 / 60 + 0.1, 60, 0)).toEqual({ give: 1, drop: 0 });
+        expect(dueTicks(1000, 60, 58)).toEqual({ give: 2, drop: 0 });
+        expect(dueTicks(1000, 60, 50)).toEqual({ give: 2, drop: 8 });
+        expect(dueTicks(500, 60, 40)).toEqual({ give: 0, drop: 0 });
+    });
+
+    it('reads the keys a keys shape takes, never Escape', () => {
+        expect(acceptedKeys('', undefined)).toEqual({ keys: DEFAULT_KEYS });
+        expect(acceptedKeys('x', { value: { t: 'list', items: [str('KeyZ'), str('Escape'), str('Space')] } })).toEqual({ keys: ['KeyZ', 'Space'] });
+        expect(acceptedKeys('x', { value: { t: 'list', items: [num(1)] } })).toHaveProperty('problem');
+        expect(acceptedKeys('x', { value: str('KeyZ') })).toHaveProperty('problem');
+    });
+
+    it('makes clocks and keys shapes, saving neither ticks nor keys held', () => {
+        const clock = blank();
+        const keys = blank([clock]);
+        setInputKind([clock], 'clock', () => undefined, () => '');
+        setInputKind([keys], 'keys', () => undefined, () => '');
+        expect(clock.cell).toEqual({ kind: 'clock', text: '', ticks: 0 });
+        expect(keys.cell).toEqual({ kind: 'keys', text: '', keysHeld: [], keysPressed: [] });
+        clock.cell = { kind: 'clock', text: '30', ticks: 99 };
+        keys.cell = { kind: 'keys', text: '', keysHeld: ['ArrowLeft'], keysPressed: ['ArrowLeft'] };
+        const saved = saveBook(oneSheet(clock, keys), 0);
+        expect(saved.sheets[0]!.cards.map((card) => card.cell)).toEqual([{ kind: 'clock', text: '30' }, { kind: 'keys', text: '' }]);
+        const back = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId).sheets[0]!.cards;
+        expect(back.map((card) => card.cell)).toEqual([{ kind: 'clock', text: '30', ticks: 0 }, { kind: 'keys', text: '', keysHeld: [], keysPressed: [] }]);
+        expect(engineShapes(oneSheet(clock)).find((shape) => shape.id === clock.id)?.extras).toEqual([['rate', '30']]);
+    });
+
+    it('saves a state\'s seed and settings, and its value only where kept', () => {
+        const state = blank();
+        setCardText(state, '0');
+        setInputKind([state], 'state', () => num(0), () => '0');
+        state.next = 'state 1 ADD';
+        state.seed = 7;
+        state.undoAll = true;
+        state.cell = { kind: 'state', text: '0', held: num(3), seed: 12345 };
+        const kept = saveBook(oneSheet(state), 0).sheets[0]!.cards[0]!;
+        expect(kept).toMatchObject({ seed: 7, undoAll: true, cell: { kind: 'state', text: '0', held: num(3), seed: 12345 } });
+        const started = saveBook(oneSheet(state), 0, undefined, '', () => false).sheets[0]!.cards[0]!;
+        expect(started.cell).toEqual({ kind: 'state', text: '0' });
+        const back = readSavedBook(JSON.parse(JSON.stringify(saveBook(oneSheet(state), 0))), makeId).sheets[0]!.cards[0]!;
+        expect(back.seed).toBe(7);
+        expect(back.undoAll).toBe(true);
+        expect(back.cell).toMatchObject({ seed: 12345 });
+        // The engine draws from where the last move left off, else from the start seed.
+        expect(engineShapes(oneSheet(back))[0]!.seed).toBe(12345);
+        back.cell = { kind: 'state', text: '0' };
+        expect(engineShapes(oneSheet(back))[0]!.seed).toBe(7);
     });
 });

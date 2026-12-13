@@ -148,9 +148,15 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
             }
             return { names: [...names], plain };
         },
-        evaluate: (text, values) => {
+        evaluate: (text, values, random) => {
             const source = `{${Object.entries(values).map(([name, value]) => `[${stringLiteral(name)}] = ${luaLiteral(value)}`).join(', ')}}`;
-            const written = run(text, source);
+            if (random) engine.global.set('layout_eq_random', random);
+            let written: string;
+            try {
+                written = run(text, source);
+            } finally {
+                if (random) engine.global.set('layout_eq_random', undefined);
+            }
             if (written.startsWith('!')) return { error: luaMessage(written.slice(1), text) };
             return fromWritten(JSON.parse(written));
         },
