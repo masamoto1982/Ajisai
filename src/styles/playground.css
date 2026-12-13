@@ -2876,6 +2876,60 @@ body:not([data-page="sheet"]) .app-tagline {
     }
 }
 
+/* A clock: the key that starts or stops it, in the deep blue of what can
+   be operated, then its count of ticks; the ticks dropped late, faint. */
+.card-cell.is-clock .card-cell-value {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    max-width: 100%;
+    white-space: nowrap;
+}
+
+.card-clock-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.6em;
+    height: 1.4em;
+    border: 1px solid oklch(0.44 0.13 262.2);
+    border-radius: 0.4em;
+    color: oklch(0.44 0.13 262.2);
+    font-size: 0.8em;
+    cursor: pointer;
+
+    .is-running & {
+        background: oklch(0.95 0.028 262.2);
+    }
+}
+
+.card-clock-count {
+    font-variant-numeric: tabular-nums;
+}
+
+.card-clock-late {
+    color: var(--color-text-light);
+    font-size: 0.75em;
+}
+
+/* A keys shape: the keys held now. While it listens, a small blue dot in
+   its corner says so; it goes when a field or a value shape takes the keys. */
+.card-keys {
+    white-space: nowrap;
+}
+
+.canvas-surface.is-listening .card-cell.is-keys::after {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: oklch(0.44 0.13 262.2);
+    content: '';
+    pointer-events: none;
+}
+
 /* A dropdown: its choice, then the arrow that opens its options, in the
    mid blue a small operable mark takes. */
 /* A board fills the shape's whole box, not the room its text is set in:

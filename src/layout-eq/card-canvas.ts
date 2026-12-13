@@ -70,6 +70,14 @@ import {
     TRIGGER,
     PICTURE_EXTRA,
     NEXT_EXTRA,
+    RATE_EXTRA,
+    ACCEPT_EXTRA,
+    acceptedKeys,
+    clockRate,
+    dueTicks,
+    isSeed,
+    DEFAULT_SEED,
+    DEFAULT_RATE,
     boardGrid,
     type BoardGrid,
     activeRule,
@@ -245,11 +253,27 @@ export const createCardCanvas = (
     let generation = 0;
     // Undo and redo: the workbook's sheets as saved, after each change.
     const history = createHistory();
-    // The language is part of each state, so undo takes a change of language back too.
-    const snapshot = (): string => JSON.stringify({ language, library, sheets: saveBook(sheets, 0).sheets });
-    /** A change: recorded for undo, then saved with the session. */
-    const onChanged = (): void => {
-        history.record(snapshot());
+    /**
+     * The workbook as undo keeps it. The language is part of each state, so
+     * undo takes a change of language back too. A state marked `moves`
+     * takes back, with it, what a clock or keys moved: a clock's run, ended
+     * by stopping it, a tick stepped by hand, a state started over.
+     */
+    const snapshot = (moves = false): string => JSON.stringify({ language, library, sheets: saveBook(sheets, 0).sheets, ...(moves ? { moves: true } : {}) });
+    /** The state of the workbook last recorded or put back, as `snapshot` wrote it. */
+    let current = '';
+    /** `state` without its `moves` mark: what the workbook itself is. */
+    const unmarked = (state: string): string => {
+        if (!state.endsWith(',"moves":true}')) return state;
+        return `${state.slice(0, -',"moves":true}'.length)}}`;
+    };
+    /** A change: recorded for undo (with what clocks and keys moved, if `moves`), then saved with the session. */
+    const onChanged = (moves = false): void => {
+        const state = snapshot();
+        if (state !== unmarked(current)) {
+            const marked = moves ? snapshot(true) : state;
+            if (history.record(marked)) current = marked;
+        }
         saveSession();
     };
 
@@ -525,6 +549,53 @@ export const createCardCanvas = (
     };
 
     /**
+     * Draws a clock in `shown`: its count of ticks, and the key that starts
+     * or stops it; the ticks it dropped, late, since it started, if any.
+     */
+    const paintClock = (card: Card, cell: HTMLElement, shown: HTMLElement, ticks: number): void => {
+        cell.classList.remove('is-number', 'is-over-zero');
+        const running = runs.has(card.id);
+        // Painted at every tick: the parts are kept and changed, so the key stays under the pointer.
+        let toggle = shown.querySelector<HTMLElement>(':scope > .card-clock-toggle');
+        let count = shown.querySelector<HTMLElement>(':scope > .card-clock-count');
+        if (!toggle || !count) {
+            toggle = el('span', 'card-clock-toggle');
+            toggle.setAttribute('role', 'button');
+            count = el('span', 'card-clock-count');
+            shown.replaceChildren(toggle, count);
+        }
+        toggle.textContent = running ? '❚❚' : '▶';
+        toggle.setAttribute('aria-label', running ? `Stop ${card.name}` : `Start ${card.name}`);
+        toggle.title = running ? 'Running: click to stop' : 'Stopped: click to start';
+        count.textContent = String(ticks);
+        const dropped = late.get(card.id) ?? 0;
+        let lateMark = shown.querySelector<HTMLElement>(':scope > .card-clock-late');
+        if (dropped > 0) {
+            lateMark ??= shown.appendChild(el('span', 'card-clock-late'));
+            lateMark.textContent = `${dropped} late`;
+        } else lateMark?.remove();
+        cell.classList.toggle('is-running', running);
+        const rated = clockRate(card.cell?.text ?? '', extraValues.get(card.id)?.get(RATE_EXTRA));
+        cell.classList.toggle('is-error', 'problem' in rated);
+        if ('problem' in rated) {
+            cell.title = rated.problem;
+            return;
+        }
+        cell.title = `${rated.rate} a second; ${ticks} ${ticks === 1 ? 'tick' : 'ticks'}${dropped > 0 ? `; ${dropped} dropped, late, since it started (the shapes took longer to work out than a tick lasts)` : ''}`;
+    };
+
+    /** Draws a keys shape in `shown`: the keys held down now, or a key's mark when none is. */
+    const paintKeys = (card: Card, cell: HTMLElement, shown: HTMLElement, held: readonly string[]): void => {
+        cell.classList.remove('is-number', 'is-over-zero');
+        const arrows: Readonly<Record<string, string>> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
+        const short = (code: string): string => arrows[code] ?? code.replace(/^(?:Key|Digit)/u, '');
+        shown.replaceChildren(el('span', 'card-keys', held.length > 0 ? held.map(short).join(' ') : '⌨'));
+        const taken = acceptedKeys(card.cell?.text ?? '', extraValues.get(card.id)?.get(ACCEPT_EXTRA));
+        cell.title = 'keys' in taken ? `Takes ${taken.keys.join(', ') || 'no keys'} while it listens` : taken.problem;
+        cell.classList.toggle('is-error', 'problem' in taken);
+    };
+
+    /**
      * Draws a dropdown in `shown`: its choice, as any value is written, and
      * the arrow that opens its options; a choice not among them is
      * marked, and says so when pointed at.
@@ -613,6 +684,9 @@ export const createCardCanvas = (
             cell.classList.remove('is-off-list');
             const grid = picture?.value ? boardGrid(picture.value, (value) => showValue(value, undefined, { notation: guest.notation })) : null;
             cell.classList.toggle('is-board', grid !== null);
+            cell.classList.toggle('is-keys', card.cell?.kind === 'keys');
+            cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
+            if (card.cell?.kind !== 'clock') cell.classList.remove('is-running');
             paintLook(card, cell);
             if (card.cell?.kind === 'checkbox' && result?.error === undefined) {
                 paintCheckbox(cell, shown, card.cell.checked === true, card.cell.text.trim());
@@ -620,6 +694,10 @@ export const createCardCanvas = (
                 paintButton(cell, shown, card.cell.text.trim() || card.name, card.cell.presses ?? 0);
             } else if (card.cell?.kind === 'dropdown' && result?.error === undefined) {
                 paintDropdown(card, cell, shown);
+            } else if (card.cell?.kind === 'clock') {
+                paintClock(card, cell, shown, card.cell.ticks ?? 0);
+            } else if (card.cell?.kind === 'keys') {
+                paintKeys(card, cell, shown, card.cell.keysHeld ?? []);
             } else if (!card.cell || !result) {
                 shown.textContent = '';
                 cell.removeAttribute('title');
@@ -825,6 +903,7 @@ export const createCardCanvas = (
         });
         for (const id of unpainted) fresh.add(id);
         paintValues(fresh);
+        paintListening();
     };
 
     // ── Styling the chosen shapes ────────────────────────────────────────────
@@ -1109,7 +1188,8 @@ export const createCardCanvas = (
         const kind = inputKind(card);
         formula.disabled = false;
         formulaBar.dataset.kind = kind;
-        fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : kind === 'checkbox' || kind === 'button' ? 'Aa' : 'fx';
+        fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : kind === 'checkbox' || kind === 'button' ? 'Aa'
+            : kind === 'clock' ? '⏱' : kind === 'keys' ? '⌨' : 'fx';
         const list = (...items: string[]): string => notation().list(items);
         formula.placeholder = kind === 'dropdown'
             ? `The options, as a List: ${list(notation().quote('tea'), notation().quote('coffee'))}, or a shape holding one`
@@ -1122,6 +1202,10 @@ export const createCardCanvas = (
                 ? `The picture, as a List of rows: ${list(list('1', '0'), list('0', '2'))}`
                 : kind === 'state'
                     ? 'The start value; the shape menu\'s Next value says how it moves on'
+                : kind === 'clock'
+                    ? `How many times a second it ticks (${DEFAULT_RATE} when empty)`
+                : kind === 'keys'
+                    ? `The keys it takes, as a List: ${list(notation().quote('ArrowLeft'), notation().quote('KeyZ'))} (the arrows and Space when empty)`
                     : FORMULA_PLACEHOLDER;
         if (document.activeElement !== formula) {
             formula.value = card.cell?.text ?? '';
@@ -1146,7 +1230,8 @@ export const createCardCanvas = (
     const writeCard = (card: Card, text: string): void => {
         if ((card.cell?.text ?? '') === text) return;
         // A checkbox's or a button's text is its label, words not worked out.
-        if (card.cell?.kind === 'checkbox' || card.cell?.kind === 'button' || card.cell?.kind === 'dropdown' || card.cell?.kind === 'board') {
+        if (card.cell?.kind === 'checkbox' || card.cell?.kind === 'button' || card.cell?.kind === 'dropdown' || card.cell?.kind === 'board' ||
+            card.cell?.kind === 'clock' || card.cell?.kind === 'keys') {
             card.cell = { ...card.cell, text };
             unpainted.add(card.id);
             changed();
@@ -1243,6 +1328,7 @@ export const createCardCanvas = (
         selection = next;
         picked = new Set();
         draw();
+        paintListening();
     };
 
     /** Chooses `cards` whole, leaving no cell selected. */
@@ -1251,6 +1337,7 @@ export const createCardCanvas = (
         selection = null;
         picked = new Set(cards.map((card) => card.id));
         draw();
+        paintListening();
     };
 
     let editor: HTMLTextAreaElement | null = null;
@@ -1374,8 +1461,8 @@ export const createCardCanvas = (
      * read each other's value from before). A Next formula in error leaves
      * its state as it was and says why. Whether any moved.
      */
-    const moveStates = (input: Card): boolean => {
-        let moved = false;
+    const moveStates = (input: Card): Card[] => {
+        const moved: Card[] = [];
         const inputSheet = sheetOf(input);
         for (const reader of sheets) for (const card of reader.cards) {
             const cell = card.cell;
@@ -1387,9 +1474,10 @@ export const createCardCanvas = (
                 say(`${card.name} stayed as it was: its Next value has an error: ${result.error}`);
                 continue;
             }
-            card.cell = { ...cell, held: plainValue(result.value) };
+            // Its random numbers go on from where this move left them.
+            card.cell = { ...cell, held: plainValue(result.value), ...(isSeed(result.seed) ? { seed: result.seed } : {}) };
             unpainted.add(card.id);
-            moved = true;
+            moved.push(card);
         }
         return moved;
     };
@@ -1402,8 +1490,9 @@ export const createCardCanvas = (
      */
     const used = (card: Card, before: Card['cell']): void => {
         unpainted.add(card.id);
-        trigger = card.name;
-        recompute(() => {
+        void inTurn(async () => {
+            trigger = card.name;
+            await settle();
             const verdict = card.check?.refuse && card.check.when.trim() !== '' ? checkVerdict(card, extraValues.get(card.id)) : null;
             if (verdict?.broken) {
                 card.cell = before;
@@ -1414,15 +1503,262 @@ export const createCardCanvas = (
             }
             const moved = moveStates(card);
             onChanged();
-            if (moved) recompute();
+            if (moved.length > 0) recompute();
         });
     };
+
+    // ── Moving in turn: inputs used, clocks' ticks, keys ─────────────────────
+    /**
+     * Every use that moves states takes its turn, one after another, so
+     * that each is worked out from the values the one before left: a
+     * person's use of an input, a clock's tick, a key pressed or let go.
+     */
+    let turns: Promise<void> = Promise.resolve();
+    /** How many uses wait for their turn, or take it now. */
+    let waiting = 0;
+    const inTurn = (task: () => Promise<void>): Promise<void> => {
+        waiting += 1;
+        turns = turns.then(task).catch((error: unknown) => say(`The shapes could not be moved on: ${String(error)}`)).finally(() => {
+            waiting -= 1;
+        });
+        return turns;
+    };
+    /** The shapes worked out as they stand now. */
+    const settle = (): Promise<ReadonlyMap<string, ShapeResult>> => new Promise((resolve) => recompute(resolve));
+    /** Any card of the workbook, by its id. */
+    const anyCard = (id: string): Card | undefined => {
+        for (const each of sheets) {
+            const found = each.cards.find((card) => card.id === id);
+            if (found) return found;
+        }
+        return undefined;
+    };
+    /** Saves the session a moment after states that keep their value moved, not at every tick. */
+    let saveTimer = 0;
+    const saveSoon = (): void => {
+        window.clearTimeout(saveTimer);
+        saveTimer = window.setTimeout(saveSession, 1000);
+    };
+    /**
+     * The use of a clock or keys shape, `input`, after `apply` changed it:
+     * the states that read it move on, recorded for undo only if one of
+     * them is set to have every move undone. `after` puts back what holds
+     * only for this use (the key just pressed).
+     */
+    const moveBy = (id: string, apply: (input: Card) => boolean, after?: (input: Card) => void): Promise<void> => inTurn(async () => {
+        const input = anyCard(id);
+        if (!input || !apply(input)) return;
+        unpainted.add(input.id);
+        trigger = input.name;
+        await settle();
+        const moved = moveStates(input);
+        if (after) {
+            after(input);
+            unpainted.add(input.id);
+        }
+        if (moved.some((card) => card.undoAll)) onChanged(true);
+        else if (moved.some((card) => card.keepValue)) saveSoon();
+        // The next use works the shapes out first: only the last paints them.
+        if (waiting <= 1) recompute();
+    });
+
+    // ── Clocks ───────────────────────────────────────────────────────────────
+    /** A running clock: since when it runs at `rate` ticks a second, and how many ticks it has been given or dropped since. */
+    interface Run {
+        since: number;
+        rate: number;
+        issued: number;
+    }
+    const runs = new Map<string, Run>();
+    /** How many ticks each clock dropped, late, since it last started. */
+    const late = new Map<string, number>();
+    /** How many of each clock's ticks wait for their turn. */
+    const pending = new Map<string, number>();
+    let frame = 0;
+    /** Whether the canvas can be seen: not behind the Ajisai editor, nor in a hidden tab. */
+    const inSight = (): boolean => root.isConnected && root.getClientRects().length > 0 && document.visibilityState !== 'hidden';
+    /** One tick of the clock `id`: its count goes up by one, and the states reading it move on. */
+    const tick = (id: string): Promise<void> => {
+        pending.set(id, (pending.get(id) ?? 0) + 1);
+        return moveBy(id, (clock) => {
+            const cell = clock.cell;
+            if (cell?.kind !== 'clock') return false;
+            clock.cell = { ...cell, ticks: (cell.ticks ?? 0) + 1 };
+            return true;
+        }).finally(() => pending.set(id, (pending.get(id) ?? 1) - 1));
+    };
+    /** Gives each running clock the ticks now due, once the last it was given has had its turn. */
+    const runClocks = (now: number): void => {
+        frame = 0;
+        if (!inSight()) {
+            stopAll(true);
+            return;
+        }
+        for (const [id, run] of runs) {
+            const clock = anyCard(id);
+            if (clock?.cell?.kind !== 'clock') {
+                runs.delete(id);
+                continue;
+            }
+            const rated = clockRate(clock.cell.text, extraValues.get(id)?.get(RATE_EXTRA));
+            if ('problem' in rated) {
+                stopClock(clock);
+                say(`${clock.name} stopped: ${rated.problem}.`);
+                continue;
+            }
+            // A new rate counts from now.
+            if (rated.rate !== run.rate) Object.assign(run, { since: now, rate: rated.rate, issued: 0 });
+            if ((pending.get(id) ?? 0) > 0) continue;
+            const { give, drop } = dueTicks(now - run.since, run.rate, run.issued);
+            run.issued += give + drop;
+            if (drop > 0) {
+                late.set(id, (late.get(id) ?? 0) + drop);
+                unpainted.add(id);
+            }
+            for (let n = 0; n < give; n += 1) void tick(id);
+        }
+        if (runs.size > 0) frame = requestAnimationFrame(runClocks);
+    };
+    /** Starts `clock`, if its formula says how fast it ticks. */
+    const startClock = (clock: Card): void => {
+        if (clock.cell?.kind !== 'clock' || runs.has(clock.id)) return;
+        const rated = clockRate(clock.cell.text, extraValues.get(clock.id)?.get(RATE_EXTRA));
+        if ('problem' in rated) {
+            say(`${clock.name} cannot start: ${rated.problem}.`);
+            return;
+        }
+        runs.set(clock.id, { since: performance.now(), rate: rated.rate, issued: 0 });
+        late.set(clock.id, 0);
+        paintNow(clock);
+        if (frame === 0) frame = requestAnimationFrame(runClocks);
+    };
+    /**
+     * Stops `clock`. Once its last tick has had its turn, what the run
+     * moved is recorded, as one step to undo (unless `record` is false).
+     */
+    const stopClock = (clock: Card, record = true): void => {
+        if (!runs.delete(clock.id)) return;
+        if (runs.size === 0 && frame !== 0) {
+            cancelAnimationFrame(frame);
+            frame = 0;
+        }
+        paintNow(clock);
+        if (record) void inTurn(async () => onChanged(true));
+    };
+    /** Stops every clock: the tab is hidden, the sheet turned over, a sheet about to be deleted. */
+    function stopAll(record: boolean): void {
+        for (const id of [...runs.keys()]) {
+            const clock = anyCard(id);
+            if (clock) stopClock(clock, record);
+            else runs.delete(id);
+        }
+        releaseKeys();
+    }
+    /** Starts `clock`, or stops it if it runs. */
+    const toggleClock = (clock: Card): void => {
+        if (runs.has(clock.id)) stopClock(clock);
+        else startClock(clock);
+    };
+    /** Moves `clock` on by one tick, by hand, as one step to undo. */
+    const stepClock = (clock: Card): void => {
+        if (runs.has(clock.id)) return;
+        void tick(clock.id).then(() => inTurn(async () => onChanged(true)));
+    };
+    /** Counts `clock`'s ticks from 0 again. */
+    const resetClock = (clock: Card): void => {
+        void inTurn(async () => {
+            if (clock.cell?.kind !== 'clock') return;
+            clock.cell = { ...clock.cell, ticks: 0 };
+            late.set(clock.id, 0);
+            unpainted.add(clock.id);
+            recompute();
+        });
+    };
+    /** Paints `card` again now, as it runs or stops. */
+    const paintNow = (card: Card): void => {
+        unpainted.add(card.id);
+        paintValues(new Set([card.id]));
+    };
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') stopAll(true);
+    });
+
+    // ── Keys ─────────────────────────────────────────────────────────────────
+    /**
+     * Whether the keys shapes listen: while the canvas shows a sheet's face
+     * and nothing else takes the keys: no field or menu, no shape being
+     * written in, and no value shape selected or shapes chosen together
+     * (whose arrows move them). A click on the empty page listens again.
+     */
+    const listening = (): boolean => {
+        if (!inSight() || flipped || editor) return false;
+        if (document.querySelector('.menu-bar-list, .code-editor-shade')) return false;
+        const focused = document.activeElement as HTMLElement | null;
+        if (focused && focused !== document.body && focused !== scroller && !scroller.contains(focused)) return false;
+        if (focused?.closest('input, textarea, select, [contenteditable="true"]')) return false;
+        if (picked.size > 1) return false;
+        const chosen = selectedCard();
+        return !chosen || inputKind(chosen) !== 'value';
+    };
+    /** Marks the keys shapes listening, or not. */
+    const paintListening = (): void => {
+        surface.classList.toggle('is-listening', listening());
+    };
+    /** The keys shapes of the shown sheet that take `code`. */
+    const keysFor = (code: string): Card[] => sheet().cards.filter((card) => {
+        if (card.cell?.kind !== 'keys') return false;
+        const taken = acceptedKeys(card.cell.text, extraValues.get(card.id)?.get(ACCEPT_EXTRA));
+        return 'keys' in taken && taken.keys.includes(code);
+    });
+    /** Presses `code` on, or lets it go from, the keys shape `id`. */
+    const keyOn = (id: string, code: string, down: boolean): Promise<void> => moveBy(id, (keys) => {
+        const cell = keys.cell;
+        if (cell?.kind !== 'keys') return false;
+        const held = cell.keysHeld ?? [];
+        if (down === held.includes(code)) return false;
+        keys.cell = { ...cell, keysHeld: down ? [...held, code] : held.filter((each) => each !== code), keysPressed: down ? [code] : [] };
+        return true;
+    }, (keys) => {
+        // A key pressed is pressed for the use it moves the states in, and no longer.
+        if (keys.cell?.kind === 'keys' && (keys.cell.keysPressed ?? []).length > 0) keys.cell = { ...keys.cell, keysPressed: [] };
+    });
+    /** Lets go of every key held: the window lost the keyboard, or the clocks stopped. */
+    function releaseKeys(): void {
+        for (const each of sheets) for (const card of each.cards) {
+            if (card.cell?.kind !== 'keys') continue;
+            for (const code of card.cell.keysHeld ?? []) void keyOn(card.id, code, false);
+        }
+    }
+    window.addEventListener('keydown', (event) => {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.code === 'Escape' || event.code === '') return;
+        if (!listening()) return;
+        const taking = keysFor(event.code);
+        if (taking.length === 0) return;
+        // A key a keys shape takes is its alone: it neither scrolls the page nor moves a shape.
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) return;
+        for (const keys of taking) void keyOn(keys.id, event.code, true);
+    }, { capture: true });
+    window.addEventListener('keyup', (event) => {
+        for (const each of sheets) for (const card of each.cards) {
+            if (card.cell?.kind === 'keys' && (card.cell.keysHeld ?? []).includes(event.code)) void keyOn(card.id, event.code, false);
+        }
+    }, { capture: true });
+    window.addEventListener('blur', () => releaseKeys());
+    for (const type of ['focusin', 'focusout', 'pointerup'] as const) document.addEventListener(type, () => queueMicrotask(paintListening));
 
     /** What a shape's input does when used: a checkbox toggles, a dropdown opens; false for a value. */
     const useInput = (card: Card): boolean => {
         if (card.cell?.kind === 'checkbox') toggle(card);
         else if (card.cell?.kind === 'dropdown') openDropdown(card);
         else if (card.cell?.kind === 'button') press(card);
+        else if (card.cell?.kind === 'clock') toggleClock(card);
+        else if (card.cell?.kind === 'keys') {
+            select(null);
+            scroller.focus({ preventScroll: true });
+            say(listening() ? `${card.name} listens: press its keys` : `${card.name} listens once nothing else takes the keys`);
+        }
         else return false;
         return true;
     };
@@ -1433,6 +1769,17 @@ export const createCardCanvas = (
         // An input is not typed into: it is used.
         if (card.cell?.kind === 'checkbox' || card.cell?.kind === 'dropdown' || card.cell?.kind === 'button') {
             if (initial === undefined || initial === ' ') useInput(card);
+            return;
+        }
+        // A clock's and a keys shape's formula is written in the formula bar; Enter or Space starts or stops a clock.
+        if (card.cell?.kind === 'clock' || card.cell?.kind === 'keys') {
+            if (initial === undefined || initial === ' ') {
+                if (card.cell.kind === 'clock') useInput(card);
+                else formula.focus();
+                return;
+            }
+            formula.focus();
+            formula.value = initial;
             return;
         }
         const element = surface.querySelector<HTMLElement>(`.card[data-card="${card.id}"]`);
@@ -1768,7 +2115,7 @@ export const createCardCanvas = (
         // opens it, chosen or not; a press there that moves on moves the
         // shape as anywhere.
         const square = (event.target as HTMLElement).closest<HTMLElement>('.card-square');
-        const control = (event.target as HTMLElement).closest('.card-check, .card-button') !== null || square !== null ||
+        const control = (event.target as HTMLElement).closest('.card-check, .card-button, .card-clock-toggle') !== null || square !== null ||
             card.cell?.kind === 'dropdown';
         if (selection?.cardId !== card.id) select({ cardId: card.id });
         // A card is taken anywhere, as a shape is in a drawing program: a
@@ -2350,7 +2697,7 @@ export const createCardCanvas = (
             if (cell?.kind !== 'state' || cell.held === undefined) return;
             card.cell = { kind: 'state', text: cell.text };
             unpainted.add(card.id);
-            changed();
+            onChanged(true);
             recompute(paintStatus);
         });
         const large = el('button', 'canvas-rule-add', 'Large editor');
@@ -2371,6 +2718,54 @@ export const createCardCanvas = (
         return panel;
     };
 
+    /**
+     * The panel that gives a state the seed its random numbers start from:
+     * the same seed, the same numbers, every time it starts over.
+     */
+    const seedPanel = (card: Card): SideMenu => () => {
+        const panel = el('div', 'canvas-choices is-rules');
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Random seed');
+        const status = el('div', 'canvas-rule-status');
+        const input = el('input', 'canvas-rule-when');
+        input.type = 'text';
+        input.inputMode = 'numeric';
+        input.spellcheck = false;
+        input.autocomplete = 'off';
+        input.value = String(card.seed ?? DEFAULT_SEED);
+        input.setAttribute('aria-label', 'Random seed');
+        const apply = (): void => {
+            const seed = Number(input.value.trim());
+            status.className = 'canvas-rule-status';
+            if (input.value.trim() === '' || !isSeed(seed)) {
+                status.textContent = 'A seed is a whole number from 0 to 4294967295';
+                status.classList.add('is-error');
+                return;
+            }
+            if (seed === (card.seed ?? DEFAULT_SEED)) return;
+            if (seed === DEFAULT_SEED) delete card.seed;
+            else card.seed = seed;
+            // A new seed starts the state over, so its numbers start from it.
+            if (card.cell?.kind === 'state') card.cell = { kind: 'state', text: card.cell.text };
+            unpainted.add(card.id);
+            onChanged(true);
+            recompute();
+            status.textContent = `${card.name} started over with seed ${seed}`;
+        };
+        input.addEventListener('change', apply);
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                apply();
+            }
+            if (event.key !== 'Escape') event.stopPropagation();
+        });
+        const fields = el('div', 'canvas-check-fields');
+        fields.append(input, status);
+        panel.append(el('p', 'canvas-rules-note', `RANDOM, in ${card.name}'s Next value${guest.name === 'Lua' ? ' (math.random too)' : ''}, gives a number from 0 up to 1, drawn from this seed: the same seed, the same numbers. Start over goes back to it`), fields);
+        return panel;
+    };
+
     /** Makes the chosen shapes `kind` of input, or values again, keeping what each holds as far as it can. */
     const makeKind = (kind: InputKind): void => {
         const cards = chosenCards();
@@ -2382,6 +2777,8 @@ export const createCardCanvas = (
         if (kind === 'board' || kind === 'checkered') say('Write the picture in the formula bar, a List of rows: 1 to 9 or a colour name fill a square, 0 leaves it empty, other values are written in it. A click on a square makes it the value, [row column]');
         if (kind === 'button' || kind === 'checkbox') say(`Write the ${kind}'s label in the formula bar`);
         if (kind === 'state') say('Write the start value in the formula bar, and how it moves on under Next value in the shape menu');
+        if (kind === 'clock') say(`Write how many times a second it ticks in the formula bar (${DEFAULT_RATE} when empty); click it to start or stop it`);
+        if (kind === 'keys') say('Write the keys it takes in the formula bar, as a List of key names (the arrows and Space when empty)');
         draw();
         changed();
     };
@@ -2431,6 +2828,36 @@ export const createCardCanvas = (
         });
         if (count === 1 && ruled.cell?.kind === 'state') {
             entries.push({ label: 'Next value', side: nextPanel(ruled), detail: el('span', undefined, ruled.next ? 'Formula' : '') });
+            entries.push({ label: 'Random seed', side: seedPanel(ruled), detail: el('span', undefined, String(ruled.seed ?? DEFAULT_SEED)) });
+            const setting = (label: string, on: boolean, set: (on: boolean) => void, choices: [string, string], title: string): MenuEntry => ({
+                label,
+                title,
+                detail: el('span', undefined, on ? choices[1] : choices[0]),
+                side: [
+                    { label: `${choices[0]}${on ? '' : ' ✓'}`, run: () => set(false) },
+                    { label: `${choices[1]}${on ? ' ✓' : ''}`, run: () => set(true) }
+                ]
+            });
+            entries.push(
+                setting('Undo takes back', ruled.undoAll === true, (on) => {
+                    if (on) ruled.undoAll = true;
+                    else delete ruled.undoAll;
+                    onChanged();
+                }, ['A person\'s use', 'Every move'], 'Whether undo takes back each move a clock or keys make, or only a person\'s use of an input (a clock\'s run is one step once it stops)'),
+                setting('Saved value', ruled.keepValue === true, (on) => {
+                    if (on) ruled.keepValue = true;
+                    else delete ruled.keepValue;
+                    onChanged();
+                }, ['Its start', 'As it is'], 'Whether the workbook saves the value a clock or keys moved this state on to, or only its start')
+            );
+        }
+        if (count === 1 && ruled.cell?.kind === 'clock') {
+            const running = runs.has(ruled.id);
+            entries.push(
+                { label: running ? 'Stop clock' : 'Start clock', run: () => toggleClock(ruled) },
+                { label: 'Step one tick', disabled: running, title: running ? 'Stop the clock first' : 'Moves the clock on by one tick', run: () => stepClock(ruled) },
+                { label: 'Count from 0', run: () => resetClock(ruled) }
+            );
         }
         entries.push({
             label: 'Validation',
@@ -2526,9 +2953,10 @@ export const createCardCanvas = (
      * Puts the workbook back as `state` holds it, showing the first sheet the
      * step changed, so an undo is never out of sight.
      */
-    const applyState = (state: string | null): void => {
+    const applyState = (state: string | null, moves: boolean): void => {
         if (state === null) return;
         editor?.blur();
+        current = state;
         const { language: written, library: shared = '', sheets: target } = JSON.parse(state) as { language: string; library?: string; sheets: unknown[] };
         const put = (): void => {
             if (shared !== library) {
@@ -2538,7 +2966,9 @@ export const createCardCanvas = (
             }
             const before = saveBook(sheets, 0).sheets.map((each) => JSON.stringify(each));
             const changedAt = target.findIndex((each, index) => JSON.stringify(each) !== before[index]);
+            const was = sheets;
             ({ sheets } = readSavedBook({ grid: SQUARE, sheets: target, active: 0 }, makeId, rules));
+            keepMoving(was, !moves);
             active = Math.min(changedAt === -1 ? active : changedAt, sheets.length - 1);
             selection = null;
             picked = new Set();
@@ -2557,8 +2987,65 @@ export const createCardCanvas = (
             say(`Formulas in ${guest.name} again, on every sheet.`);
         });
     };
-    const undo = (): void => applyState(history.undo());
-    const redo = (): void => applyState(history.redo());
+    /** Whether `state` takes back what clocks and keys moved: a run stopped, a tick stepped by hand, a state started over. */
+    const marksMoves = (state: string | null): boolean => state !== null && state !== unmarked(state);
+    // Undo takes a step's moves back when the step it leaves was a run; redo, when the step it goes to is.
+    const undo = (): void => {
+        const leaving = current;
+        applyState(history.undo(), marksMoves(leaving));
+    };
+    const redo = (): void => {
+        const state = history.redo();
+        applyState(state, marksMoves(state));
+    };
+    /**
+     * After undo or redo put back the sheets `was` replaced: what is of the
+     * moment stays as it was, as do the running clocks (a clock's count,
+     * the keys held); so does what clocks and keys moved (a state they move
+     * keeps the value it has now, unless set to have every move undone),
+     * when `live` and the step was not a run.
+     */
+    const keepMoving = (was: readonly Sheet[], live: boolean): void => {
+        const old = new Map<string, Card>();
+        for (const each of was) for (const card of each.cards) old.set(`${each.name.toUpperCase()}\u0000${card.name.toUpperCase()}`, card);
+        const moved = new Map<string, string>();
+        for (const each of sheets) for (const card of each.cards) {
+            const before = old.get(`${each.name.toUpperCase()}\u0000${card.name.toUpperCase()}`);
+            const cell = card.cell;
+            if (!before || !cell || before.cell?.kind !== cell.kind) continue;
+            moved.set(before.id, card.id);
+            if (cell.kind === 'clock') card.cell = { ...cell, ticks: before.cell.ticks ?? 0 };
+            else if (cell.kind === 'keys') card.cell = { ...cell, keysHeld: before.cell.keysHeld ?? [], keysPressed: [] };
+            else if (cell.kind === 'state' && live && !card.undoAll && cell.text === before.cell.text && isLive(card)) {
+                const { held, seed } = before.cell;
+                card.cell = { kind: 'state', text: cell.text, ...(held !== undefined ? { held, ...(seed !== undefined ? { seed } : {}) } : {}) };
+            }
+        }
+        for (const [id, run] of [...runs]) {
+            runs.delete(id);
+            const now = moved.get(id);
+            if (now) runs.set(now, run);
+        }
+        for (const [id, count] of [...late]) {
+            late.delete(id);
+            const now = moved.get(id);
+            if (now) late.set(now, count);
+        }
+        // A tick waiting for its turn was the old shape's, and is not given.
+        pending.clear();
+    };
+    /**
+     * Whether `card` is a state a clock or keys move: its Next value reads
+     * one, or reads TRIGGER on a sheet that has one.
+     */
+    const isLive = (card: Card): boolean => {
+        const next = card.next;
+        if (card.cell?.kind !== 'state' || !next) return false;
+        const reader = sheetOf(card);
+        return sheets.some((each) => each.cards.some((input) =>
+            (input.cell?.kind === 'clock' || input.cell?.kind === 'keys') &&
+            (formulaReads(next, input, reader) || (each === reader && readsTrigger(next, reader)))));
+    };
     // Ctrl+Z and Ctrl+Y (Ctrl+Shift+Z too) anywhere on the Sheet but in a
     // field, which keeps its own undo for the text being typed.
     // On the document, so that they work while nothing has the focus too
@@ -2700,6 +3187,8 @@ export const createCardCanvas = (
         const gone = sheet();
         const count = gone.cards.length;
         const shapes = count === 0 ? 'It has no shapes.' : `${count === 1 ? 'Its shape goes' : `Its ${count} shapes go`} with it; a formula that reads them will say so.`;
+        // Nothing runs while the question waits.
+        stopAll(true);
         if (!window.confirm(`Delete ${gone.name}? ${shapes}`)) return;
         sheets.splice(active, 1);
         deleted.set(gone.name.toUpperCase(), 'sheet');
@@ -2857,6 +3346,8 @@ export const createCardCanvas = (
 
     function flip(back: boolean): void {
         if (flipped === back) return;
+        // The clocks stop while the sheet's back shows: nothing moves unseen.
+        if (back) stopAll(true);
         editor?.blur();
         selection = null;
         picked = new Set();
@@ -3223,15 +3714,17 @@ export const createCardCanvas = (
 
     return {
         refresh: () => recomputeAll(),
-        save: () => saveBook(sheets, active, language, library),
+        // A state a clock or keys move is saved at its start, unless set to be saved as it is.
+        save: () => saveBook(sheets, active, language, library, (card) => card.keepValue === true || !isLive(card)),
         restore: (saved) => {
+            stopAll(false);
             library = savedLibrary(saved);
             useLanguage(savedLanguage(saved) ?? languages.names[0] ?? guest.name, () => {
                 applyLibrary();
                 ({ sheets, active } = readSavedBook(saved, makeId, rules));
                 ruleTruth = null;
                 flipped = false;
-                history.reset(snapshot());
+                history.reset((current = snapshot()));
                 selection = null;
                 draw();
                 recomputeAll();

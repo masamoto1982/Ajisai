@@ -133,6 +133,19 @@ end
 function layout_eq_run(code, values_source)
   local values = load("return " .. values_source, "=values", "t", {})()
   local env = environment()
+  -- A state's Next value draws random numbers from its seed, through Layout Eq.
+  local draw = layout_eq_random
+  if draw then
+    env.math.random = function(m, n)
+      local r = draw()
+      if m == nil then return r end
+      if n == nil then m, n = 1, m end
+      local low, high = math.tointeger(m), math.tointeger(n)
+      if not low or not high then error("bad argument to 'random' (number has no integer representation)", 2) end
+      if low > high then error("bad argument to 'random' (interval is empty)", 2) end
+      return low + math.floor(r * (high - low + 1))
+    end
+  end
   local shared = nil
   if library then
     local own = environment()

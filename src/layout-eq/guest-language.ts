@@ -57,9 +57,12 @@ export interface GuestLanguage {
     read(text: string): FormulaRead | GuestError;
     /**
      * The one value `text` works out to, apart from any session, given the
-     * value of each name it refers to (by the name as written).
+     * value of each name it refers to (by the name as written). Given
+     * `random` (only a state's Next value is), a language with a random
+     * function of its own (Lua's `math.random`) draws from it, a number
+     * from 0 up to 1 each call, so the same seed gives the same numbers.
      */
-    evaluate(text: string, values: Readonly<Record<string, GuestValue>>): GuestValue | GuestError;
+    evaluate(text: string, values: Readonly<Record<string, GuestValue>>, random?: () => number): GuestValue | GuestError;
     /**
      * `text` with each reference `replacements` names written as it says:
      * a key is a reference as `read` reports it (`price`, `Sheet1.price`),

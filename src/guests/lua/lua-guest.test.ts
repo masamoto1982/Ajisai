@@ -86,6 +86,17 @@ describe('working a Lua formula out', () => {
         expect(shown('os.time()')).toMatch(/^error: os is not available in Layout Eq: /u);
         expect(shown('io')).toBe('nil');
         expect(shown('math.random()')).toMatch(/^error: math\.random is not available in Layout Eq: /u);
+        // A state's Next value is given random numbers: math.random draws from them, the same each time.
+        const draws = (): (() => number) => {
+            const queue = [0.5, 0.0, 0.999];
+            return () => queue.shift()!;
+        };
+        expect(lua.evaluate('return {math.random(), math.random(6), math.random(10, 12)}', {}, draws())).toEqual({
+            t: 'list', items: [{ t: 'float', v: 0.5 }, num('1'), num('12')]
+        });
+        expect(lua.evaluate('math.random(3, 1)', {}, draws())).toMatchObject({ error: expect.stringMatching(/interval is empty/u) });
+        // Without them, as anywhere else, it is left out.
+        expect(shown('math.random()')).toMatch(/^error: math\.random is not available/u);
     });
 
     it('keeps each formula apart from every other', () => {

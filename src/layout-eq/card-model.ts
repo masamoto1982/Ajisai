@@ -22,7 +22,7 @@ import type { EngineShape } from './sheet-engine';
  * value is TRUE or FALSE, or a dropdown, whose value is the element of a
  * List (its options, a formula) last chosen.
  */
-export type CellKind = 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button';
+export type CellKind = 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys';
 
 /**
  * What a shape is to the person using it: a value typed in; an input set
@@ -31,10 +31,11 @@ export type CellKind = 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 
  * is the square last clicked); or a state, a value that is kept and moves
  * on to its next value each time an input its Next formula reads is used.
  */
-export type InputKind = 'value' | 'checkbox' | 'dropdown' | 'button' | 'board' | 'checkered' | 'state';
-export const INPUT_KINDS: readonly InputKind[] = ['value', 'checkbox', 'dropdown', 'button', 'board', 'checkered', 'state'];
+export type InputKind = 'value' | 'checkbox' | 'dropdown' | 'button' | 'board' | 'checkered' | 'state' | 'clock' | 'keys';
+export const INPUT_KINDS: readonly InputKind[] = ['value', 'checkbox', 'dropdown', 'button', 'board', 'checkered', 'state', 'clock', 'keys'];
 export const INPUT_KIND_NAMES: Readonly<Record<InputKind, string>> = {
-    value: 'Value', checkbox: 'Checkbox', dropdown: 'Dropdown', button: 'Button', board: 'Board', checkered: 'Checkered board', state: 'State'
+    value: 'Value', checkbox: 'Checkbox', dropdown: 'Dropdown', button: 'Button', board: 'Board', checkered: 'Checkered board', state: 'State',
+    clock: 'Clock', keys: 'Keys'
 };
 
 /** The name a state's Next value reads to learn which input moved it. */
@@ -68,7 +69,20 @@ export interface CardCell {
     readonly held?: GuestValue;
     /** A button's: how many times it has been pressed. */
     readonly presses?: number;
+    /** A state's: where its random numbers go on from, as it moved on to `held`; its start seed until it first moves. */
+    readonly seed?: number;
+    /** A clock's: how many times it has ticked since it started; 0 when made or read back. */
+    readonly ticks?: number;
+    /** A keys shape's: the keys held down now, by `KeyboardEvent.code`, in the order pressed. */
+    readonly keysHeld?: readonly string[];
+    /** A keys shape's: the keys pressed in the use that moves the states reading it now (one at most); none between. */
+    readonly keysPressed?: readonly string[];
 }
+
+/** The seed a state's random numbers start from when it is given none. */
+export const DEFAULT_SEED = 1;
+/** The keys a keys shape takes when its formula names none. */
+export const DEFAULT_KEYS: readonly string[] = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'];
 
 /** A card: one cell, named, placed and shaped on the canvas. */
 export interface Card {
@@ -100,6 +114,12 @@ export interface Card {
     showWhen?: string;
     /** A state's Next formula: its next value, worked out each time an input the formula reads is used. */
     next?: string;
+    /** A state's: the seed its random numbers start from (Start over goes back to it); DEFAULT_SEED without one. */
+    seed?: number;
+    /** A state's: whether its every move is undone, a clock's tick and a key's too; by default only a person's use of an input is. */
+    undoAll?: boolean;
+    /** A state's: whether the value it has moved on to is saved even when a clock or keys move it; by default only its start is. */
+    keepValue?: boolean;
     /** A picture behind its value, over its fill, cut to its outline. */
     image?: CardImage;
 }
@@ -149,6 +169,10 @@ export const imageCardSize = (width: number, height: number, longest = 192): { r
 export const PICTURE_EXTRA = 'picture';
 /** What a state's Next formula is worked out for. */
 export const NEXT_EXTRA = 'next';
+/** What a clock's formula, its ticks a second, is worked out for. */
+export const RATE_EXTRA = 'rate';
+/** What a keys shape's formula, the keys it takes, is worked out for. */
+export const ACCEPT_EXTRA = 'accept';
 
 /** What the engine is told of a shape's Show when formula. */
 export const SHOW_EXTRA = 'show';
@@ -585,7 +609,7 @@ export const setCardText = (card: Card, text: string, kind: CellKind = 'formula'
 export const inputKind = (card: Card): InputKind => {
     const kind = card.cell?.kind;
     if (kind === 'board') return card.cell?.checkered ? 'checkered' : 'board';
-    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' ? kind : 'value';
+    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' || kind === 'clock' || kind === 'keys' ? kind : 'value';
 };
 
 /** Whether `card` holds a formula it is worked out from, or draws with: a formula, a board's picture, a state's start. */
@@ -640,7 +664,12 @@ export const setInputKind = (
             card.cell = { ...card.cell, checkered: kind === 'checkered' };
             continue;
         }
-        if (kind !== 'state') delete card.next;
+        if (kind !== 'state') {
+            delete card.next;
+            delete card.seed;
+            delete card.undoAll;
+            delete card.keepValue;
+        }
         // A formula is kept as the formula of what the shape becomes: a
         // board's picture, a state's start, or a value's own.
         const formula = hasFormula(card) ? card.cell!.text : null;
@@ -653,6 +682,9 @@ export const setInputKind = (
         else if (kind === 'dropdown') card.cell = { kind, text: '', choice: known };
         else if (kind === 'board' || kind === 'checkered') card.cell = { kind: 'board', text, pick: null, checkered: kind === 'checkered' };
         else if (kind === 'state') card.cell = { kind, text };
+        // A clock's formula is how many times a second it ticks; a keys shape's, the keys it takes.
+        else if (kind === 'clock') card.cell = { kind, text: formula ?? '', ticks: 0 };
+        else if (kind === 'keys') card.cell = { kind, text: '', keysHeld: [], keysPressed: [] };
         else card.cell = text.trim() !== '' ? { kind: 'formula', text } : null;
     }
     return changed;
@@ -803,7 +835,7 @@ const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Re
             }
             if (card.next) card.next = renamed(card.next);
             const cell = card.cell;
-            if (!cell || (!hasFormula(card) && cell.kind !== 'dropdown')) continue;
+            if (!cell || (!hasFormula(card) && cell.kind !== 'dropdown' && cell.kind !== 'clock' && cell.kind !== 'keys')) continue;
             const text = renamed(cell.text);
             if (text !== cell.text) card.cell = { ...cell, text };
         }
@@ -1030,10 +1062,29 @@ export interface SavedCard {
     readonly check?: ValueCheck;
     readonly showWhen?: string;
     readonly next?: string;
+    readonly seed?: number;
+    readonly undoAll?: boolean;
+    readonly keepValue?: boolean;
     readonly image?: CardImage;
 }
 
-export const saveCards = (cards: readonly Card[]): SavedCard[] =>
+/**
+ * Whether a saved card keeps what its state has moved on to: by default
+ * every state's is kept; a workbook saved for later leaves out a state's
+ * that a clock or keys move, unless it is set to keep it.
+ */
+export type KeepHeld = (card: Card) => boolean;
+
+/** A cell as saved: a clock's ticks and a keys shape's keys are the moment's, and never saved; a state's held value only if `keep`. */
+const savedCell = (cell: CardCell | null, keep: boolean): CardCell | null => {
+    if (!cell) return null;
+    if (cell.kind === 'clock') return { kind: 'clock', text: cell.text };
+    if (cell.kind === 'keys') return { kind: 'keys', text: cell.text };
+    if (cell.kind === 'state' && !keep) return { kind: 'state', text: cell.text };
+    return cell;
+};
+
+export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true): SavedCard[] =>
     cards.map((card) => ({
         name: card.name,
         x: card.x,
@@ -1043,11 +1094,14 @@ export const saveCards = (cards: readonly Card[]): SavedCard[] =>
         corners: card.corners,
         align: card.align,
         style: card.style,
-        cell: card.cell,
+        cell: savedCell(card.cell, keep(card)),
         ...(card.rules && card.rules.length > 0 ? { rules: card.rules } : {}),
         ...(card.check ? { check: card.check } : {}),
         ...(card.showWhen ? { showWhen: card.showWhen } : {}),
         ...(card.next ? { next: card.next } : {}),
+        ...(card.seed !== undefined ? { seed: card.seed } : {}),
+        ...(card.undoAll ? { undoAll: true } : {}),
+        ...(card.keepValue ? { keepValue: true } : {}),
         ...(card.image ? { image: card.image } : {})
     }));
 
@@ -1062,7 +1116,8 @@ const textOf = (cell: unknown): string | undefined => {
 /** A saved cell's kind, when it was saved with one of today's. */
 const kindOf = (cell: unknown): CellKind | undefined => {
     const kind = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).kind : undefined;
-    return kind === 'formula' || kind === 'text' || kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'state' || kind === 'button' ? kind : undefined;
+    return kind === 'formula' || kind === 'text' || kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'state' || kind === 'button' ||
+        kind === 'clock' || kind === 'keys' ? kind : undefined;
 };
 
 /** A saved value read back as untrusted: the value if it is well formed, else null. */
@@ -1109,6 +1164,9 @@ export const readSavedValue = (value: unknown, depth = 0): GuestValue | null => 
     }
 };
 
+/** Whether `value` is a seed: a whole number from 0 to 2^32 - 1. */
+export const isSeed = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
+
 /** A saved cell read back: an input as it was, a formula or text if it holds any text, else none. */
 const readSavedCell = (cell: unknown): CardCell | null => {
     const kind = kindOf(cell);
@@ -1124,9 +1182,12 @@ const readSavedCell = (cell: unknown): CardCell | null => {
         return { kind, text: text ?? '', pick: readSavedValue(saved.pick), checkered: saved.checkered === true };
     }
     if (kind === 'state') {
-        const held = readSavedValue((cell as Record<string, unknown>).held);
-        return { kind, text: text ?? '', ...(held ? { held } : {}) };
+        const saved = cell as Record<string, unknown>;
+        const held = readSavedValue(saved.held);
+        return { kind, text: text ?? '', ...(held ? { held, ...(isSeed(saved.seed) ? { seed: saved.seed } : {}) } : {}) };
     }
+    if (kind === 'clock') return { kind, text: text ?? '', ticks: 0 };
+    if (kind === 'keys') return { kind, text: text ?? '', keysHeld: [], keysPressed: [] };
     return text !== undefined && text.trim() !== '' ? { kind: kind ?? 'formula', text } : null;
 };
 
@@ -1178,7 +1239,12 @@ export const readSavedCards = (
         const check = readCheck(saved.check);
         if (check) card.check = check;
         if (typeof saved.showWhen === 'string' && saved.showWhen.trim() !== '') card.showWhen = saved.showWhen;
-        if (card.cell?.kind === 'state' && typeof saved.next === 'string' && saved.next.trim() !== '') card.next = saved.next;
+        if (card.cell?.kind === 'state') {
+            if (typeof saved.next === 'string' && saved.next.trim() !== '') card.next = saved.next;
+            if (isSeed(saved.seed)) card.seed = saved.seed;
+            if (saved.undoAll === true) card.undoAll = true;
+            if (saved.keepValue === true) card.keepValue = true;
+        }
         const image = readImage(saved.image);
         if (image) card.image = image;
         if (card.cell && kind === undefined) undecided.push(card);
@@ -1377,11 +1443,11 @@ export interface SavedBook {
     readonly active: number;
 }
 
-export const saveBook = (sheets: readonly Sheet[], active: number, language?: string, library = ''): SavedBook => ({
+export const saveBook = (sheets: readonly Sheet[], active: number, language?: string, library = '', keep?: KeepHeld): SavedBook => ({
     grid: SQUARE,
     ...(language === undefined ? {} : { language }),
     ...(library.trim() === '' ? {} : { library }),
-    sheets: sheets.map((sheet) => ({ name: sheet.name, orientation: sheet.orientation, cards: saveCards(sheet.cards) })),
+    sheets: sheets.map((sheet) => ({ name: sheet.name, orientation: sheet.orientation, cards: saveCards(sheet.cards, keep) })),
     active
 });
 
@@ -1481,12 +1547,18 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
  */
 export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
     sheets.flatMap((sheet) => sheet.cards.map((card): EngineShape => {
-        const shape = { id: card.id, name: card.name, sheet: sheet.name, cell: card.cell };
+        const shape = {
+            id: card.id, name: card.name, sheet: sheet.name, cell: card.cell,
+            // A state's random numbers go on from where its last move left them, else from its start seed.
+            ...(card.cell?.kind === 'state' ? { seed: card.cell.held !== undefined && card.cell.seed !== undefined ? card.cell.seed : card.seed ?? DEFAULT_SEED } : {})
+        };
         // A dropdown's options, and its rules, are formulas of its own, which no shape reads.
         const extras: [string, string][] = [];
         if (card.cell?.kind === 'dropdown' && card.cell.text.trim() !== '') extras.push(['options', card.cell.text]);
         if (card.cell?.kind === 'board' && card.cell.text.trim() !== '') extras.push([PICTURE_EXTRA, card.cell.text]);
         if (card.cell?.kind === 'state' && card.next && card.next.trim() !== '') extras.push([NEXT_EXTRA, card.next]);
+        if (card.cell?.kind === 'clock' && card.cell.text.trim() !== '') extras.push([RATE_EXTRA, card.cell.text]);
+        if (card.cell?.kind === 'keys' && card.cell.text.trim() !== '') extras.push([ACCEPT_EXTRA, card.cell.text]);
         (card.rules ?? []).forEach((rule, index) => {
             if (rule.when.trim() !== '') extras.push([ruleExtra(index), rule.when]);
         });
@@ -1504,6 +1576,63 @@ export const dropdownOptions = (result: { readonly value?: GuestValue; readonly 
     if (result.error !== undefined) return { problem: `The options formula has an error: ${result.error}` };
     if (result.value?.t !== 'list') return { problem: 'The options formula must give a List' };
     return { options: result.value.items };
+};
+
+// ── Clocks and keys ─────────────────────────────────────────────────────────
+
+/** How many times a second a clock ticks when its formula is empty. */
+export const DEFAULT_RATE = 60;
+/** The most times a second a clock ticks: more than a screen shows. */
+export const MAX_RATE = 240;
+
+type Result = { readonly value?: GuestValue; readonly error?: string } | undefined;
+
+/** A number's size, as a JavaScript number: an exact one's quotient, a float as it is; null for any other value. */
+const sizeOf = (value: GuestValue): number | null => {
+    if (value.t === 'num') return Number(value.n) / Number(value.d);
+    if (value.t === 'float') return value.v;
+    return null;
+};
+
+/**
+ * How many times a second a clock ticks, from the result of its formula
+ * (`DEFAULT_RATE` when it has none): a number above 0 and at most
+ * `MAX_RATE`, or why it cannot tick.
+ */
+export const clockRate = (text: string, result: Result): { rate: number } | { problem: string } => {
+    if (text.trim() === '') return { rate: DEFAULT_RATE };
+    if (!result) return { problem: 'Its formula is not worked out yet' };
+    if (result.error !== undefined) return { problem: `Its formula has an error: ${result.error}` };
+    const rate = result.value ? sizeOf(result.value) : null;
+    if (rate === null || !Number.isFinite(rate)) return { problem: 'Its formula must give how many times a second it ticks, a number' };
+    if (rate <= 0) return { problem: 'It must tick more than 0 times a second' };
+    if (rate > MAX_RATE) return { problem: `It can tick at most ${MAX_RATE} times a second` };
+    return { rate };
+};
+
+/**
+ * The ticks a running clock owes now: those due since it started at `rate`
+ * a second, `elapsed` milliseconds ago, less the `issued` already given.
+ * At most `catchUp` are given at once; the rest are dropped, late, as a
+ * game drops frames it cannot draw in time.
+ */
+export const dueTicks = (elapsed: number, rate: number, issued: number, catchUp = 2): { give: number; drop: number } => {
+    const owed = Math.max(0, Math.floor((elapsed * rate) / 1000) - issued);
+    return owed > catchUp ? { give: catchUp, drop: owed - catchUp } : { give: owed, drop: 0 };
+};
+
+/**
+ * The keys a keys shape takes, from the result of its formula
+ * (`DEFAULT_KEYS` when it has none): a List of `KeyboardEvent.code`
+ * Strings, or why it takes none. Escape is never taken: it always lets go.
+ */
+export const acceptedKeys = (text: string, result: Result): { keys: readonly string[] } | { problem: string } => {
+    if (text.trim() === '') return { keys: DEFAULT_KEYS };
+    if (!result) return { problem: 'Its formula is not worked out yet' };
+    if (result.error !== undefined) return { problem: `Its formula has an error: ${result.error}` };
+    const value = result.value;
+    if (value?.t !== 'list' || value.items.some((item) => item.t !== 'str')) return { problem: 'Its formula must give a List of key names (Strings such as "ArrowLeft" or "KeyA")' };
+    return { keys: value.items.map((item) => (item as { v: string }).v).filter((code) => code !== 'Escape') };
 };
 
 // ── Boards ──────────────────────────────────────────────────────────────────
