@@ -46,7 +46,9 @@ impl Interpreter {
                 plain = false;
                 continue;
             };
-            if self.resolve_word(name.as_str()).is_some() {
+            if self.resolve_word(name.as_str()).is_some()
+                || super::builder::is_builder_form(name.as_str())
+            {
                 plain = false;
                 continue;
             }

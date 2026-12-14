@@ -3035,11 +3035,25 @@ W</pre>
   <pre class="ajisai-expect-result">[ 'x' 'y' ] [ 1/1 2/1 ] RECORD</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
-<section class="ajisai-case" id="core-brace-is-an-ordinary-name" data-category="language">
-  <h3>A brace is an ordinary name, not a delimiter: only [ and ] delimit (LANG.SOURCE.TEXT)</h3>
-  <pre class="ajisai-source">{ 'x' 1 }</pre>
+<section class="ajisai-case" id="core-builder-runs-names-into-a-list" data-category="language">
+  <h3>{ } runs its names and gathers what they leave into one List; [ ] keeps them as data (LANG.VALUES.VECTOR)</h3>
+  <pre class="ajisai-source">3 'x' BIND { x x 1 ADD }</pre>
+  <pre class="ajisai-expect-result">[ 3/1 4/1 ]</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-builder-with-keys-makes-a-record" data-category="record">
+  <h3>{ k: v } makes a Record, each key taking the one value after it (LANG.VALUES.VECTOR)</h3>
+  <pre class="ajisai-source">2 'S' BIND { board: [ 1 2 ] score: S 10 MUL } 'score' GET</pre>
+  <pre class="ajisai-expect-result">20/1</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-builder-key-takes-one-value" data-category="language">
+  <h3>A builder key given two values is refused as writing (LANG.VALUES.VECTOR)</h3>
+  <pre class="ajisai-source">{ a: 1 2 }</pre>
   <pre class="ajisai-expect-result"></pre>
-  <pre class="ajisai-expect-error">Unknown word</pre>
+  <pre class="ajisai-expect-error">a: is given 2</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 

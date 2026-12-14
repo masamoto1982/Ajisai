@@ -77,6 +77,9 @@ pub(crate) mod lane_lift;
 // module path it used to have is kept for the agent profile and the wasm
 // bindings, which import it by that name.
 pub(crate) use self::host_profile_defaults as limit_profile;
+pub(crate) mod builder;
+#[cfg(test)]
+mod builder_tests;
 mod ceiling_refusal;
 pub mod interpreter_core;
 pub mod logic;

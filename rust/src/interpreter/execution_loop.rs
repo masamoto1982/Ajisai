@@ -33,6 +33,7 @@ impl Interpreter {
         // first `DEF`.
         self.pending_def_body_tokens = None;
         self.reset_binding_scopes();
+        self.builders.clear();
         // Merge rather than replace: a `#:contract` line and the `DEF` it
         // documents can arrive in separate `execute()` calls (the Playground
         // runs one submission at a time), so an entry here must survive until
@@ -61,6 +62,7 @@ impl Interpreter {
         let first_numbers = source.first_numbers.iter().map(|&at| &source.tokens[at]);
         self.check_source_numeric_literals(first_numbers)?;
         self.run_program(&source.tokens, &source.firsts, source.lexemes)?;
+        self.check_builders_closed()?;
         self.check_fresh_nesting()
     }
 

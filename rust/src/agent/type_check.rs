@@ -14,9 +14,11 @@ use crate::word_name::canonical_word_name;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::interpreter::builder::is_builder_form;
+
 #[path = "type_check_records.rs"]
 mod records;
-use records::{record_rule, zip_fields};
+use records::{build, record_rule, zip_fields};
 #[path = "type_check_walks.rs"]
 mod walks;
 #[path = "type_check_words.rs"]
@@ -220,8 +222,13 @@ fn data(ty: &Ty) -> Outcome<Ty> {
 impl Walk<'_> {
     fn run(&mut self, body: &[Token], mut stack: Vec<Ty>) -> Outcome<Vec<Ty>> {
         let mut at = 0;
+        // Each open `{`: the height it opened at and its keys with theirs.
+        let mut builders: Vec<(usize, Vec<(String, usize)>)> = Vec::new();
         while at < body.len() {
             match &body[at] {
+                Token::Symbol(name) if is_builder_form(name.as_str()) => {
+                    build(name.as_str(), &mut builders, &mut stack)?;
+                }
                 Token::Number(literal) if Self::collects(body, at) => {
                     let count = literal.value().and_then(|f| f.extract_i64_pair());
                     let Some((n, 1)) = count.filter(|&(n, _)| n >= 0) else {
@@ -257,6 +264,9 @@ impl Walk<'_> {
                 Token::Symbol(name) => self.word(name.as_str(), &mut stack)?,
             }
             at += 1;
+        }
+        if !builders.is_empty() {
+            return Err("an unclosed `{`".to_string());
         }
         Ok(stack)
     }

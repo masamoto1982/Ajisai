@@ -166,10 +166,11 @@ fn next_op(
         Token::Symbol(name) => match core_word_spelled(name.as_bytes()) {
             Some(word) => word_op(word),
             None => {
+                // A builder's key keeps its case: it is a Record's key as written.
                 let key = if name
-                    .as_bytes()
-                    .iter()
+                    .bytes()
                     .all(|b| b.is_ascii() && !b.is_ascii_lowercase())
+                    || super::builder::is_builder_form(name.as_str())
                 {
                     name.clone()
                 } else {
@@ -203,7 +204,7 @@ fn is_word(token: Option<&Token>, id: WordId) -> bool {
 /// Whether `'NAME' BIND` can be compiled to a fast bind: a name no Core
 /// Word holds. Whether a User Word holds it is asked when it runs.
 fn bindable(text: &str) -> bool {
-    crate::tokenizer::is_symbol_token_lexeme(text) && core_word_spelled(text.as_bytes()).is_none()
+    super::builder::is_name(text) && core_word_spelled(text.as_bytes()).is_none()
 }
 
 impl Interpreter {

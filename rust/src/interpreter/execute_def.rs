@@ -195,7 +195,7 @@ pub(crate) fn op_def_inner(interp: &mut Interpreter, name: &str, tokens: &[Token
     //
     // `DEL` deliberately keeps no such check: a name saved before this rule, or
     // before a lexical rule changed under it, must stay removable.
-    if !crate::tokenizer::is_symbol_token_lexeme(name) {
+    if !crate::interpreter::builder::is_name(name) {
         return Err(AjisaiError::declared(
             "invalidName",
             format!(

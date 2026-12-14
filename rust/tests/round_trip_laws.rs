@@ -159,10 +159,9 @@ async fn a_record_renders_as_the_phrase_that_builds_it() {
         run("[ 'a' ] [ 1 ] RECORD 1 COLLECT").await,
         ["[ 'a' ] [ 1/1 ] RECORD 1 COLLECT"]
     );
-    // `{` is an ordinary name, so the old `{ key value }` spelling is a call
-    // of an unknown Word, not a Record.
-    let mut interpreter = Interpreter::new();
-    assert!(interpreter.execute("{ 'x' 1/1 }").await.is_err());
+    // The old `{ key value }` spelling is the builder now: a List of what
+    // it holds, not a Record.
+    assert_eq!(run("{ 'x' 1/1 }").await, ["[ 'x' 1/1 ]"]);
 }
 
 /// A quote right before whitespace closes a String literal, so no literal

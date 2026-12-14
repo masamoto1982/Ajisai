@@ -235,6 +235,10 @@ impl Interpreter {
                 }
                 continue;
             };
+            if super::builder::is_builder_form(symbol.as_str()) {
+                flow.feed_builder(symbol.as_str());
+                continue;
+            }
             let canonical = canonical_word_name(symbol);
             let top_level = !flow.in_literal();
             if top_level {

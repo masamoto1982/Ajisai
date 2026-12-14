@@ -1088,7 +1088,7 @@ FILTER</code></td>
                     </div>
                     <h3 id="name-inside-brackets"><code>[ ]</code>の中の名前は値ではなくSymbol</h3>
                     <p>束縛で戸惑いやすいのは、ここ1箇所だけです。自分のプログラムで詰まる前に、目を通しておいてください。ベクトルリテラルの中では、裸の名前はSymbol――何かが実行するまではデータ――を表し、参照されることはありません。束縛された名前も例外ではありません。したがって<code>3 'K' BIND</code>の後、<code>[ K ]</code>は<code>[ 3/1 ]</code>ではなく、Symbol<code>K</code>を保持する要素数1のベクトル<code>[ K ]</code>です。</p>
-                    <p>これが人を戸惑わせるのは、このリファレンスのイディオムが<code>0 GET</code>や<code>[ 0 3 ] SLICE</code>のように書かれているため、自然な次の一手が<code>XS [ 0 K ] SLICE</code>になってしまうからです。そしてこれは失敗します。SymbolはSLICEが期待する整数の境界ではないからです。意図を表す2つの書き方があります。</p>
+                    <p>これが人を戸惑わせるのは、このリファレンスのイディオムが<code>0 GET</code>や<code>[ 0 3 ] SLICE</code>のように書かれているため、自然な次の一手が<code>XS [ 0 K ] SLICE</code>になってしまうからです。そしてこれは失敗します。SymbolはSLICEが期待する整数の境界ではないからです。名前の値で組み立てたいときは、<code>[ ]</code>の代わりに<code>{ }</code>を使います。<code>{ }</code>は中のコードを<strong>実行し</strong>、残った値を1つのリストにまとめます。<code>名前:</code>のようにキーを書くと、各キーがその後ろの値を1つ取るRecordになります。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -1097,14 +1097,24 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>3 'K' BIND [ 1 2 3 4 5 ] 0 K 2 COLLECT SLICE</code></td>
+                                    <td><code>3 'K' BIND [ 1 2 3 4 5 ] { 0 K } SLICE</code></td>
                                     <td><code>[ 1/1 2/1 3/1 ]</code></td>
-                                    <td class="notes">名前を裸のまま書き、境界を集める。<code>COLLECT</code>は値を読むので、境界は0と3になる。</td>
+                                    <td class="notes"><code>{ }</code>の中の名前は実行されるので、境界は0と3になる。</td>
                                 </tr>
                                 <tr>
-                                    <td><code>3 'K' BIND K 1 COLLECT</code></td>
+                                    <td><code>3 'K' BIND { K }</code></td>
                                     <td><code>[ 3/1 ]</code></td>
-                                    <td class="notes">本当に要素数1のベクトルが欲しいときは、組み立てる。<code>COLLECT</code>は値を読むが、<code>[ ]</code>はSymbolを読む。</td>
+                                    <td class="notes"><code>{ }</code>は値を読み、<code>[ ]</code>はSymbolを読む。</td>
+                                </tr>
+                                <tr>
+                                    <td><code>3 'K' BIND { at: K next: K 1 ADD }</code></td>
+                                    <td><code>[ 'at' 'next' ] [ 3/1 4/1 ] RECORD</code></td>
+                                    <td class="notes">キーを書けばRecordになる。各キーは後ろの値を1つ取る。</td>
+                                </tr>
+                                <tr>
+                                    <td><code>3 'K' BIND [ 1 2 3 4 5 ] 0 K 2 COLLECT SLICE</code></td>
+                                    <td><code>[ 1/1 2/1 3/1 ]</code></td>
+                                    <td class="notes">数を書いて集める<code>COLLECT</code>でも同じ。</td>
                                 </tr>
                             </tbody>
                         </table>

@@ -25,6 +25,9 @@ impl Interpreter {
         // A binding may not take a User Word's name and `DEF` may not take a
         // bound one, so at most one of the two answers and the order of the
         // two lookups is free: the Word is asked first, from its cache.
+        if let Some(built) = self.run_builder_form(name.as_str()) {
+            return built;
+        }
         let outcome = match self.user_word(name) {
             Some(def) => self.call_user_word(name, def),
             None => match self.lookup_binding(name) {

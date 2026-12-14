@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.23
+
+- **breaking** LANG.VALUES.VECTOR — The builder: `{ … }` runs the code inside it and gathers what it leaves into one List, and with keys (`board:`) makes a Record, each key taking the one value after it, so a value is built from bindings as it is written (`3 'x' BIND { x x 1 ADD }` was `Unknown word: {`, is `[ 3/1 4/1 ]`; `{ board: B score: S }` replaces `[ 'board' 'score' ] B S 2 COLLECT RECORD`). `{`, `}` and a name ending in one colon can no longer be defined or bound; a builder written wrongly is `malformedSource`.
+
 ## 1.0.0-beta.22
 
 - **breaking** Presentation Profile — An Ajisai workbook keeps its shared code with it, as a Lua workbook does: the back of a sheet holds Ajisai that defines Words (`[ 2 MUL ] 'TWICE' DEF`), and formulas call the Core and those Words alone, no longer the session's User Words, so a workbook works out the same in any session (`21 TWICE` with `TWICE` defined only in the Ajisai editor was `42/1`, is `Unknown word: TWICE`). Shared code that leaves a value is refused; an error in it names its line (`Shared code line 3: …`), and a formula failing inside one of its Words names the line that Word is defined on (`Shared code line 3 (FIELD): …`).

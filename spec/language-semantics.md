@@ -4,7 +4,7 @@
 <h1 id="ajisai-language-semantics">Ajisai Language Semantics</h1>
 
 <p>Status: <strong>Canonical</strong><br>
-Specification version: <strong>1.0.0-beta.22</strong><br>
+Specification version: <strong>1.0.0-beta.23</strong><br>
 Release stage: <strong>Beta</strong>. A breaking change to the vocabulary, to program meaning, or to the host protocol raises the specification version and is named in <code>spec/CHANGELOG.md</code> and in the release that ships it; a compatibility guarantee begins at 1.0.0.</p>
 
 <p>
@@ -211,7 +211,7 @@ Vector length is semantic even when storage is flattened, shared, or lazily mate
 </p>
 
 <p>
-Inside a Vector literal a name denotes a Symbol (LANG.VALUES.DISJOINT): data until something executes it, and building the literal is not itself execution, so no dictionary lookup occurs there. <code>[ FOO ]</code> is the one-element Vector holding the Symbol <code>FOO</code> whether or not <code>FOO</code> is a defined Word, so a Vector literal denotes the same value under every dictionary state. Only <code>TRUE</code>, <code>FALSE</code> and <code>NIL</code> denote values rather than a Symbol carrying their name. A consequence worth stating: a misspelled name inside a Vector literal is a Symbol element, not an error.
+Inside a Vector literal a name denotes a Symbol (LANG.VALUES.DISJOINT): data until something executes it, and building the literal is not itself execution, so no dictionary lookup occurs there. <code>[ FOO ]</code> is the one-element Vector holding the Symbol <code>FOO</code> whether or not <code>FOO</code> is a defined Word, so a Vector literal denotes the same value under every dictionary state. Only <code>TRUE</code>, <code>FALSE</code> and <code>NIL</code> denote values rather than a Symbol carrying their name. A consequence worth stating: a misspelled name inside a Vector literal is a Symbol element, not an error. A value is also built by running code. The names <code>{</code> and <code>}</code> and a name ending in one colon, such as <code>board:</code>, are the <strong>builder</strong>; they are no Word, a Word or a binding cannot take them, and they are lexically ordinary names. <code>{</code> marks the stack's height; <code>}</code> takes every value pushed since and pushes them as one List, in order: <code>3 'x' BIND { x x 1 ADD }</code> is <code>[ 3/1 4/1 ]</code>, where <code>[ x ]</code> is the Symbol <code>x</code>, and <code>{ }</code> is the empty Vector. With keys the builder makes a Record instead (LANG.RECORDS.STRUCTURE): each key takes the one value the code after it leaves, keyed by the String written before the colon, so <code>{ board: B score: S 1 ADD }</code> is <code>[ 'board' 'score' ] [ B S 1 ADD ] … RECORD</code> written in place. A builder is refused as writing, ERROR <code>malformedSource</code>, when its code takes a value from beneath its <code>{</code>, when a key takes other than one value or repeats, when a value comes before the first key, when a key or <code>}</code> stands outside an open builder, or when a program ends with one open. A builder inside a block or a Word runs where that code runs.
 </p>
 
 <h3 id="lang-records-structure">LANG.RECORDS.STRUCTURE — Records</h3>

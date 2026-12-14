@@ -60,8 +60,8 @@ async fn an_ordinary_name_is_still_definable_and_callable() {
     }
 }
 
-/// A brace is an ordinary name, so a brace-block form is a call of the
-/// undefined Word `{` and defines nothing.
+/// A brace builds a value by running what it holds (the builder), so a
+/// brace-block form runs its body where it stands and defines nothing.
 #[tokio::test]
 async fn a_brace_block_does_not_define_a_word() {
     let mut interp = Interpreter::new();
@@ -70,7 +70,7 @@ async fn a_brace_block_does_not_define_a_word() {
         .await
         .expect_err("a brace block must not define a Word")
         .to_string();
-    assert!(err.contains("Unknown word"), "got: {err}");
+    assert!(err.contains("MUL"), "got: {err}");
     assert!(
         !interp.user_words.contains_key("DOUBLE"),
         "the retired form must not have defined DOUBLE"

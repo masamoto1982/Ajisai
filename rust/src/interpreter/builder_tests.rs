@@ -1,0 +1,77 @@
+//! The builder `{ … }` (LANG.VALUES.BUILDER): what runs between the braces
+//! becomes one List, or with keys one Record.
+
+use crate::agent::block_on;
+use crate::interpreter::Interpreter;
+
+fn shown(source: &str) -> String {
+    let mut interp = Interpreter::new();
+    block_on(interp.execute(source)).unwrap_or_else(|e| panic!("{source}: {e}"));
+    interp
+        .get_stack()
+        .iter()
+        .map(|value| value.to_string())
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+fn refused(source: &str) -> String {
+    let mut interp = Interpreter::new();
+    block_on(interp.execute(source))
+        .err()
+        .unwrap_or_else(|| panic!("{source} should be refused"))
+        .to_string()
+}
+
+#[test]
+fn names_inside_braces_run_where_brackets_keep_them_as_data() {
+    assert_eq!(shown("3 'x' BIND { x x 1 ADD }"), "[ 3/1 4/1 ]");
+    assert_eq!(shown("3 'x' BIND [ x ]"), "[ x ]");
+    assert_eq!(shown("{ }"), "[ ]");
+}
+
+#[test]
+fn keys_make_a_record_each_taking_the_value_after_it() {
+    assert_eq!(
+        shown("2 'S' BIND { board: [ 1 2 ] score: S 10 MUL }"),
+        shown("[ 'board' 'score' ] [ [ 1 2 ] 20 ] RECORD")
+    );
+    assert_eq!(shown("{ Name: 'k' } 'Name' GET"), "'k'");
+    assert_eq!(shown("{ a: { b: 1 } } 'a' GET 'b' GET"), "1/1");
+}
+
+#[test]
+fn a_builder_inside_a_word_or_a_block_runs_there() {
+    assert_eq!(shown("[ 'n' BIND { n n MUL } ] 'SQ' DEF 3 SQ"), "[ 9/1 ]");
+    assert_eq!(
+        shown("[ 1 2 ] [ 'n' BIND { at: n } ] MAP"),
+        shown("[ 'at' ] [ 1 ] RECORD [ 'at' ] [ 2 ] RECORD 2 COLLECT")
+    );
+}
+
+#[test]
+fn a_builder_written_wrongly_is_refused_as_writing() {
+    assert!(refused("{ 1 2").contains("Unclosed '{'"));
+    assert!(refused("1 }").contains("none is open"));
+    assert!(refused("a: 1").contains("{ a: … }"));
+    assert!(refused("{ a: 1 2 }").contains("a: is given 2"));
+    assert!(refused("{ 1 a: 2 }").contains("come before a:"));
+    assert!(refused("{ a: 1 a: 2 }").contains("a: is written again"));
+    assert!(refused("1 2 { ADD }").contains("from before its '{'"));
+}
+
+#[test]
+fn a_builder_spelling_names_no_word_and_no_binding() {
+    for name in ["{", "}", "board:"] {
+        assert!(refused(&format!("[ 1 ] '{name}' DEF")).contains("not a name"));
+        assert!(refused(&format!("1 '{name}' BIND")).contains("not a name"));
+    }
+}
+
+#[test]
+fn the_contract_of_a_word_with_a_builder_is_inferred() {
+    let mut interp = Interpreter::new();
+    block_on(interp.execute("[ 'b' BIND 'a' BIND { x: a y: b } ] 'PT' DEF")).unwrap();
+    let effect = interp.stack_effect_of_word("PT");
+    assert_eq!(effect, Some((2, 1)));
+}

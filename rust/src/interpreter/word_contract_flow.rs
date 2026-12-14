@@ -42,6 +42,8 @@ pub(crate) struct FlowSim {
     /// Simulated stack height contributed by the body so far.
     height: u16,
     vector_depth: u32,
+    /// The height each open builder `{` opened at (`interpreter::builder`).
+    builders: Vec<u16>,
 }
 
 impl FlowSim {
@@ -103,6 +105,26 @@ impl FlowSim {
         }
     }
 
+    /// A builder's `{`, key or `}` at the top level: what runs between the
+    /// braces becomes one value. Code inside that reaches beneath its `{`
+    /// is refused when it runs, so it is not modelled.
+    pub(crate) fn feed_builder(&mut self, spelling: &str) {
+        if self.in_literal() {
+            return;
+        }
+        match spelling {
+            "{" => self.builders.push(self.height),
+            "}" => match self.builders.pop() {
+                Some(base) if self.height >= base => {
+                    self.height = base;
+                    self.push_value();
+                }
+                _ => self.unmodelled = true,
+            },
+            _ => {}
+        }
+    }
+
     /// A resolved dependency call: it consumes its operands and pushes its
     /// results.
     pub(crate) fn feed_word(&mut self, flow: &ContractFlow) {
@@ -113,6 +135,13 @@ impl FlowSim {
             self.dynamic = true;
             return;
         };
+        if self
+            .builders
+            .last()
+            .is_some_and(|&base| self.height < base.saturating_add(*consumes))
+        {
+            self.unmodelled = true;
+        }
         if self.height < *consumes {
             match self.required.checked_add(consumes - self.height) {
                 Some(required) => self.required = required,
@@ -136,7 +165,7 @@ impl FlowSim {
     /// The inferred flow. A literal left open at the end of the body is
     /// unbalanced for the same reason `close` treats a stray delimiter as one.
     pub(crate) fn finish(self) -> ContractFlow {
-        if self.dynamic || self.unmodelled || self.in_literal() {
+        if self.dynamic || self.unmodelled || self.in_literal() || !self.builders.is_empty() {
             ContractFlow::Dynamic
         } else {
             ContractFlow::Fixed {
