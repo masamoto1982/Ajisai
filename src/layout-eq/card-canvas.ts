@@ -132,6 +132,7 @@ import {
 } from './card-model';
 import { createHistory } from './card-history';
 import { playSound, playTone } from './rule-sounds';
+import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
 
 export interface CardCanvasCallbacks {
@@ -295,7 +296,10 @@ export const createCardCanvas = (
         return `${state.slice(0, -',"moves":true}'.length)}}`;
     };
     /** A change: recorded for undo (with what clocks and keys moved, if `moves`), then saved with the session. */
+    /** Every shape's connections (仮身), worked out again after any change. */
+    let linked: Map<string, Connections> | null = null;
     const onChanged = (moves = false): void => {
+        linked = null;
         const state = snapshot();
         if (state !== unmarked(current)) {
             const marked = moves ? snapshot(true) : state;
@@ -338,7 +342,12 @@ export const createCardCanvas = (
     // height and the page under it never moves; a formula of several lines
     // shows them over the canvas while it is written in.
     const formulaHolder = el('div', 'canvas-formula-holder');
-    formulaHolder.append(formula);
+    // At rest, the formula's shape names show as 仮身, each with its value
+    // now, over the field; pressed, one goes to its shape, anywhere else the
+    // field takes the press.
+    const formulaKashin = el('div', 'canvas-formula-kashin');
+    formulaKashin.setAttribute('aria-hidden', 'true');
+    formulaHolder.append(formula, formulaKashin);
     formulaBar.append(nameBox, fx, formulaHolder);
     const scroller = el('div', 'canvas-scroll');
     scroller.tabIndex = 0;
@@ -362,7 +371,12 @@ export const createCardCanvas = (
     sheetPlace.type = 'button';
     sheetPlace.title = 'Go to another sheet (Ctrl+PageUp / Ctrl+PageDown turn one sheet)';
     sheetPlace.setAttribute('aria-haspopup', 'menu');
-    work.append(scroller, previousBtn, nextBtn, sheetPlace, message);
+    // The chosen shape's connections, as 仮身 at the desk's foot: what it
+    // reads, what reads it, what it drives, what drives it.
+    const kashinBar = el('div', 'canvas-kashin');
+    kashinBar.setAttribute('role', 'navigation');
+    kashinBar.setAttribute('aria-label', 'Connections');
+    work.append(scroller, previousBtn, nextBtn, sheetPlace, message, kashinBar);
     root.append(formulaBar, work);
 
     /**
@@ -446,6 +460,7 @@ export const createCardCanvas = (
                 engine = engineFor(started);
                 ruleTruth = null;
                 startLevels = null;
+                linked = null;
                 say('');
             },
             (error: unknown) => {
@@ -1399,7 +1414,96 @@ export const createCardCanvas = (
         if (document.activeElement !== formula) {
             formula.value = card.cell?.text ?? '';
         }
+        paintKashin(card);
     };
+
+    // ── 仮身: a shape's connections ──────────────────────────────────────────
+    const connections = (): Map<string, Connections> => {
+        linked ??= connectionsOf(sheets, (text) => {
+            const read = guest.read(text);
+            return isGuestError(read) ? null : read.names;
+        });
+        return linked;
+    };
+    /** A shape's value now, short, as its 仮身 shows it. */
+    const kashinValue = (card: Card): string => {
+        const result = values.get(card.id);
+        if (result?.error !== undefined) return '!';
+        if (!result?.value) return '';
+        const text = showValue(result.value);
+        return text.length > 14 ? `${text.slice(0, 13)}…` : text;
+    };
+    /** A closed 仮身 for `card`, named as `reader` writes it, that goes to it when pressed. */
+    const kashinChip = (card: Card, reader: Sheet, label?: string): HTMLButtonElement => {
+        const home = sheetOf(card);
+        const name = label ?? (home === reader ? card.name : `${home.name}.${card.name}`);
+        const chip = el('button', 'kashin');
+        chip.type = 'button';
+        chip.append(el('span', 'kashin-name', name));
+        const value = kashinValue(card);
+        if (value !== '') chip.append(el('span', 'kashin-value', value));
+        chip.title = `Go to ${home.name}.${card.name}${value === '' ? '' : ` (now ${value})`}`;
+        chip.addEventListener('pointerdown', (event) => event.preventDefault());
+        chip.addEventListener('click', (event) => {
+            event.stopPropagation();
+            goTo(card);
+        });
+        return chip;
+    };
+    /** Shows `card`, on whatever sheet it stands, chosen and in sight. */
+    const goTo = (card: Card): void => {
+        const index = sheets.indexOf(sheetOf(card));
+        if (index >= 0 && index !== active) showSheetAt(index);
+        select({ cardId: card.id });
+        surface.querySelector(`.card[data-card="${CSS.escape(card.id)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        scroller.focus({ preventScroll: true });
+    };
+    /** The chosen shape's connections at the desk's foot, and its formula's names as 仮身 in the bar while it is not written in. */
+    const paintKashin = (card: Card | undefined): void => {
+        const reader = sheet();
+        const own = card && !flipped ? connections().get(card.id) : undefined;
+        const groups: [string, string, Set<string> | undefined][] = [
+            ['Reads', '読む', own?.reads], ['Read by', '読まれる', own?.readBy],
+            ['Drives', '動かす', own?.drives], ['Driven by', '動かされる', own?.drivenBy]
+        ];
+        const shown = groups.filter(([, , ids]) => ids && ids.size > 0);
+        kashinBar.replaceChildren();
+        kashinBar.hidden = shown.length === 0;
+        for (const [label, japanese, ids] of shown) {
+            const group = el('div', 'kashin-group');
+            const head = el('span', 'kashin-label', label);
+            head.title = japanese;
+            group.append(head);
+            for (const id of ids!) {
+                const other = anyCard(id);
+                if (other) group.append(kashinChip(other, reader));
+            }
+            kashinBar.append(group);
+        }
+        // The formula bar: names as 仮身, only at rest.
+        formulaKashin.replaceChildren();
+        const text = card && card.cell && card.cell.kind !== 'text' && card.cell.kind !== 'checkbox' && card.cell.kind !== 'button' ? card.cell.text : '';
+        const read = text && document.activeElement !== formula && !text.includes('\n') ? guest.read(text) : null;
+        const names = read && !isGuestError(read) ? read.names : [];
+        const parts = names.length > 0 ? formulaParts(text, names) : [];
+        const home = card ? sheetOf(card) : reader;
+        const target = (name: string): Card | undefined => {
+            const dot = name.lastIndexOf('.');
+            const where = dot > 0 ? sheets.find((each) => each.name.toUpperCase() === name.slice(0, dot).toUpperCase()) : home;
+            const own = (dot > 0 ? name.slice(dot + 1) : name).toUpperCase();
+            return where?.cards.find((each) => each.name.toUpperCase() === own);
+        };
+        const chips = parts.some((part) => 'name' in part && target(part.name));
+        formulaHolder.classList.toggle('shows-kashin', chips);
+        if (!chips) return;
+        for (const part of parts) {
+            const other = 'name' in part ? target(part.name) : undefined;
+            if (other && 'name' in part) formulaKashin.append(kashinChip(other, home, part.written));
+            else formulaKashin.append(el('span', 'kashin-text', 'text' in part ? part.text : part.written));
+        }
+    };
+    formula.addEventListener('focus', () => paintKashin(selection ? selectedCard() : undefined));
+    formula.addEventListener('blur', () => paintKashin(selection ? selectedCard() : undefined));
 
     /**
      * Whether an Enter pressed in `field` starts a new line of the formula
@@ -4028,6 +4132,7 @@ export const createCardCanvas = (
                 ({ sheets, active } = readSavedBook(saved, makeId, rules));
                 ruleTruth = null;
                 startLevels = null;
+                linked = null;
                 flipped = false;
                 history.reset((current = snapshot()));
                 selection = null;

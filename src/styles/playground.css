@@ -3095,3 +3095,107 @@ body:not([data-page="sheet"]) .app-tagline {
     &.align-center { text-align: center; }
     &.align-right { text-align: right; }
 }
+
+/* 仮身 (kashin): a small stand-in for a shape, its name and its value now,
+   that goes to the shape when pressed; never a line drawn to it. */
+.kashin {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.3em;
+    max-width: 14rem;
+    padding: 0 0.4em;
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+    background: var(--color-white);
+    color: var(--color-text);
+    font-family: var(--font-stack-mono);
+    font-size: var(--text-sm);
+    line-height: 1.35;
+    white-space: nowrap;
+    cursor: pointer;
+    pointer-events: auto;
+
+    &:hover,
+    &:focus-visible {
+        border-color: oklch(0.44 0.13 262.2);
+    }
+}
+
+.kashin-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.kashin-value {
+    overflow: hidden;
+    color: var(--color-text-light);
+    text-overflow: ellipsis;
+}
+
+/* The chosen shape's connections, at the desk's foot, left. */
+.canvas-kashin {
+    position: absolute;
+    left: var(--space-sm);
+    bottom: var(--space-sm);
+    z-index: 1300;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-sm);
+    max-width: min(60%, 40rem);
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: var(--radius-main);
+    background: oklch(1 0 0 / 0.92);
+    box-shadow: 0 1px 4px oklch(0% 0 0 / 0.12);
+
+    &[hidden] {
+        display: none;
+    }
+
+    @media print {
+        display: none;
+    }
+}
+
+.kashin-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.kashin-label {
+    color: var(--color-text-light);
+    font-size: 0.75rem;
+}
+
+/* At rest, the formula shown with its shape names as 仮身, over the field
+   (whose own text then hides); pressed outside a 仮身, the field takes it. */
+.canvas-formula-kashin {
+    display: none;
+    position: absolute;
+    inset: 0 0 auto 0;
+    z-index: 31;
+    height: calc(1.4em + 0.5rem + 2px);
+    padding: 0.25rem 0.4rem;
+    border: 1px solid transparent;
+    overflow: hidden;
+    font-family: var(--font-stack-mono);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    white-space: pre;
+    pointer-events: none;
+
+    .kashin {
+        padding-block: 0;
+        font-size: inherit;
+        line-height: 1.2;
+    }
+
+    .canvas-formula-holder.shows-kashin & {
+        display: block;
+    }
+}
+
+.canvas-formula-holder.shows-kashin .canvas-formula:not(:focus) {
+    color: transparent;
+}
