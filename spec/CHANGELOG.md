@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.21
+
+- **breaking** LANG.COLLECTIONS.LIFT — `SELECT` lifts over its truth operand alone: one truth chooses a candidate whole, whatever its shape, so a game's whole state is chosen as it is (`[ 1 2 3 ] [ 9 ] FALSE SELECT` was `shapeMismatch`, is `[ 9/1 ]`), and `[ … ] [ … ] T SELECT EXEC` runs only the chosen block; a Vector of truths still chooses lane by lane. Over candidates of one shape only an UNKNOWN truth answers differently (`[ 1 2 ] 0 NIL SELECT` was `[ NIL NIL ]`, is `NIL`). The phrasebook's `CHOOSE` is removed, since `SELECT` now does what it named, and `SELECT`'s `shapeMismatch` says a Vector of truths needs candidates of its shape. (2026-12-14)
+
 ## 1.0.0-beta.20
 
 - **compatible** LANG.CONTRACT.CHECK — Diagnostics from a Layout Eq game trial: `RECORD` refused as `duplicateKey` or `shapeMismatch` now says it takes a Vector of every key, then a Vector of every value (`[ 'held' 'pressed' ] [ [ ] [ 'ArrowLeft' ] ] RECORD`); `SELECT`'s `shapeMismatch` names the phrasebook's new `CHOOSE` (`a b t CHOOSE`: a whole value chosen by one truth, NIL for an UNKNOWN truth), which is a User Word, not a Core Word. No program's answer changes. (2026-12-13)

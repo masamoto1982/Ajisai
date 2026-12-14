@@ -183,7 +183,9 @@ pub fn op_and(interp: &mut Interpreter) -> Result<()> {
 /// `SELECT` — the conditional.
 ///
 /// `[ whenTrue ] [ whenFalse ] [ mask ] SELECT` answers one of the two
-/// candidates per lane. The truth operand comes last because that is where
+/// candidates: lifting reaches the mask and nothing else, so a single truth
+/// chooses one candidate whole, whatever its shape, and a Vector of truths
+/// chooses per lane (LANG.COLLECTIONS.LIFT). The truth operand comes last because that is where
 /// every Word puts the operand that decides what it does, and because
 /// `NIL?` leaves its answer exactly there: `[ 0 ] X X NIL? SELECT` reads as
 /// "0 if X is absent, else X" with nothing moved on the stack.
@@ -201,6 +203,27 @@ pub fn op_select(interp: &mut Interpreter) -> Result<()> {
     let mask = interp.stack.pop().ok_or(AjisaiError::stack_underflow())?;
     let when_false = interp.stack.pop().ok_or(AjisaiError::stack_underflow())?;
     let when_true = interp.stack.pop().ok_or(AjisaiError::stack_underflow())?;
+    // A single truth — a Boolean or UNKNOWN — chooses a whole candidate.
+    // Over candidates of one shape this is what lane-by-lane choice with
+    // the truth reused on every lane answers; it differs only where those
+    // shapes would not align.
+    if !matches!(
+        mask.data,
+        ValueData::Vector(_) | ValueData::Tensor { .. } | ValueData::Record(_)
+    ) {
+        return match compute_selection(&when_true, &when_false, &mask) {
+            Ok(answer) => {
+                interp.stack.push(answer);
+                Ok(())
+            }
+            Err(e) => {
+                interp.stack.push(when_true);
+                interp.stack.push(when_false);
+                interp.stack.push(mask);
+                Err(e)
+            }
+        };
+    }
     if let Some(answer) = truth_ops::select(&when_true, &when_false, &mask) {
         interp.stack.push(answer);
         return Ok(());

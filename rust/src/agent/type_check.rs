@@ -353,13 +353,18 @@ impl Walk<'_> {
                 let mask = Self::pop_data(stack, w)?;
                 let otherwise = Self::pop_data(stack, w)?;
                 let then = Self::pop_data(stack, w)?;
-                let branches = lift2(&then, &otherwise, w, join)?;
                 let (m, mask_depth) = mask.split();
                 if !matches!(m, Ty::Bool | Ty::Empty) {
                     return Err(format!("SELECT's mask is {}, not bool", mask.show()));
                 }
-                let (scalar, depth) = branches.split();
-                stack.push(Ty::wrap(scalar.clone(), depth.max(mask_depth)));
+                // A single truth chooses a whole candidate: either type.
+                if mask_depth == 0 {
+                    stack.push(join(&then, &otherwise).unwrap_or(Ty::Any));
+                } else {
+                    let branches = lift2(&then, &otherwise, w, join)?;
+                    let (scalar, depth) = branches.split();
+                    stack.push(Ty::wrap(scalar.clone(), depth.max(mask_depth)));
+                }
             }
             "LENGTH" => match Self::pop_data(stack, w)? {
                 Ty::Vec(_) | Ty::Rec(_) | Ty::Any => stack.push(Ty::Int),
