@@ -150,7 +150,7 @@ impl Interpreter {
 /// A workbook's shared code (spec/gui-semantics.md, Sheet): the Words every
 /// formula may call, kept with the workbook rather than with the session,
 /// so a workbook works out the same wherever it is opened. Formulas see the
-/// Core and these Words and nothing else.
+/// Core, Layout Eq's common functions and these Words, and nothing else.
 pub struct Library {
     /// The Core and the shared code's Words, nothing run besides.
     words: Interpreter,
@@ -158,11 +158,35 @@ pub struct Library {
     lines: HashMap<String, u32>,
 }
 
+/// Layout Eq's common functions (spec/gui-semantics.md, Sheet), as Ajisai
+/// Words: the same names and meanings every guest language is given, so a
+/// workbook reads alike whatever its language. Each counts as Ajisai counts,
+/// from 0.
+const COMMON: &str = "\
+[ 2 COLLECT [ '_LE_X' '_LE_D' ] BIND _LE_D _LE_X _LE_X NIL? SELECT ] 'COALESCE' DEF
+[ 3 COLLECT [ '_LE_G' '_LE_R' '_LE_C' ] BIND _LE_G _LE_R GET _LE_C GET NIL _LE_R 0 LT NOT _LE_C 0 LT NOT AND SELECT ] 'CELL' DEF
+[ 2 COLLECT [ '_LE_K' '_LE_N' ] BIND _LE_K 'pressed' GET [ _LE_N EQ ] FILTER LENGTH 0 GT ] 'PRESSED' DEF
+[ SELECT ] 'CHOOSE' DEF
+";
+
+/// The Core and the common functions, with `limits_from`'s ceilings.
+fn common_words(limits_from: Option<&Interpreter>) -> Interpreter {
+    let mut words = Interpreter::new();
+    if let Some(limits) = limits_from {
+        words.set_runtime_limits(*limits.runtime_limits());
+        words.set_max_execution_steps(limits.max_execution_steps());
+    }
+    words
+        .execute_rewritten(COMMON, |_| Ok(()))
+        .expect("the common functions are Ajisai");
+    words
+}
+
 impl Library {
-    /// No shared code: the Core alone.
+    /// No shared code: the Core and the common functions alone.
     pub fn empty() -> Self {
         Library {
-            words: Interpreter::new(),
+            words: common_words(None),
             lines: HashMap::new(),
         }
     }
@@ -171,9 +195,7 @@ impl Library {
     /// (`Shared code line 3: …`). Shared code defines Words and leaves
     /// nothing: a value left on the stack is refused.
     pub fn load(code: &str, limits_from: &Interpreter) -> Result<Self, String> {
-        let mut words = Interpreter::new();
-        words.set_runtime_limits(*limits_from.runtime_limits());
-        words.set_max_execution_steps(limits_from.max_execution_steps());
+        let mut words = common_words(Some(limits_from));
         let lines = definition_lines(code).map_err(|error| format!("Shared code: {error}"))?;
         if let Err(error) = words.execute_rewritten(code, |_| Ok(())) {
             return Err(match words.current_source_position() {

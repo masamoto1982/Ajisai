@@ -212,3 +212,19 @@ describe('what moves a Lua state on', () => {
         expect(movers('game + 1')).toEqual({ any: false, inputs: [] });
     });
 });
+
+describe("Layout Eq's common functions in Lua", () => {
+    it('reads a board cell, nil outside it, counting from 1', () => {
+        const board = { b: value('{{1, 2}, {3, 4}}') as GuestValue };
+        expect(shown('cell(b, 2, 1)', board)).toBe('3');
+        for (const [r, c] of [[0, 1], [1, 0], [3, 1], [1, 3]]) expect(shown(`cell(b, ${r}, ${c})`, board)).toBe('nil');
+    });
+    it('gives a stand-in for nil, asks for a pressed key, and chooses a whole value', () => {
+        expect(shown('coalesce(nil, 9)')).toBe('9');
+        expect(shown('coalesce(4, 9)')).toBe('4');
+        expect(shown('pressed({held = {}, pressed = {"ArrowUp"}}, "ArrowUp")')).toBe('true');
+        expect(shown('pressed({held = {"ArrowUp"}, pressed = {}}, "ArrowUp")')).toBe('false');
+        expect(shown('choose(false, {1, 2, 3}, {9})')).toBe('{9}');
+        expect(lua.reserved('Cell')).toBe(true);
+    });
+});

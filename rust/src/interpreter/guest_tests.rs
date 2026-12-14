@@ -304,3 +304,35 @@ fn a_failure_inside_a_shared_word_names_where_it_is_defined() {
     let error = library_evaluate(&library, "[ 1 2 ] OUTER").unwrap_err();
     assert!(error.starts_with("Shared code line 3 (FIELD):"), "{error}");
 }
+
+#[test]
+fn every_workbook_has_layout_eqs_common_functions() {
+    let library = Library::empty();
+    let shown = |text: &str| library_evaluate(&library, text).unwrap().to_string();
+    let board = "[ [ 1 2 ] [ 3 4 ] ]";
+    assert_eq!(shown(&format!("{board} 1 0 CELL")), "3/1");
+    for outside in ["-1 0", "0 -1", "2 0", "0 2"] {
+        assert_eq!(
+            shown(&format!("{board} {outside} CELL")),
+            "NIL",
+            "{outside}"
+        );
+    }
+    assert_eq!(shown("NIL 9 COALESCE"), "9/1");
+    assert_eq!(shown("4 9 COALESCE"), "4/1");
+    assert_eq!(
+        shown("{ held: [ ] pressed: [ 'ArrowUp' ] } 'ArrowUp' PRESSED"),
+        "TRUE"
+    );
+    assert_eq!(
+        shown("{ held: [ 'ArrowUp' ] pressed: [ ] } 'ArrowUp' PRESSED"),
+        "FALSE"
+    );
+    assert_eq!(shown("[ 1 2 3 ] [ 9 ] FALSE CHOOSE"), "[ 9/1 ]");
+    assert!(library.words().is_reserved_name("cell"));
+    let shared = Library::load("[ 2 MUL ] 'TWICE' DEF", &Interpreter::new()).unwrap();
+    assert_eq!(
+        library_evaluate(&shared, "NIL 2 COALESCE TWICE").unwrap(),
+        Value::from_int(4)
+    );
+}

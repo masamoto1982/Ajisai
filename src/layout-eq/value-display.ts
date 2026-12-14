@@ -196,17 +196,25 @@ const showNumber = (value: GuestValue, scale: number | undefined, significant: n
     }
 };
 
-/** Ajisai's notation, which a language that gives none is written in. */
-export const AJISAI_NOTATION: Notation = {
+/**
+ * Layout Eq's own notation, in which every shape shows its value whatever
+ * language its formulas are in: `[ 1 2 ]`, `{ key: value }`, NIL, TRUE.
+ * It is also how Ajisai writes a value, so what a shape shows can be
+ * written back into an Ajisai formula as it stands.
+ */
+export const LAYOUT_EQ_NOTATION: Notation = {
     nil: 'NIL',
     true: 'TRUE',
     false: 'FALSE',
     // The brackets stay with their first and last elements, so a narrow shape breaks a List between elements only.
     list: (items) => (items.length === 0 ? '[ ]' : `[\u00a0${items.join(' ')}\u00a0]`),
-    record: (entries) => (entries.length === 0 ? '{ }' : `{\u00a0${entries.map(([key, item]) => `${key}: ${item}`).join(', ')}\u00a0}`),
+    record: (entries) => (entries.length === 0 ? '{ }' : `{\u00a0${entries.map(([key, item]) => `${key}: ${item}`).join(' ')}\u00a0}`),
     quote: (text) => `'${text}'`,
-    bareKey: () => true
+    bareKey: (text) => /^[^\s'[\]{}:.#][^\s'[\]{}:#]*$/u.test(text)
 };
+
+/** Ajisai's notation for writing a value into a formula: Layout Eq's own. */
+export const AJISAI_NOTATION: Notation = LAYOUT_EQ_NOTATION;
 
 /** How a value is written: its notation, and the most significant digits an approximation may have. */
 export interface ShowOptions {
@@ -216,16 +224,17 @@ export interface ShowOptions {
 
 /** A value inside a List or Record: a String in quotes, as a program writes it. */
 const showInside = (value: GuestValue, scale: number | undefined, options: ShowOptions): string =>
-    value.t === 'str' ? (options.notation ?? AJISAI_NOTATION).quote(value.v) : showValue(value, scale, options);
+    value.t === 'str' ? (options.notation ?? LAYOUT_EQ_NOTATION).quote(value.v) : showValue(value, scale, options);
 
 /**
  * `value` as a shape shows it: a String as its text, a number by the rule
  * above (or with its declared type's digits), a List, a Record, NIL and a
- * truth value in the language's notation (Ajisai's: `[ … ]`,
- * `{ key: value, … }`, NIL, TRUE).
+ * truth value in Layout Eq's notation (`[ … ]`, `{ key: value … }`,
+ * NIL, TRUE), whatever the formulas' language; `options.notation` is
+ * for writing a value into a formula in that language instead.
  */
 export const showValue = (value: GuestValue, scale: number | undefined = value.scale, options: ShowOptions = {}): string => {
-    const notation = options.notation ?? AJISAI_NOTATION;
+    const notation = options.notation ?? LAYOUT_EQ_NOTATION;
     const number = showNumber(value, scale, options.significant ?? SIGNIFICANT);
     if (number !== null) return number;
     switch (value.t) {

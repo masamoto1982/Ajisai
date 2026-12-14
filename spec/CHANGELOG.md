@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.25
+
+- **breaking** Presentation Profile — Layout Eq absorbs the languages' differences: every shape shows a List, a Record, `NIL` and the truth values in Layout Eq's one notation (`[ 1 2 ]`, `{ key: value }`, `NIL`, `TRUE`) whatever the formulas' language (a Lua workbook's `{1, 2}` was shown as `{1, 2}`, is `[ 1 2 ]`; a Record's entries are no longer parted by commas), and every language is given the common functions CELL, COALESCE, PRESSED and CHOOSE under the same names and meanings (Ajisai Words counting from 0, Lua functions counting from 1), whose names no shape may take.
+
 ## 1.0.0-beta.24
 
 - **breaking** LANG.VALUES.VECTOR — A name of a dot and keys reads them: `G .board` is `G 'board' GET`, and `G .board.size` reads `board` then `size`, with `GET`'s answers and refusals (`G .board` was `Unknown word: .BOARD`). Such a name can no longer be defined or bound.

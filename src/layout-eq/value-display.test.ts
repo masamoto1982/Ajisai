@@ -79,7 +79,7 @@ describe('a value is written as a shape shows it', () => {
         expect(showValue({ t: 'bool', v: false })).toBe('FALSE');
         expect(showValue({ t: 'sym', v: 'MUL' })).toBe('MUL');
         expect(showValue({ t: 'record', entries: [[{ t: 'str', v: 'item' }, { t: 'str', v: 'tea' }], [{ t: 'str', v: 'price' }, num(1, 2)]] }))
-            .toBe("{\u00a0item: 'tea', price: 0.5\u00a0}");
+            .toBe("{\u00a0item: 'tea' price: 0.5\u00a0}");
         expect(showValue({ t: 'record', entries: [] })).toBe('{ }');
         expect(exactText(num(1, 3))).toBe('≈0.3333333333');
     });

@@ -41,6 +41,10 @@ const EXAMPLE_NAMES = new Set([
   // the name a Layout Eq state's Next value reads for the input used
   // (spec/gui-semantics.md, Sheet): Layout Eq's own, not a Word
   'TRIGGER',
+  // Layout Eq's common functions, given to every guest language as Words or
+  // functions by its adapter, not Core (spec/gui-semantics.md, Sheet), and a
+  // column named in their example
+  'CELL', 'COALESCE', 'PRESSED', 'CHOOSE', 'C',
   // the random number a Layout Eq state's Next value reads (spec/gui-semantics.md,
   // Sheet): Layout Eq's own, not a Word
   'RANDOM',
