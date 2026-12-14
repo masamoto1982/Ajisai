@@ -10,10 +10,24 @@
 
 import { isGuestError, type GuestCatalog, type GuestLanguage, type GuestValue, type Notation } from './guest-language';
 import { isPlainText, SheetEngine, type ShapeResult } from './sheet-engine';
+import {
+    driveShapes,
+    drivenCard,
+    drivenOrder,
+    EFFECT_ITEM_HINTS,
+    EFFECT_ITEM_NAMES,
+    EFFECT_ITEMS,
+    effectExtra,
+    risingEdges,
+    toneOf,
+    type Driven,
+    type Effect,
+    type EffectItem
+} from './effects';
 import { AJISAI_NOTATION, LAYOUT_EQ_NOTATION, exactText, isNumber, overZero, showValue } from './value-display';
 import {
     alignCards,
-    arrangeApart,
+    arrangeOnPage,
     bookCards,
     cardOutline,
     cardRect,
@@ -34,6 +48,7 @@ import {
     lineDashes,
     newCardAt,
     outlineCorners,
+    overlapPairs,
     outlineName,
     OUTLINE_NAMES,
     styleCards,
@@ -46,7 +61,8 @@ import {
     newSheet,
     readSavedBook,
     rectHolds,
-    rectsOverlap,
+    restackCards,
+    type Restack,
     renameCard,
     resizeCard,
     saveBook,
@@ -115,7 +131,8 @@ import {
     type Sheet
 } from './card-model';
 import { createHistory } from './card-history';
-import { playSound } from './rule-sounds';
+import { playSound, playTone } from './rule-sounds';
+import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
 
 export interface CardCanvasCallbacks {
@@ -279,7 +296,10 @@ export const createCardCanvas = (
         return `${state.slice(0, -',"moves":true}'.length)}}`;
     };
     /** A change: recorded for undo (with what clocks and keys moved, if `moves`), then saved with the session. */
+    /** Every shape's connections (仮身), worked out again after any change. */
+    let linked: Map<string, Connections> | null = null;
     const onChanged = (moves = false): void => {
+        linked = null;
         const state = snapshot();
         if (state !== unmarked(current)) {
             const marked = moves ? snapshot(true) : state;
@@ -322,7 +342,12 @@ export const createCardCanvas = (
     // height and the page under it never moves; a formula of several lines
     // shows them over the canvas while it is written in.
     const formulaHolder = el('div', 'canvas-formula-holder');
-    formulaHolder.append(formula);
+    // At rest, the formula's shape names show as 仮身, each with its value
+    // now, over the field; pressed, one goes to its shape, anywhere else the
+    // field takes the press.
+    const formulaKashin = el('div', 'canvas-formula-kashin');
+    formulaKashin.setAttribute('aria-hidden', 'true');
+    formulaHolder.append(formula, formulaKashin);
     formulaBar.append(nameBox, fx, formulaHolder);
     const scroller = el('div', 'canvas-scroll');
     scroller.tabIndex = 0;
@@ -346,7 +371,12 @@ export const createCardCanvas = (
     sheetPlace.type = 'button';
     sheetPlace.title = 'Go to another sheet (Ctrl+PageUp / Ctrl+PageDown turn one sheet)';
     sheetPlace.setAttribute('aria-haspopup', 'menu');
-    work.append(scroller, previousBtn, nextBtn, sheetPlace, message);
+    // The chosen shape's connections, as 仮身 at the desk's foot: what it
+    // reads, what reads it, what it drives, what drives it.
+    const kashinBar = el('div', 'canvas-kashin');
+    kashinBar.setAttribute('role', 'navigation');
+    kashinBar.setAttribute('aria-label', 'Connections');
+    work.append(scroller, previousBtn, nextBtn, sheetPlace, message, kashinBar);
     root.append(formulaBar, work);
 
     /**
@@ -400,6 +430,7 @@ export const createCardCanvas = (
                 values = results;
                 extraValues = extras;
                 ring();
+                applyEffects();
                 paintValues(unpainted);
                 const waiting = afterRecompute;
                 afterRecompute = [];
@@ -428,6 +459,8 @@ export const createCardCanvas = (
                 applyLibrary();
                 engine = engineFor(started);
                 ruleTruth = null;
+                startLevels = null;
+                linked = null;
                 say('');
             },
             (error: unknown) => {
@@ -536,10 +569,13 @@ export const createCardCanvas = (
      * shadow stay its own.
      */
     const paintLook = (card: Card, cell: HTMLElement): void => {
+        // An effect drives a part over a rule, a rule over the shape's own.
+        const drive = driven.drives.get(card.id);
         const rule = activeRule(card, extraValues.get(card.id));
-        cell.style.backgroundColor = cssColor(rule?.fill ?? card.style.fill);
-        cell.style.setProperty('--card-ink', cssColor(rule?.textColor ?? card.style.textColor));
+        cell.style.backgroundColor = cssColor(drive?.fill ?? rule?.fill ?? card.style.fill);
+        cell.style.setProperty('--card-ink', cssColor(drive?.textColor ?? rule?.textColor ?? card.style.textColor));
         cell.classList.toggle('is-ruled', rule !== null);
+        cell.classList.toggle('is-bold', drive?.bold === true);
         // A value its validation finds wrong, or a validation that is wrong itself, is flagged at the shape's corner.
         const verdict = checkVerdict(card, extraValues.get(card.id));
         const element = cell.closest<HTMLElement>('.card');
@@ -548,9 +584,79 @@ export const createCardCanvas = (
         if (flag) flag.title = verdict?.message ?? '';
         // A shape its Show when formula hides stays on the canvas as a faint
         // ghost, so it can still be chosen and changed; it is not printed.
-        const shown = isShown(card, extraValues.get(card.id));
+        const shown = drive?.shown ?? isShown(card, extraValues.get(card.id));
         element?.classList.toggle('is-hidden', !shown);
-        if (element) element.title = shown ? '' : `Hidden: ${card.showWhen?.trim() ?? ''} is not ${LAYOUT_EQ_NOTATION.true}`;
+        if (element) {
+            element.title = shown ? '' : drive?.shown === false ? 'Hidden by an effect' : `Hidden: ${card.showWhen?.trim() ?? ''} is not ${LAYOUT_EQ_NOTATION.true}`;
+            element.style.opacity = drive?.opacity !== undefined && shown ? String(drive.opacity) : '';
+        }
+        // A shape whose effects cannot drive what they name (an error, a value the part cannot take, two drivers that disagree) is marked.
+        const problems = driven.problems.get(card.id) ?? [];
+        element?.classList.toggle('has-effect-problem', problems.length > 0);
+        const mark = element?.querySelector<HTMLElement>('.card-effect-mark');
+        if (mark) mark.title = problems.join('\n');
+    };
+
+    /** What the shapes' effects drive now; nothing until the first working out. */
+    let driven: Driven = { drives: new Map(), problems: new Map() };
+    /** Each edge-triggered part's level as last worked out (a state's Start over, a shape's Play sound); none before the first, which fires nothing. */
+    let startLevels: Map<string, boolean> | null = null;
+    /**
+     * Works out what the effects drive from the formulas just worked out:
+     * draws the shapes again where that changed, starts over each state
+     * whose Start over just rose, and starts or stops each clock its
+     * running drives.
+     */
+    const applyEffects = (): void => {
+        const before = driven;
+        driven = driveShapes(bookCards(sheets), extraValues);
+        const key = (each: Driven): string => JSON.stringify([[...each.drives], [...each.problems]]);
+        if (key(before) !== key(driven)) {
+            for (const id of [...before.problems.keys(), ...driven.problems.keys()]) unpainted.add(id);
+            draw();
+        }
+        const { fired, levels } = risingEdges(driven.drives, startLevels);
+        startLevels = levels;
+        for (const [id, item] of fired) {
+            if (item === 'play') {
+                playTone(toneOf(driven.drives.get(id)));
+                continue;
+            }
+            const card = anyCard(id);
+            if (card?.cell?.kind !== 'state' || card.cell.held === undefined) continue;
+            card.cell = { kind: 'state', text: card.cell.text };
+            unpainted.add(card.id);
+            onChanged(true);
+            recompute();
+        }
+        driveClocks();
+    };
+    /**
+     * Starts each clock whose running is driven TRUE, and stops each driven
+     * FALSE; again when the page comes back into sight or a sheet's face
+     * shows again, since a level still TRUE means run.
+     */
+    const driveClocks = (): void => {
+        if (!inSight() || flipped) return;
+        for (const [id, drive] of driven.drives) {
+            if (drive.running === undefined) continue;
+            const clock = anyCard(id);
+            if (!clock) continue;
+            if (drive.running && !runs.has(id)) startClock(clock);
+            else if (!drive.running && runs.has(id)) stopClock(clock);
+        }
+    };
+    /** The background image of the shape `name` names, for an effect: on `reader`'s sheet, or as `Sheet1.ship`. */
+    const imageOf = (reader: Sheet) => (name: string): CardImage | null => {
+        const dot = name.lastIndexOf('.');
+        const where = dot > 0 ? sheets.find((each) => each.name.toUpperCase() === name.slice(0, dot).toUpperCase()) : reader;
+        const own = (dot > 0 ? name.slice(dot + 1) : name).toUpperCase();
+        return where?.cards.find((card) => card.name.toUpperCase() === own)?.image ?? null;
+    };
+    /** The shown sheet's shapes as their effects drive them, back to front. */
+    const shownCards = (): Card[] => {
+        const reader = sheet();
+        return drivenOrder(reader.cards, driven.drives).map((card) => drivenCard(card, driven.drives.get(card.id), imageOf(reader)));
     };
 
     /**
@@ -800,7 +906,7 @@ export const createCardCanvas = (
     /** The shown sheet's shapes as last drawn, by card id. */
     let drawn = new Map<string, Drawn>();
     /** Marks a gesture leaves on an element for a moment; an element wearing one is drawn afresh. */
-    const TRANSIENT = ['is-editing', 'is-resizing', 'is-moving', 'is-blocked'];
+    const TRANSIENT = ['is-editing', 'is-resizing', 'is-moving'];
     /** Everything a shape's element is built from but its place and its value. */
     /** Lays a shape's background image on its cell, over its fill, as its fit says; the outline cuts it. */
     const paintImage = (cell: HTMLElement, image: CardImage | undefined): void => {
@@ -854,6 +960,10 @@ export const createCardCanvas = (
         flag.setAttribute('role', 'img');
         flag.setAttribute('aria-label', 'Validation');
         paper.append(flag);
+        const mark = el('span', 'card-effect-mark');
+        mark.setAttribute('role', 'img');
+        mark.setAttribute('aria-label', 'Effect problem');
+        paper.append(mark);
         const line = outlineLine(card);
         if (line) paper.append(line);
         element.append(paper);
@@ -910,6 +1020,49 @@ export const createCardCanvas = (
         return svg;
     };
 
+    /**
+     * Where one shape lies over another, the one behind is not lost: its
+     * outline is drawn dashed over the one in front, within the front one's
+     * outline, on screen only, never printed. A shape lying over others stands
+     * apart from them (`is-stacked`), so its paper hides what is behind it
+     * and its shadow falls on them.
+     */
+    const overlaps = document.createElementNS(SVG, 'svg');
+    overlaps.setAttribute('class', 'canvas-overlaps');
+    overlaps.setAttribute('aria-hidden', 'true');
+    const paintOverlaps = (): void => {
+        const pairs = overlapPairs(shownCards());
+        const stacked = new Set(pairs.flatMap(([back, front]) => [back.id, front.id]));
+        for (const element of surface.querySelectorAll<HTMLElement>('.card')) {
+            element.classList.toggle('is-stacked', stacked.has(element.dataset.card ?? ''));
+        }
+        const { width, height } = page();
+        overlaps.setAttribute('width', String(width));
+        overlaps.setAttribute('height', String(height));
+        const parts: SVGElement[] = [];
+        // A shape's outline where it lies on the canvas.
+        const outlineOf = (card: Card): SVGElement => {
+            const { x, y, width: w, height: h } = cardRect(card);
+            const shape = document.createElementNS(SVG, card.corners === 0 ? 'ellipse' : 'polygon');
+            if (card.corners === 0) {
+                for (const [name, value] of [['cx', x + w / 2], ['cy', y + h / 2], ['rx', w / 2], ['ry', h / 2]] as const) shape.setAttribute(name, String(value));
+            } else {
+                shape.setAttribute('points', outlineCorners(card.corners).map(([px, py]) => `${x + px * w},${y + py * h}`).join(' '));
+            }
+            return shape;
+        };
+        pairs.forEach(([back, front], index) => {
+            // Only where the front one's own outline covers it.
+            const clip = document.createElementNS(SVG, 'clipPath');
+            clip.id = `overlap-${index}`;
+            clip.append(outlineOf(front));
+            const outline = outlineOf(back);
+            outline.setAttribute('clip-path', `url(#overlap-${index})`);
+            parts.push(clip, outline);
+        });
+        overlaps.replaceChildren(...parts);
+    };
+
     const draw = (): void => {
         // The formula bar works on shapes, so it has no work, and is not
         // shown, while a sheet's back is; the back fits the desk left.
@@ -925,7 +1078,7 @@ export const createCardCanvas = (
         // would be felt: a shape drawn as it is now is kept, put in place.
         const fresh = new Set<string>();
         const kept = new Map<string, Drawn>();
-        const elements = sheet().cards.map((card) => {
+        const elements: Element[] = shownCards().map((card) => {
             const key = drawnKey(card);
             const was = drawn.get(card.id);
             if (was && was.key === key && was.element.isConnected && !TRANSIENT.some((name) => was.element.classList.contains(name))) {
@@ -940,7 +1093,9 @@ export const createCardCanvas = (
         });
         drawn = kept;
         // Only what changed is taken out or put in: anything else on the
-        // surface goes, and each shape stands in the sheet's order.
+        // surface goes, and each shape stands in the sheet's order, the
+        // later in front; over them all, the outlines of shapes lain over.
+        elements.push(overlaps);
         const wanted = new Set<Element>(elements);
         for (const child of [...surface.children]) {
             if (!wanted.has(child)) child.remove();
@@ -949,6 +1104,7 @@ export const createCardCanvas = (
             const there = surface.children[index];
             if (there !== element) surface.insertBefore(element, there ?? null);
         });
+        paintOverlaps();
         for (const id of unpainted) fresh.add(id);
         paintValues(fresh);
         paintListening();
@@ -1258,7 +1414,96 @@ export const createCardCanvas = (
         if (document.activeElement !== formula) {
             formula.value = card.cell?.text ?? '';
         }
+        paintKashin(card);
     };
+
+    // ── 仮身: a shape's connections ──────────────────────────────────────────
+    const connections = (): Map<string, Connections> => {
+        linked ??= connectionsOf(sheets, (text) => {
+            const read = guest.read(text);
+            return isGuestError(read) ? null : read.names;
+        });
+        return linked;
+    };
+    /** A shape's value now, short, as its 仮身 shows it. */
+    const kashinValue = (card: Card): string => {
+        const result = values.get(card.id);
+        if (result?.error !== undefined) return '!';
+        if (!result?.value) return '';
+        const text = showValue(result.value);
+        return text.length > 14 ? `${text.slice(0, 13)}…` : text;
+    };
+    /** A closed 仮身 for `card`, named as `reader` writes it, that goes to it when pressed. */
+    const kashinChip = (card: Card, reader: Sheet, label?: string): HTMLButtonElement => {
+        const home = sheetOf(card);
+        const name = label ?? (home === reader ? card.name : `${home.name}.${card.name}`);
+        const chip = el('button', 'kashin');
+        chip.type = 'button';
+        chip.append(el('span', 'kashin-name', name));
+        const value = kashinValue(card);
+        if (value !== '') chip.append(el('span', 'kashin-value', value));
+        chip.title = `Go to ${home.name}.${card.name}${value === '' ? '' : ` (now ${value})`}`;
+        chip.addEventListener('pointerdown', (event) => event.preventDefault());
+        chip.addEventListener('click', (event) => {
+            event.stopPropagation();
+            goTo(card);
+        });
+        return chip;
+    };
+    /** Shows `card`, on whatever sheet it stands, chosen and in sight. */
+    const goTo = (card: Card): void => {
+        const index = sheets.indexOf(sheetOf(card));
+        if (index >= 0 && index !== active) showSheetAt(index);
+        select({ cardId: card.id });
+        surface.querySelector(`.card[data-card="${CSS.escape(card.id)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        scroller.focus({ preventScroll: true });
+    };
+    /** The chosen shape's connections at the desk's foot, and its formula's names as 仮身 in the bar while it is not written in. */
+    const paintKashin = (card: Card | undefined): void => {
+        const reader = sheet();
+        const own = card && !flipped ? connections().get(card.id) : undefined;
+        const groups: [string, string, Set<string> | undefined][] = [
+            ['Reads', '読む', own?.reads], ['Read by', '読まれる', own?.readBy],
+            ['Drives', '動かす', own?.drives], ['Driven by', '動かされる', own?.drivenBy]
+        ];
+        const shown = groups.filter(([, , ids]) => ids && ids.size > 0);
+        kashinBar.replaceChildren();
+        kashinBar.hidden = shown.length === 0;
+        for (const [label, japanese, ids] of shown) {
+            const group = el('div', 'kashin-group');
+            const head = el('span', 'kashin-label', label);
+            head.title = japanese;
+            group.append(head);
+            for (const id of ids!) {
+                const other = anyCard(id);
+                if (other) group.append(kashinChip(other, reader));
+            }
+            kashinBar.append(group);
+        }
+        // The formula bar: names as 仮身, only at rest.
+        formulaKashin.replaceChildren();
+        const text = card && card.cell && card.cell.kind !== 'text' && card.cell.kind !== 'checkbox' && card.cell.kind !== 'button' ? card.cell.text : '';
+        const read = text && document.activeElement !== formula && !text.includes('\n') ? guest.read(text) : null;
+        const names = read && !isGuestError(read) ? read.names : [];
+        const parts = names.length > 0 ? formulaParts(text, names) : [];
+        const home = card ? sheetOf(card) : reader;
+        const target = (name: string): Card | undefined => {
+            const dot = name.lastIndexOf('.');
+            const where = dot > 0 ? sheets.find((each) => each.name.toUpperCase() === name.slice(0, dot).toUpperCase()) : home;
+            const own = (dot > 0 ? name.slice(dot + 1) : name).toUpperCase();
+            return where?.cards.find((each) => each.name.toUpperCase() === own);
+        };
+        const chips = parts.some((part) => 'name' in part && target(part.name));
+        formulaHolder.classList.toggle('shows-kashin', chips);
+        if (!chips) return;
+        for (const part of parts) {
+            const other = 'name' in part ? target(part.name) : undefined;
+            if (other && 'name' in part) formulaKashin.append(kashinChip(other, home, part.written));
+            else formulaKashin.append(el('span', 'kashin-text', 'text' in part ? part.text : part.written));
+        }
+    };
+    formula.addEventListener('focus', () => paintKashin(selection ? selectedCard() : undefined));
+    formula.addEventListener('blur', () => paintKashin(selection ? selectedCard() : undefined));
 
     /**
      * Whether an Enter pressed in `field` starts a new line of the formula
@@ -1353,7 +1598,7 @@ export const createCardCanvas = (
         editor?.blur();
         const copies = duplicateCards(sheet().cards, originals, makeId, page(), sheet().cards, sheetNames(sheets), rules.reserved);
         if (!copies) {
-            say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}: shapes cannot overlap.`);
+            say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}.`);
             return;
         }
         sheet().cards.push(...copies);
@@ -1720,6 +1965,7 @@ export const createCardCanvas = (
     };
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') stopAll(true);
+        else driveClocks();
     });
 
     // ── Keys ─────────────────────────────────────────────────────────────────
@@ -1899,11 +2145,11 @@ export const createCardCanvas = (
         writeCard(card, '');
     };
 
-    /** Moves the chosen cards one square, as a drawing program nudges shapes, unless one would land over another. */
+    /** Moves the chosen cards one square, as a drawing program nudges shapes, unless one would leave the page. */
     const nudge = (columns: number, rows: number): void => {
         const cards = chosenCards();
         if (cards.length === 0) return;
-        const outcome = arrangeApart(sheet().cards, () => {
+        const outcome = arrangeOnPage(sheet().cards, () => {
             let moved = false;
             for (const card of cards) {
                 const x = snapToGrid(card.x + columns * SQUARE);
@@ -1914,7 +2160,6 @@ export const createCardCanvas = (
             }
             return moved;
         }, page());
-        if (outcome === 'overlap') say('Shapes cannot overlap: there is another shape in the way.');
         if (outcome === 'outside') say('Shapes stay on the page: that would take one past its edge.');
         if (outcome !== 'moved') return;
         say('');
@@ -2179,8 +2424,7 @@ export const createCardCanvas = (
      * the handle stands on follow the pointer, square by square, the card
      * never smaller than one square. When `card` is one of several chosen,
      * every chosen card's same edges move by the same amount, as a drawing
-     * program resizes a selection. Let go with any of them over another
-     * card, they all go back as they were.
+     * program resizes a selection. A shape may grow over another.
      */
     const startResize = (event: PointerEvent, card: Card, at: Handle): void => {
         const cards = picked.has(card.id) && picked.size > 1 ? chosenCards() : [card];
@@ -2189,11 +2433,9 @@ export const createCardCanvas = (
             return element ? [{ card: each, element, before: cardRect(each), shaped: cardRect(each) }] : [];
         });
         if (shapes.length === 0) return;
-        const others = sheet().cards.filter((other) => !cards.includes(other)).map(cardRect);
         const from = surfacePoint(event);
         // A shape is not stretched past the page's edge.
         const bound = page();
-        let blocked = false;
         for (const shape of shapes) shape.element.classList.add('is-resizing');
         follow(event, (move) => {
             const to = surfacePoint(move);
@@ -2212,24 +2454,9 @@ export const createCardCanvas = (
                 if (at.includes('s')) bottom = Math.max(Math.min(bottom + dy, Math.max(bound.height, bottom)), top + SQUARE);
                 shape.shaped = { x: left, y: top, width: right - left, height: bottom - top };
             }
-            // Clear of every card left as it is, and of each other.
-            blocked = shapes.some((shape, index) =>
-                others.some((other) => rectsOverlap(shape.shaped, other)) ||
-                shapes.some((another, other) => other > index && rectsOverlap(shape.shaped, another.shaped)));
-            for (const shape of shapes) {
-                placeElement(shape.element, shape.shaped);
-                shape.element.classList.toggle('is-blocked', blocked);
-            }
+            for (const shape of shapes) placeElement(shape.element, shape.shaped);
         }, () => {
-            for (const shape of shapes) shape.element.classList.remove('is-resizing', 'is-blocked');
-            if (blocked) {
-                for (const shape of shapes) placeElement(shape.element, shape.before);
-                say(shapes.length > 1
-                    ? 'Shapes cannot overlap: one of the shapes would grow over another.'
-                    : 'Shapes cannot overlap: a shape cannot grow over another.');
-                return;
-            }
-            say('');
+            for (const shape of shapes) shape.element.classList.remove('is-resizing');
             const same = (a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean =>
                 a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
             if (shapes.every((shape) => same(shape.shaped, shape.before))) return;
@@ -2290,9 +2517,8 @@ export const createCardCanvas = (
      * Starts moving `cards` together, `lead` taken at (`startX`, `startY`):
      * the answer follows the pointer with each move it is given and puts the
      * cards down when given `null`. The lead comes to rest on the grid, and
-     * the rest keep their places beside it. Cards never lie over one
-     * another: over another card they are marked, and let go there they go
-     * back where they were.
+     * the rest keep their places beside it. Let go over other cards, they
+     * lie over them, in front, as they were while moving.
      */
     const startMove = (cards: readonly Card[], lead: Card, startX: number, startY: number): ((move: PointerEvent | null) => void) => {
         const origins = cards.map((card) => ({ x: card.x, y: card.y }));
@@ -2300,7 +2526,6 @@ export const createCardCanvas = (
         for (const element of elements) element?.classList.add('is-moving');
         // No card goes past the canvas's top or left edge.
         const least = { x: Math.min(...origins.map((o) => o.x)), y: Math.min(...origins.map((o) => o.y)) };
-        const others = sheet().cards.filter((other) => !cards.includes(other)).map(cardRect);
         // Nor past the page's right or bottom edge.
         const { width: pageWidth, height: pageHeight } = page();
         const most = {
@@ -2308,7 +2533,6 @@ export const createCardCanvas = (
             y: Math.max(...cards.map((card) => card.y + card.rows * SQUARE))
         };
         let shift = { x: 0, y: 0 };
-        let blocked = false;
         return (move: PointerEvent | null): void => {
             if (move) {
                 const at = snapRect({ ...cardRect(lead), x: lead.x + move.clientX - startX, y: lead.y + move.clientY - startY });
@@ -2316,48 +2540,29 @@ export const createCardCanvas = (
                     x: Math.max(-least.x, Math.min(at.x - lead.x, pageWidth - most.x)),
                     y: Math.max(-least.y, Math.min(at.y - lead.y, pageHeight - most.y))
                 };
-                blocked = cards.some((card) => {
-                    const rect = { ...cardRect(card), x: card.x + shift.x, y: card.y + shift.y };
-                    return others.some((other) => rectsOverlap(rect, other));
-                });
                 elements.forEach((element, index) => {
                     if (!element) return;
                     element.style.left = `${origins[index]!.x + shift.x}px`;
                     element.style.top = `${origins[index]!.y + shift.y}px`;
-                    element.classList.toggle('is-blocked', blocked);
                 });
                 return;
             }
-            for (const element of elements) element?.classList.remove('is-moving', 'is-blocked');
-            if (blocked) {
-                elements.forEach((element, index) => {
-                    if (!element) return;
-                    element.style.left = `${origins[index]!.x}px`;
-                    element.style.top = `${origins[index]!.y}px`;
-                });
-                say('Shapes cannot overlap: drop a shape where it lies over no other.');
-                return;
-            }
-            say('');
+            for (const element of elements) element?.classList.remove('is-moving');
             if (shift.x === 0 && shift.y === 0) return;
             cards.forEach((card, index) => {
                 card.x = origins[index]!.x + shift.x;
                 card.y = origins[index]!.y + shift.y;
             });
             sizeSurface();
+            paintOverlaps();
             onChanged();
         };
     };
 
     // ── Arranging cards ──────────────────────────────────────────────────────
-    /** Keeps an arrangement only if it leaves every card clear of every other. */
-    const arranged = (cards: readonly Card[], arrange: () => boolean): void => {
-        const outcome = arrangeApart(sheet().cards, arrange);
-        if (outcome === 'overlap') {
-            say(`The ${cards.length} shapes cannot be arranged so: some would lie over another shape.`);
-            return;
-        }
-        if (outcome === 'unchanged') return;
+    /** Arranges the chosen cards; they may come to lie over others. */
+    const arranged = (arrange: () => boolean): void => {
+        if (arrangeOnPage(sheet().cards, arrange) === 'unchanged') return;
         say('');
         draw();
         onChanged();
@@ -2368,7 +2573,7 @@ export const createCardCanvas = (
             say('Choose two or more shapes to align: drag a box around them on the empty canvas, or Ctrl+click each.');
             return;
         }
-        arranged(cards, () => alignCards(cards, how));
+        arranged(() => alignCards(cards, how));
     };
     const distribute = (axis: 'horizontal' | 'vertical'): void => {
         const cards = chosenCards();
@@ -2376,7 +2581,19 @@ export const createCardCanvas = (
             say('Choose three or more shapes to space evenly: drag a box around them on the empty canvas, or Ctrl+click each.');
             return;
         }
-        arranged(cards, () => distributeCards(cards, axis));
+        arranged(() => distributeCards(cards, axis));
+    };
+    /** Moves the chosen shapes in front of or behind others, as a drawing program does; one undo puts them back. */
+    const restack = (how: Restack): void => {
+        if (!restackCards(sheet().cards, chosenCards(), how)) {
+            say(how === 'forward' ? 'Nothing lies over the chosen shapes to bring them in front of.'
+                : how === 'backward' ? 'Nothing lies under the chosen shapes to send them behind.'
+                    : '');
+            return;
+        }
+        say('');
+        draw();
+        onChanged();
     };
     /**
      * The shape menu, opened by a right-click on a shape (a long press on a
@@ -2668,6 +2885,119 @@ export const createCardCanvas = (
     };
 
     /**
+     * A shape's effects, as a panel beside its menu item: each the shape it
+     * drives, the part, and the formula whose value drives it (NIL drives
+     * nothing), with what it gives now; a shape may drive itself.
+     */
+    const effectsPanel = (card: Card): SideMenu => () => {
+        const panel = el('div', 'canvas-choices is-rules is-effects');
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Effects');
+        const statuses: HTMLElement[] = [];
+        const paintStatus = (): void => {
+            const results = extraValues.get(card.id);
+            (card.effects ?? []).forEach((effect, index) => {
+                const status = statuses[index];
+                if (!status) return;
+                const result = results?.get(effectExtra(index));
+                const problem = (driven.problems.get(card.id) ?? []).find((text) => text.startsWith(`Effect ${index + 1}`) || text.includes(` by ${card.name} `) || text.includes(` and ${card.name}`));
+                status.className = 'canvas-rule-status';
+                if (effect.when.trim() === '') status.textContent = `Write a formula giving ${EFFECT_ITEM_HINTS[effect.item]}; NIL drives nothing`;
+                else if (problem) {
+                    status.textContent = problem.replace(/^Effect \d+ \([^)]*\): /u, '');
+                    status.classList.add('is-error');
+                } else if (!result?.value) status.textContent = '';
+                else if (result.value.t === 'nil') status.textContent = `Now ${LAYOUT_EQ_NOTATION.nil}: drives nothing, so its own setting holds`;
+                else {
+                    status.textContent = `Now ${showValue(result.value)}: drives it`;
+                    status.classList.add('is-on');
+                }
+            });
+        };
+        const setEffects = (next: readonly Effect[], focus?: string): void => {
+            if (next.length > 0) card.effects = next;
+            else delete card.effects;
+            unpainted.add(card.id);
+            onChanged();
+            recompute(paintStatus);
+            if (focus === undefined) return;
+            render();
+            panel.querySelector<HTMLElement>(focus)?.focus();
+        };
+        const reader = sheetOf(card);
+        // Every shape of the workbook, this sheet's first, by the name a formula here would write.
+        const targets = [...reader.cards.map((each) => [each.id, each.name] as const),
+            ...sheets.filter((each) => each !== reader).flatMap((each) => each.cards.map((other) => [other.id, `${each.name}.${other.name}`] as const))];
+        const render = (): void => {
+            panel.replaceChildren();
+            statuses.length = 0;
+            panel.append(el('p', 'canvas-rules-note', `Each effect drives a part of a shape with its formula's value, for as long as it gives it; ${LAYOUT_EQ_NOTATION.nil} drives nothing, leaving the shape's own setting. Two effects giving one part different values are both set aside. Start over and Play sound happen once, as the formula turns from ${LAYOUT_EQ_NOTATION.false} to ${LAYOUT_EQ_NOTATION.true}; Sound, Pitch, Volume, Sound length, Timbre and Decay shape what Play sound plays`));
+            const effects = card.effects ?? [];
+            effects.forEach((effect, index) => {
+                const row = el('div', 'canvas-rule canvas-effect');
+                const change = (part: Partial<Effect>, focus?: string): void => {
+                    const now = card.effects ?? [];
+                    setEffects(now.map((each, at) => (at === index ? { ...each, ...part } : each)), focus);
+                };
+                const target = el('select', 'canvas-effect-target');
+                target.setAttribute('aria-label', `Effect ${index + 1}: the shape it drives`);
+                if (!targets.some(([id]) => id === effect.target)) target.append(new Option('(gone)', effect.target, true, true));
+                for (const [id, name] of targets) target.append(new Option(name, id, false, id === effect.target));
+                target.addEventListener('change', () => change({ target: target.value }, `.canvas-effect:nth-of-type(${index + 1}) .canvas-effect-target`));
+                const item = el('select', 'canvas-effect-item');
+                item.setAttribute('aria-label', `Effect ${index + 1}: the part it drives`);
+                for (const each of EFFECT_ITEMS) item.append(new Option(EFFECT_ITEM_NAMES[each], each, false, each === effect.item));
+                item.addEventListener('change', () => change({ item: item.value as EffectItem }, `.canvas-effect:nth-of-type(${index + 1}) .canvas-effect-item`));
+                const input = el('input', 'canvas-rule-when');
+                input.type = 'text';
+                input.spellcheck = false;
+                input.autocomplete = 'off';
+                input.value = effect.when;
+                input.placeholder = EFFECT_ITEM_HINTS[effect.item];
+                input.title = EFFECT_ITEM_HINTS[effect.item];
+                input.setAttribute('aria-label', `Effect ${index + 1} formula`);
+                const commit = (): void => {
+                    const now = card.effects?.[index];
+                    if (!now || now.when === input.value) return;
+                    change({ when: input.value });
+                };
+                input.addEventListener('change', commit);
+                input.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commit();
+                    }
+                    if (event.key !== 'Escape') event.stopPropagation();
+                });
+                const remove = el('button', 'canvas-rule-remove', '×');
+                remove.type = 'button';
+                remove.title = 'Remove this effect';
+                remove.setAttribute('aria-label', `Remove effect ${index + 1}`);
+                remove.addEventListener('click', () => setEffects(effects.filter((_, at) => at !== index), '.canvas-rule-add'));
+                const status = el('div', 'canvas-rule-status');
+                statuses.push(status);
+                const parts = el('div', 'canvas-effect-parts');
+                parts.append(target, item);
+                row.append(el('span', 'canvas-rule-number', String(index + 1)), input, remove, parts, status);
+                panel.append(row);
+            });
+            const add = el('button', 'canvas-rule-add', 'Add effect');
+            add.type = 'button';
+            add.addEventListener('click', () => {
+                setEffects([...(card.effects ?? []), { target: card.id, item: 'fill', when: '' }], `.canvas-effect:nth-of-type(${effects.length + 1}) .canvas-rule-when`);
+            });
+            panel.append(add);
+            paintStatus();
+            requestAnimationFrame(() => {
+                const box = panel.getBoundingClientRect();
+                if (box.bottom > window.innerHeight - 4) panel.style.top = `${Math.max(4, window.innerHeight - box.height - 4)}px`;
+            });
+        };
+        render();
+        return panel;
+    };
+
+    /**
      * A state's Next formula, as a panel beside its menu item: the formula
      * (of several lines if need be), which inputs move it on, what it would
      * move on to now, and Start over, back to its start formula's value.
@@ -2862,6 +3192,12 @@ export const createCardCanvas = (
                 ? { side: showPanel(ruled), detail: el('span', undefined, ruled.showWhen ? 'Formula' : '') }
                 : { disabled: true, title: 'Choose one shape to decide when it is shown' })
         });
+        entries.push({
+            label: 'Effects',
+            ...(count === 1
+                ? { side: effectsPanel(ruled), detail: el('span', undefined, (ruled.effects ?? []).length > 0 ? String(ruled.effects!.length) : '') }
+                : { disabled: true, title: 'Choose one shape to give it effects' })
+        });
         if (count === 1 && ruled.cell?.kind === 'state') {
             entries.push({ label: 'Next value', side: nextPanel(ruled), detail: el('span', undefined, ruled.next ? 'Formula' : '') });
             entries.push({ label: 'Random seed', side: seedPanel(ruled), detail: el('span', undefined, String(ruled.seed ?? DEFAULT_SEED)) });
@@ -2930,6 +3266,15 @@ export const createCardCanvas = (
                     : [])
             ]
         });
+        entries.push({
+            label: 'Order',
+            side: [
+                { label: 'Bring to front', shortcut: 'Ctrl+Shift+]', run: () => restack('front') },
+                { label: 'Bring forward', shortcut: 'Ctrl+]', run: () => restack('forward') },
+                { label: 'Send backward', shortcut: 'Ctrl+[', run: () => restack('backward') },
+                { label: 'Send to back', shortcut: 'Ctrl+Shift+[', run: () => restack('back') }
+            ]
+        });
         entries.push(
             {
                 label: 'Outline',
@@ -2957,12 +3302,9 @@ export const createCardCanvas = (
         const point = { x: at.x - box.left, y: at.y - box.top };
         const make = (corners: number): void => {
             const card = newCardAt(sheet().cards, makeId(), point, corners, sheet().cards, sheetNames(sheets));
-            if (card && !rectHolds(page(), cardRect(card))) {
+            if (!card) return;
+            if (!rectHolds(page(), cardRect(card))) {
                 say('There is no room for a new shape there: it would run past the page\'s edge.');
-                return;
-            }
-            if (!card) {
-                say('There is no room for a new shape there: shapes cannot overlap.');
                 return;
             }
             placeNew(card);
@@ -3107,6 +3449,15 @@ export const createCardCanvas = (
             // Duplicate, as a drawing program's Ctrl+D (Cmd+D) is, never the browser's bookmark.
             event.preventDefault();
             if (!flipped) duplicate();
+            return;
+        }
+        if (event.code === 'BracketRight' || event.code === 'BracketLeft') {
+            // In front of or behind, as a drawing program's Ctrl+] and Ctrl+[ are; with Shift, all the way.
+            event.preventDefault();
+            if (!flipped && chosenCards().length > 0) {
+                const front = event.code === 'BracketRight';
+                restack(event.shiftKey ? (front ? 'front' : 'back') : (front ? 'forward' : 'backward'));
+            }
             return;
         }
         if (key === 'z' && !event.shiftKey) undo();
@@ -3408,7 +3759,10 @@ export const createCardCanvas = (
                 scroller.scrollTo({ left: 0, top: 0 });
                 surface.querySelector<HTMLInputElement>('.sheet-back-name')?.focus({ preventScroll: true });
             }
-            else scroller.focus({ preventScroll: true });
+            else {
+                scroller.focus({ preventScroll: true });
+                driveClocks();
+            }
         };
         const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
         if (still || typeof surface.animate !== 'function') {
@@ -3668,20 +4022,15 @@ export const createCardCanvas = (
     /**
      * Makes a new rectangle holding `image`, its top-left at `point` on the
      * canvas (or where a new shape would go), sized in the picture's
-     * proportions, unless it would lie over a shape or past the page.
+     * proportions, unless it would run past the page.
      */
     const placeImage = (image: Omit<CardImage, 'fit'>, point: { x: number; y: number } | null): void => {
-        // Made among no shapes, so its own size, not a new shape's, decides whether it overlaps one.
         const card = newCardAt([], makeId(), point ?? { x: SQUARE * 2, y: SQUARE * 2 }, 4, bookCards(sheets), sheetNames(sheets));
         if (!card) return;
         Object.assign(card, imageCardSize(image.width, image.height));
         card.image = { ...image, fit: 'stretch' };
         if (!rectHolds(page(), cardRect(card))) {
             say('There is no room for the image there: it would run past the page\'s edge.');
-            return;
-        }
-        if (sheet().cards.some((other) => rectsOverlap(cardRect(card), cardRect(other)))) {
-            say('There is no room for the image there: shapes cannot overlap.');
             return;
         }
         placeNew(card);
@@ -3782,6 +4131,8 @@ export const createCardCanvas = (
                 applyLibrary();
                 ({ sheets, active } = readSavedBook(saved, makeId, rules));
                 ruleTruth = null;
+                startLevels = null;
+                linked = null;
                 flipped = false;
                 history.reset((current = snapshot()));
                 selection = null;

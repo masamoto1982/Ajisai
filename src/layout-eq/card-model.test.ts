@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     alignCards,
-    arrangeApart,
+    arrangeOnPage,
     bookCards,
     cardOutline,
     outlineTextRoom,
@@ -17,6 +17,8 @@ import {
     DEFAULT_STYLE,
     lineDashes,
     newCardAt,
+    overlapPairs,
+    restackCards,
     readStyle,
     styleCards,
     distributeCards,
@@ -234,18 +236,50 @@ describe('arranging cards', () => {
         expect(places(column).map(([, y]) => y)).toEqual([0, 6, 10]);
     });
 
-    it('keeps an arrangement only if it leaves no card over another', () => {
+    it('keeps an arrangement that lays one card over another', () => {
         // Two cards side by side, both two squares wide: aligning their left
-        // edges would put one over the other, so both stay put.
+        // edges puts one over the other, and that is kept.
         const a = at(0, 0);
         const b = at(2, 0);
-        expect(arrangeApart([a, b], () => alignCards([a, b], 'left'))).toBe('overlap');
-        expect(places([a, b])).toEqual([[0, 0], [2, 0]]);
+        expect(arrangeOnPage([a, b], () => alignCards([a, b], 'left'))).toBe('moved');
+        expect(places([a, b])).toEqual([[0, 0], [0, 0]]);
         const c = at(0, 5);
-        expect(arrangeApart([a, b, c], () => alignCards([a, c], 'right'))).toBe('unchanged');
-        const d = at(3, 5);
-        expect(arrangeApart([a, b, d], () => alignCards([a, d], 'left'))).toBe('moved');
-        expect(places([a, d])).toEqual([[0, 0], [0, 5]]);
+        expect(arrangeOnPage([a, b, c], () => alignCards([a, c], 'right'))).toBe('unchanged');
+    });
+
+    it('lists each pair lying over one another, the one behind first', () => {
+        const a = at(0, 0, 4, 4);
+        const b = at(2, 2);
+        const c = at(10, 0);
+        const d = at(3, 3);
+        expect(overlapPairs([a, b, c, d]).map(([back, front]) => [back, front].map((card) => [a, b, c, d].indexOf(card))))
+            .toEqual([[0, 1], [0, 3], [1, 3]]);
+        // Cards that only touch do not overlap.
+        expect(overlapPairs([at(0, 0), at(2, 0)])).toEqual([]);
+    });
+
+    it('brings shapes forward and sends them backward past the nearest shape they lie over', () => {
+        const a = at(0, 0, 4, 4);
+        const apart = at(20, 20);
+        const b = at(2, 2);
+        const c = at(3, 3);
+        const order = (cards: Card[]): number[] => cards.map((card) => [a, apart, b, c].indexOf(card));
+        const cards = [a, apart, b, c];
+        // Forward passes b, the nearest over a, not apart, which a does not touch.
+        expect(restackCards(cards, [a], 'forward')).toBe(true);
+        expect(order(cards)).toEqual([1, 2, 0, 3]);
+        expect(restackCards(cards, [a], 'forward')).toBe(true);
+        expect(order(cards)).toEqual([1, 2, 3, 0]);
+        expect(restackCards(cards, [a], 'forward')).toBe(false);
+        expect(restackCards(cards, [a], 'backward')).toBe(true);
+        expect(order(cards)).toEqual([1, 2, 0, 3]);
+        expect(restackCards(cards, [apart], 'backward')).toBe(false);
+        // To the back and front, the chosen keep their order among themselves.
+        expect(restackCards(cards, [c, b], 'back')).toBe(true);
+        expect(order(cards)).toEqual([2, 3, 1, 0]);
+        expect(restackCards(cards, [b, c], 'front')).toBe(true);
+        expect(order(cards)).toEqual([1, 0, 2, 3]);
+        expect(restackCards(cards, [b, c], 'front')).toBe(false);
     });
 });
 
@@ -266,11 +300,11 @@ describe('saving cards', () => {
         ], makeId).map((c) => [c.name, c.corners, c.align.across, c.cell]))
             .toEqual([['ok', 0, 'right', { kind: 'formula', text: 'x' }], ['odd', 4, 'center', null], ['B3', 4, 'center', null]]);
         for (const value of [null, {}, 'x', undefined]) expect(readSavedCards(value, makeId)).toEqual([]);
-        // A place comes back on the grid, and a card saved over another moves off it.
+        // A place comes back on the grid, and a card saved over another stays there, in front.
         expect(readSavedCards([
             { name: 'a', x: 30, y: 40, rows: 2, columns: 2, cell: null },
             { name: 'b', x: 40, y: 48, rows: 2, columns: 2, cell: null }
-        ], makeId).map((c) => [c.x, c.y])).toEqual([[32, 40], [80, 40]]);
+        ], makeId).map((c) => [c.name, c.x, c.y])).toEqual([['a', 32, 40], ['b', 40, 48]]);
     });
 
     it('puts a workbook saved on the 28-pixel grid on today\'s, each edge to the nearest line', () => {
@@ -458,9 +492,9 @@ describe('a new shape made where it is wanted', () => {
         expect([circle.columns, circle.rows, circle.corners, circle.name]).toEqual([12, 12, 0, 'shape2']);
     });
 
-    it('is not made over another shape', () => {
+    it('may be made over another shape, but not with an outline no shape has', () => {
         const rect = newCardAt([], makeId(), { x: 56, y: 32 }, 4)!;
-        expect(newCardAt([rect], makeId(), { x: 70, y: 0 }, 6)).toBeNull();
+        expect(newCardAt([rect], makeId(), { x: 70, y: 0 }, 6)).not.toBeNull();
         expect(newCardAt([rect], makeId(), { x: 56, y: 64 }, 4)).not.toBeNull();
         expect(newCardAt([], makeId(), { x: 0, y: 0 }, 13)).toBeNull();
     });
@@ -491,7 +525,7 @@ describe('a sheet\'s page', () => {
         card.x = 128 * SQUARE;
         expect(cardsFitPage([card], 'landscape')).toBe(true);
         expect(cardsFitPage([card], 'portrait')).toBe(false);
-        expect(arrangeApart([card], () => { card.x += SQUARE; return true; }, pageRect('landscape'))).toBe('outside');
+        expect(arrangeOnPage([card], () => { card.x += SQUARE; return true; }, pageRect('landscape'))).toBe('outside');
         expect(card.x).toBe(128 * SQUARE);
     });
 });
@@ -580,9 +614,15 @@ describe('duplicating shapes', () => {
         expect(copy!.cell).toEqual({ kind: 'formula', text: 'price qty MUL' });
     });
 
-    it('answers null when the page has no room left', () => {
+    it('answers null only when the copies cannot move on the page', () => {
         const big = at(0, 0, 99, 140);
         expect(duplicateCards([big], [big], makeId, page)).toBeNull();
+    });
+
+    it('lays the copies over what is there, a square off, when the page has no free place', () => {
+        const most = at(0, 0, 99, 139);
+        const [copy] = duplicateCards([most], [most], makeId, page)!;
+        expect({ x: copy!.x, y: copy!.y }).toEqual({ x: SQUARE, y: 0 });
     });
 
     it('touches a shape only when no roomier place is left', () => {

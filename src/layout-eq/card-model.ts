@@ -12,6 +12,7 @@
 
 import type { GuestValue, Notation } from './guest-language';
 import type { EngineShape } from './sheet-engine';
+import { effectExtra, readEffects, saveEffects, type Effect, type SavedEffect } from './effects';
 
 /**
  * What a cell is: a formula (`120`, `'tea'`, `price qty MUL`), worked out by
@@ -122,6 +123,8 @@ export interface Card {
     keepValue?: boolean;
     /** A picture behind its value, over its fill, cut to its outline. */
     image?: CardImage;
+    /** Its effects: parts of other shapes (or its own) that its formulas drive. */
+    effects?: readonly Effect[];
 }
 
 /**
@@ -834,6 +837,9 @@ const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Re
                 if (when !== card.check.when) card.check = { ...card.check, when };
             }
             if (card.next) card.next = renamed(card.next);
+            if (card.effects?.some((effect) => renamed(effect.when) !== effect.when)) {
+                card.effects = card.effects.map((effect) => ({ ...effect, when: renamed(effect.when) }));
+            }
             const cell = card.cell;
             if (!cell || (!hasFormula(card) && cell.kind !== 'dropdown' && cell.kind !== 'clock' && cell.kind !== 'keys')) continue;
             const text = renamed(cell.text);
@@ -866,6 +872,71 @@ export const rectsOverlap = (a: Rect, b: Rect): boolean =>
 export const cardsOverlap = (cards: readonly Card[]): boolean =>
     cards.some((card, index) => cards.slice(index + 1).some((other) => rectsOverlap(cardRect(card), cardRect(other))));
 
+/**
+ * Every pair of `cards` (the cards of one sheet, back to front) whose boxes
+ * share area, the one further back first: where the canvas shows the back
+ * one's outline over the front one, so a shape lying over another is seen
+ * to.
+ */
+export const overlapPairs = (cards: readonly Card[]): [back: Card, front: Card][] => {
+    const pairs: [Card, Card][] = [];
+    cards.forEach((back, index) => {
+        for (const front of cards.slice(index + 1)) {
+            if (rectsOverlap(cardRect(back), cardRect(front))) pairs.push([back, front]);
+        }
+    });
+    return pairs;
+};
+
+/** Which way a restacking moves the chosen cards: past the next shape over or under them, or to the very front or back. */
+export type Restack = 'forward' | 'backward' | 'front' | 'back';
+
+/**
+ * Moves `chosen` (some of `cards`, the cards of one sheet in their order
+ * from back to front) in that order, as a drawing program's Bring forward,
+ * Send backward, Bring to front and Send to back do. Forward and backward
+ * take each chosen card past the nearest card that lies over (or under) it,
+ * since passing one it does not touch would change nothing to be seen; the
+ * chosen keep their order among themselves. Answers whether the order
+ * changed.
+ */
+export const restackCards = (cards: Card[], chosen: readonly Card[], how: Restack): boolean => {
+    const before = [...cards];
+    const isChosen = (card: Card): boolean => chosen.includes(card);
+    if (how === 'front' || how === 'back') {
+        const moving = cards.filter(isChosen);
+        const staying = cards.filter((card) => !isChosen(card));
+        cards.splice(0, cards.length, ...(how === 'front' ? [...staying, ...moving] : [...moving, ...staying]));
+    } else {
+        const touches = (a: Card, b: Card): boolean => rectsOverlap(cardRect(a), cardRect(b));
+        // Forward, the frontmost chosen card moves first, so one chosen card
+        // never has to pass another; backward, the backmost.
+        const order = cards.filter(isChosen);
+        if (how === 'forward') order.reverse();
+        for (const card of order) {
+            const at = cards.indexOf(card);
+            if (how === 'forward') {
+                const past = cards.findIndex((other, index) => index > at && !isChosen(other) && touches(card, other));
+                if (past < 0) continue;
+                cards.splice(at, 1);
+                cards.splice(past, 0, card);
+            } else {
+                let past = -1;
+                for (let index = at - 1; index >= 0; index -= 1) {
+                    if (!isChosen(cards[index]!) && touches(card, cards[index]!)) {
+                        past = index;
+                        break;
+                    }
+                }
+                if (past < 0) continue;
+                cards.splice(at, 1);
+                cards.splice(past, 0, card);
+            }
+        }
+    }
+    return cards.some((card, index) => card !== before[index]);
+};
+
 /** Whether `card` at `rows` × `columns` would lie over another of `cards`. */
 export const sizeOverlaps = (cards: readonly Card[], card: Card, rows: number, columns: number): boolean => {
     const grown: Rect = {
@@ -888,8 +959,8 @@ export const snapToGrid = (at: number): number => Math.max(0, Math.round(at / SQ
 /**
  * Where a card dragged to `moving` comes to rest: on the nearest point of the
  * grid, so its squares line up with every other card's and cards brought
- * side by side join edge to edge. Cards never lie over one another: the
- * canvas refuses a place where one would (see `cardsOverlap`).
+ * side by side join edge to edge. A card may come to rest over others; the
+ * canvas shows where it does (see `overlapPairs`).
  */
 export const snapRect = (moving: Rect): { x: number; y: number } => ({ x: snapToGrid(moving.x), y: snapToGrid(moving.y) });
 
@@ -952,21 +1023,20 @@ export const distributeCards = (cards: readonly Card[], axis: 'horizontal' | 've
 };
 
 /**
- * Runs `arrange` (an alignment or a spacing of some of `cards`, the cards of
- * one sheet) and keeps what it did only if no two cards then lie over one
- * another; otherwise every card goes back where it was. Answers whether
- * cards moved, stayed, or could not move without overlapping.
+ * Runs `arrange` (an alignment, a spacing or a nudge of some of `cards`, the
+ * cards of one sheet) and keeps what it did only if every card then stays on
+ * `page`; otherwise every card goes back where it was. Cards may come to lie
+ * over one another. Answers whether cards moved, stayed, or could not move
+ * without leaving the page.
  */
-export const arrangeApart = (
+export const arrangeOnPage = (
     cards: readonly Card[],
     arrange: () => boolean,
     page?: Rect
-): 'moved' | 'unchanged' | 'overlap' | 'outside' => {
+): 'moved' | 'unchanged' | 'outside' => {
     const before = cards.map((card) => ({ x: card.x, y: card.y }));
     if (!arrange()) return 'unchanged';
-    const outcome = cardsOverlap(cards) ? 'overlap'
-        : page && !cards.every((card) => rectHolds(page, cardRect(card))) ? 'outside'
-            : 'moved';
+    const outcome = page && !cards.every((card) => rectHolds(page, cardRect(card))) ? 'outside' : 'moved';
     if (outcome !== 'moved') cards.forEach((card, index) => Object.assign(card, before[index]));
     return outcome;
 };
@@ -1001,8 +1071,8 @@ export const newCard = (cards: readonly Card[], id: string, named: readonly Card
  * top-left on the grid point nearest `at` (a point on the canvas): a
  * rectangle 32 pixels high and 96 wide, as a spreadsheet's cell is, and any
  * other outline 96 pixels each way, so a circle is round. It
- * is named apart from `named`, and none is made where it would lie over one
- * of `cards`.
+ * is named apart from `named`, and may lie over others of `cards`, in front
+ * of them. Null only for a count of corners no outline has.
  */
 export const newCardAt = (
     cards: readonly Card[],
@@ -1026,7 +1096,7 @@ export const newCardAt = (
         style: DEFAULT_STYLE,
         cell: null
     };
-    return cards.some((other) => rectsOverlap(cardRect(card), cardRect(other))) ? null : card;
+    return card;
 };
 
 /** The outlines a new shape is offered in, by name, as a drawing program's tools offer them. */
@@ -1066,6 +1136,7 @@ export interface SavedCard {
     readonly undoAll?: boolean;
     readonly keepValue?: boolean;
     readonly image?: CardImage;
+    readonly effects?: readonly SavedEffect[];
 }
 
 /**
@@ -1084,8 +1155,10 @@ const savedCell = (cell: CardCell | null, keep: boolean): CardCell | null => {
     return cell;
 };
 
-export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true): SavedCard[] =>
-    cards.map((card) => ({
+export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true, nameOf: (id: string) => string | undefined = () => undefined): SavedCard[] =>
+    cards.map((card) => {
+        const effects = saveEffects(card.effects, nameOf);
+        return {
         name: card.name,
         x: card.x,
         y: card.y,
@@ -1102,8 +1175,10 @@ export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true): 
         ...(card.seed !== undefined ? { seed: card.seed } : {}),
         ...(card.undoAll ? { undoAll: true } : {}),
         ...(card.keepValue ? { keepValue: true } : {}),
-        ...(card.image ? { image: card.image } : {})
-    }));
+        ...(card.image ? { image: card.image } : {}),
+        ...(effects ? { effects } : {})
+        };
+    });
 
 const finite = (value: unknown, fallback: number): number =>
     typeof value === 'number' && Number.isFinite(value) ? value : fallback;
@@ -1207,7 +1282,8 @@ export const readSavedCards = (
     taken: readonly Card[] = [],
     renamed: Map<string, string> = new Map(),
     pitch: number = SQUARE,
-    undecided: Card[] = []
+    undecided: Card[] = [],
+    pendingEffects: [Card, unknown][] = []
 ): Card[] => {
     if (!Array.isArray(value)) return [];
     const cards: Card[] = [];
@@ -1247,11 +1323,11 @@ export const readSavedCards = (
         }
         const image = readImage(saved.image);
         if (image) card.image = image;
+        // An effect names the shape it drives, found once every sheet is read.
+        if (saved.effects !== undefined) pendingEffects.push([card, saved.effects]);
         if (card.cell && kind === undefined) undecided.push(card);
         resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         regrid(card, pitch);
-        // A card saved over another goes where a new card would.
-        if (cards.some((other) => rectsOverlap(cardRect(card), cardRect(other)))) Object.assign(card, freshCardPlace(cards));
         cards.push(card);
     }
     return cards;
@@ -1260,8 +1336,7 @@ export const readSavedCards = (
 /**
  * Puts a card read with its size counted in squares of `pitch` pixels on
  * today's grid: each edge to the nearest grid line, so cards that joined
- * still join and none comes to lie over another, and at least one square
- * each way.
+ * still join, and at least one square each way.
  */
 const regrid = (card: Card, pitch: number): void => {
     if (pitch === SQUARE) return;
@@ -1307,7 +1382,9 @@ export interface Sheet {
  * first number free), apart from `named` (every card of the workbook),
  * `reserved` (the sheets' names) and what `taken` says the language uses.
  * A copied formula is the same text, so it reads what its original read.
- * Null when there is no room for them on the page.
+ * Where no copy fits clear of every shape, the copies lie over what is
+ * there, a square or more off the originals. Null only when the group is too
+ * big to move on the page.
  */
 export const duplicateCards = (
     cards: readonly Card[],
@@ -1339,7 +1416,10 @@ export const duplicateCards = (
         for (let dy = page.y - top; bottom + dy <= page.y + page.height; dy += SQUARE) offsets.push([dx, dy]);
     }
     offsets.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]) || b[1] - a[1] || b[0] - a[0]);
-    const place = offsets.find(([dx, dy]) => fits(dx, dy, SQUARE)) ?? offsets.find(([dx, dy]) => fits(dx, dy, 0));
+    // With no free place left, the copies lie over what is there, a square
+    // off the originals at the least, so they are seen to be copies.
+    const place = offsets.find(([dx, dy]) => fits(dx, dy, SQUARE)) ?? offsets.find(([dx, dy]) => fits(dx, dy, 0))
+        ?? offsets.find(([dx, dy]) => dx !== 0 || dy !== 0);
     if (!place) return null;
     const [dx, dy] = place;
     const copies: Card[] = [];
@@ -1443,13 +1523,18 @@ export interface SavedBook {
     readonly active: number;
 }
 
-export const saveBook = (sheets: readonly Sheet[], active: number, language?: string, library = '', keep?: KeepHeld): SavedBook => ({
-    grid: SQUARE,
-    ...(language === undefined ? {} : { language }),
-    ...(library.trim() === '' ? {} : { library }),
-    sheets: sheets.map((sheet) => ({ name: sheet.name, orientation: sheet.orientation, cards: saveCards(sheet.cards, keep) })),
-    active
-});
+export const saveBook = (sheets: readonly Sheet[], active: number, language?: string, library = '', keep?: KeepHeld): SavedBook => {
+    // An effect's shape is saved as its sheet's name and its own, `Sheet1.price`.
+    const names = new Map(sheets.flatMap((sheet) => sheet.cards.map((card) => [card.id, `${sheet.name}.${card.name}`] as const)));
+    const nameOf = (id: string): string | undefined => names.get(id);
+    return {
+        grid: SQUARE,
+        ...(language === undefined ? {} : { language }),
+        ...(library.trim() === '' ? {} : { library }),
+        sheets: sheets.map((sheet) => ({ name: sheet.name, orientation: sheet.orientation, cards: saveCards(sheet.cards, keep, nameOf) })),
+        active
+    };
+};
 
 /** A saved workbook's shared code, or none. */
 export const savedLibrary = (value: unknown): string => {
@@ -1501,10 +1586,11 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
     /** Each sheet's shapes whose saved names were mended, the old name to the new. */
     const shapesMended = new Map<Sheet, Map<string, string>>();
     const undecided: Card[] = [];
+    const pendingEffects: [Card, unknown][] = [];
     let active = 0;
     if (Array.isArray(value)) {
         const mended = new Map<string, string>();
-        const cards = readSavedCards(value, makeId, [], mended, OLD_SQUARE, undecided);
+        const cards = readSavedCards(value, makeId, [], mended, OLD_SQUARE, undecided, pendingEffects);
         const sheet: Sheet = { id: makeId(), name: 'Sheet1', orientation: standing(undefined, cards), cards };
         sheets.push(sheet);
         if (mended.size > 0) shapesMended.set(sheet, mended);
@@ -1517,12 +1603,25 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
             if (typeof name !== 'string') continue;
             // A shape's name is its sheet's own: only the shapes before it on its sheet take one.
             const mended = new Map<string, string>();
-            const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, [], mended, pitch, undecided);
+            const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, [], mended, pitch, undecided, pendingEffects);
             const sheet: Sheet = { id: makeId(), name, orientation: standing((item as Record<string, unknown>).orientation, cards), cards };
             sheets.push(sheet);
             if (mended.size > 0) shapesMended.set(sheet, mended);
         }
         if (typeof saved.active === 'number' && Number.isInteger(saved.active)) active = saved.active;
+    }
+    // Each effect finds its shape by the names it was saved under, before any is mended.
+    const idOf = (target: string): string | undefined => {
+        const dot = target.lastIndexOf('.');
+        const sheet = sheets.find((each) => each.name === target.slice(0, dot));
+        if (!sheet) return undefined;
+        const written = target.slice(dot + 1);
+        const name = (shapesMended.get(sheet)?.get(written) ?? written).toUpperCase();
+        return sheet.cards.find((card) => card.name.toUpperCase() === name)?.id;
+    };
+    for (const [card, saved] of pendingEffects) {
+        const effects = readEffects(saved, idOf);
+        if (effects.length > 0) card.effects = effects;
     }
     mendSheetNames(sheets, renamed);
     if (rules) {
@@ -1564,6 +1663,9 @@ export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
         });
         if (card.check && card.check.when.trim() !== '') extras.push([CHECK_EXTRA, card.check.when]);
         if (card.showWhen && card.showWhen.trim() !== '') extras.push([SHOW_EXTRA, card.showWhen]);
+        (card.effects ?? []).forEach((effect, index) => {
+            if (effect.when.trim() !== '') extras.push([effectExtra(index), effect.when]);
+        });
         return extras.length > 0 ? { ...shape, extras } : shape;
     }));
 
