@@ -14,7 +14,7 @@ use crate::word_name::canonical_word_name;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::interpreter::builder::is_builder_form;
+use crate::interpreter::builder::{field_path, is_builder_form};
 
 #[path = "type_check_records.rs"]
 mod records;
@@ -227,7 +227,15 @@ impl Walk<'_> {
         while at < body.len() {
             match &body[at] {
                 Token::Symbol(name) if is_builder_form(name.as_str()) => {
-                    build(name.as_str(), &mut builders, &mut stack)?;
+                    match field_path(name.as_str()) {
+                        Some(keys) => {
+                            for key in keys {
+                                stack.push(Ty::Str(Some(key.to_string())));
+                                self.word("GET", &mut stack)?;
+                            }
+                        }
+                        None => build(name.as_str(), &mut builders, &mut stack)?,
+                    }
                 }
                 Token::Number(literal) if Self::collects(body, at) => {
                     let count = literal.value().and_then(|f| f.extract_i64_pair());

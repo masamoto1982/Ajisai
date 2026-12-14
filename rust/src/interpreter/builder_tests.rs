@@ -75,3 +75,25 @@ fn the_contract_of_a_word_with_a_builder_is_inferred() {
     let effect = interp.stack_effect_of_word("PT");
     assert_eq!(effect, Some((2, 1)));
 }
+
+#[test]
+fn a_dot_and_a_key_reads_that_key() {
+    let g = "{ board: { size: 3 } name: 'g' } 'G' BIND ";
+    assert_eq!(shown(&format!("{g}G .name")), "'g'");
+    assert_eq!(shown(&format!("{g}G .board.size")), "3/1");
+    assert_eq!(
+        shown(&format!("{g}G .board.size")),
+        shown(&format!("{g}G 'board' GET 'size' GET"))
+    );
+    assert_eq!(shown(&format!("{g}G .missing")), "NIL");
+    assert_eq!(shown("[ .x ] 'X' DEF { x: 7 } X"), "7/1");
+    assert!(refused("1 .x").contains("GET"));
+    assert!(refused("[ 1 ] '.x' DEF").contains("not a name"));
+}
+
+#[test]
+fn a_field_read_is_one_value_in_and_one_out() {
+    let mut interp = Interpreter::new();
+    block_on(interp.execute("[ .board.size ] 'SZ' DEF")).unwrap();
+    assert_eq!(interp.stack_effect_of_word("SZ"), Some((1, 1)));
+}

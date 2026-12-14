@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.24
+
+- **breaking** LANG.VALUES.VECTOR — A name of a dot and keys reads them: `G .board` is `G 'board' GET`, and `G .board.size` reads `board` then `size`, with `GET`'s answers and refusals (`G .board` was `Unknown word: .BOARD`). Such a name can no longer be defined or bound.
+
 ## 1.0.0-beta.23
 
 - **breaking** LANG.VALUES.VECTOR — The builder: `{ … }` runs the code inside it and gathers what it leaves into one List, and with keys (`board:`) makes a Record, each key taking the one value after it, so a value is built from bindings as it is written (`3 'x' BIND { x x 1 ADD }` was `Unknown word: {`, is `[ 3/1 4/1 ]`; `{ board: B score: S }` replaces `[ 'board' 'score' ] B S 2 COLLECT RECORD`). `{`, `}` and a name ending in one colon can no longer be defined or bound; a builder written wrongly is `malformedSource`.

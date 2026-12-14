@@ -121,6 +121,11 @@ impl FlowSim {
                 }
                 _ => self.unmodelled = true,
             },
+            // `.key`: one value in, one out, as `'key' GET`.
+            field if field.starts_with('.') => self.feed_word(&ContractFlow::Fixed {
+                consumes: 1,
+                produces: 1,
+            }),
             _ => {}
         }
     }

@@ -5,7 +5,10 @@
 //! after it leaves. Unlike `[ ]`, whose names are data, a builder's names
 //! run, so a value is built from bindings and Words as it is written.
 //!
-//! `{`, `}` and a name ending in `:` are not Words: they are looked up only
+//! A name of a dot and a key reads that key: `R .board` is
+//! `R 'board' GET`, and `R .a.b` reads `a` then `b`.
+//!
+//! `{`, `}`, a name ending in `:` and a field read are not Words: they are looked up only
 //! where a name finds no Word and no binding, and none of them can be
 //! defined or bound ([`is_name`]).
 
@@ -28,20 +31,35 @@ enum Form<'a> {
     Open,
     Close,
     Key(&'a str),
+    /// `.board`, or `.a.b`: the keys read one after another.
+    Field(&'a str),
 }
 
 fn form(name: &str) -> Option<Form<'_>> {
     match name {
         "{" => Some(Form::Open),
         "}" => Some(Form::Close),
-        _ => name
-            .strip_suffix(':')
-            .filter(|key| !key.is_empty() && !key.ends_with(':'))
-            .map(Form::Key),
+        _ => {
+            if let Some(path) = name.strip_prefix('.') {
+                return (!path.split('.').any(str::is_empty)).then_some(Form::Field(path));
+            }
+            name.strip_suffix(':')
+                .filter(|key| !key.is_empty() && !key.ends_with(':'))
+                .map(Form::Key)
+        }
     }
 }
 
-/// Whether `lexeme` is a builder's spelling: `{`, `}` or a key (`board:`).
+/// The keys `.a.b` reads in order, or `None` when `lexeme` is no field read.
+pub(crate) fn field_path(lexeme: &str) -> Option<std::str::Split<'_, char>> {
+    match form(lexeme)? {
+        Form::Field(path) => Some(path.split('.')),
+        _ => None,
+    }
+}
+
+/// Whether `lexeme` is a builder's spelling — `{`, `}` or a key
+/// (`board:`) — or a field read (`.board`).
 pub(crate) fn is_builder_form(lexeme: &str) -> bool {
     form(lexeme).is_some()
 }
@@ -77,7 +95,19 @@ impl Interpreter {
                 ))),
             },
             Form::Close => self.close_builder(),
+            Form::Field(path) => self.read_fields(path),
         })
+    }
+
+    /// `R .a.b` is `R 'a' GET 'b' GET`: each key read with `GET`, whose
+    /// answers and refusals it has.
+    fn read_fields(&mut self, path: &str) -> Result<()> {
+        let get = crate::kernel::generated::core_word_spelled(b"GET").expect("GET is a Core Word");
+        for key in path.split('.') {
+            self.stack.push(Value::from_text(&Arc::from(key)));
+            self.dispatch_core_word(get)?;
+        }
+        Ok(())
     }
 
     fn close_builder(&mut self) -> Result<()> {
