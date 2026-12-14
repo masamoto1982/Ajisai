@@ -204,7 +204,7 @@ export const createCardCanvas = (
     const languages: GuestCatalog = callbacks.languages ?? { names: [firstGuest.name], load: async () => firstGuest };
     /** The language the workbook's formulas are written in, and its guest once started. */
     let language = firstGuest.name;
-    /** The workbook's shared code, for a language that keeps it with the workbook (Lua). */
+    /** The workbook's shared code, for a language that keeps it with the workbook (Lua, Ajisai). */
     let library = '';
     /** Gives the guest the shared code; why it cannot be read, or null. */
     const applyLibrary = (): string | null => guest.setLibrary?.(library) ?? null;
@@ -3356,7 +3356,9 @@ export const createCardCanvas = (
         field.autocomplete = 'off';
         field.rows = 8;
         field.value = library;
-        field.placeholder = `PIECES = {K = '♔', Q = '♕'}\nfunction twice(n) return n * 2 end`;
+        field.placeholder = guest.name === 'Lua'
+            ? `PIECES = {K = '♔', Q = '♕'}\nfunction twice(n) return n * 2 end`
+            : `[ 2 MUL ] 'TWICE' DEF\n[ [ 'O' 'I' 'T' ] ] 'PIECES' DEF`;
         const status = el('p', 'sheet-back-note');
         const paint = (problem: string | null): void => {
             status.classList.toggle('is-error', problem !== null);

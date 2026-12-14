@@ -79,6 +79,17 @@ impl Interpreter {
         text: &str,
         references: &HashMap<String, Value>,
     ) -> Result<(Value, Option<u8>), String> {
+        Self::evaluate_formula_in(scratch, text, references, None)
+    }
+
+    /// [`Self::evaluate_formula`], a failure inside one of `library`'s
+    /// Words led by the shared code's line that defines it.
+    pub fn evaluate_formula_in(
+        scratch: &mut Interpreter,
+        text: &str,
+        references: &HashMap<String, Value>,
+        library: Option<&Library>,
+    ) -> Result<(Value, Option<u8>), String> {
         scratch.stack.clear();
         scratch.set_stack_display_scales(&[]);
         let ran = scratch.execute_rewritten(text, |source| {
@@ -97,7 +108,13 @@ impl Interpreter {
         if !scratch.dictionary_changes_this_run.is_empty() {
             return Err("A formula cannot change the dictionary".to_string());
         }
-        ran.map_err(|error| as_written(text, error.to_string()))?;
+        if let Err(error) = ran {
+            let message = as_written(text, error.to_string());
+            return Err(match library {
+                Some(library) => library.locate(scratch, &error, message),
+                None => message,
+            });
+        }
         let scales = scratch.stack_display_scales();
         match scratch.get_stack().as_slice() {
             [] => Ok((Value::nil(), None)),
@@ -126,6 +143,106 @@ impl Interpreter {
     pub fn dictionary_generation(&self) -> u64 {
         self.dictionary_epoch
     }
+}
+
+/// A workbook's shared code (spec/gui-semantics.md, Sheet): the Words every
+/// formula may call, kept with the workbook rather than with the session,
+/// so a workbook works out the same wherever it is opened. Formulas see the
+/// Core and these Words and nothing else.
+pub struct Library {
+    /// The Core and the shared code's Words, nothing run besides.
+    words: Interpreter,
+    /// The line each Word's definition starts on, by its upper-cased name.
+    lines: HashMap<String, u32>,
+}
+
+impl Library {
+    /// No shared code: the Core alone.
+    pub fn empty() -> Self {
+        Library {
+            words: Interpreter::new(),
+            lines: HashMap::new(),
+        }
+    }
+
+    /// The Words `code` defines, or why it cannot be used, its line named
+    /// (`Shared code line 3: …`). Shared code defines Words and leaves
+    /// nothing: a value left on the stack is refused.
+    pub fn load(code: &str, limits_from: &Interpreter) -> Result<Self, String> {
+        let mut words = Interpreter::new();
+        words.set_runtime_limits(*limits_from.runtime_limits());
+        words.set_max_execution_steps(limits_from.max_execution_steps());
+        let lines = definition_lines(code).map_err(|error| format!("Shared code: {error}"))?;
+        if let Err(error) = words.execute_rewritten(code, |_| Ok(())) {
+            return Err(match words.current_source_position() {
+                Some(span) => format!("Shared code line {}: {error}", span.line),
+                None => format!("Shared code: {error}"),
+            });
+        }
+        let left = words.get_stack().len();
+        if left > 0 {
+            return Err(format!(
+                "Shared code defines Words and leaves nothing; it leaves {left} value{}",
+                if left == 1 { "" } else { "s" }
+            ));
+        }
+        Ok(Library { words, lines })
+    }
+
+    /// The Core and the shared code's Words, which formulas read.
+    pub fn words(&self) -> &Interpreter {
+        &self.words
+    }
+
+    /// `message` led by where the shared code failed: the line the
+    /// innermost failing Word's definition starts on and its name.
+    fn locate(
+        &self,
+        scratch: &Interpreter,
+        error: &crate::error::AjisaiError,
+        message: String,
+    ) -> String {
+        let Some(word) = scratch.innermost_user_word_for(error) else {
+            return message;
+        };
+        match self.lines.get(word) {
+            Some(line) => format!("Shared code line {line} ({word}): {message}"),
+            None => message,
+        }
+    }
+}
+
+/// The line each `[ … ] 'NAME' DEF` in `code` starts on, by the upper-cased
+/// name: where its opening bracket stands.
+fn definition_lines(code: &str) -> Result<HashMap<String, u32>, String> {
+    let (tokens, spans) = crate::tokenizer::tokenize_with_spans(code)?;
+    let mut opens: Vec<usize> = Vec::new();
+    let mut last_closed: Option<usize> = None;
+    let mut lines = HashMap::new();
+    for (index, token) in tokens.iter().enumerate() {
+        match token {
+            Token::VectorStart => opens.push(index),
+            Token::VectorEnd => {
+                let open = opens.pop();
+                if opens.is_empty() {
+                    last_closed = open;
+                }
+            }
+            Token::Symbol(name)
+                if opens.is_empty() && name.as_str().eq_ignore_ascii_case("DEF") =>
+            {
+                if let (Some(open), Some(Token::String(word))) = (
+                    last_closed,
+                    index.checked_sub(1).and_then(|at| tokens.get(at)),
+                ) {
+                    let upper = crate::word_name::canonical_word_name(word).into_owned();
+                    lines.insert(upper, spans[open].line);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(lines)
 }
 
 /// `message` with the unknown word it names spelled as `text` writes it:

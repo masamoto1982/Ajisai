@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.22
+
+- **breaking** Presentation Profile — An Ajisai workbook keeps its shared code with it, as a Lua workbook does: the back of a sheet holds Ajisai that defines Words (`[ 2 MUL ] 'TWICE' DEF`), and formulas call the Core and those Words alone, no longer the session's User Words, so a workbook works out the same in any session (`21 TWICE` with `TWICE` defined only in the Ajisai editor was `42/1`, is `Unknown word: TWICE`). Shared code that leaves a value is refused; an error in it names its line (`Shared code line 3: …`), and a formula failing inside one of its Words names the line that Word is defined on (`Shared code line 3 (FIELD): …`).
+
 ## 1.0.0-beta.21
 
 - **breaking** LANG.COLLECTIONS.LIFT — `SELECT` lifts over its truth operand alone: one truth chooses a candidate whole, whatever its shape, so a game's whole state is chosen as it is (`[ 1 2 3 ] [ 9 ] FALSE SELECT` was `shapeMismatch`, is `[ 9/1 ]`), and `[ … ] [ … ] T SELECT EXEC` runs only the chosen block; a Vector of truths still chooses lane by lane. Over candidates of one shape only an UNKNOWN truth answers differently (`[ 1 2 ] 0 NIL SELECT` was `[ NIL NIL ]`, is `NIL`). The phrasebook's `CHOOSE` is removed, since `SELECT` now does what it named, and `SELECT`'s `shapeMismatch` says a Vector of truths needs candidates of its shape. (2026-12-14)

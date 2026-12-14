@@ -80,8 +80,8 @@ export interface GuestLanguage {
     readonly credit?: { readonly text: string; readonly href: string };
     /**
      * Sets the workbook's shared code, definitions every formula may use
-     * and which read no shape, for a language that keeps its library with
-     * the workbook (Lua; Ajisai's library is the session's dictionary).
+     * and which read no shape, kept with the workbook so it works out the
+     * same wherever it is opened (Lua's functions, Ajisai's Words).
      * Why it cannot be read, or null.
      */
     setLibrary?(code: string): string | null;

@@ -58,6 +58,13 @@ export class AjisaiInterpreter {
      */
     guest_reserved(name: string): boolean;
     /**
+     * Sets the workbook's shared code: the Words every formula may call,
+     * besides the Core, and the only ones (the session's dictionary is the
+     * Ajisai editor's). Why it cannot be used, or null; shared code that
+     * cannot be used defines nothing.
+     */
+    guest_set_library(code: string): string | undefined;
+    /**
      * The resource ceilings this interpreter is actually running under, as
      * JSON, under the same names every other Ajisai host publishes them by —
      * literally the same, since `interpreter::limit_profile` is the one place
@@ -227,6 +234,7 @@ export interface InitOutput {
     readonly ajisaiinterpreter_guest_read: (a: number, b: number, c: number) => any;
     readonly ajisaiinterpreter_guest_rename: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly ajisaiinterpreter_guest_reserved: (a: number, b: number, c: number) => number;
+    readonly ajisaiinterpreter_guest_set_library: (a: number, b: number, c: number) => [number, number];
     readonly ajisaiinterpreter_host_profile: (a: number) => [number, number];
     readonly ajisaiinterpreter_lookup_word_definition: (a: number, b: number, c: number) => any;
     readonly ajisaiinterpreter_lookup_word_description: (a: number, b: number, c: number) => any;

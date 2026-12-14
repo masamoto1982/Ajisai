@@ -43,6 +43,12 @@ pub struct AjisaiInterpreter {
     /// Where Layout Eq's formulas are worked out apart from the session,
     /// with the dictionary generation it was made from (`wasm_guest`).
     scratch: Option<(u64, Interpreter)>,
+    /// The workbook's shared code, the only Words besides the Core that
+    /// Layout Eq's formulas call (`wasm_guest`).
+    library: crate::interpreter::guest::Library,
+    /// How many times the shared code was set, so a scratch made before is
+    /// known to be stale.
+    library_generation: u64,
 }
 
 fn set_js_prop(obj: &js_sys::Object, key: &str, value: &JsValue) {
@@ -73,6 +79,8 @@ impl AjisaiInterpreter {
         AjisaiInterpreter {
             interpreter: interp,
             scratch: None,
+            library: crate::interpreter::guest::Library::empty(),
+            library_generation: 0,
         }
     }
 

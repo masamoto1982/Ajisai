@@ -113,6 +113,9 @@ export interface AjisaiInterpreter {
     guest_rename(text: string, replacements: string): string;
     // Whether a Word has `name`, or it is not one word of Ajisai.
     guest_reserved(name: string): boolean;
+    // The workbook's shared code: the Words formulas call besides the Core
+    // (and the only ones). Why it cannot be used, or undefined.
+    guest_set_library(code: string): string | undefined;
 
 }
 

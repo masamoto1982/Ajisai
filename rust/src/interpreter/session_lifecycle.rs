@@ -114,6 +114,7 @@ impl Interpreter {
         self.defer_identity_recompute = false;
         self.next_registration_order = 1;
         self.failed_word = None;
+        self.innermost_failed_user_word = None;
         crate::builtins::register_builtins(&mut self.core_vocabulary);
     }
 }
