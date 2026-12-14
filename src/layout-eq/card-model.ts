@@ -12,6 +12,7 @@
 
 import type { GuestValue, Notation } from './guest-language';
 import type { EngineShape } from './sheet-engine';
+import { effectExtra, readEffects, saveEffects, type Effect, type SavedEffect } from './effects';
 
 /**
  * What a cell is: a formula (`120`, `'tea'`, `price qty MUL`), worked out by
@@ -122,6 +123,8 @@ export interface Card {
     keepValue?: boolean;
     /** A picture behind its value, over its fill, cut to its outline. */
     image?: CardImage;
+    /** Its effects: parts of other shapes (or its own) that its formulas drive. */
+    effects?: readonly Effect[];
 }
 
 /**
@@ -834,6 +837,9 @@ const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Re
                 if (when !== card.check.when) card.check = { ...card.check, when };
             }
             if (card.next) card.next = renamed(card.next);
+            if (card.effects?.some((effect) => renamed(effect.when) !== effect.when)) {
+                card.effects = card.effects.map((effect) => ({ ...effect, when: renamed(effect.when) }));
+            }
             const cell = card.cell;
             if (!cell || (!hasFormula(card) && cell.kind !== 'dropdown' && cell.kind !== 'clock' && cell.kind !== 'keys')) continue;
             const text = renamed(cell.text);
@@ -1130,6 +1136,7 @@ export interface SavedCard {
     readonly undoAll?: boolean;
     readonly keepValue?: boolean;
     readonly image?: CardImage;
+    readonly effects?: readonly SavedEffect[];
 }
 
 /**
@@ -1148,8 +1155,10 @@ const savedCell = (cell: CardCell | null, keep: boolean): CardCell | null => {
     return cell;
 };
 
-export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true): SavedCard[] =>
-    cards.map((card) => ({
+export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true, nameOf: (id: string) => string | undefined = () => undefined): SavedCard[] =>
+    cards.map((card) => {
+        const effects = saveEffects(card.effects, nameOf);
+        return {
         name: card.name,
         x: card.x,
         y: card.y,
@@ -1166,8 +1175,10 @@ export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true): 
         ...(card.seed !== undefined ? { seed: card.seed } : {}),
         ...(card.undoAll ? { undoAll: true } : {}),
         ...(card.keepValue ? { keepValue: true } : {}),
-        ...(card.image ? { image: card.image } : {})
-    }));
+        ...(card.image ? { image: card.image } : {}),
+        ...(effects ? { effects } : {})
+        };
+    });
 
 const finite = (value: unknown, fallback: number): number =>
     typeof value === 'number' && Number.isFinite(value) ? value : fallback;
@@ -1271,7 +1282,8 @@ export const readSavedCards = (
     taken: readonly Card[] = [],
     renamed: Map<string, string> = new Map(),
     pitch: number = SQUARE,
-    undecided: Card[] = []
+    undecided: Card[] = [],
+    pendingEffects: [Card, unknown][] = []
 ): Card[] => {
     if (!Array.isArray(value)) return [];
     const cards: Card[] = [];
@@ -1311,6 +1323,8 @@ export const readSavedCards = (
         }
         const image = readImage(saved.image);
         if (image) card.image = image;
+        // An effect names the shape it drives, found once every sheet is read.
+        if (saved.effects !== undefined) pendingEffects.push([card, saved.effects]);
         if (card.cell && kind === undefined) undecided.push(card);
         resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         regrid(card, pitch);
@@ -1509,13 +1523,18 @@ export interface SavedBook {
     readonly active: number;
 }
 
-export const saveBook = (sheets: readonly Sheet[], active: number, language?: string, library = '', keep?: KeepHeld): SavedBook => ({
-    grid: SQUARE,
-    ...(language === undefined ? {} : { language }),
-    ...(library.trim() === '' ? {} : { library }),
-    sheets: sheets.map((sheet) => ({ name: sheet.name, orientation: sheet.orientation, cards: saveCards(sheet.cards, keep) })),
-    active
-});
+export const saveBook = (sheets: readonly Sheet[], active: number, language?: string, library = '', keep?: KeepHeld): SavedBook => {
+    // An effect's shape is saved as its sheet's name and its own, `Sheet1.price`.
+    const names = new Map(sheets.flatMap((sheet) => sheet.cards.map((card) => [card.id, `${sheet.name}.${card.name}`] as const)));
+    const nameOf = (id: string): string | undefined => names.get(id);
+    return {
+        grid: SQUARE,
+        ...(language === undefined ? {} : { language }),
+        ...(library.trim() === '' ? {} : { library }),
+        sheets: sheets.map((sheet) => ({ name: sheet.name, orientation: sheet.orientation, cards: saveCards(sheet.cards, keep, nameOf) })),
+        active
+    };
+};
 
 /** A saved workbook's shared code, or none. */
 export const savedLibrary = (value: unknown): string => {
@@ -1567,10 +1586,11 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
     /** Each sheet's shapes whose saved names were mended, the old name to the new. */
     const shapesMended = new Map<Sheet, Map<string, string>>();
     const undecided: Card[] = [];
+    const pendingEffects: [Card, unknown][] = [];
     let active = 0;
     if (Array.isArray(value)) {
         const mended = new Map<string, string>();
-        const cards = readSavedCards(value, makeId, [], mended, OLD_SQUARE, undecided);
+        const cards = readSavedCards(value, makeId, [], mended, OLD_SQUARE, undecided, pendingEffects);
         const sheet: Sheet = { id: makeId(), name: 'Sheet1', orientation: standing(undefined, cards), cards };
         sheets.push(sheet);
         if (mended.size > 0) shapesMended.set(sheet, mended);
@@ -1583,12 +1603,25 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
             if (typeof name !== 'string') continue;
             // A shape's name is its sheet's own: only the shapes before it on its sheet take one.
             const mended = new Map<string, string>();
-            const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, [], mended, pitch, undecided);
+            const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, [], mended, pitch, undecided, pendingEffects);
             const sheet: Sheet = { id: makeId(), name, orientation: standing((item as Record<string, unknown>).orientation, cards), cards };
             sheets.push(sheet);
             if (mended.size > 0) shapesMended.set(sheet, mended);
         }
         if (typeof saved.active === 'number' && Number.isInteger(saved.active)) active = saved.active;
+    }
+    // Each effect finds its shape by the names it was saved under, before any is mended.
+    const idOf = (target: string): string | undefined => {
+        const dot = target.lastIndexOf('.');
+        const sheet = sheets.find((each) => each.name === target.slice(0, dot));
+        if (!sheet) return undefined;
+        const written = target.slice(dot + 1);
+        const name = (shapesMended.get(sheet)?.get(written) ?? written).toUpperCase();
+        return sheet.cards.find((card) => card.name.toUpperCase() === name)?.id;
+    };
+    for (const [card, saved] of pendingEffects) {
+        const effects = readEffects(saved, idOf);
+        if (effects.length > 0) card.effects = effects;
     }
     mendSheetNames(sheets, renamed);
     if (rules) {
@@ -1630,6 +1663,9 @@ export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
         });
         if (card.check && card.check.when.trim() !== '') extras.push([CHECK_EXTRA, card.check.when]);
         if (card.showWhen && card.showWhen.trim() !== '') extras.push([SHOW_EXTRA, card.showWhen]);
+        (card.effects ?? []).forEach((effect, index) => {
+            if (effect.when.trim() !== '') extras.push([effectExtra(index), effect.when]);
+        });
         return extras.length > 0 ? { ...shape, extras } : shape;
     }));
 

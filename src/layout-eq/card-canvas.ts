@@ -10,6 +10,19 @@
 
 import { isGuestError, type GuestCatalog, type GuestLanguage, type GuestValue, type Notation } from './guest-language';
 import { isPlainText, SheetEngine, type ShapeResult } from './sheet-engine';
+import {
+    driveShapes,
+    drivenCard,
+    drivenOrder,
+    EFFECT_ITEM_HINTS,
+    EFFECT_ITEM_NAMES,
+    EFFECT_ITEMS,
+    effectExtra,
+    risingStarts,
+    type Driven,
+    type Effect,
+    type EffectItem
+} from './effects';
 import { AJISAI_NOTATION, LAYOUT_EQ_NOTATION, exactText, isNumber, overZero, showValue } from './value-display';
 import {
     alignCards,
@@ -402,6 +415,7 @@ export const createCardCanvas = (
                 values = results;
                 extraValues = extras;
                 ring();
+                applyEffects();
                 paintValues(unpainted);
                 const waiting = afterRecompute;
                 afterRecompute = [];
@@ -430,6 +444,7 @@ export const createCardCanvas = (
                 applyLibrary();
                 engine = engineFor(started);
                 ruleTruth = null;
+                startLevels = null;
                 say('');
             },
             (error: unknown) => {
@@ -538,10 +553,13 @@ export const createCardCanvas = (
      * shadow stay its own.
      */
     const paintLook = (card: Card, cell: HTMLElement): void => {
+        // An effect drives a part over a rule, a rule over the shape's own.
+        const drive = driven.drives.get(card.id);
         const rule = activeRule(card, extraValues.get(card.id));
-        cell.style.backgroundColor = cssColor(rule?.fill ?? card.style.fill);
-        cell.style.setProperty('--card-ink', cssColor(rule?.textColor ?? card.style.textColor));
+        cell.style.backgroundColor = cssColor(drive?.fill ?? rule?.fill ?? card.style.fill);
+        cell.style.setProperty('--card-ink', cssColor(drive?.textColor ?? rule?.textColor ?? card.style.textColor));
         cell.classList.toggle('is-ruled', rule !== null);
+        cell.classList.toggle('is-bold', drive?.bold === true);
         // A value its validation finds wrong, or a validation that is wrong itself, is flagged at the shape's corner.
         const verdict = checkVerdict(card, extraValues.get(card.id));
         const element = cell.closest<HTMLElement>('.card');
@@ -550,9 +568,75 @@ export const createCardCanvas = (
         if (flag) flag.title = verdict?.message ?? '';
         // A shape its Show when formula hides stays on the canvas as a faint
         // ghost, so it can still be chosen and changed; it is not printed.
-        const shown = isShown(card, extraValues.get(card.id));
+        const shown = drive?.shown ?? isShown(card, extraValues.get(card.id));
         element?.classList.toggle('is-hidden', !shown);
-        if (element) element.title = shown ? '' : `Hidden: ${card.showWhen?.trim() ?? ''} is not ${LAYOUT_EQ_NOTATION.true}`;
+        if (element) {
+            element.title = shown ? '' : drive?.shown === false ? 'Hidden by an effect' : `Hidden: ${card.showWhen?.trim() ?? ''} is not ${LAYOUT_EQ_NOTATION.true}`;
+            element.style.opacity = drive?.opacity !== undefined && shown ? String(drive.opacity) : '';
+        }
+        // A shape whose effects cannot drive what they name (an error, a value the part cannot take, two drivers that disagree) is marked.
+        const problems = driven.problems.get(card.id) ?? [];
+        element?.classList.toggle('has-effect-problem', problems.length > 0);
+        const mark = element?.querySelector<HTMLElement>('.card-effect-mark');
+        if (mark) mark.title = problems.join('\n');
+    };
+
+    /** What the shapes' effects drive now; nothing until the first working out. */
+    let driven: Driven = { drives: new Map(), problems: new Map() };
+    /** Each driven state's Start over level as last worked out; none before the first, which starts nothing over. */
+    let startLevels: Map<string, boolean> | null = null;
+    /**
+     * Works out what the effects drive from the formulas just worked out:
+     * draws the shapes again where that changed, starts over each state
+     * whose Start over just rose, and starts or stops each clock its
+     * running drives.
+     */
+    const applyEffects = (): void => {
+        const before = driven;
+        driven = driveShapes(bookCards(sheets), extraValues);
+        const key = (each: Driven): string => JSON.stringify([[...each.drives], [...each.problems]]);
+        if (key(before) !== key(driven)) {
+            for (const id of [...before.problems.keys(), ...driven.problems.keys()]) unpainted.add(id);
+            draw();
+        }
+        const { fired, levels } = risingStarts(driven.drives, startLevels);
+        startLevels = levels;
+        for (const id of fired) {
+            const card = anyCard(id);
+            if (card?.cell?.kind !== 'state' || card.cell.held === undefined) continue;
+            card.cell = { kind: 'state', text: card.cell.text };
+            unpainted.add(card.id);
+            onChanged(true);
+            recompute();
+        }
+        driveClocks();
+    };
+    /**
+     * Starts each clock whose running is driven TRUE, and stops each driven
+     * FALSE; again when the page comes back into sight or a sheet's face
+     * shows again, since a level still TRUE means run.
+     */
+    const driveClocks = (): void => {
+        if (!inSight() || flipped) return;
+        for (const [id, drive] of driven.drives) {
+            if (drive.running === undefined) continue;
+            const clock = anyCard(id);
+            if (!clock) continue;
+            if (drive.running && !runs.has(id)) startClock(clock);
+            else if (!drive.running && runs.has(id)) stopClock(clock);
+        }
+    };
+    /** The background image of the shape `name` names, for an effect: on `reader`'s sheet, or as `Sheet1.ship`. */
+    const imageOf = (reader: Sheet) => (name: string): CardImage | null => {
+        const dot = name.lastIndexOf('.');
+        const where = dot > 0 ? sheets.find((each) => each.name.toUpperCase() === name.slice(0, dot).toUpperCase()) : reader;
+        const own = (dot > 0 ? name.slice(dot + 1) : name).toUpperCase();
+        return where?.cards.find((card) => card.name.toUpperCase() === own)?.image ?? null;
+    };
+    /** The shown sheet's shapes as their effects drive them, back to front. */
+    const shownCards = (): Card[] => {
+        const reader = sheet();
+        return drivenOrder(reader.cards, driven.drives).map((card) => drivenCard(card, driven.drives.get(card.id), imageOf(reader)));
     };
 
     /**
@@ -856,6 +940,10 @@ export const createCardCanvas = (
         flag.setAttribute('role', 'img');
         flag.setAttribute('aria-label', 'Validation');
         paper.append(flag);
+        const mark = el('span', 'card-effect-mark');
+        mark.setAttribute('role', 'img');
+        mark.setAttribute('aria-label', 'Effect problem');
+        paper.append(mark);
         const line = outlineLine(card);
         if (line) paper.append(line);
         element.append(paper);
@@ -923,7 +1011,7 @@ export const createCardCanvas = (
     overlaps.setAttribute('class', 'canvas-overlaps');
     overlaps.setAttribute('aria-hidden', 'true');
     const paintOverlaps = (): void => {
-        const pairs = overlapPairs(sheet().cards);
+        const pairs = overlapPairs(shownCards());
         const stacked = new Set(pairs.flatMap(([back, front]) => [back.id, front.id]));
         for (const element of surface.querySelectorAll<HTMLElement>('.card')) {
             element.classList.toggle('is-stacked', stacked.has(element.dataset.card ?? ''));
@@ -970,7 +1058,7 @@ export const createCardCanvas = (
         // would be felt: a shape drawn as it is now is kept, put in place.
         const fresh = new Set<string>();
         const kept = new Map<string, Drawn>();
-        const elements: Element[] = sheet().cards.map((card) => {
+        const elements: Element[] = shownCards().map((card) => {
             const key = drawnKey(card);
             const was = drawn.get(card.id);
             if (was && was.key === key && was.element.isConnected && !TRANSIENT.some((name) => was.element.classList.contains(name))) {
@@ -1768,6 +1856,7 @@ export const createCardCanvas = (
     };
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') stopAll(true);
+        else driveClocks();
     });
 
     // ── Keys ─────────────────────────────────────────────────────────────────
@@ -2687,6 +2776,119 @@ export const createCardCanvas = (
     };
 
     /**
+     * A shape's effects, as a panel beside its menu item: each the shape it
+     * drives, the part, and the formula whose value drives it (NIL drives
+     * nothing), with what it gives now; a shape may drive itself.
+     */
+    const effectsPanel = (card: Card): SideMenu => () => {
+        const panel = el('div', 'canvas-choices is-rules is-effects');
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Effects');
+        const statuses: HTMLElement[] = [];
+        const paintStatus = (): void => {
+            const results = extraValues.get(card.id);
+            (card.effects ?? []).forEach((effect, index) => {
+                const status = statuses[index];
+                if (!status) return;
+                const result = results?.get(effectExtra(index));
+                const problem = (driven.problems.get(card.id) ?? []).find((text) => text.startsWith(`Effect ${index + 1}`) || text.includes(` by ${card.name} `) || text.includes(` and ${card.name}`));
+                status.className = 'canvas-rule-status';
+                if (effect.when.trim() === '') status.textContent = `Write a formula giving ${EFFECT_ITEM_HINTS[effect.item]}; NIL drives nothing`;
+                else if (problem) {
+                    status.textContent = problem.replace(/^Effect \d+ \([^)]*\): /u, '');
+                    status.classList.add('is-error');
+                } else if (!result?.value) status.textContent = '';
+                else if (result.value.t === 'nil') status.textContent = `Now ${LAYOUT_EQ_NOTATION.nil}: drives nothing, so its own setting holds`;
+                else {
+                    status.textContent = `Now ${showValue(result.value)}: drives it`;
+                    status.classList.add('is-on');
+                }
+            });
+        };
+        const setEffects = (next: readonly Effect[], focus?: string): void => {
+            if (next.length > 0) card.effects = next;
+            else delete card.effects;
+            unpainted.add(card.id);
+            onChanged();
+            recompute(paintStatus);
+            if (focus === undefined) return;
+            render();
+            panel.querySelector<HTMLElement>(focus)?.focus();
+        };
+        const reader = sheetOf(card);
+        // Every shape of the workbook, this sheet's first, by the name a formula here would write.
+        const targets = [...reader.cards.map((each) => [each.id, each.name] as const),
+            ...sheets.filter((each) => each !== reader).flatMap((each) => each.cards.map((other) => [other.id, `${each.name}.${other.name}`] as const))];
+        const render = (): void => {
+            panel.replaceChildren();
+            statuses.length = 0;
+            panel.append(el('p', 'canvas-rules-note', `Each effect drives a part of a shape with its formula's value, for as long as it gives it; ${LAYOUT_EQ_NOTATION.nil} drives nothing, leaving the shape's own setting. Two effects giving one part different values are both set aside. Start over happens once, as its formula turns from ${LAYOUT_EQ_NOTATION.false} to ${LAYOUT_EQ_NOTATION.true}`));
+            const effects = card.effects ?? [];
+            effects.forEach((effect, index) => {
+                const row = el('div', 'canvas-rule canvas-effect');
+                const change = (part: Partial<Effect>, focus?: string): void => {
+                    const now = card.effects ?? [];
+                    setEffects(now.map((each, at) => (at === index ? { ...each, ...part } : each)), focus);
+                };
+                const target = el('select', 'canvas-effect-target');
+                target.setAttribute('aria-label', `Effect ${index + 1}: the shape it drives`);
+                if (!targets.some(([id]) => id === effect.target)) target.append(new Option('(gone)', effect.target, true, true));
+                for (const [id, name] of targets) target.append(new Option(name, id, false, id === effect.target));
+                target.addEventListener('change', () => change({ target: target.value }, `.canvas-effect:nth-of-type(${index + 1}) .canvas-effect-target`));
+                const item = el('select', 'canvas-effect-item');
+                item.setAttribute('aria-label', `Effect ${index + 1}: the part it drives`);
+                for (const each of EFFECT_ITEMS) item.append(new Option(EFFECT_ITEM_NAMES[each], each, false, each === effect.item));
+                item.addEventListener('change', () => change({ item: item.value as EffectItem }, `.canvas-effect:nth-of-type(${index + 1}) .canvas-effect-item`));
+                const input = el('input', 'canvas-rule-when');
+                input.type = 'text';
+                input.spellcheck = false;
+                input.autocomplete = 'off';
+                input.value = effect.when;
+                input.placeholder = EFFECT_ITEM_HINTS[effect.item];
+                input.title = EFFECT_ITEM_HINTS[effect.item];
+                input.setAttribute('aria-label', `Effect ${index + 1} formula`);
+                const commit = (): void => {
+                    const now = card.effects?.[index];
+                    if (!now || now.when === input.value) return;
+                    change({ when: input.value });
+                };
+                input.addEventListener('change', commit);
+                input.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commit();
+                    }
+                    if (event.key !== 'Escape') event.stopPropagation();
+                });
+                const remove = el('button', 'canvas-rule-remove', '×');
+                remove.type = 'button';
+                remove.title = 'Remove this effect';
+                remove.setAttribute('aria-label', `Remove effect ${index + 1}`);
+                remove.addEventListener('click', () => setEffects(effects.filter((_, at) => at !== index), '.canvas-rule-add'));
+                const status = el('div', 'canvas-rule-status');
+                statuses.push(status);
+                const parts = el('div', 'canvas-effect-parts');
+                parts.append(target, item);
+                row.append(el('span', 'canvas-rule-number', String(index + 1)), input, remove, parts, status);
+                panel.append(row);
+            });
+            const add = el('button', 'canvas-rule-add', 'Add effect');
+            add.type = 'button';
+            add.addEventListener('click', () => {
+                setEffects([...(card.effects ?? []), { target: card.id, item: 'fill', when: '' }], `.canvas-effect:nth-of-type(${effects.length + 1}) .canvas-rule-when`);
+            });
+            panel.append(add);
+            paintStatus();
+            requestAnimationFrame(() => {
+                const box = panel.getBoundingClientRect();
+                if (box.bottom > window.innerHeight - 4) panel.style.top = `${Math.max(4, window.innerHeight - box.height - 4)}px`;
+            });
+        };
+        render();
+        return panel;
+    };
+
+    /**
      * A state's Next formula, as a panel beside its menu item: the formula
      * (of several lines if need be), which inputs move it on, what it would
      * move on to now, and Start over, back to its start formula's value.
@@ -2880,6 +3082,12 @@ export const createCardCanvas = (
             ...(count === 1
                 ? { side: showPanel(ruled), detail: el('span', undefined, ruled.showWhen ? 'Formula' : '') }
                 : { disabled: true, title: 'Choose one shape to decide when it is shown' })
+        });
+        entries.push({
+            label: 'Effects',
+            ...(count === 1
+                ? { side: effectsPanel(ruled), detail: el('span', undefined, (ruled.effects ?? []).length > 0 ? String(ruled.effects!.length) : '') }
+                : { disabled: true, title: 'Choose one shape to give it effects' })
         });
         if (count === 1 && ruled.cell?.kind === 'state') {
             entries.push({ label: 'Next value', side: nextPanel(ruled), detail: el('span', undefined, ruled.next ? 'Formula' : '') });
@@ -3442,7 +3650,10 @@ export const createCardCanvas = (
                 scroller.scrollTo({ left: 0, top: 0 });
                 surface.querySelector<HTMLInputElement>('.sheet-back-name')?.focus({ preventScroll: true });
             }
-            else scroller.focus({ preventScroll: true });
+            else {
+                scroller.focus({ preventScroll: true });
+                driveClocks();
+            }
         };
         const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
         if (still || typeof surface.animate !== 'function') {
@@ -3811,6 +4022,7 @@ export const createCardCanvas = (
                 applyLibrary();
                 ({ sheets, active } = readSavedBook(saved, makeId, rules));
                 ruleTruth = null;
+                startLevels = null;
                 flipped = false;
                 history.reset((current = snapshot()));
                 selection = null;

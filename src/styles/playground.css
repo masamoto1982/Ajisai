@@ -2007,6 +2007,50 @@ body:not([data-page="sheet"]) .app-tagline {
     }
 }
 
+/* A shape whose effects cannot drive what they name: an orange corner at
+   its top-left, saying why when pointed at; on screen only. */
+.card-effect-mark {
+    display: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 10px;
+    height: 10px;
+    background: linear-gradient(to bottom right, oklch(0.791 0.166 76.6) 50%, transparent 50%);
+    z-index: 2;
+
+    .card.has-effect-problem & {
+        display: block;
+    }
+
+    @media print {
+        display: none !important;
+    }
+}
+
+/* Text an effect drives bold. */
+.card-cell.is-bold .card-text {
+    font-weight: 700;
+}
+
+/* An effect's shape and part, under its formula. */
+.canvas-effect-parts {
+    grid-column: 2 / -1;
+    display: flex;
+    gap: 6px;
+
+    select {
+        min-width: 0;
+        flex: 1;
+        padding: 3px 4px;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-white);
+        font: inherit;
+        font-size: 0.8125rem;
+    }
+}
+
 .canvas-rule-add {
     justify-self: start;
     padding: 4px 10px;

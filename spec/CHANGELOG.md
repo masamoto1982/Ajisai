@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.27
+
+- **compatible** Presentation Profile — Layout Eq's shapes have Effects: a shape's formula drives a part of any shape (place, size, outline, fill, image, line, text, shown, opacity, in front, a clock's running, a state's start over), NIL leaving the part to the shape's own setting; Start over fires as its signal rises from FALSE to TRUE, two drivers that disagree are both set aside and marked, and driven parts are not saved. No program's answer changes. (2026-12-15)
+
 ## 1.0.0-beta.26
 
 - **compatible** Presentation Profile — Layout Eq's shapes may overlap: one moved, stretched, aligned, duplicated or made over another lies over it, the later in the sheet's order in front, and the outline of the one behind is drawn dashed over the one in front (on screen only), so none is hidden unseen; the shape menu's Order (Bring to front, Bring forward, Send backward, Send to back; Ctrl+] and Ctrl+[, with Shift all the way) changes which is in front. A workbook saved with shapes over one another keeps them where they were. No program's answer changes. (2026-12-15)
