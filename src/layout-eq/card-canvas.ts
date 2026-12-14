@@ -13,7 +13,7 @@ import { isPlainText, SheetEngine, type ShapeResult } from './sheet-engine';
 import { AJISAI_NOTATION, LAYOUT_EQ_NOTATION, exactText, isNumber, overZero, showValue } from './value-display';
 import {
     alignCards,
-    arrangeApart,
+    arrangeOnPage,
     bookCards,
     cardOutline,
     cardRect,
@@ -34,6 +34,7 @@ import {
     lineDashes,
     newCardAt,
     outlineCorners,
+    overlapPairs,
     outlineName,
     OUTLINE_NAMES,
     styleCards,
@@ -46,7 +47,8 @@ import {
     newSheet,
     readSavedBook,
     rectHolds,
-    rectsOverlap,
+    restackCards,
+    type Restack,
     renameCard,
     resizeCard,
     saveBook,
@@ -800,7 +802,7 @@ export const createCardCanvas = (
     /** The shown sheet's shapes as last drawn, by card id. */
     let drawn = new Map<string, Drawn>();
     /** Marks a gesture leaves on an element for a moment; an element wearing one is drawn afresh. */
-    const TRANSIENT = ['is-editing', 'is-resizing', 'is-moving', 'is-blocked'];
+    const TRANSIENT = ['is-editing', 'is-resizing', 'is-moving'];
     /** Everything a shape's element is built from but its place and its value. */
     /** Lays a shape's background image on its cell, over its fill, as its fit says; the outline cuts it. */
     const paintImage = (cell: HTMLElement, image: CardImage | undefined): void => {
@@ -910,6 +912,49 @@ export const createCardCanvas = (
         return svg;
     };
 
+    /**
+     * Where one shape lies over another, the one behind is not lost: its
+     * outline is drawn dashed over the one in front, within the front one's
+     * outline, on screen only, never printed. A shape lying over others stands
+     * apart from them (`is-stacked`), so its paper hides what is behind it
+     * and its shadow falls on them.
+     */
+    const overlaps = document.createElementNS(SVG, 'svg');
+    overlaps.setAttribute('class', 'canvas-overlaps');
+    overlaps.setAttribute('aria-hidden', 'true');
+    const paintOverlaps = (): void => {
+        const pairs = overlapPairs(sheet().cards);
+        const stacked = new Set(pairs.flatMap(([back, front]) => [back.id, front.id]));
+        for (const element of surface.querySelectorAll<HTMLElement>('.card')) {
+            element.classList.toggle('is-stacked', stacked.has(element.dataset.card ?? ''));
+        }
+        const { width, height } = page();
+        overlaps.setAttribute('width', String(width));
+        overlaps.setAttribute('height', String(height));
+        const parts: SVGElement[] = [];
+        // A shape's outline where it lies on the canvas.
+        const outlineOf = (card: Card): SVGElement => {
+            const { x, y, width: w, height: h } = cardRect(card);
+            const shape = document.createElementNS(SVG, card.corners === 0 ? 'ellipse' : 'polygon');
+            if (card.corners === 0) {
+                for (const [name, value] of [['cx', x + w / 2], ['cy', y + h / 2], ['rx', w / 2], ['ry', h / 2]] as const) shape.setAttribute(name, String(value));
+            } else {
+                shape.setAttribute('points', outlineCorners(card.corners).map(([px, py]) => `${x + px * w},${y + py * h}`).join(' '));
+            }
+            return shape;
+        };
+        pairs.forEach(([back, front], index) => {
+            // Only where the front one's own outline covers it.
+            const clip = document.createElementNS(SVG, 'clipPath');
+            clip.id = `overlap-${index}`;
+            clip.append(outlineOf(front));
+            const outline = outlineOf(back);
+            outline.setAttribute('clip-path', `url(#overlap-${index})`);
+            parts.push(clip, outline);
+        });
+        overlaps.replaceChildren(...parts);
+    };
+
     const draw = (): void => {
         // The formula bar works on shapes, so it has no work, and is not
         // shown, while a sheet's back is; the back fits the desk left.
@@ -925,7 +970,7 @@ export const createCardCanvas = (
         // would be felt: a shape drawn as it is now is kept, put in place.
         const fresh = new Set<string>();
         const kept = new Map<string, Drawn>();
-        const elements = sheet().cards.map((card) => {
+        const elements: Element[] = sheet().cards.map((card) => {
             const key = drawnKey(card);
             const was = drawn.get(card.id);
             if (was && was.key === key && was.element.isConnected && !TRANSIENT.some((name) => was.element.classList.contains(name))) {
@@ -940,7 +985,9 @@ export const createCardCanvas = (
         });
         drawn = kept;
         // Only what changed is taken out or put in: anything else on the
-        // surface goes, and each shape stands in the sheet's order.
+        // surface goes, and each shape stands in the sheet's order, the
+        // later in front; over them all, the outlines of shapes lain over.
+        elements.push(overlaps);
         const wanted = new Set<Element>(elements);
         for (const child of [...surface.children]) {
             if (!wanted.has(child)) child.remove();
@@ -949,6 +996,7 @@ export const createCardCanvas = (
             const there = surface.children[index];
             if (there !== element) surface.insertBefore(element, there ?? null);
         });
+        paintOverlaps();
         for (const id of unpainted) fresh.add(id);
         paintValues(fresh);
         paintListening();
@@ -1353,7 +1401,7 @@ export const createCardCanvas = (
         editor?.blur();
         const copies = duplicateCards(sheet().cards, originals, makeId, page(), sheet().cards, sheetNames(sheets), rules.reserved);
         if (!copies) {
-            say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}: shapes cannot overlap.`);
+            say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}.`);
             return;
         }
         sheet().cards.push(...copies);
@@ -1899,11 +1947,11 @@ export const createCardCanvas = (
         writeCard(card, '');
     };
 
-    /** Moves the chosen cards one square, as a drawing program nudges shapes, unless one would land over another. */
+    /** Moves the chosen cards one square, as a drawing program nudges shapes, unless one would leave the page. */
     const nudge = (columns: number, rows: number): void => {
         const cards = chosenCards();
         if (cards.length === 0) return;
-        const outcome = arrangeApart(sheet().cards, () => {
+        const outcome = arrangeOnPage(sheet().cards, () => {
             let moved = false;
             for (const card of cards) {
                 const x = snapToGrid(card.x + columns * SQUARE);
@@ -1914,7 +1962,6 @@ export const createCardCanvas = (
             }
             return moved;
         }, page());
-        if (outcome === 'overlap') say('Shapes cannot overlap: there is another shape in the way.');
         if (outcome === 'outside') say('Shapes stay on the page: that would take one past its edge.');
         if (outcome !== 'moved') return;
         say('');
@@ -2179,8 +2226,7 @@ export const createCardCanvas = (
      * the handle stands on follow the pointer, square by square, the card
      * never smaller than one square. When `card` is one of several chosen,
      * every chosen card's same edges move by the same amount, as a drawing
-     * program resizes a selection. Let go with any of them over another
-     * card, they all go back as they were.
+     * program resizes a selection. A shape may grow over another.
      */
     const startResize = (event: PointerEvent, card: Card, at: Handle): void => {
         const cards = picked.has(card.id) && picked.size > 1 ? chosenCards() : [card];
@@ -2189,11 +2235,9 @@ export const createCardCanvas = (
             return element ? [{ card: each, element, before: cardRect(each), shaped: cardRect(each) }] : [];
         });
         if (shapes.length === 0) return;
-        const others = sheet().cards.filter((other) => !cards.includes(other)).map(cardRect);
         const from = surfacePoint(event);
         // A shape is not stretched past the page's edge.
         const bound = page();
-        let blocked = false;
         for (const shape of shapes) shape.element.classList.add('is-resizing');
         follow(event, (move) => {
             const to = surfacePoint(move);
@@ -2212,24 +2256,9 @@ export const createCardCanvas = (
                 if (at.includes('s')) bottom = Math.max(Math.min(bottom + dy, Math.max(bound.height, bottom)), top + SQUARE);
                 shape.shaped = { x: left, y: top, width: right - left, height: bottom - top };
             }
-            // Clear of every card left as it is, and of each other.
-            blocked = shapes.some((shape, index) =>
-                others.some((other) => rectsOverlap(shape.shaped, other)) ||
-                shapes.some((another, other) => other > index && rectsOverlap(shape.shaped, another.shaped)));
-            for (const shape of shapes) {
-                placeElement(shape.element, shape.shaped);
-                shape.element.classList.toggle('is-blocked', blocked);
-            }
+            for (const shape of shapes) placeElement(shape.element, shape.shaped);
         }, () => {
-            for (const shape of shapes) shape.element.classList.remove('is-resizing', 'is-blocked');
-            if (blocked) {
-                for (const shape of shapes) placeElement(shape.element, shape.before);
-                say(shapes.length > 1
-                    ? 'Shapes cannot overlap: one of the shapes would grow over another.'
-                    : 'Shapes cannot overlap: a shape cannot grow over another.');
-                return;
-            }
-            say('');
+            for (const shape of shapes) shape.element.classList.remove('is-resizing');
             const same = (a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean =>
                 a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
             if (shapes.every((shape) => same(shape.shaped, shape.before))) return;
@@ -2290,9 +2319,8 @@ export const createCardCanvas = (
      * Starts moving `cards` together, `lead` taken at (`startX`, `startY`):
      * the answer follows the pointer with each move it is given and puts the
      * cards down when given `null`. The lead comes to rest on the grid, and
-     * the rest keep their places beside it. Cards never lie over one
-     * another: over another card they are marked, and let go there they go
-     * back where they were.
+     * the rest keep their places beside it. Let go over other cards, they
+     * lie over them, in front, as they were while moving.
      */
     const startMove = (cards: readonly Card[], lead: Card, startX: number, startY: number): ((move: PointerEvent | null) => void) => {
         const origins = cards.map((card) => ({ x: card.x, y: card.y }));
@@ -2300,7 +2328,6 @@ export const createCardCanvas = (
         for (const element of elements) element?.classList.add('is-moving');
         // No card goes past the canvas's top or left edge.
         const least = { x: Math.min(...origins.map((o) => o.x)), y: Math.min(...origins.map((o) => o.y)) };
-        const others = sheet().cards.filter((other) => !cards.includes(other)).map(cardRect);
         // Nor past the page's right or bottom edge.
         const { width: pageWidth, height: pageHeight } = page();
         const most = {
@@ -2308,7 +2335,6 @@ export const createCardCanvas = (
             y: Math.max(...cards.map((card) => card.y + card.rows * SQUARE))
         };
         let shift = { x: 0, y: 0 };
-        let blocked = false;
         return (move: PointerEvent | null): void => {
             if (move) {
                 const at = snapRect({ ...cardRect(lead), x: lead.x + move.clientX - startX, y: lead.y + move.clientY - startY });
@@ -2316,48 +2342,29 @@ export const createCardCanvas = (
                     x: Math.max(-least.x, Math.min(at.x - lead.x, pageWidth - most.x)),
                     y: Math.max(-least.y, Math.min(at.y - lead.y, pageHeight - most.y))
                 };
-                blocked = cards.some((card) => {
-                    const rect = { ...cardRect(card), x: card.x + shift.x, y: card.y + shift.y };
-                    return others.some((other) => rectsOverlap(rect, other));
-                });
                 elements.forEach((element, index) => {
                     if (!element) return;
                     element.style.left = `${origins[index]!.x + shift.x}px`;
                     element.style.top = `${origins[index]!.y + shift.y}px`;
-                    element.classList.toggle('is-blocked', blocked);
                 });
                 return;
             }
-            for (const element of elements) element?.classList.remove('is-moving', 'is-blocked');
-            if (blocked) {
-                elements.forEach((element, index) => {
-                    if (!element) return;
-                    element.style.left = `${origins[index]!.x}px`;
-                    element.style.top = `${origins[index]!.y}px`;
-                });
-                say('Shapes cannot overlap: drop a shape where it lies over no other.');
-                return;
-            }
-            say('');
+            for (const element of elements) element?.classList.remove('is-moving');
             if (shift.x === 0 && shift.y === 0) return;
             cards.forEach((card, index) => {
                 card.x = origins[index]!.x + shift.x;
                 card.y = origins[index]!.y + shift.y;
             });
             sizeSurface();
+            paintOverlaps();
             onChanged();
         };
     };
 
     // ── Arranging cards ──────────────────────────────────────────────────────
-    /** Keeps an arrangement only if it leaves every card clear of every other. */
-    const arranged = (cards: readonly Card[], arrange: () => boolean): void => {
-        const outcome = arrangeApart(sheet().cards, arrange);
-        if (outcome === 'overlap') {
-            say(`The ${cards.length} shapes cannot be arranged so: some would lie over another shape.`);
-            return;
-        }
-        if (outcome === 'unchanged') return;
+    /** Arranges the chosen cards; they may come to lie over others. */
+    const arranged = (arrange: () => boolean): void => {
+        if (arrangeOnPage(sheet().cards, arrange) === 'unchanged') return;
         say('');
         draw();
         onChanged();
@@ -2368,7 +2375,7 @@ export const createCardCanvas = (
             say('Choose two or more shapes to align: drag a box around them on the empty canvas, or Ctrl+click each.');
             return;
         }
-        arranged(cards, () => alignCards(cards, how));
+        arranged(() => alignCards(cards, how));
     };
     const distribute = (axis: 'horizontal' | 'vertical'): void => {
         const cards = chosenCards();
@@ -2376,7 +2383,19 @@ export const createCardCanvas = (
             say('Choose three or more shapes to space evenly: drag a box around them on the empty canvas, or Ctrl+click each.');
             return;
         }
-        arranged(cards, () => distributeCards(cards, axis));
+        arranged(() => distributeCards(cards, axis));
+    };
+    /** Moves the chosen shapes in front of or behind others, as a drawing program does; one undo puts them back. */
+    const restack = (how: Restack): void => {
+        if (!restackCards(sheet().cards, chosenCards(), how)) {
+            say(how === 'forward' ? 'Nothing lies over the chosen shapes to bring them in front of.'
+                : how === 'backward' ? 'Nothing lies under the chosen shapes to send them behind.'
+                    : '');
+            return;
+        }
+        say('');
+        draw();
+        onChanged();
     };
     /**
      * The shape menu, opened by a right-click on a shape (a long press on a
@@ -2930,6 +2949,15 @@ export const createCardCanvas = (
                     : [])
             ]
         });
+        entries.push({
+            label: 'Order',
+            side: [
+                { label: 'Bring to front', shortcut: 'Ctrl+Shift+]', run: () => restack('front') },
+                { label: 'Bring forward', shortcut: 'Ctrl+]', run: () => restack('forward') },
+                { label: 'Send backward', shortcut: 'Ctrl+[', run: () => restack('backward') },
+                { label: 'Send to back', shortcut: 'Ctrl+Shift+[', run: () => restack('back') }
+            ]
+        });
         entries.push(
             {
                 label: 'Outline',
@@ -2957,12 +2985,9 @@ export const createCardCanvas = (
         const point = { x: at.x - box.left, y: at.y - box.top };
         const make = (corners: number): void => {
             const card = newCardAt(sheet().cards, makeId(), point, corners, sheet().cards, sheetNames(sheets));
-            if (card && !rectHolds(page(), cardRect(card))) {
+            if (!card) return;
+            if (!rectHolds(page(), cardRect(card))) {
                 say('There is no room for a new shape there: it would run past the page\'s edge.');
-                return;
-            }
-            if (!card) {
-                say('There is no room for a new shape there: shapes cannot overlap.');
                 return;
             }
             placeNew(card);
@@ -3107,6 +3132,15 @@ export const createCardCanvas = (
             // Duplicate, as a drawing program's Ctrl+D (Cmd+D) is, never the browser's bookmark.
             event.preventDefault();
             if (!flipped) duplicate();
+            return;
+        }
+        if (event.code === 'BracketRight' || event.code === 'BracketLeft') {
+            // In front of or behind, as a drawing program's Ctrl+] and Ctrl+[ are; with Shift, all the way.
+            event.preventDefault();
+            if (!flipped && chosenCards().length > 0) {
+                const front = event.code === 'BracketRight';
+                restack(event.shiftKey ? (front ? 'front' : 'back') : (front ? 'forward' : 'backward'));
+            }
             return;
         }
         if (key === 'z' && !event.shiftKey) undo();
@@ -3668,20 +3702,15 @@ export const createCardCanvas = (
     /**
      * Makes a new rectangle holding `image`, its top-left at `point` on the
      * canvas (or where a new shape would go), sized in the picture's
-     * proportions, unless it would lie over a shape or past the page.
+     * proportions, unless it would run past the page.
      */
     const placeImage = (image: Omit<CardImage, 'fit'>, point: { x: number; y: number } | null): void => {
-        // Made among no shapes, so its own size, not a new shape's, decides whether it overlaps one.
         const card = newCardAt([], makeId(), point ?? { x: SQUARE * 2, y: SQUARE * 2 }, 4, bookCards(sheets), sheetNames(sheets));
         if (!card) return;
         Object.assign(card, imageCardSize(image.width, image.height));
         card.image = { ...image, fit: 'stretch' };
         if (!rectHolds(page(), cardRect(card))) {
             say('There is no room for the image there: it would run past the page\'s edge.');
-            return;
-        }
-        if (sheet().cards.some((other) => rectsOverlap(cardRect(card), cardRect(other)))) {
-            say('There is no room for the image there: shapes cannot overlap.');
             return;
         }
         placeNew(card);

@@ -2565,10 +2565,16 @@ body:not([data-page="sheet"]) .app-tagline {
 }
 
 /* A card: one cell, white paper on the desk with a faint shadow and a hairline
-   edge. Cards never lie over one another; cards brought side by side join
-   edge to edge. */
+   edge. Cards brought side by side join edge to edge; a card may lie over
+   others, the later in the sheet's order in front. */
 .card {
     position: absolute;
+
+    /* One lying over or under another stands apart, its paper, shadow and
+       glow together, so it hides what is behind it as paper would. */
+    &.is-stacked {
+        isolation: isolate;
+    }
 
     &.is-moving {
         z-index: 5;
@@ -2601,22 +2607,25 @@ body:not([data-page="sheet"]) .app-tagline {
         background-repeat: no-repeat !important;
     }
 
-    /* Over another card: let go here and it goes back as it was. */
-    &.is-blocked {
-        opacity: 0.6;
+}
 
-        .card-shade {
-            filter: var(--shade-popover);
-        }
+/* Where a shape lies over another, the outline of the one behind, dashed,
+   over the one in front (paintOverlaps), so nothing hides unseen; on screen
+   only. */
+.canvas-overlaps {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 3;
+    overflow: visible;
+    pointer-events: none;
+    fill: none;
+    stroke: var(--color-text-light);
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
 
-        .card-shade-edge {
-            inset: -2px;
-            background: var(--color-output-error);
-        }
-
-        .card-glow {
-            display: none;
-        }
+    @media print {
+        display: none;
     }
 }
 
