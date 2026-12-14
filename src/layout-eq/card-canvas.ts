@@ -70,6 +70,9 @@ import {
     TRIGGER,
     PICTURE_EXTRA,
     NEXT_EXTRA,
+    namesReach,
+    namesTrigger,
+    stateMovers,
     RATE_EXTRA,
     ACCEPT_EXTRA,
     acceptedKeys,
@@ -259,7 +262,15 @@ export const createCardCanvas = (
      * takes back, with it, what a clock or keys moved: a clock's run, ended
      * by stopping it, a tick stepped by hand, a state started over.
      */
-    const snapshot = (moves = false): string => JSON.stringify({ language, library, sheets: saveBook(sheets, 0).sheets, ...(moves ? { moves: true } : {}) });
+    const snapshot = (moves = false): string => JSON.stringify({ language, library, sheets: saveBook(sheets, 0).sheets, ticks: clockCounts(), ...(moves ? { moves: true } : {}) });
+    /** Each clock's count of ticks, by sheet and name: undo keeps it, as no saved workbook does, so a run undone takes its ticks back too. */
+    const clockCounts = (): Record<string, number> => {
+        const counts: Record<string, number> = {};
+        for (const each of sheets) for (const card of each.cards) {
+            if (card.cell?.kind === 'clock') counts[`${each.name.toUpperCase()}.${card.name.toUpperCase()}`] = card.cell.ticks ?? 0;
+        }
+        return counts;
+    };
     /** The state of the workbook last recorded or put back, as `snapshot` wrote it. */
     let current = '';
     /** `state` without its `moves` mark: what the workbook itself is. */
@@ -441,15 +452,53 @@ export const createCardCanvas = (
      */
     const announceLanguage = (results: ReadonlyMap<string, ShapeResult>): void => {
         const cards = bookCards(sheets);
-        const failing = cards.filter((card) => results.get(card.id)?.error !== undefined).length;
+        const failing = errorCount(results, extraValues);
         const clashing = cards.filter((card) => guest.reserved(card.name)).map((card) => card.name);
         let text = `Every sheet's formulas are now ${guest.name}.`;
-        if (failing > 0) text += ` ${failing} ${failing === 1 ? 'shape shows' : 'shapes show'} an error`;
+        if (failing.total > 0) text += ` ${failing.total} ${failing.total === 1 ? 'shape shows' : 'shapes show'} an error (${failing.where})`;
         if (clashing.length > 0) {
-            text += `${failing > 0 ? ';' : ''} ${clashing.length === 1 ? 'a name' : `${clashing.length} names`} ${guest.name} uses (${clashing.slice(0, 5).join(', ')}${clashing.length > 5 ? ', …' : ''}) must be renamed`;
+            text += `${failing.total > 0 ? ';' : ''} ${clashing.length === 1 ? 'a name' : `${clashing.length} names`} ${guest.name} uses (${clashing.slice(0, 5).join(', ')}${clashing.length > 5 ? ', …' : ''}) must be renamed`;
         }
-        if (failing > 0 || clashing.length > 0) text += '. Undo (Ctrl+Z) changes the language back.';
+        if (failing.total > 0 || clashing.length > 0) text += '. Undo (Ctrl+Z) changes the language back.';
         say(text);
+    };
+    /**
+     * How many shapes show an error (`!`) as `results` and `extras` have
+     * them worked out, and on which sheets (`Sheet1 3, Sheet2 1`): a value
+     * in error, or a board's picture, a clock's rate or a keys shape's keys.
+     */
+    const errorCount = (
+        results: ReadonlyMap<string, ShapeResult>,
+        extras: ReadonlyMap<string, ReadonlyMap<string, ShapeResult>>
+    ): { total: number; where: string } => {
+        const shows = (card: Card): boolean => {
+            const kind = card.cell?.kind;
+            const own = extras.get(card.id);
+            if (kind === 'board') return own?.get(PICTURE_EXTRA)?.error !== undefined;
+            if (kind === 'clock') return 'problem' in clockRate(card.cell!.text, own?.get(RATE_EXTRA));
+            if (kind === 'keys') return 'problem' in acceptedKeys(card.cell!.text, own?.get(ACCEPT_EXTRA));
+            return results.get(card.id)?.error !== undefined;
+        };
+        const counts = sheets.map((each) => [each.name, each.cards.filter(shows).length] as const).filter(([, count]) => count > 0);
+        return { total: counts.reduce((sum, [, count]) => sum + count, 0), where: counts.map(([name, count]) => `${name} ${count}`).join(', ') };
+    };
+    /**
+     * How many shapes would show an error with every formula in `name`,
+     * worked out apart, the shapes left as they are; null when the language
+     * cannot be started.
+     */
+    const foresee = async (name: string): Promise<{ total: number; where: string } | null> => {
+        try {
+            const other = await languages.load(name);
+            other.setLibrary?.(library);
+            const trial = new SheetEngine(other);
+            trial.gone = deleted;
+            const globals = { [TRIGGER]: trigger === null ? NIL_VALUE : { t: 'str', v: trigger } as GuestValue };
+            const { results, extras } = await runExclusive(async () => trial.update(engineShapes(sheets), globals));
+            return errorCount(results, extras);
+        } catch {
+            return null;
+        }
     };
     /** Works every shape out afresh: the guest's library changed, so any formula may read differently. */
     const recomputeAll = (): void => {
@@ -1436,22 +1485,13 @@ export const createCardCanvas = (
      */
     const formulaReads = (text: string, card: Card, reader: Sheet): boolean => {
         const read = guest.read(text);
-        if (isGuestError(read)) return false;
-        const name = card.name.toUpperCase();
-        const home = sheetOf(card);
-        return read.names.some((each) => {
-            const dot = each.indexOf('.');
-            // By its name alone from its own sheet, or through its sheet from any.
-            if (dot < 0) return reader === home && each.toUpperCase() === name;
-            return each.slice(0, dot).toUpperCase() === home.name.toUpperCase() && each.slice(dot + 1).toUpperCase() === name;
-        });
+        return !isGuestError(read) && namesReach(read.names, card, sheetOf(card), reader);
     };
 
     /** Whether the formula `text`, on `reader`, reads TRIGGER (and no shape there has that name), so every input used on its sheet moves it. */
     const readsTrigger = (text: string, reader: Sheet): boolean => {
-        if (shapeNames(reader).has(TRIGGER)) return false;
         const read = guest.read(text);
-        return !isGuestError(read) && read.names.some((name) => name.toUpperCase() === TRIGGER);
+        return !isGuestError(read) && namesTrigger(read.names, reader);
     };
 
     /**
@@ -2641,26 +2681,22 @@ export const createCardCanvas = (
         const paintStatus = (): void => {
             const result = extraValues.get(card.id)?.get(NEXT_EXTRA);
             status.className = 'canvas-rule-status';
-            const isInput = (each: Card): boolean =>
-                each.cell?.kind === 'checkbox' || each.cell?.kind === 'dropdown' || each.cell?.kind === 'board' || each.cell?.kind === 'button';
             const reader = sheetOf(card);
-            const anyInput = card.next ? readsTrigger(card.next, reader) : false;
-            const inputs = sheets.flatMap((each) => each.cards.map((input) => [each, input] as const))
-                .filter(([home, each]) => isInput(each) && ((anyInput && home === reader) || (card.next && formulaReads(card.next, each, reader))))
-                .map(([home, each]) => (home === reader ? each.name : `${home.name}.${each.name}`));
+            const read = card.next ? guest.read(card.next) : null;
+            const { any: anyInput, inputs } = read && !isGuestError(read) ? stateMovers(read.names, reader, sheets) : { any: false, inputs: [] };
             if (!card.next || card.next.trim() === '') status.textContent = 'No Next value: it stays at its start';
             else if (result?.error !== undefined) {
                 status.textContent = `The formula has an error: ${result.error}`;
                 status.classList.add('is-error');
-            } else if (inputs.length === 0) {
-                status.textContent = `It reads no checkbox, dropdown, button or board, nor ${TRIGGER}, so nothing moves it on`;
+            } else if (!anyInput && inputs.length === 0) {
+                status.textContent = `It reads no checkbox, dropdown, button, board, clock or keys, nor ${TRIGGER}, so nothing moves it on`;
                 status.classList.add('is-error');
             } else {
                 const next = result ? showValue(result.value, undefined, { notation: notation() }) : '…';
                 const after = trigger === null ? '' : ` after ${trigger}`;
                 status.textContent = anyInput
-                    ? `Moves on when any input on ${reader.name} is used, ${TRIGGER} naming it; next${after}: ${next}`
-                    : `Moves on when ${inputs.join(', ')} ${inputs.length === 1 ? 'is' : 'are'} used; next${after}: ${next}`;
+                    ? `Moves on when any input on ${reader.name} is used, a clock ticks or a key is pressed or let go, ${TRIGGER} naming which; next${after}: ${next}`
+                    : `Moves on when ${inputs.join(', ')} ${inputs.length === 1 ? 'is' : 'are'} used (a clock at each tick, keys as a key is pressed or let go); next${after}: ${next}`;
                 status.classList.add('is-on');
             }
         };
@@ -2713,7 +2749,7 @@ export const createCardCanvas = (
         buttons.append(large, restart);
         const fields = el('div', 'canvas-check-fields');
         fields.append(input, status, buttons);
-        panel.append(el('p', 'canvas-rules-note', `Each time a checkbox, dropdown, button or board this formula reads is used, ${card.name} becomes what it gives; it reads ${card.name} as it was, and ${TRIGGER} as the name of the input used (reading ${TRIGGER}, any input moves it). Ctrl+Enter puts it in`), fields);
+        panel.append(el('p', 'canvas-rules-note', `Each time a checkbox, dropdown, button or board this formula reads is used, a clock it reads ticks, or a key of keys it reads is pressed or let go, ${card.name} becomes what it gives; it reads ${card.name} as it was, ${TRIGGER} as the name of the input used (reading ${TRIGGER}, any input on its sheet moves it), and RANDOM, a number from its Random seed. Ctrl+Enter puts it in`), fields);
         paintStatus();
         return panel;
     };
@@ -2957,7 +2993,7 @@ export const createCardCanvas = (
         if (state === null) return;
         editor?.blur();
         current = state;
-        const { language: written, library: shared = '', sheets: target } = JSON.parse(state) as { language: string; library?: string; sheets: unknown[] };
+        const { language: written, library: shared = '', sheets: target, ticks = {} } = JSON.parse(state) as { language: string; library?: string; sheets: unknown[]; ticks?: Record<string, number> };
         const put = (): void => {
             if (shared !== library) {
                 library = shared;
@@ -2968,7 +3004,7 @@ export const createCardCanvas = (
             const changedAt = target.findIndex((each, index) => JSON.stringify(each) !== before[index]);
             const was = sheets;
             ({ sheets } = readSavedBook({ grid: SQUARE, sheets: target, active: 0 }, makeId, rules));
-            keepMoving(was, !moves);
+            keepMoving(was, !moves, ticks);
             active = Math.min(changedAt === -1 ? active : changedAt, sheets.length - 1);
             selection = null;
             picked = new Set();
@@ -3001,11 +3037,11 @@ export const createCardCanvas = (
     /**
      * After undo or redo put back the sheets `was` replaced: what is of the
      * moment stays as it was, as do the running clocks (a clock's count,
-     * the keys held); so does what clocks and keys moved (a state they move
+     * unless the step undone or redone was a run, and the keys held); so does what clocks and keys moved (a state they move
      * keeps the value it has now, unless set to have every move undone),
      * when `live` and the step was not a run.
      */
-    const keepMoving = (was: readonly Sheet[], live: boolean): void => {
+    const keepMoving = (was: readonly Sheet[], live: boolean, ticks: Readonly<Record<string, number>>): void => {
         const old = new Map<string, Card>();
         for (const each of was) for (const card of each.cards) old.set(`${each.name.toUpperCase()}\u0000${card.name.toUpperCase()}`, card);
         const moved = new Map<string, string>();
@@ -3014,7 +3050,9 @@ export const createCardCanvas = (
             const cell = card.cell;
             if (!before || !cell || before.cell?.kind !== cell.kind) continue;
             moved.set(before.id, card.id);
-            if (cell.kind === 'clock') card.cell = { ...cell, ticks: before.cell.ticks ?? 0 };
+            // A run undone takes its clock's ticks back with what it moved; any other step leaves the count as it is.
+            const counted = ticks[`${each.name.toUpperCase()}.${card.name.toUpperCase()}`];
+            if (cell.kind === 'clock') card.cell = { ...cell, ticks: !live && typeof counted === 'number' ? counted : before.cell.ticks ?? 0 };
             else if (cell.kind === 'keys') card.cell = { ...cell, keysHeld: before.cell.keysHeld ?? [], keysPressed: [] };
             else if (cell.kind === 'state' && live && !card.undoAll && cell.text === before.cell.text && isLive(card)) {
                 const { held, seed } = before.cell;
@@ -3097,6 +3135,16 @@ export const createCardCanvas = (
     const showSheetAt = (index: number): void => {
         if (index === active) return;
         editor?.blur();
+        // Keys listen on the shown sheet alone: those left go quiet, letting go of what they held without moving anything.
+        let quieted = false;
+        for (const card of sheet().cards) {
+            if (card.cell?.kind === 'keys' && (card.cell.keysHeld ?? []).length > 0) {
+                card.cell = { ...card.cell, keysHeld: [], keysPressed: [] };
+                unpainted.add(card.id);
+                quieted = true;
+            }
+        }
+        if (quieted) recompute();
         active = index;
         flipped = false;
         selection = null;
@@ -3439,11 +3487,20 @@ export const createCardCanvas = (
         for (const name of languages.names) {
             written.append(choice(name, name === language, () => {
                 if (name === language || starting !== null) return;
-                useLanguage(name, () => {
-                    onChanged();
-                    recompute(announceLanguage);
+                const change = (): void => {
+                    useLanguage(name, () => {
+                        onChanged();
+                        recompute(announceLanguage);
+                    });
+                    if (starting !== null) draw();
+                };
+                // Every sheet is written in the one language, so what the change would break is said, and asked, first.
+                say(`Working the shapes out in ${name}…`);
+                void foresee(name).then((failing) => {
+                    say('');
+                    if (failing === null || failing.total === 0) change();
+                    else if (window.confirm(`Write every sheet's formulas in ${name}? ${failing.total} ${failing.total === 1 ? 'shape' : 'shapes'} would show an error (${failing.where}): the language is the whole workbook's. Undo changes it back.`)) change();
                 });
-                if (starting !== null) draw();
             }));
         }
         const credit = guest.credit ? el('p', 'sheet-back-credit') : null;

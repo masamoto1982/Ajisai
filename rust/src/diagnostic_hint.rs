@@ -138,11 +138,26 @@ pub(crate) const MISTAKEN_DOMAIN: &[(&str, &str, &str, &str)] = &[
 /// SELECT chooses lane by lane, so two whole Vectors of different lengths are
 /// `shapeMismatch` — the one error the lexicon-emergence experiment's subjects
 /// kept making after SKILL.md said so (Phase 3, 2026-10-15).
-pub(crate) const MISTAKEN_SHAPE: &[(&str, &str, &str)] = &[(
-    "SELECT",
-    "shapeMismatch",
-    "SELECT chooses lane by lane; to choose one whole value by one truth, collect both and read one: `[ 1 2 3 ] [ 9 ] 2 COLLECT 0 1 FALSE SELECT GET`",
-)];
+pub(crate) const MISTAKEN_SHAPE: &[(&str, &str, &str)] = &[
+    (
+        "SELECT",
+        "shapeMismatch",
+        "SELECT chooses lane by lane; to choose one whole value by one truth, collect both and read one: `[ 1 2 3 ] [ 9 ] 2 COLLECT 0 1 FALSE SELECT GET` (the phrasebook's CHOOSE names this)",
+    ),
+    // RECORD takes every key, then every value: keys and values written in
+    // turn in one Vector read a value below it as the keys (a Layout Eq game
+    // trial, 2026-12-13).
+    (
+        "RECORD",
+        "duplicateKey",
+        "RECORD takes a Vector of every key, then a Vector of every value, paired by position: `[ 'held' 'pressed' ] [ [ ] [ 'ArrowLeft' ] ] RECORD`",
+    ),
+    (
+        "RECORD",
+        "shapeMismatch",
+        "RECORD takes a Vector of every key, then a Vector of every value, paired by position: `[ 'held' 'pressed' ] [ [ ] [ 'ArrowLeft' ] ] RECORD`",
+    ),
+];
 
 /// The retired names that have a phrase, read once from the retired-word list.
 fn retired_phrases() -> &'static HashMap<String, String> {

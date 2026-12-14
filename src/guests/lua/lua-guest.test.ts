@@ -7,6 +7,7 @@ import { evaluateShapes, isPlainText, SheetEngine, type EngineShape } from '../.
 import { showValue } from '../../layout-eq/value-display';
 import { loadLuaGuest, luaLiteral } from './lua-guest';
 import { luaReferences, luaTokens } from './lua-lexer';
+import { stateMovers, type Card, type Sheet } from '../../layout-eq/card-model';
 
 let lua: GuestLanguage;
 beforeAll(async () => {
@@ -190,5 +191,24 @@ describe('inputs in a Lua workbook', () => {
         const { results, extras } = new SheetEngine(lua).update([done, drink, total]);
         expect(results.get('total')!.value).toMatchObject({ t: 'str', v: 'Tea!' });
         expect(extras.get('drink')!.get('options')!.value).toMatchObject({ t: 'list', items: [{ t: 'str', v: 'Tea' }, { t: 'str', v: 'Coffee' }] });
+    });
+});
+
+describe('what moves a Lua state on', () => {
+    const card = (id: string, name: string, cell: Card['cell']): Card =>
+        ({ id, name, x: 0, y: 0, rows: 1, columns: 1, corners: 4, align: { across: 'center', down: 'middle' }, style: {}, cell } as unknown as Card);
+    const sheets: Sheet[] = [{ id: 's1', name: 'Sheet1', orientation: 'landscape', cards: [
+        card('a', 'game', { kind: 'state', text: '{}' }), card('b', 'keys', { kind: 'keys', text: '' }), card('c', 'clk', { kind: 'clock', text: '', ticks: 0 })
+    ] }];
+    const movers = (text: string): ReturnType<typeof stateMovers> => {
+        const read = lua.read(text);
+        if ('error' in read) throw new Error(read.error);
+        return stateMovers(read.names, sheets[0]!, sheets);
+    };
+
+    it('finds the clock, the keys and TRIGGER a Next value reads', () => {
+        expect(movers('step(game, TRIGGER, keys, RANDOM, clk)')).toEqual({ any: true, inputs: ['keys', 'clk'] });
+        expect(movers('local k = keys\nreturn k.held[1] and game or game')).toEqual({ any: false, inputs: ['keys'] });
+        expect(movers('game + 1')).toEqual({ any: false, inputs: [] });
     });
 });

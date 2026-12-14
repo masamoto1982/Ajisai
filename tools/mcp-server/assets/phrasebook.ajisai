@@ -80,6 +80,17 @@
 #= NIL TRUE OR → TRUE
 #= NIL FALSE OR NIL? → TRUE
 
+# a b t CHOOSE — a whole when t is TRUE, b whole when it is FALSE, and the
+# absence t names when it is UNKNOWN, as SELECT answers an UNKNOWN lane.
+# SELECT chooses lane by lane; CHOOSE takes either value as it is, however
+# nested or long, as a game's whole state [ board x y turn ] is taken.
+#:contract CHOOSE any any any -> any field=closed
+[ 'T' BIND 2 COLLECT 0 1 T SELECT GET ] 'CHOOSE' DEF
+#:digest CHOOSE #03c932760b2174a611a1c24cf9e8370e12ee56cd2ec95736d313d0d51a58d8bf
+#= [ [ 1 2 ] 3 ] [ 9 ] TRUE CHOOSE → [ [ 1/1 2/1 ] 3/1 ]
+#= [ [ 1 2 ] 3 ] [ 9 ] FALSE CHOOSE → [ 9/1 ]
+#= 1 2 NIL CHOOSE NIL? → TRUE
+
 # ── Collections ──────────────────────────────────────────────────────────
 
 # v SUM — the total; 0 for an empty Vector.
