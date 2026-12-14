@@ -21,6 +21,7 @@
  */
 
 import type { GuestValue } from './guest-language';
+import { DECAYS, TIMBRES, type Decay, type ToneSpec } from './rule-sounds';
 import {
     boardColour,
     type Card,
@@ -32,6 +33,8 @@ import {
     MAX_COLUMNS,
     MAX_ROWS,
     OUTLINE_NAMES,
+    RULE_SOUNDS,
+    type RuleSound,
     SQUARE,
     type AlignAcross,
     type AlignDown,
@@ -42,7 +45,8 @@ import {
 export const EFFECT_ITEMS = [
     'position', 'size', 'outline', 'fill', 'image', 'line', 'lineWidth',
     'textColor', 'textSize', 'bold', 'font', 'textPosition',
-    'shown', 'opacity', 'front', 'running', 'startOver'
+    'shown', 'opacity', 'front', 'running', 'startOver',
+    'play', 'sound', 'pitch', 'volume', 'length', 'timbre', 'decay'
 ] as const;
 export type EffectItem = (typeof EFFECT_ITEMS)[number];
 
@@ -51,7 +55,8 @@ export const EFFECT_ITEM_NAMES: Readonly<Record<EffectItem, string>> = {
     position: 'Position', size: 'Size', outline: 'Outline', fill: 'Fill', image: 'Background image',
     line: 'Line colour', lineWidth: 'Line width', textColor: 'Text colour', textSize: 'Text size',
     bold: 'Bold text', font: 'Font', textPosition: 'Text position', shown: 'Shown', opacity: 'Opacity',
-    front: 'In front', running: 'Clock running', startOver: 'Start over'
+    front: 'In front', running: 'Clock running', startOver: 'Start over',
+    play: 'Play sound', sound: 'Sound', pitch: 'Pitch', volume: 'Volume', length: 'Sound length', timbre: 'Timbre', decay: 'Decay'
 };
 export const EFFECT_ITEM_HINTS: Readonly<Record<EffectItem, string>> = {
     position: '[column row] in squares from the page\'s top-left',
@@ -70,11 +75,18 @@ export const EFFECT_ITEM_HINTS: Readonly<Record<EffectItem, string>> = {
     opacity: '0 (unseen) to 1 (solid)',
     front: 'TRUE (in front of every shape) or FALSE (behind every shape)',
     running: 'TRUE (runs) or FALSE (stopped); a clock only',
-    startOver: 'starts over when it turns from FALSE to TRUE; a state only'
+    startOver: 'starts over when it turns from FALSE to TRUE; a state only',
+    play: 'plays the shape\'s sound when it turns from FALSE to TRUE',
+    sound: '"notice", "done", "alarm" or "attention"',
+    pitch: 'hertz (440) or a note ("A4", "C#5"); one note instead of the sound\'s',
+    volume: '0 (silent) to 1 (as loud as the four sounds)',
+    length: 'seconds, up to 10',
+    timbre: '"sine", "triangle", "square" or "sawtooth"',
+    decay: '"linear" or "exponential"'
 };
 
 /** Whether a part is edge-triggered: done once as its signal rises, not held. */
-export const isEdgeItem = (item: EffectItem): boolean => item === 'startOver';
+export const isEdgeItem = (item: EffectItem): boolean => item === 'startOver' || item === 'play';
 
 /** One effect a shape holds: the shape it drives (by id, so a rename keeps it), the part, and the formula. */
 export interface Effect {
@@ -109,6 +121,13 @@ export interface Drive {
     readonly front?: boolean;
     readonly running?: boolean;
     readonly startOver?: boolean;
+    readonly play?: boolean;
+    readonly sound?: RuleSound;
+    readonly pitch?: number;
+    readonly volume?: number;
+    readonly length?: number;
+    readonly timbre?: OscillatorType;
+    readonly decay?: Decay;
 }
 
 // ── Reading a signal ────────────────────────────────────────────────────────
@@ -148,6 +167,25 @@ const colourOf = (value: GuestValue): CardColor | null => {
     if (name === 'none' || isCardColor(name)) return name;
     return boardColour({ t: 'str', v: name });
 };
+
+/** A note's pitch in hertz, by its name and octave (`A4` is 440, `C#5`, `Bb3`); null for anything else. */
+export const noteHz = (name: string): number | null => {
+    const match = /^([A-Ga-g])([#b]?)(-?\d)$/u.exec(name.trim());
+    if (!match) return null;
+    const steps: Readonly<Record<string, number>> = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
+    const semitone = steps[match[1]!.toUpperCase()]! + (match[2] === '#' ? 1 : match[2] === 'b' ? -1 : 0) + 12 * (Number(match[3]) - 4);
+    return Math.round(440 * 2 ** (semitone / 12) * 100) / 100;
+};
+
+/** The sound a shape plays, as its effects drive it. */
+export const toneOf = (drive: Drive | undefined): ToneSpec => ({
+    ...(drive?.sound !== undefined ? { preset: drive.sound } : {}),
+    ...(drive?.pitch !== undefined ? { hz: drive.pitch } : {}),
+    ...(drive?.length !== undefined ? { length: drive.length } : {}),
+    ...(drive?.volume !== undefined ? { volume: drive.volume } : {}),
+    ...(drive?.timbre !== undefined ? { wave: drive.timbre } : {}),
+    ...(drive?.decay !== undefined ? { decay: drive.decay } : {})
+});
 
 const ACROSS_WORDS: Readonly<Record<string, AlignAcross>> = { left: 'left', centre: 'center', center: 'center', right: 'right' };
 const DOWN_WORDS: Readonly<Record<string, AlignDown>> = { top: 'top', middle: 'middle', bottom: 'bottom' };
@@ -223,11 +261,36 @@ export const readDrive = (item: EffectItem, value: GuestValue): Drive | { proble
             const n = numberOf(value);
             return n === null || n < 0 || n > 1 ? wrong : { opacity: n };
         }
+        case 'sound': {
+            const name = value.t === 'str' ? value.v.trim().toLowerCase() : '';
+            return (RULE_SOUNDS as readonly string[]).includes(name) ? { sound: name as RuleSound } : wrong;
+        }
+        case 'pitch': {
+            const hz = value.t === 'str' ? noteHz(value.v) : numberOf(value);
+            return hz === null || hz < 20 || hz > 20000 ? wrong : { pitch: hz };
+        }
+        case 'volume': {
+            const n = numberOf(value);
+            return n === null || n < 0 || n > 1 ? wrong : { volume: n };
+        }
+        case 'length': {
+            const n = numberOf(value);
+            return n === null || n <= 0 || n > 10 ? wrong : { length: n };
+        }
+        case 'timbre': {
+            const name = value.t === 'str' ? value.v.trim().toLowerCase() : '';
+            return (TIMBRES as readonly string[]).includes(name) ? { timbre: name as OscillatorType } : wrong;
+        }
+        case 'decay': {
+            const name = value.t === 'str' ? value.v.trim().toLowerCase() : '';
+            return (DECAYS as readonly string[]).includes(name) ? { decay: name as Decay } : wrong;
+        }
         case 'bold':
         case 'shown':
         case 'front':
         case 'running':
-        case 'startOver': {
+        case 'startOver':
+        case 'play': {
             const truth = truthOf(value);
             return truth === null ? wrong : { [item]: truth };
         }
@@ -319,22 +382,31 @@ export const driveShapes = (cards: readonly Card[], worked: Worked): Driven => {
     return { drives, problems };
 };
 
+/** The edge-triggered parts. */
+const EDGE_ITEMS = ['startOver', 'play'] as const;
+export type EdgeItem = (typeof EDGE_ITEMS)[number];
+
 /**
- * The edge-triggered parts that rose: each shape whose Start over signal
- * turned from FALSE to TRUE since `before` (the levels last worked out;
- * none yet, at a workbook's first working out, which fires nothing). NIL
- * keeps the level it had, so TRUE, NIL, TRUE fires once.
+ * The edge-triggered parts that rose: each shape's Start over or Play
+ * sound whose signal turned from FALSE to TRUE since `before` (the levels
+ * last worked out, by shape and part; none yet, at a workbook's first
+ * working out, which fires nothing). NIL keeps the level it had, so TRUE,
+ * NIL, TRUE fires once.
  */
-export const risingStarts = (
+export const risingEdges = (
     drives: ReadonlyMap<string, Drive>,
     before: ReadonlyMap<string, boolean> | null
-): { fired: string[]; levels: Map<string, boolean> } => {
+): { fired: [id: string, item: EdgeItem][]; levels: Map<string, boolean> } => {
     const levels = new Map(before ?? []);
-    const fired: string[] = [];
+    const fired: [string, EdgeItem][] = [];
     for (const [id, drive] of drives) {
-        if (drive.startOver === undefined) continue;
-        if (before && drive.startOver && before.get(id) === false) fired.push(id);
-        levels.set(id, drive.startOver);
+        for (const item of EDGE_ITEMS) {
+            const level = drive[item];
+            if (level === undefined) continue;
+            const key = `${id}\u0000${item}`;
+            if (before && level && before.get(key) === false) fired.push([id, item]);
+            levels.set(key, level);
+        }
     }
     return { fired, levels };
 };

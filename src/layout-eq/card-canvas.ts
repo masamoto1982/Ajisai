@@ -18,7 +18,8 @@ import {
     EFFECT_ITEM_NAMES,
     EFFECT_ITEMS,
     effectExtra,
-    risingStarts,
+    risingEdges,
+    toneOf,
     type Driven,
     type Effect,
     type EffectItem
@@ -130,7 +131,7 @@ import {
     type Sheet
 } from './card-model';
 import { createHistory } from './card-history';
-import { playSound } from './rule-sounds';
+import { playSound, playTone } from './rule-sounds';
 import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
 
 export interface CardCanvasCallbacks {
@@ -583,7 +584,7 @@ export const createCardCanvas = (
 
     /** What the shapes' effects drive now; nothing until the first working out. */
     let driven: Driven = { drives: new Map(), problems: new Map() };
-    /** Each driven state's Start over level as last worked out; none before the first, which starts nothing over. */
+    /** Each edge-triggered part's level as last worked out (a state's Start over, a shape's Play sound); none before the first, which fires nothing. */
     let startLevels: Map<string, boolean> | null = null;
     /**
      * Works out what the effects drive from the formulas just worked out:
@@ -599,9 +600,13 @@ export const createCardCanvas = (
             for (const id of [...before.problems.keys(), ...driven.problems.keys()]) unpainted.add(id);
             draw();
         }
-        const { fired, levels } = risingStarts(driven.drives, startLevels);
+        const { fired, levels } = risingEdges(driven.drives, startLevels);
         startLevels = levels;
-        for (const id of fired) {
+        for (const [id, item] of fired) {
+            if (item === 'play') {
+                playTone(toneOf(driven.drives.get(id)));
+                continue;
+            }
             const card = anyCard(id);
             if (card?.cell?.kind !== 'state' || card.cell.held === undefined) continue;
             card.cell = { kind: 'state', text: card.cell.text };
@@ -2822,7 +2827,7 @@ export const createCardCanvas = (
         const render = (): void => {
             panel.replaceChildren();
             statuses.length = 0;
-            panel.append(el('p', 'canvas-rules-note', `Each effect drives a part of a shape with its formula's value, for as long as it gives it; ${LAYOUT_EQ_NOTATION.nil} drives nothing, leaving the shape's own setting. Two effects giving one part different values are both set aside. Start over happens once, as its formula turns from ${LAYOUT_EQ_NOTATION.false} to ${LAYOUT_EQ_NOTATION.true}`));
+            panel.append(el('p', 'canvas-rules-note', `Each effect drives a part of a shape with its formula's value, for as long as it gives it; ${LAYOUT_EQ_NOTATION.nil} drives nothing, leaving the shape's own setting. Two effects giving one part different values are both set aside. Start over and Play sound happen once, as the formula turns from ${LAYOUT_EQ_NOTATION.false} to ${LAYOUT_EQ_NOTATION.true}; Sound, Pitch, Volume, Sound length, Timbre and Decay shape what Play sound plays`));
             const effects = card.effects ?? [];
             effects.forEach((effect, index) => {
                 const row = el('div', 'canvas-rule canvas-effect');

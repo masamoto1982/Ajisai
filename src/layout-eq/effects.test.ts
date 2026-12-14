@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GuestValue } from './guest-language';
 import { newCard, newSheet, readSavedBook, saveBook, SQUARE, type Card } from './card-model';
-import { driveShapes, drivenCard, drivenOrder, effectExtra, readDrive, risingStarts, type Effect } from './effects';
+import { driveShapes, drivenCard, drivenOrder, effectExtra, noteHz, readDrive, risingEdges, toneOf, type Effect } from './effects';
 
 let ids = 0;
 const makeId = (): string => `e${(ids += 1)}`;
@@ -89,17 +89,41 @@ describe('working out what drives what', () => {
         ]);
     });
 
-    it('starts over once, as the signal rises from FALSE to TRUE, NIL keeping the level', () => {
-        const at = (level: boolean | undefined) => new Map(level === undefined ? [] : [['s', { startOver: level }]]);
-        let state = risingStarts(at(true), null);
+    it('fires an edge once, as the signal rises from FALSE to TRUE, NIL keeping the level', () => {
+        const at = (level: boolean | undefined) => new Map(level === undefined ? [] : [['s', { startOver: level, play: level }]]);
+        let state = risingEdges(at(true), null);
         // The first working out fires nothing.
         expect(state.fired).toEqual([]);
-        state = risingStarts(at(false), state.levels);
-        state = risingStarts(at(true), state.levels);
-        expect(state.fired).toEqual(['s']);
-        state = risingStarts(at(undefined), state.levels);
-        state = risingStarts(at(true), state.levels);
+        state = risingEdges(at(false), state.levels);
+        state = risingEdges(at(true), state.levels);
+        expect(state.fired).toEqual([['s', 'startOver'], ['s', 'play']]);
+        state = risingEdges(at(undefined), state.levels);
+        state = risingEdges(at(true), state.levels);
         expect(state.fired).toEqual([]);
+    });
+});
+
+describe('sound effects', () => {
+    it('reads a pitch in hertz or as a note, and the sound\'s other parts', () => {
+        expect(noteHz('A4')).toBe(440);
+        expect(noteHz('C5')).toBe(523.25);
+        expect(noteHz('A#4')).toBe(466.16);
+        expect(noteHz('H2')).toBeNull();
+        expect(readDrive('pitch', str('A5'))).toEqual({ pitch: 880 });
+        expect(readDrive('pitch', num(330))).toEqual({ pitch: 330 });
+        expect(readDrive('pitch', num(5))).toHaveProperty('problem');
+        expect(readDrive('sound', str('Alarm'))).toEqual({ sound: 'alarm' });
+        expect(readDrive('timbre', str('square'))).toEqual({ timbre: 'square' });
+        expect(readDrive('decay', str('linear'))).toEqual({ decay: 'linear' });
+        expect(readDrive('volume', num(2))).toHaveProperty('problem');
+        expect(readDrive('play', num(1))).toEqual({ play: true });
+    });
+
+    it('plays the shape\'s sound as driven: a preset, or one note of the pitch given', () => {
+        expect(toneOf(undefined)).toEqual({});
+        expect(toneOf({ sound: 'done', volume: 0.5, timbre: 'square', decay: 'linear' }))
+            .toEqual({ preset: 'done', volume: 0.5, wave: 'square', decay: 'linear' });
+        expect(toneOf({ pitch: 440, length: 1 })).toEqual({ hz: 440, length: 1 });
     });
 });
 
@@ -127,5 +151,17 @@ describe('a shape as driven', () => {
         expect(saved.sheets[0]!.cards[0]!.effects).toEqual([{ target: `${sheet.name}.b`, item: 'fill', when: 'x' }]);
         const read = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId).sheets[0]!.cards;
         expect(read[0]!.effects).toEqual([{ target: read[1]!.id, item: 'fill', when: 'x' }]);
+    });
+});
+
+describe('the notes a sound is played as', () => {
+    it('keeps the four sounds as they were, and makes them anew from their parts', async () => {
+        const { toneNotes, SOUND_NOTES, VOLUME } = await import('./rule-sounds');
+        expect(toneNotes({ preset: 'alarm' })).toEqual({ wave: 'triangle', volume: VOLUME, decay: 'exponential', notes: SOUND_NOTES.alarm.notes });
+        expect(toneNotes({ hz: 440 }).notes).toEqual([{ hz: 440, at: 0, length: 0.2 }]);
+        // Stretched to a length, every note keeps its share of it.
+        const stretched = toneNotes({ preset: 'notice', length: 0.64 }).notes;
+        expect(stretched.map((note) => [note.at, note.length])).toEqual([[0, 0.24], [0.24, 0.4]]);
+        expect(toneNotes({ volume: 0.5 }).volume).toBe(VOLUME / 2);
     });
 });

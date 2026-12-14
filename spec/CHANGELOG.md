@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.28
+
+- **compatible** Presentation Profile — Sound effects: Play sound plays a shape's sound once as its signal rises from FALSE to TRUE, and Sound, Pitch (hertz or a note such as `'A4'`), Volume, Sound length, Timbre and Decay (linear or exponential) shape it; the four rule sounds are now made from the same parts and sound as before. No program's answer changes. (2026-12-15)
+
 ## 1.0.0-beta.27
 
 - **compatible** Presentation Profile — Layout Eq's shapes have Effects: a shape's formula drives a part of any shape (place, size, outline, fill, image, line, text, shown, opacity, in front, a clock's running, a state's start over), NIL leaving the part to the shape's own setting; Start over fires as its signal rises from FALSE to TRUE, two drivers that disagree are both set aside and marked, and driven parts are not saved. No program's answer changes. (2026-12-15)
