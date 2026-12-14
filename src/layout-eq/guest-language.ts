@@ -74,20 +74,24 @@ export interface GuestLanguage {
     rename(text: string, replacements: ReadonlyMap<string, string>): string;
     /** Whether `name` already means something in the language, so no shape may take it. */
     reserved(name: string): boolean;
-    /** How the language writes a List, a Record, NIL and the truth values; Ajisai's when not given. */
+    /**
+     * How the language writes a List, a Record, NIL and the truth values,
+     * for writing a value into a formula (Layout Eq's own when not given).
+     * A shape shows its value in Layout Eq's notation whatever the language.
+     */
     readonly notation?: Notation;
     /** The notice owed to the language's makers, shown where the language is chosen, and where to read their licenses. */
     readonly credit?: { readonly text: string; readonly href: string };
     /**
      * Sets the workbook's shared code, definitions every formula may use
-     * and which read no shape, for a language that keeps its library with
-     * the workbook (Lua; Ajisai's library is the session's dictionary).
+     * and which read no shape, kept with the workbook so it works out the
+     * same wherever it is opened (Lua's functions, Ajisai's Words).
      * Why it cannot be read, or null.
      */
     setLibrary?(code: string): string | null;
 }
 
-/** How a language writes what is not a number or text: a shape writes a value in the notation of the language its formulas are in. */
+/** How a notation writes what is not a number or text: Layout Eq's, in which shapes show values, or a language's, in which formulas write them. */
 export interface Notation {
     readonly nil: string;
     readonly true: string;

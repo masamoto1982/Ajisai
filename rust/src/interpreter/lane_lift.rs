@@ -415,15 +415,17 @@ mod tests {
             ("[ ] [ [ 1 ] ] ADD", "[ [ ] ]"),
             ("[ ] [ [ NIL ] ] ADD", "[ [ ] ]"),
             ("[ [ NIL ] [ 1 ] ] [ ] MUL", "[ [ ] [ ] ]"),
+            // A single truth reaches no lane: it chooses a whole candidate.
+            ("[ [ 1 2 ] [ 3 4 ] ] [ 8 9 ] FALSE SELECT", "[ 8/1 9/1 ]"),
             (
-                "[ [ 1 2 ] [ 3 4 ] ] [ 8 9 ] FALSE SELECT",
-                "[ [ 8/1 9/1 ] [ 8/1 9/1 ] ]",
+                "[ [ 1 2 ] [ 3 ] ] [ 7 8 ] TRUE SELECT",
+                "[ [ 1/1 2/1 ] [ 3/1 ] ]",
             ),
             (
                 "[ [ 1 2 ] [ 3 4 ] ] 0 [ TRUE FALSE ] SELECT",
                 "[ [ 1/1 0/1 ] [ 3/1 0/1 ] ]",
             ),
-            ("[ 1 2 ] 0 NIL SELECT", "[ NIL NIL ]"),
+            ("[ 1 2 ] 0 NIL SELECT", "NIL"),
             ("[ 1 2 3 ] [ 2 ] GT", "[ FALSE FALSE TRUE ]"),
             ("[ [ 1 ] ] [ [ 2 ] [ 3 ] ] LT", "[ [ TRUE ] [ TRUE ] ]"),
             ("[ [ 1 2 ] [ 3 ] ] 0 TRUE SELECT", "[ [ 1/1 2/1 ] [ 3/1 ] ]"),
@@ -437,8 +439,7 @@ mod tests {
     #[tokio::test]
     async fn a_ragged_vector_pairs_with_no_vector() {
         for code in [
-            "[ [ 1 2 ] [ 3 ] ] [ 7 8 ] TRUE SELECT",
-            "[ [ 1 2 ] [ 3 ] ] [ 0 ] TRUE SELECT",
+            "[ [ 1 2 ] [ 3 ] ] [ 7 8 ] [ TRUE TRUE ] SELECT",
             "[ [ 1 2 ] [ 3 ] ] [ 1 ] LT",
             "[ [ TRUE ] FALSE ] [ TRUE ] AND",
         ] {

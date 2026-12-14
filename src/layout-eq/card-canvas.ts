@@ -10,7 +10,7 @@
 
 import { isGuestError, type GuestCatalog, type GuestLanguage, type GuestValue, type Notation } from './guest-language';
 import { isPlainText, SheetEngine, type ShapeResult } from './sheet-engine';
-import { AJISAI_NOTATION, exactText, isNumber, overZero, showValue } from './value-display';
+import { AJISAI_NOTATION, LAYOUT_EQ_NOTATION, exactText, isNumber, overZero, showValue } from './value-display';
 import {
     alignCards,
     arrangeApart,
@@ -204,7 +204,7 @@ export const createCardCanvas = (
     const languages: GuestCatalog = callbacks.languages ?? { names: [firstGuest.name], load: async () => firstGuest };
     /** The language the workbook's formulas are written in, and its guest once started. */
     let language = firstGuest.name;
-    /** The workbook's shared code, for a language that keeps it with the workbook (Lua). */
+    /** The workbook's shared code, for a language that keeps it with the workbook (Lua, Ajisai). */
     let library = '';
     /** Gives the guest the shared code; why it cannot be read, or null. */
     const applyLibrary = (): string | null => guest.setLibrary?.(library) ?? null;
@@ -513,14 +513,13 @@ export const createCardCanvas = (
      * what it is when pointed at.
      */
     const paintValue = (cell: HTMLElement, shown: HTMLElement, value: GuestValue): void => {
-        const options = { notation: guest.notation };
-        let text = showValue(value, undefined, options);
+        let text = showValue(value);
         const number = isNumber(value);
         cell.classList.toggle('is-number', number);
         shown.textContent = text;
         if (number && text.startsWith('≈')) {
             for (let significant = 9; significant >= 3 && shown.scrollWidth > shown.clientWidth; significant -= 1) {
-                text = showValue(value, undefined, { ...options, significant });
+                text = showValue(value, undefined, { significant });
                 shown.textContent = text;
             }
         }
@@ -551,7 +550,7 @@ export const createCardCanvas = (
         // ghost, so it can still be chosen and changed; it is not printed.
         const shown = isShown(card, extraValues.get(card.id));
         element?.classList.toggle('is-hidden', !shown);
-        if (element) element.title = shown ? '' : `Hidden: ${card.showWhen?.trim() ?? ''} is not ${notation().true}`;
+        if (element) element.title = shown ? '' : `Hidden: ${card.showWhen?.trim() ?? ''} is not ${LAYOUT_EQ_NOTATION.true}`;
     };
 
     /**
@@ -573,7 +572,7 @@ export const createCardCanvas = (
         const box = el('span', `card-check${checked ? ' is-checked' : ''}`);
         box.setAttribute('role', 'checkbox');
         box.setAttribute('aria-checked', String(checked));
-        box.title = checked ? `${notation().true}: click to untick` : `${notation().false}: click to tick`;
+        box.title = checked ? `${LAYOUT_EQ_NOTATION.true}: click to untick` : `${LAYOUT_EQ_NOTATION.false}: click to tick`;
         if (checked) {
             const svg = document.createElementNS(SVG, 'svg');
             svg.setAttribute('viewBox', '0 0 16 16');
@@ -669,7 +668,7 @@ export const createCardCanvas = (
         box.append(value, arrow);
         shown.replaceChildren(box);
         const offered = dropdownOptions(extraValues.get(card.id)?.get('options'));
-        const show = (option: GuestValue): string => showValue(option, undefined, { notation: notation() });
+        const show = (option: GuestValue): string => showValue(option);
         box.setAttribute('aria-description', 'options' in offered
             ? (offered.options.length === 0 ? 'No options' : `Options: ${offered.options.map(show).join(', ')}`)
             : offered.problem);
@@ -731,7 +730,7 @@ export const createCardCanvas = (
             const result = card.cell?.kind === 'board' ? picture : values.get(card.id);
             cell.classList.toggle('is-error', result?.error !== undefined);
             cell.classList.remove('is-off-list');
-            const grid = picture?.value ? boardGrid(picture.value, (value) => showValue(value, undefined, { notation: guest.notation })) : null;
+            const grid = picture?.value ? boardGrid(picture.value, (value) => showValue(value)) : null;
             cell.classList.toggle('is-board', grid !== null);
             cell.classList.toggle('is-keys', card.cell?.kind === 'keys');
             cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
@@ -1448,7 +1447,7 @@ export const createCardCanvas = (
         }
         const choice = card.cell.choice ?? null;
         const box = element.getBoundingClientRect();
-        const show = (value: GuestValue): string => showValue(value, undefined, { notation: notation() });
+        const show = (value: GuestValue): string => showValue(value);
         const entries: MenuEntry[] = offered.options.map((option): MenuEntry => ({
             label: `${show(option)}${choice && sameValue(option, choice) ? ' ✓' : ''}`,
             run: () => {
@@ -2421,7 +2420,7 @@ export const createCardCanvas = (
                     status.textContent = result.error;
                     status.classList.add('is-error');
                 } else {
-                    const now = showValue(result.value, undefined, { notation: notation() });
+                    const now = showValue(result.value);
                     const holds = result.value.t === 'bool' && result.value.v;
                     status.textContent = holds ? `Now ${now}: applies` : `Now ${now}: does not apply`;
                     if (holds) status.classList.add('is-on');
@@ -2442,7 +2441,7 @@ export const createCardCanvas = (
         const render = (): void => {
             panel.replaceChildren();
             statuses.length = 0;
-            const note = el('p', 'canvas-rules-note', `The first rule whose formula gives ${notation().true} styles ${card.name}, and a rule's sound plays each time its formula turns ${notation().true}; a formula reads its value as ${card.name}`);
+            const note = el('p', 'canvas-rules-note', `The first rule whose formula gives ${LAYOUT_EQ_NOTATION.true} styles ${card.name}, and a rule's sound plays each time its formula turns ${LAYOUT_EQ_NOTATION.true}; a formula reads its value as ${card.name}`);
             panel.append(note);
             const rules = card.rules ?? [];
             rules.forEach((rule, index) => {
@@ -2497,7 +2496,7 @@ export const createCardCanvas = (
                     button.type = 'button';
                     button.append(sound ? speakerIcon() : el('span', undefined, 'None'));
                     if (sound) button.append(el('span', undefined, RULE_SOUND_NAMES[sound]));
-                    button.title = sound ? `Play ${RULE_SOUND_NAMES[sound].toLowerCase()} when it turns ${notation().true}` : 'Play no sound';
+                    button.title = sound ? `Play ${RULE_SOUND_NAMES[sound].toLowerCase()} when it turns ${LAYOUT_EQ_NOTATION.true}` : 'Play no sound';
                     button.setAttribute('aria-pressed', String(rule.sound === sound));
                     button.addEventListener('click', () => {
                         if (sound) playSound(sound);
@@ -2663,7 +2662,7 @@ export const createCardCanvas = (
         });
         const fields = el('div', 'canvas-check-fields');
         fields.append(input, status, remove);
-        panel.append(el('p', 'canvas-rules-note', `${card.name} is shown while this formula gives ${notation().true}; hidden, it stays faint here to be chosen, and is not printed`), fields);
+        panel.append(el('p', 'canvas-rules-note', `${card.name} is shown while this formula gives ${LAYOUT_EQ_NOTATION.true}; hidden, it stays faint here to be chosen, and is not printed`), fields);
         paintStatus();
         return panel;
     };
@@ -2692,7 +2691,7 @@ export const createCardCanvas = (
                 status.textContent = `It reads no checkbox, dropdown, button, board, clock or keys, nor ${TRIGGER}, so nothing moves it on`;
                 status.classList.add('is-error');
             } else {
-                const next = result ? showValue(result.value, undefined, { notation: notation() }) : '…';
+                const next = result ? showValue(result.value) : '…';
                 const after = trigger === null ? '' : ` after ${trigger}`;
                 status.textContent = anyInput
                     ? `Moves on when any input on ${reader.name} is used, a clock ticks or a key is pressed or let go, ${TRIGGER} naming which; next${after}: ${next}`
@@ -2805,6 +2804,7 @@ export const createCardCanvas = (
     /** Makes the chosen shapes `kind` of input, or values again, keeping what each holds as far as it can. */
     const makeKind = (kind: InputKind): void => {
         const cards = chosenCards();
+        // Written into a formula, so in the formulas' language.
         const show = (value: GuestValue): string => showValue(value, undefined, { notation: notation() });
         const valueOf = (card: Card): GuestValue | undefined => values.get(card.id)?.value;
         if (!setInputKind(cards, kind, valueOf, (value) => formulaOf(value, notation(), show))) return;
@@ -3356,7 +3356,9 @@ export const createCardCanvas = (
         field.autocomplete = 'off';
         field.rows = 8;
         field.value = library;
-        field.placeholder = `PIECES = {K = '♔', Q = '♕'}\nfunction twice(n) return n * 2 end`;
+        field.placeholder = guest.name === 'Lua'
+            ? `PIECES = {K = '♔', Q = '♕'}\nfunction twice(n) return n * 2 end`
+            : `[ 2 MUL ] 'TWICE' DEF\n[ [ 'O' 'I' 'T' ] ] 'PIECES' DEF`;
         const status = el('p', 'sheet-back-note');
         const paint = (problem: string | null): void => {
             status.classList.toggle('is-error', problem !== null);

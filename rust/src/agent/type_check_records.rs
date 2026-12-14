@@ -171,3 +171,44 @@ pub(super) fn zip_fields(
         })
         .collect()
 }
+
+/// `{`, a key or `}` on the abstract stack, as the builder runs
+/// (`interpreter::builder`): a List keeps each position's type as `COLLECT`'s
+/// does, a Record each key's.
+pub(super) fn build(
+    name: &str,
+    builders: &mut Vec<(usize, Vec<(String, usize)>)>,
+    stack: &mut Vec<Ty>,
+) -> Outcome<()> {
+    match name {
+        "{" => builders.push((stack.len(), Vec::new())),
+        "}" => {
+            let (base, keys) = builders.pop().ok_or("an unopened `}`")?;
+            if stack.len() < base {
+                return Err("the code inside `{ }` takes values from before it".into());
+            }
+            let items = stack
+                .drain(base..)
+                .map(|t| data(&t))
+                .collect::<Outcome<Vec<_>>>()?;
+            if keys.is_empty() {
+                stack.push(Ty::Tuple(items));
+                return Ok(());
+            }
+            let fits_one = keys.first().is_some_and(|(_, at)| *at == base)
+                && keys.len() == items.len()
+                && keys.windows(2).all(|pair| pair[1].1 == pair[0].1 + 1);
+            if !fits_one {
+                return Err("in `{ }` each key takes one value".into());
+            }
+            stack.push(Ty::Rec(
+                keys.into_iter().map(|(key, _)| key).zip(items).collect(),
+            ));
+        }
+        key => {
+            let (_, keys) = builders.last_mut().ok_or("a key outside `{ }`")?;
+            keys.push((key.trim_end_matches(':').to_string(), stack.len()));
+        }
+    }
+    Ok(())
+}

@@ -1717,7 +1717,7 @@
 <section class="ajisai-case" id="core-select-unknown-truth-chooses-neither" data-category="truthOrder">
   <h3>An UNKNOWN truth chooses neither candidate and answers that same absence</h3>
   <pre class="ajisai-source">[ 'big' ] [ 'small' ] NIL SELECT</pre>
-  <pre class="ajisai-expect-result">[ NIL ]</pre>
+  <pre class="ajisai-expect-result">NIL</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
@@ -2600,9 +2600,16 @@ W</pre>
 </section>
 
 <section class="ajisai-case" id="core-lift-select-innermost-axis" data-category="truthOrder">
-  <h3>SELECT lifts all three operands: one truth chooses lane by lane over aligned branches</h3>
+  <h3>SELECT lifts over its truth alone: one truth chooses a whole candidate, whatever the candidates' shapes</h3>
   <pre class="ajisai-source">[ [ 1 2 ] [ 3 4 ] ] [ 8 9 ] FALSE SELECT</pre>
-  <pre class="ajisai-expect-result">[ [ 8/1 9/1 ] [ 8/1 9/1 ] ]</pre>
+  <pre class="ajisai-expect-result">[ 8/1 9/1 ]</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-lift-select-truth-vector-weaves-lanes" data-category="truthOrder">
+  <h3>A Vector of truths chooses lane by lane, aligned at the innermost axis as every lifted Word aligns</h3>
+  <pre class="ajisai-source">[ [ 1 2 ] [ 3 4 ] ] [ 8 9 ] [ FALSE TRUE ] SELECT</pre>
+  <pre class="ajisai-expect-result">[ [ 8/1 2/1 ] [ 8/1 4/1 ] ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
@@ -3028,11 +3035,32 @@ W</pre>
   <pre class="ajisai-expect-result">[ 'x' 'y' ] [ 1/1 2/1 ] RECORD</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
-<section class="ajisai-case" id="core-brace-is-an-ordinary-name" data-category="language">
-  <h3>A brace is an ordinary name, not a delimiter: only [ and ] delimit (LANG.SOURCE.TEXT)</h3>
-  <pre class="ajisai-source">{ 'x' 1 }</pre>
+<section class="ajisai-case" id="core-builder-runs-names-into-a-list" data-category="language">
+  <h3>{ } runs its names and gathers what they leave into one List; [ ] keeps them as data (LANG.VALUES.VECTOR)</h3>
+  <pre class="ajisai-source">3 'x' BIND { x x 1 ADD }</pre>
+  <pre class="ajisai-expect-result">[ 3/1 4/1 ]</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-builder-with-keys-makes-a-record" data-category="record">
+  <h3>{ k: v } makes a Record, each key taking the one value after it (LANG.VALUES.VECTOR)</h3>
+  <pre class="ajisai-source">2 'S' BIND { board: [ 1 2 ] score: S 10 MUL } 'score' GET</pre>
+  <pre class="ajisai-expect-result">20/1</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-field-read-is-get-of-the-key" data-category="record">
+  <h3>.a.b reads key a then key b, as 'a' GET 'b' GET (LANG.VALUES.VECTOR)</h3>
+  <pre class="ajisai-source">{ board: { size: 3 } } .board.size</pre>
+  <pre class="ajisai-expect-result">3/1</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-builder-key-takes-one-value" data-category="language">
+  <h3>A builder key given two values is refused as writing (LANG.VALUES.VECTOR)</h3>
+  <pre class="ajisai-source">{ a: 1 2 }</pre>
   <pre class="ajisai-expect-result"></pre>
-  <pre class="ajisai-expect-error">Unknown word</pre>
+  <pre class="ajisai-expect-error">a: is given 2</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 

@@ -142,9 +142,8 @@ async fn a_known_shape_misreading_is_answered_with_what_was_meant() {
         runs(backticked(pointer)).await;
         assert_eq!(usage_hint(word, condition, None).as_deref(), Some(*pointer));
     }
-    // Two whole Vectors chosen by one truth: the experiment's subjects wrote
-    // this after an optional key was absent and the fallback was `[ ]`.
-    let select = diagnosis("[ 'a' 'b' ] [ ] TRUE SELECT").await;
+    // Lanes chosen by a Vector of truths from candidates of another shape.
+    let select = diagnosis("[ 'a' 'b' ] [ ] [ TRUE FALSE ] SELECT").await;
     assert!(
         select.starts_with("SELECT: expected shapes that align")
             && select.ends_with(MISTAKEN_SHAPE[0].2),

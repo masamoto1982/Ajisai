@@ -2185,7 +2185,7 @@
         "vectorPair",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -2293,7 +2293,7 @@
         "vectorTriple",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -2401,7 +2401,7 @@
         "vectorHuge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -2617,7 +2617,7 @@
         "codeBlock",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -3481,7 +3481,7 @@
         "vectorPair",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -3589,7 +3589,7 @@
         "vectorTriple",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -3697,7 +3697,7 @@
         "vectorHuge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -3913,7 +3913,7 @@
         "codeBlock",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -4777,7 +4777,7 @@
         "vectorPair",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -4885,7 +4885,7 @@
         "vectorTriple",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -4993,7 +4993,7 @@
         "vectorHuge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -5209,7 +5209,7 @@
         "codeBlock",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -6073,7 +6073,7 @@
         "vectorPair",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -6181,7 +6181,7 @@
         "vectorTriple",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -6289,7 +6289,7 @@
         "vectorHuge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -6505,7 +6505,7 @@
         "codeBlock",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -7369,7 +7369,7 @@
         "vectorPair",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -7477,7 +7477,7 @@
         "vectorTriple",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -7585,7 +7585,7 @@
         "vectorHuge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -7801,7 +7801,7 @@
         "codeBlock",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -8665,7 +8665,7 @@
         "vectorPair",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -8773,7 +8773,7 @@
         "vectorTriple",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -8881,7 +8881,7 @@
         "vectorHuge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -9097,7 +9097,7 @@
         "codeBlock",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -9961,7 +9961,7 @@
         "vectorPair",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -10069,7 +10069,7 @@
         "vectorTriple",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -10177,7 +10177,7 @@
         "vectorHuge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -10393,7 +10393,7 @@
         "codeBlock",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -10501,7 +10501,7 @@
         "scalarOne",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -10609,7 +10609,7 @@
         "scalarZero",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -10717,7 +10717,7 @@
         "scalarNegative",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -10825,7 +10825,7 @@
         "scalarNullity",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -10933,7 +10933,7 @@
         "scalarLarge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -11041,7 +11041,7 @@
         "booleanTrue",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -11149,7 +11149,7 @@
         "textShort",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -11257,7 +11257,7 @@
         "vectorPair",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -11275,7 +11275,7 @@
         "vectorTriple",
         "scalarOne"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -11284,7 +11284,7 @@
         "vectorTriple",
         "scalarZero"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -11293,7 +11293,7 @@
         "vectorTriple",
         "scalarNegative"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -11302,7 +11302,7 @@
         "vectorTriple",
         "scalarNullity"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -11311,7 +11311,7 @@
         "vectorTriple",
         "scalarLarge"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -11320,7 +11320,7 @@
         "vectorTriple",
         "booleanTrue"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "value"
     },
     {
       "word": "SELECT",
@@ -11329,7 +11329,7 @@
         "vectorTriple",
         "textShort"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -11365,7 +11365,7 @@
         "vectorTriple",
         "nilLiteral"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -11473,7 +11473,7 @@
         "vectorHuge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -11581,7 +11581,7 @@
         "nilLiteral",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -11689,7 +11689,7 @@
         "codeBlock",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -11797,7 +11797,7 @@
         "scalarOne",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -11905,7 +11905,7 @@
         "scalarZero",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -12013,7 +12013,7 @@
         "scalarNegative",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -12121,7 +12121,7 @@
         "scalarNullity",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -12229,7 +12229,7 @@
         "scalarLarge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -12337,7 +12337,7 @@
         "booleanTrue",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -12445,7 +12445,7 @@
         "textShort",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -12463,7 +12463,7 @@
         "vectorPair",
         "scalarOne"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -12472,7 +12472,7 @@
         "vectorPair",
         "scalarZero"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -12481,7 +12481,7 @@
         "vectorPair",
         "scalarNegative"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -12490,7 +12490,7 @@
         "vectorPair",
         "scalarNullity"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -12499,7 +12499,7 @@
         "vectorPair",
         "scalarLarge"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -12508,7 +12508,7 @@
         "vectorPair",
         "booleanTrue"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "value"
     },
     {
       "word": "SELECT",
@@ -12517,7 +12517,7 @@
         "vectorPair",
         "textShort"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -12553,7 +12553,7 @@
         "vectorPair",
         "nilLiteral"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -12661,7 +12661,7 @@
         "vectorTriple",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -12679,7 +12679,7 @@
         "vectorHuge",
         "scalarOne"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -12688,7 +12688,7 @@
         "vectorHuge",
         "scalarZero"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -12697,7 +12697,7 @@
         "vectorHuge",
         "scalarNegative"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -12706,7 +12706,7 @@
         "vectorHuge",
         "scalarNullity"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -12715,7 +12715,7 @@
         "vectorHuge",
         "scalarLarge"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -12724,7 +12724,7 @@
         "vectorHuge",
         "booleanTrue"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "value"
     },
     {
       "word": "SELECT",
@@ -12733,7 +12733,7 @@
         "vectorHuge",
         "textShort"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -12769,7 +12769,7 @@
         "vectorHuge",
         "nilLiteral"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -12877,7 +12877,7 @@
         "nilLiteral",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -12985,7 +12985,7 @@
         "codeBlock",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -13093,7 +13093,7 @@
         "scalarOne",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -13201,7 +13201,7 @@
         "scalarZero",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -13309,7 +13309,7 @@
         "scalarNegative",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -13417,7 +13417,7 @@
         "scalarNullity",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -13525,7 +13525,7 @@
         "scalarLarge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -13633,7 +13633,7 @@
         "booleanTrue",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -13741,7 +13741,7 @@
         "textShort",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -13849,7 +13849,7 @@
         "vectorPair",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -13867,7 +13867,7 @@
         "vectorTriple",
         "scalarOne"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -13876,7 +13876,7 @@
         "vectorTriple",
         "scalarZero"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -13885,7 +13885,7 @@
         "vectorTriple",
         "scalarNegative"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -13894,7 +13894,7 @@
         "vectorTriple",
         "scalarNullity"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -13903,7 +13903,7 @@
         "vectorTriple",
         "scalarLarge"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -13912,7 +13912,7 @@
         "vectorTriple",
         "booleanTrue"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "value"
     },
     {
       "word": "SELECT",
@@ -13921,7 +13921,7 @@
         "vectorTriple",
         "textShort"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "error:nonTruthValue"
     },
     {
       "word": "SELECT",
@@ -13957,7 +13957,7 @@
         "vectorTriple",
         "nilLiteral"
       ],
-      "outcome": "error:shapeMismatch"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -14065,7 +14065,7 @@
         "vectorHuge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -14173,7 +14173,7 @@
         "nilLiteral",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -14281,7 +14281,7 @@
         "codeBlock",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -15100,7 +15100,7 @@
         "vectorPair",
         "booleanTrue"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -15145,7 +15145,7 @@
         "vectorPair",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -15208,7 +15208,7 @@
         "vectorTriple",
         "booleanTrue"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -15253,7 +15253,7 @@
         "vectorTriple",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -15316,7 +15316,7 @@
         "vectorHuge",
         "booleanTrue"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -15361,7 +15361,7 @@
         "vectorHuge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -15532,7 +15532,7 @@
         "codeBlock",
         "booleanTrue"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -15577,7 +15577,7 @@
         "codeBlock",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -15685,7 +15685,7 @@
         "scalarOne",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -15793,7 +15793,7 @@
         "scalarZero",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -15901,7 +15901,7 @@
         "scalarNegative",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -16009,7 +16009,7 @@
         "scalarNullity",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -16117,7 +16117,7 @@
         "scalarLarge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -16225,7 +16225,7 @@
         "booleanTrue",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -16333,7 +16333,7 @@
         "textShort",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -16441,7 +16441,7 @@
         "vectorPair",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -16549,7 +16549,7 @@
         "vectorTriple",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -16657,7 +16657,7 @@
         "vectorHuge",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -16765,7 +16765,7 @@
         "nilLiteral",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",
@@ -16873,7 +16873,7 @@
         "codeBlock",
         "nilLiteral"
       ],
-      "outcome": "value"
+      "outcome": "nil:literal"
     },
     {
       "word": "SELECT",

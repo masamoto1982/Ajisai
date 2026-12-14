@@ -182,6 +182,9 @@ pub(crate) fn resolve_words(interp: &Interpreter, tokens: &[Token]) -> ResolvedW
         let Token::Symbol(symbol) = token else {
             continue;
         };
+        if crate::interpreter::builder::is_builder_form(symbol.as_str()) {
+            continue;
+        }
         let canonical = canonical_word_name(symbol);
         let bound_here = bound
             .get(&regions[i])

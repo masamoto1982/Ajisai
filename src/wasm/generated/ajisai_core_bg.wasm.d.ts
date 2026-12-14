@@ -16,6 +16,7 @@ export const ajisaiinterpreter_guest_evaluate: (a: number, b: number, c: number,
 export const ajisaiinterpreter_guest_read: (a: number, b: number, c: number) => any;
 export const ajisaiinterpreter_guest_rename: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const ajisaiinterpreter_guest_reserved: (a: number, b: number, c: number) => number;
+export const ajisaiinterpreter_guest_set_library: (a: number, b: number, c: number) => [number, number];
 export const ajisaiinterpreter_host_profile: (a: number) => [number, number];
 export const ajisaiinterpreter_lookup_word_definition: (a: number, b: number, c: number) => any;
 export const ajisaiinterpreter_lookup_word_description: (a: number, b: number, c: number) => any;

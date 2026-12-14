@@ -15,6 +15,9 @@ export const SAFE_GLOBALS = [
 /** The standard libraries a formula may use, each a copy of its own. */
 export const SAFE_LIBRARIES = ['math', 'string', 'table', 'utf8'] as const;
 
+/** Layout Eq's common functions, which every guest language is given under the same names. */
+export const COMMON_FUNCTIONS = ['cell', 'coalesce', 'pressed', 'choose'] as const;
+
 /** How many Lua steps (VM instructions) a formula may take. */
 export const LIMIT = 10_000_000;
 
@@ -48,8 +51,36 @@ local function copy(t)
   return c
 end
 
+-- Layout Eq's common functions: the same names and meanings every guest
+-- language is given, each counting as Lua counts, from 1.
+local COMMON = {}
+function COMMON.cell(grid, r, c)
+  if type(grid) ~= "table" then return nil end
+  local row = grid[r]
+  if type(row) ~= "table" then return nil end
+  return row[c]
+end
+function COMMON.coalesce(x, d)
+  if x == nil then return d end
+  return x
+end
+function COMMON.pressed(keys, code)
+  if type(keys) ~= "table" or type(keys.pressed) ~= "table" then return false end
+  for _, each in ipairs(keys.pressed) do
+    if each == code then return true end
+  end
+  return false
+end
+function COMMON.choose(t, a, b)
+  if t == true then return a end
+  if t == false then return b end
+  if t == nil then return nil end
+  error("choose takes a truth (true, false or nil) first, not a " .. type(t), 2)
+end
+
 local function environment()
   local env = {}
+  for name, f in pairs(COMMON) do env[name] = f end
   for _, name in ipairs(SAFE) do env[name] = _G[name] end
   for _, name in ipairs(LIBRARIES) do env[name] = copy(_G[name]) end
   -- No formula's value may change from one working out to the next.

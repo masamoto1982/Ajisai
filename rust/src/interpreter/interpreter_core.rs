@@ -149,6 +149,11 @@ pub struct Interpreter {
 
     /// The Word this run's failure is attributed to (`failure_site`).
     pub(crate) failed_word: Option<super::failure_site::FailedWord>,
+    /// The innermost User Word whose body this run's failure came out of
+    /// (`failure_site`): where a host that keeps the Words' source shows it.
+    pub(crate) innermost_failed_user_word: Option<super::failure_site::FailedWord>,
+    /// The builders `{` opened and `}` has not closed yet (`builder`).
+    pub(crate) builders: Vec<super::builder::Builder>,
     /// The last User Word lookups by name, each with the dictionary epoch it
     /// was made at (`Interpreter::user_word`).
     pub(crate) word_cache: [WordCacheEntry; WORD_CACHE],
@@ -252,6 +257,8 @@ impl Interpreter {
             next_registration_order: 1,
             dictionary_epoch: 0,
             failed_word: None,
+            innermost_failed_user_word: None,
+            builders: Vec::new(),
             word_cache: std::array::from_fn(|_| (u64::MAX, Name::new(""), None)),
 
             // Elastic Engine

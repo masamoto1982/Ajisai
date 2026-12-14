@@ -101,7 +101,7 @@
                     <ul class="ref-list">
                         <li><strong>誤差のない計算</strong>: 整数も小数も厳密な有理数になり、<code>SQRT</code>の結果も代数的無理数のまま保持されます。floatかdoubleかdecimalかを選ぶ必要はありません。</li>
                         <li><strong>止まらない除算</strong>: ゼロで割った結果は0の上の点(<code>1/0</code>か<code>0/0</code>)という数になります。ベクトルの計算なら、影響を受けるのはゼロで割ったその要素だけです(<a href="#division-by-zero">ゼロで割る</a>)。</li>
-                        <li><strong>ループのいらないベクトル計算</strong>: 算術ワードはベクトルに自動で持ち上がり、<code>SELECT</code>は要素ごとに分岐します。集まりは<code>MAP</code>・<code>FILTER</code>・<code>FOLD</code>で処理します。</li>
+                        <li><strong>ループのいらないベクトル計算</strong>: 算術ワードはベクトルに自動で持ち上がり、<code>SELECT</code>は真偽値のベクトルなら要素ごとに分岐します。集まりは<code>MAP</code>・<code>FILTER</code>・<code>FOLD</code>で処理します。</li>
                         <li><strong>理由付きの失敗</strong>: 値を作れなかった操作は理由を持った<code>NIL</code>を返し、それが下流へそのまま伝わります。評価を止めるのは、操作や入力の形そのものが誤っているとき(<a href="#failure">1.2.1 評価の結末</a>)と、正しいプログラムでもホストが支えられる上限を超えたとき(<a href="#costs">1.2.2 評価のコスト</a>)です。</li>
                         <li><strong>実行前の検査</strong>: すべてのワードが、何をいくつ受け取るか、純粋か、値を作れないとき何を返すかを契約として持ちます。ユーザー定義のワードも、実行前にこの契約と照合されます。</li>
                         <li><strong>AIからの利用</strong>: <a href="https://github.com/masamoto1982/Ajisai/blob/main/tools/mcp-server/README.md#install-and-connect" target="_blank" rel="noopener noreferrer">MCPサーバー</a>を通じて、AIがAjisaiのコードを実行し、契約を検査できます。</li>
@@ -1088,7 +1088,7 @@ FILTER</code></td>
                     </div>
                     <h3 id="name-inside-brackets"><code>[ ]</code>の中の名前は値ではなくSymbol</h3>
                     <p>束縛で戸惑いやすいのは、ここ1箇所だけです。自分のプログラムで詰まる前に、目を通しておいてください。ベクトルリテラルの中では、裸の名前はSymbol――何かが実行するまではデータ――を表し、参照されることはありません。束縛された名前も例外ではありません。したがって<code>3 'K' BIND</code>の後、<code>[ K ]</code>は<code>[ 3/1 ]</code>ではなく、Symbol<code>K</code>を保持する要素数1のベクトル<code>[ K ]</code>です。</p>
-                    <p>これが人を戸惑わせるのは、このリファレンスのイディオムが<code>0 GET</code>や<code>[ 0 3 ] SLICE</code>のように書かれているため、自然な次の一手が<code>XS [ 0 K ] SLICE</code>になってしまうからです。そしてこれは失敗します。SymbolはSLICEが期待する整数の境界ではないからです。意図を表す2つの書き方があります。</p>
+                    <p>これが人を戸惑わせるのは、このリファレンスのイディオムが<code>0 GET</code>や<code>[ 0 3 ] SLICE</code>のように書かれているため、自然な次の一手が<code>XS [ 0 K ] SLICE</code>になってしまうからです。そしてこれは失敗します。SymbolはSLICEが期待する整数の境界ではないからです。名前の値で組み立てたいときは、<code>[ ]</code>の代わりに<code>{ }</code>を使います。<code>{ }</code>は中のコードを<strong>実行し</strong>、残った値を1つのリストにまとめます。<code>名前:</code>のようにキーを書くと、各キーがその後ろの値を1つ取るRecordになります。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -1097,14 +1097,29 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>3 'K' BIND [ 1 2 3 4 5 ] 0 K 2 COLLECT SLICE</code></td>
+                                    <td><code>3 'K' BIND [ 1 2 3 4 5 ] { 0 K } SLICE</code></td>
                                     <td><code>[ 1/1 2/1 3/1 ]</code></td>
-                                    <td class="notes">名前を裸のまま書き、境界を集める。<code>COLLECT</code>は値を読むので、境界は0と3になる。</td>
+                                    <td class="notes"><code>{ }</code>の中の名前は実行されるので、境界は0と3になる。</td>
                                 </tr>
                                 <tr>
-                                    <td><code>3 'K' BIND K 1 COLLECT</code></td>
+                                    <td><code>3 'K' BIND { K }</code></td>
                                     <td><code>[ 3/1 ]</code></td>
-                                    <td class="notes">本当に要素数1のベクトルが欲しいときは、組み立てる。<code>COLLECT</code>は値を読むが、<code>[ ]</code>はSymbolを読む。</td>
+                                    <td class="notes"><code>{ }</code>は値を読み、<code>[ ]</code>はSymbolを読む。</td>
+                                </tr>
+                                <tr>
+                                    <td><code>3 'K' BIND { at: K next: K 1 ADD }</code></td>
+                                    <td><code>[ 'at' 'next' ] [ 3/1 4/1 ] RECORD</code></td>
+                                    <td class="notes">キーを書けばRecordになる。各キーは後ろの値を1つ取る。</td>
+                                </tr>
+                                <tr>
+                                    <td><code>{ board: { size: 3 } } 'K' BIND K .board.size</code></td>
+                                    <td><code>3/1</code></td>
+                                    <td class="notes"><code>.キー</code>はそのキーを読む。<code>K .board.size</code>は<code>K 'board' GET 'size' GET</code>と同じ。</td>
+                                </tr>
+                                <tr>
+                                    <td><code>3 'K' BIND [ 1 2 3 4 5 ] 0 K 2 COLLECT SLICE</code></td>
+                                    <td><code>[ 1/1 2/1 3/1 ]</code></td>
+                                    <td class="notes">数を書いて集める<code>COLLECT</code>でも同じ。</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1889,7 +1904,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-SELECT">
 <h4><code>SELECT</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>すでに計算済みの2つの値から、真偽値で一方を選ぶ。<code>'yes' 'no' TRUE SELECT</code>は<code>'yes'</code>、<code>'yes' 'no' FALSE SELECT</code>は<code>'no'</code>。選択は要素ごとに行われる(LANG.COLLECTIONS.LIFT)ので、真偽値のベクトルは2つのベクトルをレーンごとに編み合わせ、1レーンのオペランドは相手の長さに合わせて繰り返し使われる。UNKNOWNのレーン(真偽の位置で読まれたNIL。理由は問わない)はどちらも選ばず、その不在をそのまま答えるので、理由は選択を越えて残る。どちらのオペランドもプログラムがすでに組み立てた値であり、SELECTは何も評価しない。それらを計算したものはSELECTより前に、ちょうど1回実行されている。</p>
+<p>すでに計算済みの2つの値から、真偽値で一方を選ぶ。<code>'yes' 'no' TRUE SELECT</code>は<code>'yes'</code>、<code>'yes' 'no' FALSE SELECT</code>は<code>'no'</code>。真偽値が1つなら候補を形にかかわらず丸ごと選ぶ。<code>[ 1 2 3 ] [ 9 ] FALSE SELECT</code>は<code>[ 9/1 ]</code>。真偽値のベクトルならレーンごとに選び(LANG.COLLECTIONS.LIFT)、各候補はそれとそろえられ、1レーンの候補はその長さに合わせて繰り返し使われるので、形の違う候補は<code>shapeMismatch</code>。UNKNOWNの真偽値(真偽の位置で読まれたNIL。理由は問わない)はどちらも選ばず、その不在をそのまま答えるので、理由は選択を越えて残る。どちらの候補もプログラムが既に組み立てた値で、SELECTは何も評価せず、それらを計算した処理はSELECTの前にちょうど一度走っている。ブロックもそうした値なので、<code>[ … ] [ … ] T SELECT EXEC</code>は選んだ方だけを実行する。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>[ 'yes' ] [ 'no' ] TRUE SELECT</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ whenTrue ] [ whenFalse ] [ mask ] -&gt; [ chosen ]</span></dd>
@@ -3568,8 +3583,35 @@ SELECT</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
                         </div>
                     </div>
+                    <h3>値をまるごと選ぶ・選んだ方だけ実行する</h3>
+                    <p>真偽値が1つなら、<code>SELECT</code>は候補を<strong>形にかかわらずまるごと</strong>選びます。長さの違うベクトルでも、入れ子の深い値でも、ゲームの状態のようなRecordでも、選ばれた側がそのまま答えになります。要素ごとに持ち上がるのは真偽値の側だけです。</p>
+                    <p>ブロックも値なので、2つのブロックから1つを選んで<code>EXEC</code>すれば、<strong>選んだ方だけが実行されます</strong>。候補を両方とも計算したくないとき(重い計算、作用のある処理)はこの形にします。</p>
+                    <div class="sample">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>サンプルコード</th><th>期待値</th><th>注記</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><code>[ 1 2 3 ] [ 9 ] FALSE SELECT</code></td>
+                                    <td><code>[ 9/1 ]</code></td>
+                                    <td class="notes">真偽値が1つなら、長さの違う候補をまるごと選ぶ。</td>
+                                </tr>
+                                <tr>
+                                    <td><code>5 [ 10 ADD ] [ 10 SUB ] TRUE SELECT EXEC</code></td>
+                                    <td><code>15/1</code></td>
+                                    <td class="notes">選んだブロックだけを実行する。<code>10 SUB</code>は走らない。</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <div class="sample-actions">
+                            <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
+                        </div>
+                    </div>
                     <h3>要素ごとに選ぶ</h3>
-                    <p>真偽値がベクトルなら、選択も<a href="#lift">要素ごと</a>に起こります。<code>LT</code>と<code>GT</code>も要素ごとに持ち上がる(<code>EQ</code>は全体を比べ、持ち上がらない)ので、<code>[ 1 2 3 ] [ 2 ] GT</code>は<code>[ FALSE FALSE TRUE ]</code>という真偽値のベクトルを答えます。これをそのまま<code>SELECT</code>に渡せば、ベクトル全体の分岐が1つの式で書けます。長さ1の候補は、もう一方の長さに合わせて繰り返し使われます。</p>
+                    <p>真偽値がベクトルなら、選択も<a href="#lift">要素ごと</a>に起こります。<code>LT</code>と<code>GT</code>も要素ごとに持ち上がる(<code>EQ</code>は全体を比べ、持ち上がらない)ので、<code>[ 1 2 3 ] [ 2 ] GT</code>は<code>[ FALSE FALSE TRUE ]</code>という真偽値のベクトルを答えます。これをそのまま<code>SELECT</code>に渡せば、ベクトル全体の分岐が1つの式で書けます。候補は真偽値のベクトルと形がそろっている必要があり、長さ1の候補は真偽値の長さに合わせて繰り返し使われます。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -3626,7 +3668,7 @@ SELECT</code></td>
                             <tbody>
                                 <tr>
                                     <td><code>[ 'y' ] [ 'n' ] NIL SELECT</code></td>
-                                    <td><code>[ NIL ]</code></td>
+                                    <td><code>NIL</code></td>
                                     <td class="notes">UNKNOWNはどちらも選ばず、その不在を答える。</td>
                                 </tr>
                             </tbody>

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use crate::agent::block_on;
-use crate::interpreter::guest::{rename_in_formula, FormulaRead};
+use crate::interpreter::guest::{rename_in_formula, FormulaRead, Library};
 use crate::interpreter::guest_value::{from_guest, references_from, result_of, to_guest};
 use crate::interpreter::Interpreter;
 use crate::types::Value;
@@ -241,4 +241,98 @@ fn an_unknown_word_is_named_as_the_formula_writes_it() {
     );
     let message = evaluate(&interp, "price qty MUL", &[("qty", Value::from_int(3))]).unwrap_err();
     assert!(message.starts_with("Unknown word: price"), "{message}");
+}
+
+fn library_evaluate(library: &Library, text: &str) -> Result<Value, String> {
+    let mut scratch = library.words().scratch();
+    Interpreter::evaluate_formula_in(&mut scratch, text, &HashMap::new(), Some(library))
+        .map(|(value, _)| value)
+}
+
+#[test]
+fn shared_code_defines_the_words_formulas_call() {
+    let session = Interpreter::new();
+    let library = Library::load("[ 2 MUL ] 'TWICE' DEF\n[ [ 1 2 ] ] 'PAIR' DEF", &session).unwrap();
+    assert_eq!(
+        library_evaluate(&library, "21 TWICE").unwrap(),
+        Value::from_int(42)
+    );
+    assert!(library.words().is_reserved_name("twice"));
+    assert!(!library.words().is_reserved_name("price"));
+    assert_eq!(
+        library.words().read_formula("PAIR price").unwrap().names,
+        vec!["price".to_string()]
+    );
+}
+
+#[test]
+fn a_formula_does_not_see_the_session_words() {
+    let session = session("[ 3 MUL ] 'THRICE' DEF");
+    let library = Library::load("", &session).unwrap();
+    assert!(library_evaluate(&library, "2 THRICE")
+        .unwrap_err()
+        .contains("THRICE"));
+}
+
+#[test]
+fn shared_code_that_fails_names_its_line() {
+    let session = Interpreter::new();
+    let error = Library::load("[ 2 MUL ] 'TWICE' DEF\n\n1 NOSUCH", &session)
+        .err()
+        .unwrap();
+    assert!(error.starts_with("Shared code line 3:"), "{error}");
+}
+
+#[test]
+fn shared_code_that_leaves_values_is_refused() {
+    let session = Interpreter::new();
+    let error = Library::load("1 2", &session).err().unwrap();
+    assert_eq!(
+        error,
+        "Shared code defines Words and leaves nothing; it leaves 2 values"
+    );
+}
+
+#[test]
+fn a_failure_inside_a_shared_word_names_where_it_is_defined() {
+    let session = Interpreter::new();
+    let library = Library::load(
+        "[ 2 MUL ] 'TWICE' DEF\n\n[ 'x' GET ]\n  'FIELD' DEF\n[ FIELD TWICE ] 'OUTER' DEF",
+        &session,
+    )
+    .unwrap();
+    let error = library_evaluate(&library, "[ 1 2 ] OUTER").unwrap_err();
+    assert!(error.starts_with("Shared code line 3 (FIELD):"), "{error}");
+}
+
+#[test]
+fn every_workbook_has_layout_eqs_common_functions() {
+    let library = Library::empty();
+    let shown = |text: &str| library_evaluate(&library, text).unwrap().to_string();
+    let board = "[ [ 1 2 ] [ 3 4 ] ]";
+    assert_eq!(shown(&format!("{board} 1 0 CELL")), "3/1");
+    for outside in ["-1 0", "0 -1", "2 0", "0 2"] {
+        assert_eq!(
+            shown(&format!("{board} {outside} CELL")),
+            "NIL",
+            "{outside}"
+        );
+    }
+    assert_eq!(shown("NIL 9 COALESCE"), "9/1");
+    assert_eq!(shown("4 9 COALESCE"), "4/1");
+    assert_eq!(
+        shown("{ held: [ ] pressed: [ 'ArrowUp' ] } 'ArrowUp' PRESSED"),
+        "TRUE"
+    );
+    assert_eq!(
+        shown("{ held: [ 'ArrowUp' ] pressed: [ ] } 'ArrowUp' PRESSED"),
+        "FALSE"
+    );
+    assert_eq!(shown("[ 1 2 3 ] [ 9 ] FALSE CHOOSE"), "[ 9/1 ]");
+    assert!(library.words().is_reserved_name("cell"));
+    let shared = Library::load("[ 2 MUL ] 'TWICE' DEF", &Interpreter::new()).unwrap();
+    assert_eq!(
+        library_evaluate(&shared, "NIL 2 COALESCE TWICE").unwrap(),
+        Value::from_int(4)
+    );
 }

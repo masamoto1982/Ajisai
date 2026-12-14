@@ -135,14 +135,15 @@ pub(crate) const MISTAKEN_DOMAIN: &[(&str, &str, &str, &str)] = &[
 /// `(word, condition, pointer)`. The pointer is the whole repair, and its
 /// backticked line is run by `diagnostic_hint_tests`.
 ///
-/// SELECT chooses lane by lane, so two whole Vectors of different lengths are
-/// `shapeMismatch` — the one error the lexicon-emergence experiment's subjects
-/// kept making after SKILL.md said so (Phase 3, 2026-10-15).
+/// SELECT lifts over its truth operand alone: a Vector of truths chooses lane
+/// by lane and needs candidates of its shape, while one truth chooses a whole
+/// value. Choosing whole Vectors of different lengths by a Vector of truths is
+/// `shapeMismatch`.
 pub(crate) const MISTAKEN_SHAPE: &[(&str, &str, &str)] = &[
     (
         "SELECT",
         "shapeMismatch",
-        "SELECT chooses lane by lane; to choose one whole value by one truth, collect both and read one: `[ 1 2 3 ] [ 9 ] 2 COLLECT 0 1 FALSE SELECT GET` (the phrasebook's CHOOSE names this)",
+        "a Vector of truths chooses lane by lane, so the candidates need its shape; one truth chooses a whole value, whatever its shape: `[ 1 2 3 ] [ 9 ] FALSE SELECT`",
     ),
     // RECORD takes every key, then every value: keys and values written in
     // turn in one Vector read a value below it as the keys (a Layout Eq game

@@ -14,7 +14,9 @@
 //! in this table by *doing* something the word rule does not. `{` and `}`
 //! briefly did — they were allocated as the Record literal's delimiters — and
 //! were freed again when that literal was retired: `[` and `]` are the
-//! grammar's one delimiter pair.
+//! grammar's one delimiter pair. The builder `{ … }` (`interpreter::builder`)
+//! takes no character back: `{`, `}` and `key:` are names to the lexer, and
+//! what they do is decided where a name runs.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SurfaceFormKind {

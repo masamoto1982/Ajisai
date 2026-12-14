@@ -25,6 +25,9 @@ impl Interpreter {
         // A binding may not take a User Word's name and `DEF` may not take a
         // bound one, so at most one of the two answers and the order of the
         // two lookups is free: the Word is asked first, from its cache.
+        if let Some(built) = self.run_builder_form(name.as_str()) {
+            return built;
+        }
         let outcome = match self.user_word(name) {
             Some(def) => self.call_user_word(name, def),
             None => match self.lookup_binding(name) {
@@ -79,6 +82,18 @@ impl Interpreter {
     /// name in its body that resolved to nothing: that failure is the name's.
     #[cold]
     pub(crate) fn record_user_word_failure(&mut self, word: &str, err: &AjisaiError) {
+        let error_text = err.to_string();
+        // The first User Word to see a failure is the innermost one.
+        if self
+            .innermost_failed_user_word
+            .as_ref()
+            .is_none_or(|failed| failed.error_text != error_text)
+        {
+            self.innermost_failed_user_word = Some(FailedWord {
+                word: word.to_string(),
+                error_text: error_text.clone(),
+            });
+        }
         if matches!(
             ErrorCategory::from_error(err),
             Some(ErrorCategory::UnknownWord)
@@ -87,8 +102,14 @@ impl Interpreter {
         }
         self.failed_word = Some(FailedWord {
             word: word.to_string(),
-            error_text: err.to_string(),
+            error_text,
         });
+    }
+
+    /// The innermost User Word whose body `err` came out of, if any.
+    pub(crate) fn innermost_user_word_for(&self, err: &AjisaiError) -> Option<&str> {
+        let failed = self.innermost_failed_user_word.as_ref()?;
+        (failed.error_text == err.to_string()).then_some(failed.word.as_str())
     }
 
     /// Keep the attribution of `old` for `new`, the same failure written with

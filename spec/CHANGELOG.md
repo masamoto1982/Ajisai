@@ -15,6 +15,26 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.25
+
+- **breaking** Presentation Profile — Layout Eq absorbs the languages' differences: every shape shows a List, a Record, `NIL` and the truth values in Layout Eq's one notation (`[ 1 2 ]`, `{ key: value }`, `NIL`, `TRUE`) whatever the formulas' language (a Lua workbook's `{1, 2}` was shown as `{1, 2}`, is `[ 1 2 ]`; a Record's entries are no longer parted by commas), and every language is given the common functions CELL, COALESCE, PRESSED and CHOOSE under the same names and meanings (Ajisai Words counting from 0, Lua functions counting from 1), whose names no shape may take.
+
+## 1.0.0-beta.24
+
+- **breaking** LANG.VALUES.VECTOR — A name of a dot and keys reads them: `G .board` is `G 'board' GET`, and `G .board.size` reads `board` then `size`, with `GET`'s answers and refusals (`G .board` was `Unknown word: .BOARD`). Such a name can no longer be defined or bound.
+
+## 1.0.0-beta.23
+
+- **breaking** LANG.VALUES.VECTOR — The builder: `{ … }` runs the code inside it and gathers what it leaves into one List, and with keys (`board:`) makes a Record, each key taking the one value after it, so a value is built from bindings as it is written (`3 'x' BIND { x x 1 ADD }` was `Unknown word: {`, is `[ 3/1 4/1 ]`; `{ board: B score: S }` replaces `[ 'board' 'score' ] B S 2 COLLECT RECORD`). `{`, `}` and a name ending in one colon can no longer be defined or bound; a builder written wrongly is `malformedSource`.
+
+## 1.0.0-beta.22
+
+- **breaking** Presentation Profile — An Ajisai workbook keeps its shared code with it, as a Lua workbook does: the back of a sheet holds Ajisai that defines Words (`[ 2 MUL ] 'TWICE' DEF`), and formulas call the Core and those Words alone, no longer the session's User Words, so a workbook works out the same in any session (`21 TWICE` with `TWICE` defined only in the Ajisai editor was `42/1`, is `Unknown word: TWICE`). Shared code that leaves a value is refused; an error in it names its line (`Shared code line 3: …`), and a formula failing inside one of its Words names the line that Word is defined on (`Shared code line 3 (FIELD): …`).
+
+## 1.0.0-beta.21
+
+- **breaking** LANG.COLLECTIONS.LIFT — `SELECT` lifts over its truth operand alone: one truth chooses a candidate whole, whatever its shape, so a game's whole state is chosen as it is (`[ 1 2 3 ] [ 9 ] FALSE SELECT` was `shapeMismatch`, is `[ 9/1 ]`), and `[ … ] [ … ] T SELECT EXEC` runs only the chosen block; a Vector of truths still chooses lane by lane. Over candidates of one shape only an UNKNOWN truth answers differently (`[ 1 2 ] 0 NIL SELECT` was `[ NIL NIL ]`, is `NIL`). The phrasebook's `CHOOSE` is removed, since `SELECT` now does what it named, and `SELECT`'s `shapeMismatch` says a Vector of truths needs candidates of its shape. (2026-12-14)
+
 ## 1.0.0-beta.20
 
 - **compatible** LANG.CONTRACT.CHECK — Diagnostics from a Layout Eq game trial: `RECORD` refused as `duplicateKey` or `shapeMismatch` now says it takes a Vector of every key, then a Vector of every value (`[ 'held' 'pressed' ] [ [ ] [ 'ArrowLeft' ] ] RECORD`); `SELECT`'s `shapeMismatch` names the phrasebook's new `CHOOSE` (`a b t CHOOSE`: a whole value chosen by one truth, NIL for an UNKNOWN truth), which is a User Word, not a Core Word. No program's answer changes. (2026-12-13)

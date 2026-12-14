@@ -232,7 +232,7 @@ impl Interpreter {
     pub(crate) fn check_bindable_name(&self, name: &str) -> Result<()> {
         // The name check mirrors `op_def_inner`'s, which declares it
         // `invalidName`; a Core or User Word's name is `nameConflict` below.
-        if !crate::tokenizer::is_symbol_token_lexeme(name) {
+        if !crate::interpreter::builder::is_name(name) {
             return Err(AjisaiError::declared(
                 "invalidName",
                 format!(

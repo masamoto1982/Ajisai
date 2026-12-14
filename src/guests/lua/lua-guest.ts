@@ -9,10 +9,10 @@
 import type { LuaEngine } from 'wasmoon';
 import type { GuestLanguage, GuestValue, Notation } from '../../layout-eq/guest-language';
 import { KEYWORDS, luaReferences, luaTokens } from './lua-lexer';
-import { RUNTIME, SAFE_GLOBALS, SAFE_LIBRARIES } from './lua-runtime';
+import { COMMON_FUNCTIONS, RUNTIME, SAFE_GLOBALS, SAFE_LIBRARIES } from './lua-runtime';
 
-/** Every name a formula may not give a shape, upper-cased: Lua's keywords and what a formula's environment holds. */
-const RESERVED = new Set([...KEYWORDS, ...SAFE_GLOBALS, ...SAFE_LIBRARIES, '_ENV', '_G'].map((name) => name.toUpperCase()));
+/** Every name a formula may not give a shape, upper-cased: Lua's keywords and what a formula's environment holds, Layout Eq's common functions among it. */
+const RESERVED = new Set([...KEYWORDS, ...SAFE_GLOBALS, ...SAFE_LIBRARIES, ...COMMON_FUNCTIONS, '_ENV', '_G'].map((name) => name.toUpperCase()));
 
 const INT64_MIN = -(2n ** 63n);
 const INT64_MAX = 2n ** 63n - 1n;
