@@ -1997,6 +1997,20 @@ W</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
+<section class="ajisai-case" id="core-each-runs-per-element-on-the-whole-stack" data-category="higherOrder">
+  <h3>EACH runs its block once per element on the whole stack</h3>
+  <pre class="ajisai-source">0 0 [ 1 2 3 ] [ 'E' BIND E ADD SWAP 1 ADD SWAP ] EACH</pre>
+  <pre class="ajisai-expect-result">3/1 6/1</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-each-empty-runs-nothing" data-category="higherOrder">
+  <h3>EACH over an empty collection runs nothing</h3>
+  <pre class="ajisai-source">7 [ ] [ ADD ] EACH</pre>
+  <pre class="ajisai-expect-result">7/1</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
 <section class="ajisai-case" id="core-stack-dup" data-category="control">
   <h3>DUP pushes the top value again</h3>
   <pre class="ajisai-source">3 DUP MUL</pre>

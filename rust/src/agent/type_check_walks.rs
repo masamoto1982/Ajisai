@@ -1,7 +1,7 @@
 //! The type rules of the higher-order Words in a typed body
 //! (LANG.CONTRACT.TYPES): `MAP`, `FILTER`, `FOLD` and `SCAN` over a Vector,
-//! and over a Record as the Vector of its values, and `IF` through both of
-//! its branches.
+//! and over a Record as the Vector of its values, `EACH` until the stack it
+//! walks settles, and `IF` through both of its branches.
 
 use super::{data, fits, join, widen, Outcome, Ty, Walk};
 use crate::types::Token;
@@ -122,7 +122,62 @@ impl Walk<'_> {
                 }
                 *stack = joined;
             }
-            _ => unreachable!("walk_rule is called for the four walking Words and IF"),
+            "EACH" => {
+                let block = Self::pop_block(stack, w)?;
+                let vector = Self::pop_data(stack, w)?;
+                let element = match &vector {
+                    Ty::Rec(fields) => fields
+                        .iter()
+                        .try_fold(Ty::Empty, |all, (_, ty)| join(&all, ty))
+                        .ok_or_else(|| format!("{w} of a Record whose values do not join"))?,
+                    _ => Self::element_of(&vector, w)?,
+                };
+                // Every run starts from what the one before left, so the
+                // stack must settle on one depth and one type per position,
+                // as FOLD's accumulator settles.
+                let mut state = stack.clone();
+                for round in 0..4 {
+                    let mut start = state.clone();
+                    start.push(element.clone());
+                    let saved = self.locals.clone();
+                    let next = self.run(&block, start);
+                    self.locals = saved;
+                    let next = next?;
+                    if next.len() != state.len() {
+                        return Err(format!(
+                            "EACH's block is given {} value(s) and leaves {}; it must leave {}, the stack as deep as it found it",
+                            state.len() + 1,
+                            next.len(),
+                            state.len()
+                        ));
+                    }
+                    let mut settled = true;
+                    for (now, after) in state.iter_mut().zip(next) {
+                        if *now == after {
+                            continue;
+                        }
+                        let (a, b) = (data(now)?, data(&after)?);
+                        if fits(&b, &a) {
+                            continue;
+                        }
+                        if round == 3 {
+                            return Err(format!(
+                                "{w}'s stack does not settle on one type per position"
+                            ));
+                        }
+                        let joined = join(&a, &b).ok_or_else(|| {
+                            format!("{w}'s block turns {} into {}", a.show(), b.show())
+                        })?;
+                        *now = if round == 1 { widen(&joined) } else { joined };
+                        settled = false;
+                    }
+                    if settled {
+                        break;
+                    }
+                }
+                *stack = state;
+            }
+            _ => unreachable!("walk_rule is called for the five walking Words and IF"),
         }
         Ok(())
     }

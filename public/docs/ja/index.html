@@ -1177,8 +1177,8 @@ FILTER</code></td>
 <p>すべてのワードの一覧は<a href="#word-index">組み込みワード</a>にあります。</p>
 <h3 id="dictionaries">辞書とワードの同一性</h3>
                     <h3>2つの階層: <code>Core</code>と<code>User</code></h3>
-                    <p>辞書には<strong>2つの階層</strong>があり、それがすべてです。<strong>Core</strong>は78個の正準なワードを保持し、封印されています。Coreの名前を再定義したり削除したりすることはできません。<strong>User</strong>は、<code>DEF</code>で定義したすべてを保持します。</p>
-                    <p>この78個のワードは、<strong>53語のSemantic Kernel</strong>と<strong>25語のStandardワード</strong>に分かれます。Kernelのワードは、ある種類の値を組み立てたり観察したりするものか、何かを行う唯一の明示的な方法であるものです。後者にはコードブロックの実行、NILからの回復、辞書の変更、出力が含まれます。Standardのワードは、<code>SUB</code>、<code>MIN</code>、<code>SORT</code>、<code>TRIM</code>のように、頻出する発想に1つの固定された名前と契約を与えます。この区分は、あるワードが設計の中のどこに位置するかを教えてくれるだけであり、それを使う方法には何も変えません。78個すべては同じ1つのフラットな辞書の中にある普通のCoreワードであり、平易な名前で参照でき、契約・例・エラー条件も同じです。各ワードの階層は<a href="#word-index">組み込みワード</a>の一覧と各頁の契約にあり、そのワードを調べたときにも表示されます。</p>
+                    <p>辞書には<strong>2つの階層</strong>があり、それがすべてです。<strong>Core</strong>は79個の正準なワードを保持し、封印されています。Coreの名前を再定義したり削除したりすることはできません。<strong>User</strong>は、<code>DEF</code>で定義したすべてを保持します。</p>
+                    <p>この79個のワードは、<strong>54語のSemantic Kernel</strong>と<strong>25語のStandardワード</strong>に分かれます。Kernelのワードは、ある種類の値を組み立てたり観察したりするものか、何かを行う唯一の明示的な方法であるものです。後者にはコードブロックの実行、NILからの回復、辞書の変更、出力が含まれます。Standardのワードは、<code>SUB</code>、<code>MIN</code>、<code>SORT</code>、<code>TRIM</code>のように、頻出する発想に1つの固定された名前と契約を与えます。この区分は、あるワードが設計の中のどこに位置するかを教えてくれるだけであり、それを使う方法には何も変えません。79個すべては同じ1つのフラットな辞書の中にある普通のCoreワードであり、平易な名前で参照でき、契約・例・エラー条件も同じです。各ワードの階層は<a href="#word-index">組み込みワード</a>の一覧と各頁の契約にあり、そのワードを調べたときにも表示されます。</p>
                     <h3 id="define"><code>DEF</code>で新しいワードを作る</h3>
                     <p>新しいワードは、コードブロックと名前から定義されます：<code>[ body ] 'NAME' DEF</code>。本体は、そのワードが呼ばれるたびに実行されます。</p>
                     <div class="sample">
@@ -1361,7 +1361,7 @@ FILTER</code></td>
                 
                 <h3 id="word-index">組み込みワード</h3>
 <!-- BEGIN generated word index (scripts/generate-word-reference.mjs; do not edit) -->
-<p>正準な語彙の全78語を族ごとにまとめたものです(<code>spec/words.json</code>から生成)。53語がSemantic Kernel、25語がStandardワードで、どれも平易な名前で参照できる普通のCoreワードです。階層は設計の中での位置を示すだけです(<a href="#dictionaries">辞書とワードの同一性</a>)。ワードを選ぶとその契約(構文・スタック効果・NIL方針・ERROR条件など)へ、頁名を選ぶとサンプル付きの解説へ移ります。</p>
+<p>正準な語彙の全79語を族ごとにまとめたものです(<code>spec/words.json</code>から生成)。54語がSemantic Kernel、25語がStandardワードで、どれも平易な名前で参照できる普通のCoreワードです。階層は設計の中での位置を示すだけです(<a href="#dictionaries">辞書とワードの同一性</a>)。ワードを選ぶとその契約(構文・スタック効果・NIL方針・ERROR条件など)へ、頁名を選ぶとサンプル付きの解説へ移ります。</p>
 <div class="ref-table-wrap word-jump">
 <table class="ref-table">
 <thead><tr><th>族</th><th>ワード</th><th>解説の頁</th></tr></thead>
@@ -1370,7 +1370,7 @@ FILTER</code></td>
 <tr><td class="notes">厳密な算術(知識順序)</td><td><a href="#word-RECONCILE"><code>RECONCILE</code></a> <a href="#word-ADD"><code>ADD</code></a> <a href="#word-SUB"><code>SUB</code></a> <a href="#word-MUL"><code>MUL</code></a> <a href="#word-DIV"><code>DIV</code></a> <a href="#word-FLOOR"><code>FLOOR</code></a> <a href="#word-ROUND"><code>ROUND</code></a> <a href="#word-SQRT"><code>SQRT</code></a> <a href="#word-POW"><code>POW</code></a> <a href="#word-GCD"><code>GCD</code></a> <a href="#word-RATIO"><code>RATIO</code></a></td><td class="notes"><a href="#operators">2.4.2.1 論理・比較・算術</a></td></tr>
 <tr><td class="notes">ベクトル</td><td><a href="#word-GET"><code>GET</code></a> <a href="#word-LENGTH"><code>LENGTH</code></a> <a href="#word-SLICE"><code>SLICE</code></a> <a href="#word-CONCAT"><code>CONCAT</code></a> <a href="#word-COLLECT"><code>COLLECT</code></a> <a href="#word-RANGE"><code>RANGE</code></a> <a href="#word-FILL"><code>FILL</code></a> <a href="#word-SHAPE"><code>SHAPE</code></a> <a href="#word-RESHAPE"><code>RESHAPE</code></a> <a href="#word-FLATTEN"><code>FLATTEN</code></a> <a href="#word-DEPTH"><code>DEPTH</code></a> <a href="#word-SORT"><code>SORT</code></a> <a href="#word-ORDER"><code>ORDER</code></a> <a href="#word-UNIQUE"><code>UNIQUE</code></a> <a href="#word-ZIP"><code>ZIP</code></a> <a href="#word-PUT"><code>PUT</code></a> <a href="#word-BSEARCH"><code>BSEARCH</code></a></td><td class="notes"><a href="#vector-ops">2.4.2.2 ベクトル操作</a></td></tr>
 <tr><td class="notes">Record</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-ENTRIES"><code>ENTRIES</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 キーによる対応</a></td></tr>
-<tr><td class="notes">反復</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
+<tr><td class="notes">反復</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a> <a href="#word-EACH"><code>EACH</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
 <tr><td class="notes">文字列</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a> <a href="#word-FORMAT"><code>FORMAT</code></a> <a href="#word-JSON-DECODE"><code>JSON-DECODE</code></a> <a href="#word-JSON-ENCODE"><code>JSON-ENCODE</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 文字列操作</a></td></tr>
 <tr><td class="notes">制御</td><td><a href="#word-DUP"><code>DUP</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-SWAP"><code>SWAP</code></a> <a href="#word-OVER"><code>OVER</code></a> <a href="#word-ROT"><code>ROT</code></a> <a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-IF"><code>IF</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
 <tr><td class="notes">辞書と名前</td><td><a href="#word-CONTRACT"><code>CONTRACT</code></a> <a href="#word-BIND"><code>BIND</code></a> <a href="#word-DEF"><code>DEF</code></a> <a href="#word-DEL"><code>DEL</code></a> <a href="#word-DIGEST"><code>DIGEST</code></a></td><td class="notes"><a href="#words">2.4.2 ワード</a></td></tr>
@@ -3687,7 +3687,7 @@ SELECT</code></td>
 
                     <h3 id="higher-order">反復(<code>MAP</code>・<code>FILTER</code>・<code>FOLD</code>・<code>SCAN</code>)</h3>
                     <p>コードブロック<code>[ ]</code>は第一級の値です。高階ワードは、ブロックや、定義済みワードの引用された名前を、ベクトルの各要素に適用します。</p>
-                    <p class="ref-note">この4つが反復のすべてです。ワードが自分自身を呼び出して繰り返す書き方はありません。<code>DEF</code>が<a href="#acyclic">循環する定義を拒否する</a>からです。したがって反復の回数は、必ず手元にある有限なベクトルの長さとして書かれており、ブロックを読む前から見えています。</p>
+                    <p class="ref-note">この4つと<a href="#each"><code>EACH</code></a>が反復のすべてです。ワードが自分自身を呼び出して繰り返す書き方はありません。<code>DEF</code>が<a href="#acyclic">循環する定義を拒否する</a>からです。したがって反復の回数は、必ず手元にある有限なベクトルの長さとして書かれており、ブロックを読む前から見えています。</p>
                     <p class="ref-note">ブロックが残したちょうど1つの値が、そのまま写像後の要素になります。要素数1のベクトルは、他のどんな値とも同じく要素数1のベクトルです。したがって<code>[ 1 2 ] [ 1 COLLECT ] MAP</code>は<code>[ [ 1/1 ] [ 2/1 ] ]</code>であり、<code>[ [ 1 ] [ 2 3 ] ] [ [ NIL NIL -1 ] SLICE ] MAP</code>は<code>[ [ 1/1 ] [ 3/1 2/1 ] ]</code>です。結果がたまたま短いからといって、何かがそれを展開して取り出すことはありません。点が1つしかないクラスタや、出力が1つしかない行も、最後までその形を保ちます。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
@@ -3848,6 +3848,32 @@ SELECT</code></td>
                     </div>
                     <p class="ref-note"><code>EXEC</code>はスタックから取ったコードブロックを実行する。</p>
 
+                    <h3 id="each">スタック全体の上で巡る(<code>EACH</code>)</h3>
+                    <p><code>EACH</code>は各要素を順に積み、<code>EXEC</code>と同じくその場でブロックを走らせます。<code>collection [ body ] EACH</code>と書きます。ブロックが自分のフレームで1つのアキュムレータと要素だけを見る<code>FOLD</code>と違い、ブロックは<strong>スタック全体</strong>を読み書きするので、いくつもの値を1つのベクトルに詰めずにそろって進められます。すでにある集まりの上のForthの<code>DO … LOOP</code>です。回数は集まりの長さなので、巡回は必ず終わります。</p>
+                    <div class="sample">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>サンプルコード</th><th>期待値</th><th>注記</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><code>0 [ 1 2 3 ] [ ADD ] EACH</code></td>
+                                    <td><code>6/1</code></td>
+                                    <td class="notes">アキュムレータは集まりの下に置く。<code>[ 1 2 3 ] 0 [ ADD ] FOLD</code>と同じ。</td>
+                                </tr>
+                                <tr>
+                                    <td><code>0 0 [ 1 2 3 ] [ 'E' BIND E ADD SWAP 1 ADD SWAP ] EACH</code></td>
+                                    <td><code>3/1 6/1</code></td>
+                                    <td class="notes">個数と合計がそろって進む。</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <div class="sample-actions">
+                            <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
+                        </div>
+                    </div>
                     <h3 id="two-arguments">2つの引数を取るワードを書く</h3>
                     <p><strong>複数の値はスタック上ではなくベクトルの中を運ばれます</strong>。2つの引数を必要とするワードは、要素数2のベクトルを1つ取ります。呼び出す側は、<code>[ 3 4 ]</code>のように直接書くか、計算済みの値から<code>COLLECT</code>で組み立てます。</p>
                     <div class="sample">
@@ -3962,6 +3988,23 @@ SELECT</code></td>
 <dt>作用</dt><dd>なし</dd>
 <dt>ERROR条件</dt><dd><code>nonVector</code>, <code>notExecutable</code>, <code>nestedDataBlock</code>, <code>blockContractViolation</code></dd>
 <dt>条項</dt><dd><code>LANG.COLLECTIONS.HIGHER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-EACH">
+<h4><code>EACH</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>各要素について1回ずつ、順にスタック全体の上でブロックを走らせる。各要素を積んでから、<code>EXEC</code>と同じくその場でブロックを走らせるので、<code>0 [ 1 2 3 ] [ ADD ] EACH</code>は<code>6</code>、<code>[ 1 2 ] [ 10 MUL ] EACH</code>は<code>10 20</code>。すでにある集まりの上のForthの<code>DO … LOOP</code>で、回数は集まりの長さなので巡回は必ず終わる(LANG.COLLECTIONS.HIGHER)。ブロックが自分のフレームで1つのアキュムレータと要素だけを見る<code>FOLD</code>と違い、ブロックは下にあるすべてを読み書きする(LANG.SOURCE.FRAME)ので、ゲームのいくつもの値を1つに詰めずにそろって進められる。Recordは値をキーの順に巡り、空の集まりは何も走らせず、NILの集まりはそのまま通る。要素を取ったうえで見つけたときと同じ深さを残す本体なら、スタック効果は決まる。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>0 [ 1 2 3 ] [ ADD ] EACH</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ collection ] [ code ] -&gt; [ result... ]</span></dd>
+<dt>スタック</dt><dd>入力 2 → 出力 variable</dd>
+<dt>オペランド</dt><dd><code>data</code>, <code>control</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>passthrough</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>partial</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>conditional</code> / <code>stateRelative</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>ERROR条件</dt><dd><code>nonVector</code>, <code>notExecutable</code>, <code>nestedDataBlock</code></dd>
+<dt>条項</dt><dd><code>LANG.COLLECTIONS.HIGHER</code>, <code>LANG.SOURCE.FRAME</code></dd>
 </dl>
 </div>
 <h3 id="family-control">契約: 制御</h3>
@@ -4379,7 +4422,7 @@ SELECT</code></td>
                     <h2><span class="secnum">付録 A</span> よくあるパターン</h2>
 
 
-                    <p>Ajisaiの語彙は78個のワードで、意図的に小さく保たれています。ユーザー定義が<em>同じコストで</em>表現できるワードは、Coreには属しません。そのため、最小値の位置を求めるargminや緩和ループのような処理は、短いフレーズの組み合わせとして書きます。よく使うものを以下にまとめます。それぞれ検証済みであり、2回以上使うなら自分の<code>DEF</code>の本体として上出来です。名前を付けたほうが読みやすい句（剰余、論理和、平均、区切り文字を挟んだ連結など）は、検証済みの契約と例を添えたユーザー語の定義として<a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">句集</a>にまとめてあります。</p>
+                    <p>Ajisaiの語彙は79個のワードで、意図的に小さく保たれています。ユーザー定義が<em>同じコストで</em>表現できるワードは、Coreには属しません。そのため、最小値の位置を求めるargminや緩和ループのような処理は、短いフレーズの組み合わせとして書きます。よく使うものを以下にまとめます。それぞれ検証済みであり、2回以上使うなら自分の<code>DEF</code>の本体として上出来です。名前を付けたほうが読みやすい句（剰余、論理和、平均、区切り文字を挟んだ連結など）は、検証済みの契約と例を添えたユーザー語の定義として<a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">句集</a>にまとめてあります。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">

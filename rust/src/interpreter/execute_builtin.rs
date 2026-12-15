@@ -7,7 +7,7 @@ use crate::types::{Name, Token, Value, WordDefinition};
 use super::interpreter_core::WORD_CACHE;
 
 use super::{
-    arithmetic, bindings, cast, comparison, control, declared_nil_contract, execute_def,
+    arithmetic, bindings, cast, comparison, control, declared_nil_contract, each_word, execute_def,
     format_ops, higher_order, higher_order_fold, io, json_decode, json_encode, logic, math_ops,
     nil_diagnostics, ordering_ops, record_ops, reflection_ops, search_ops, shape_words, sort,
     stack_words, tensor_cmds, vector_ops, Interpreter,
@@ -329,6 +329,7 @@ impl Interpreter {
             WordId::Filter => self.in_walk_frame("FILTER", 2, higher_order::op_filter),
             WordId::Fold => self.in_walk_frame("FOLD", 3, higher_order_fold::op_fold),
             WordId::Scan => self.in_walk_frame("SCAN", 3, higher_order_fold::op_scan),
+            WordId::Each => self.in_walk_frame("EACH", 2, each_word::op_each),
             WordId::Get => vector_ops::op_get(self),
             WordId::Length => vector_ops::op_length(self),
             WordId::Concat => vector_ops::op_concat(self),

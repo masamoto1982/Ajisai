@@ -167,6 +167,11 @@ const canonicalExamples = [
     code: "4 0 LT [ 'negative' PRINT ] [ 'non-negative' PRINT ] IF",
   },
   {
+    id: 'each-basic',
+    title: 'EACH: run the block per element on the whole stack',
+    code: '0 [ 1 2 3 ] [ ADD ] EACH',
+  },
+  {
     id: 'select-lanes',
     title: 'SELECT chooses lane by lane, so a whole vector branches at once',
     code: '[ -3 5 -1 ] 0 LT 0 [ -3 5 -1 ] SELECT',
@@ -271,12 +276,12 @@ const forbiddenPatterns = [
   {
     pattern: 'Inline IF … ELSE … THEN, WHILE',
     code: "TRUE IF 'y' ELSE 'n' THEN",
-    why: 'IF takes both branches as blocks written before it — `cond [ then ] [ else ] IF` — so there is no ELSE or THEN, and no loops: iterate with MAP / FILTER / FOLD / SCAN.',
+    why: 'IF takes both branches as blocks written before it — `cond [ then ] [ else ] IF` — so there is no ELSE or THEN, and no loops: iterate with MAP / FILTER / FOLD / SCAN / EACH.',
   },
   {
     pattern: 'A word calling itself',
     code: "[ REC ] 'REC' DEF",
-    why: 'The User dictionary is acyclic: `DEF` refuses a body that names the word being defined, directly or through other user words, so this fails at definition time rather than the call. Repetition is expressed only through MAP / FILTER / FOLD / SCAN over an already-finite vector.',
+    why: 'The User dictionary is acyclic: `DEF` refuses a body that names the word being defined, directly or through other user words, so this fails at definition time rather than the call. Repetition is expressed only through MAP / FILTER / FOLD / SCAN / EACH over an already-finite vector.',
   },
   {
     pattern: 'Parentheses ( )',
@@ -511,10 +516,11 @@ ${renderContractDeclarations()}
 - Branch: the truth that chooses, then the two candidates, then \`SELECT\`: \`${canonicalExampleCode('select-basic')}\` (§6). Both candidates are values the program already built, so neither is skipped and nothing is evaluated by SELECT itself. One truth chooses a candidate whole, whatever its shape: \`${canonicalExampleCode('select-whole')}\` is \`[ 9 ]\`. A Vector of truths chooses lane by lane, so a whole Vector branches at once: \`${canonicalExampleCode('select-lanes')}\`. An absent truth chooses neither and answers that same absence.
 - Run only the chosen code with \`IF\`: \`${canonicalExampleCode('if-basic')}\` — the truth, then both branches as blocks. The block not chosen never runs, so an effect or a heavy computation belongs in a branch; UNKNOWN runs the second block. The branch reads and writes the stack below the operands, as \`EXEC\` does.
 - Iterate data, not counters: \`MAP\` / \`FILTER\` / \`FOLD\` with block operands (examples in §6). \`FOLD\` requires an explicit initial value: \`${canonicalExampleCode('fold')}\`. The block leaves **exactly one** value — the mapped element, the truth, the next accumulator; leaving none or a surplus is a \`blockContractViolation\` (§7).
+- Walk on the whole stack with \`EACH\`: \`${canonicalExampleCode('each-basic')}\` pushes each element and runs the block where it stands, as \`EXEC\` does, so several values step together (Forth's \`DO … LOOP\` over a collection). Unlike MAP / FILTER / FOLD / SCAN its block may leave any number of values; leaving the stack as deep as it found it, the element taken, is what gives a fixed stack effect.
 - Budget: a block iteration costs one step per element for every Word the block runs (literals are free), so under the MCP profile's 100,000-step budget a one-Word block (\`[ ADD ] FOLD\`) walks 100,000 elements, a two-Word block (\`[ 3 MUL 1 ADD ] MAP\`) 50,000, a three-Word block 33,000 — tens of thousands of elements divided by the Words in the block, not more. Beyond that, write the operation on whole vectors — \`V 3 MUL 1 ADD\` over 100,000 lanes is two steps — and leave no large intermediate on the stack.
 - Irrationals cost more than their class says: an axis marked \`valueDependent: "algebraicTerms"\` in \`word_contract\` (MUL, ADD, EQ, SORT and others) also grows with the number of terms in an algebraic value, and a product of distinct square roots doubles its terms with each factor. Run a small case first and read \`resourceUsage.algebraicTerms\`, the largest term count a result reached.
-- No recursion: \`DEF\` refuses a word whose body names itself, directly or through other user words (a diagnosed error at definition time, not at the call). Repetition is expressed only through MAP / FILTER / FOLD / SCAN over an already-finite vector.
-- No block runs itself: a block EXEC / MAP / FILTER / FOLD / SCAN runs is *written* (a \`[ ]\` literal of the code running it, or one nested inside) or *built from data* (taken apart and rebuilt, or bound in another frame). Only one block built from data may run at a time; a second is \`nestedDataBlock\`. So code that runs a block it is given cannot be given one that does the same — write such code as Words with \`DEF\`, which nest freely.
+- No recursion: \`DEF\` refuses a word whose body names itself, directly or through other user words (a diagnosed error at definition time, not at the call). Repetition is expressed only through MAP / FILTER / FOLD / SCAN / EACH over an already-finite vector.
+- No block runs itself: a block EXEC / IF / EACH / MAP / FILTER / FOLD / SCAN runs is *written* (a \`[ ]\` literal of the code running it, or one nested inside) or *built from data* (taken apart and rebuilt, or bound in another frame). Only one block built from data may run at a time; a second is \`nestedDataBlock\`. So code that runs a block it is given cannot be given one that does the same — write such code as Words with \`DEF\`, which nest freely.
 - JSON boundary: \`JSON-ENCODE\` writes a rational with no finite decimal, and \`1/0\` and \`0/0\`, as its lexeme in a string (\`"1/3"\`), so \`JSON-DECODE\` gives back a String and \`NUM\` recovers the number. For a receiver that needs a JSON or SQL number, choose the digits first: \`1 3 DIV 2 FORMAT NUM JSON-ENCODE\` is \`'0.33'\`.
 - Naming a Word: \`DEF\`, \`BIND\`, \`DEL\` and \`CONTRACT\` take its name as a String (\`'INC' CONTRACT\`); \`CONTRACT\` also takes a Symbol, written \`[ INC ] 0 GET\`. A bare \`INC\` *calls* the Word, so \`INC CONTRACT\` runs INC first. \`DIGEST\` is the one exception: a String is text there, so \`'INC' DIGEST\` digests the text and \`[ INC ] 0 GET DIGEST\` is the Word's content identity.
 

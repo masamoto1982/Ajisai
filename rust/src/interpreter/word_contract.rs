@@ -81,7 +81,10 @@ type Memo = HashMap<Arc<str>, Arc<WordContract>>;
 
 /// The Words that run the `[ ... ]` written immediately before them as code.
 fn runs_code(name: &str) -> bool {
-    matches!(name, "MAP" | "FILTER" | "FOLD" | "SCAN" | "EXEC" | "IF")
+    matches!(
+        name,
+        "MAP" | "FILTER" | "FOLD" | "SCAN" | "EACH" | "EXEC" | "IF"
+    )
 }
 
 /// Whether the first branch of the `IF` at `at` is a block written there,
@@ -295,6 +298,31 @@ impl Interpreter {
         })
     }
 
+    /// The flow of `EACH` written right after its block: fixed when each run
+    /// leaves the stack as deep as it found it, the element taken, so the
+    /// count of runs, which the data decides, cannot change the depth.
+    fn each_flow(
+        &self,
+        body: &[Token],
+        at: usize,
+        bound: &BoundNames,
+        memo: &mut Memo,
+    ) -> Option<ContractFlow> {
+        let close = at.checked_sub(1)?;
+        let open = group_open(body, close)?;
+        let ContractFlow::Fixed { consumes, produces } = self
+            .infer_body_bound(&body[open + 1..close], memo, bound.clone())
+            .flow
+        else {
+            return None;
+        };
+        // The element is the one value pushed before each run.
+        (consumes >= 1 && produces == consumes - 1).then(|| ContractFlow::Fixed {
+            consumes: produces + 2,
+            produces,
+        })
+    }
+
     fn infer_body_bound(
         &self,
         body: &[Token],
@@ -356,6 +384,7 @@ impl Interpreter {
             if top_level {
                 let written = match name.as_ref() {
                     "IF" => self.if_flow(body, idx, &bound, memo),
+                    "EACH" => self.each_flow(body, idx, &bound, memo),
                     _ => collect_flow(&name, prev),
                 };
                 flow.feed_word(&written.unwrap_or_else(|| callee.flow.clone()));

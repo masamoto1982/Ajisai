@@ -432,7 +432,7 @@ mod tests {
             .collect();
         assert_eq!(
             conditional,
-            vec!["MAP", "FILTER", "FOLD", "SCAN", "EXEC", "IF"],
+            vec!["MAP", "FILTER", "FOLD", "SCAN", "EACH", "EXEC", "IF"],
             "the conditional Words are the higher-order ones plus EXEC and IF"
         );
         for word in get_builtin_word_registry()

@@ -102,7 +102,7 @@
   "stratification": {
     "id": "oneDataBlockAtATime",
     "clause": "LANG.SOURCE.CODE",
-    "statement": "A block run by EXEC, IF, MAP, FILTER, FOLD or SCAN is written when it equals a Vector literal of the code running it, or a Vector nested inside one, or names no Word; otherwise it is built from data. A block built from data is refused while another block built from data is running.",
+    "statement": "A block run by EXEC, IF, EACH, MAP, FILTER, FOLD or SCAN is written when it equals a Vector literal of the code running it, or a Vector nested inside one, or names no Word; otherwise it is built from data. A block built from data is refused while another block built from data is running.",
     "errorCategory": "nestedDataBlock",
     "why": "The dictionary's acyclicity bounds every call made by name, but a block can be taken apart and rebuilt from data — `1 COLLECT [ 0 0 ] GET` makes two copies of one — and a copy names nothing that a reference graph could see. A written block is part of the code that runs it, so it is smaller; a block built from data can be as large as anything, including the block running it. Allowing one such run per chain of descents and no more is what puts it under a measure.",
     "history": "Until 1.0.0-beta.3 nothing enforced this. `[ 1 COLLECT [ 0 0 ] GET EXEC EXEC ] 1 COLLECT [ 0 0 ] GET EXEC EXEC` ran a copy of itself until the callDepth ceiling stopped it at 257 frames, and a block that chose its own base case with SELECT ran a countdown that ended on its own: the claim below was false, and a ceiling decided termination.",
@@ -234,6 +234,14 @@
       "decreases": "remainingElements",
       "why": "As FOLD — the same walk over the same materialized collection. Keeping every accumulator rather than only the last one adds a value to the answer, not a descent.",
       "witness": "[ 1 2 3 ] 0 [ ADD ] SCAN"
+    },
+    {
+      "id": "EACH",
+      "kind": "word",
+      "descendsInto": "the code block, once per element, on the whole stack",
+      "decreases": "remainingElements",
+      "why": "As MAP: the collection is finite and already materialized, so the block runs a fixed number of times, each run descending as EXEC's does. The block reads and writes the whole stack, which changes values, not the count of runs.",
+      "witness": "0 [ 1 2 3 ] [ ADD ] EACH"
     }
   ],
   "ceilings": {

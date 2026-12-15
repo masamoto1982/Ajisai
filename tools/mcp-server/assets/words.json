@@ -3014,6 +3014,59 @@
       "standardKind": "operational"
     },
     {
+      "name": "EACH",
+      "family": "higherOrder",
+      "stack": {
+        "inputs": 2,
+        "outputs": "variable",
+        "operands": [
+          "data",
+          "control"
+        ]
+      },
+      "nilPolicy": "passthrough",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [
+        "nonVector",
+        "notExecutable",
+        "nestedDataBlock"
+      ],
+      "purity": "conditional",
+      "determinism": "stateRelative",
+      "cost": {
+        "steps": {
+          "class": "unbounded",
+          "exact": false
+        },
+        "numeric": {
+          "class": "unbounded",
+          "exact": false
+        },
+        "collection": {
+          "class": "unbounded",
+          "exact": false
+        }
+      },
+      "clauses": [
+        "LANG.COLLECTIONS.HIGHER",
+        "LANG.SOURCE.FRAME"
+      ],
+      "documentation": {
+        "summary": "Run a block once for each element, in order, on the whole stack: each element is pushed and the block runs where it stands, as `EXEC` runs one, so `0 [ 1 2 3 ] [ ADD ] EACH` is `6` and `[ 1 2 ] [ 10 MUL ] EACH` is `10 20`. Forth's `DO … LOOP` over a collection that already exists, so the count of runs is the collection's length and the walk always ends (LANG.COLLECTIONS.HIGHER). Unlike `FOLD`, whose block sees one accumulator and the element in a frame of its own, the block reads and writes everything below (LANG.SOURCE.FRAME), so a game's several values step together without being packed into one. A Record walks its values in key order; an empty collection runs nothing; a NIL collection passes through. A body that leaves the stack as deep as it found it, the element taken, gives a fixed stack effect.",
+        "hover": "EACH — run a block for each element on the whole stack",
+        "syntax": "0 [ 1 2 3 ] [ ADD ] EACH",
+        "stackEffect": "[ collection ] [ code ] -> [ result... ]"
+      },
+      "executorKey": "Each",
+      "effects": [],
+      "partiality": "partial",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
       "name": "CHARS",
       "family": "text",
       "stack": {

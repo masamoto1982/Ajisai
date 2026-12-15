@@ -92365,6 +92365,1158 @@
       "outcome": "error:blockContractViolation"
     },
     {
+      "word": "EACH",
+      "inputs": [
+        "scalarOne",
+        "scalarOne"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarOne",
+        "scalarZero"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarOne",
+        "scalarNegative"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarOne",
+        "scalarNullity"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarOne",
+        "scalarLarge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarOne",
+        "booleanTrue"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarOne",
+        "textShort"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarOne",
+        "vectorPair"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarOne",
+        "vectorTriple"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarOne",
+        "vectorHuge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarOne",
+        "nilLiteral"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarOne",
+        "codeBlock"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarZero",
+        "scalarOne"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarZero",
+        "scalarZero"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarZero",
+        "scalarNegative"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarZero",
+        "scalarNullity"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarZero",
+        "scalarLarge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarZero",
+        "booleanTrue"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarZero",
+        "textShort"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarZero",
+        "vectorPair"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarZero",
+        "vectorTriple"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarZero",
+        "vectorHuge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarZero",
+        "nilLiteral"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarZero",
+        "codeBlock"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNegative",
+        "scalarOne"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNegative",
+        "scalarZero"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNegative",
+        "scalarNegative"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNegative",
+        "scalarNullity"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNegative",
+        "scalarLarge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNegative",
+        "booleanTrue"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNegative",
+        "textShort"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNegative",
+        "vectorPair"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNegative",
+        "vectorTriple"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNegative",
+        "vectorHuge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNegative",
+        "nilLiteral"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNegative",
+        "codeBlock"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNullity",
+        "scalarOne"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNullity",
+        "scalarZero"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNullity",
+        "scalarNegative"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNullity",
+        "scalarNullity"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNullity",
+        "scalarLarge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNullity",
+        "booleanTrue"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNullity",
+        "textShort"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNullity",
+        "vectorPair"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNullity",
+        "vectorTriple"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNullity",
+        "vectorHuge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNullity",
+        "nilLiteral"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarNullity",
+        "codeBlock"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarLarge",
+        "scalarOne"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarLarge",
+        "scalarZero"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarLarge",
+        "scalarNegative"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarLarge",
+        "scalarNullity"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarLarge",
+        "scalarLarge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarLarge",
+        "booleanTrue"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarLarge",
+        "textShort"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarLarge",
+        "vectorPair"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarLarge",
+        "vectorTriple"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarLarge",
+        "vectorHuge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarLarge",
+        "nilLiteral"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "scalarLarge",
+        "codeBlock"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "booleanTrue",
+        "scalarOne"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "booleanTrue",
+        "scalarZero"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "booleanTrue",
+        "scalarNegative"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "booleanTrue",
+        "scalarNullity"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "booleanTrue",
+        "scalarLarge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "booleanTrue",
+        "booleanTrue"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "booleanTrue",
+        "textShort"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "booleanTrue",
+        "vectorPair"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "booleanTrue",
+        "vectorTriple"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "booleanTrue",
+        "vectorHuge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "booleanTrue",
+        "nilLiteral"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "booleanTrue",
+        "codeBlock"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "textShort",
+        "scalarOne"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "textShort",
+        "scalarZero"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "textShort",
+        "scalarNegative"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "textShort",
+        "scalarNullity"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "textShort",
+        "scalarLarge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "textShort",
+        "booleanTrue"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "textShort",
+        "textShort"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "textShort",
+        "vectorPair"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "textShort",
+        "vectorTriple"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "textShort",
+        "vectorHuge"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "textShort",
+        "nilLiteral"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "textShort",
+        "codeBlock"
+      ],
+      "outcome": "error:nonVector"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorPair",
+        "scalarOne"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorPair",
+        "scalarZero"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorPair",
+        "scalarNegative"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorPair",
+        "scalarNullity"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorPair",
+        "scalarLarge"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorPair",
+        "booleanTrue"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorPair",
+        "textShort"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorPair",
+        "vectorPair"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorPair",
+        "vectorTriple"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorPair",
+        "vectorHuge"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorPair",
+        "nilLiteral"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorPair",
+        "codeBlock"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorTriple",
+        "scalarOne"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorTriple",
+        "scalarZero"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorTriple",
+        "scalarNegative"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorTriple",
+        "scalarNullity"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorTriple",
+        "scalarLarge"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorTriple",
+        "booleanTrue"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorTriple",
+        "textShort"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorTriple",
+        "vectorPair"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorTriple",
+        "vectorTriple"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorTriple",
+        "vectorHuge"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorTriple",
+        "nilLiteral"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorTriple",
+        "codeBlock"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorHuge",
+        "scalarOne"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorHuge",
+        "scalarZero"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorHuge",
+        "scalarNegative"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorHuge",
+        "scalarNullity"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorHuge",
+        "scalarLarge"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorHuge",
+        "booleanTrue"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorHuge",
+        "textShort"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorHuge",
+        "vectorPair"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorHuge",
+        "vectorTriple"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorHuge",
+        "vectorHuge"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorHuge",
+        "nilLiteral"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "vectorHuge",
+        "codeBlock"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "nilLiteral",
+        "scalarOne"
+      ],
+      "outcome": "nil:literal"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "nilLiteral",
+        "scalarZero"
+      ],
+      "outcome": "nil:literal"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "nilLiteral",
+        "scalarNegative"
+      ],
+      "outcome": "nil:literal"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "nilLiteral",
+        "scalarNullity"
+      ],
+      "outcome": "nil:literal"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "nilLiteral",
+        "scalarLarge"
+      ],
+      "outcome": "nil:literal"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "nilLiteral",
+        "booleanTrue"
+      ],
+      "outcome": "nil:literal"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "nilLiteral",
+        "textShort"
+      ],
+      "outcome": "nil:literal"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "nilLiteral",
+        "vectorPair"
+      ],
+      "outcome": "nil:literal"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "nilLiteral",
+        "vectorTriple"
+      ],
+      "outcome": "nil:literal"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "nilLiteral",
+        "vectorHuge"
+      ],
+      "outcome": "nil:literal"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "nilLiteral",
+        "nilLiteral"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "nilLiteral",
+        "codeBlock"
+      ],
+      "outcome": "nil:literal"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "codeBlock",
+        "scalarOne"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "codeBlock",
+        "scalarZero"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "codeBlock",
+        "scalarNegative"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "codeBlock",
+        "scalarNullity"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "codeBlock",
+        "scalarLarge"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "codeBlock",
+        "booleanTrue"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "codeBlock",
+        "textShort"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "codeBlock",
+        "vectorPair"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "codeBlock",
+        "vectorTriple"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "codeBlock",
+        "vectorHuge"
+      ],
+      "outcome": "value"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "codeBlock",
+        "nilLiteral"
+      ],
+      "outcome": "error:notExecutable"
+    },
+    {
+      "word": "EACH",
+      "inputs": [
+        "codeBlock",
+        "codeBlock"
+      ],
+      "outcome": "value"
+    },
+    {
       "word": "CHARS",
       "inputs": [
         "scalarOne"

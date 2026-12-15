@@ -30,6 +30,8 @@ fn a_body_that_fits_its_signature_is_verified() {
         "#:contract CLAMP [int] -> [int]\n[ 'X' BIND X 0 LT X 0 SELECT ] 'CLAMP' DEF",
         "#:contract ABS2 int -> int\n[ 'N' BIND N 0 LT [ N -1 MUL ] [ N ] IF ] 'ABS2' DEF",
         "#:contract HALVE int -> dec1\n[ DUP 0 LT [ 1/2 MUL ] [ ] IF ] 'HALVE' DEF",
+        "#:contract TOTAL [int] -> int\n[ 0 SWAP [ ADD ] EACH ] 'TOTAL' DEF",
+        "#:contract DECAY [int] -> rat\n[ 0 SWAP [ ADD 1/2 MUL ] EACH ] 'DECAY' DEF",
     ] {
         let decls = contract_decls(source);
         assert_eq!(decls["outcome"], "value", "{source}: {decls}");
@@ -68,6 +70,10 @@ fn a_body_that_does_not_fit_is_violated_before_running() {
         (
             "#:contract K int -> int\n[ [ 1 ] [ 2 ] IF ] 'K' DEF",
             "IF's truth is int",
+        ),
+        (
+            "#:contract L [int] -> int\n[ 0 SWAP [ ADD 1/2 MUL ] EACH ] 'L' DEF",
+            "output 1 is rat",
         ),
         (
             "#:contract U int -> int\n[ OTHER ] 'U' DEF [ 'a' ADD ] 'OTHER' DEF",

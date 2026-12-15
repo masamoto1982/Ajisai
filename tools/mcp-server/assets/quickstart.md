@@ -18,7 +18,7 @@ which call to make.
 ## 0. What it does, in one table
 
 Ajisai is more than arithmetic, and a caller who assumes otherwise stops
-reaching for it exactly where it would have helped. The 78 Words are:
+reaching for it exactly where it would have helped. The 79 Words are:
 
 | you need | Words |
 |---|---|
@@ -31,7 +31,7 @@ reaching for it exactly where it would have helped. The 78 Words are:
 | text | `CHARS` `JOIN` `TOKENIZE` `TRIM` `UPPER` `LOWER` `SEARCH` `REPLACE` `NUM` `STR` · `FORMAT` (decimal text at a stated precision, the one place rounding happens) |
 | JSON in and out | `JSON-DECODE` (object → Record, array → Vector, numbers exact) `JSON-ENCODE` (no rounding: `1/3` travels as `"1/3"`, and so do `1/0` and `0/0`; decoding gives back the String, so apply `NUM`, or write `2 FORMAT NUM` first when the receiver needs a JSON number) |
 | absence | `NIL` `NIL?` `NIL-REASON` `ABSENT` (declare a reasoned NIL from your own text) |
-| naming, control, output | `DEF` `BIND` `DEL` · `EXEC` `IF` (`truth [ then ] [ else ] IF` runs only the chosen block) `FAIL` (raise a declared ERROR) · `PRINT` |
+| naming, control, output | `DEF` `BIND` `DEL` · `EXEC` `IF` (`truth [ then ] [ else ] IF` runs only the chosen block) `EACH` (`collection [ body ] EACH` runs the body per element on the whole stack) `FAIL` (raise a declared ERROR) · `PRINT` |
 | the stack, as in Forth | `DUP` `DROP` `SWAP` `OVER` `ROT` (copy, discard and reorder values without reading them) |
 | reflection | `DIGEST` (content identity of a Word, denotation digest of a value) `CONTRACT` (a Word's or a block's contract as a Record keyed `takes` `leaves` `field`, inferred without running it) |
 
@@ -397,10 +397,11 @@ declaration without guessing, run `infer_contracts` first and paste its
 - Branch: the truth that chooses, then the two candidates, then `SELECT`: `4 0 LT NOT 'non-negative' 'negative' SELECT PRINT` (§6). Both candidates are values the program already built, so neither is skipped and nothing is evaluated by SELECT itself. One truth chooses a candidate whole, whatever its shape: `FALSE [ 1 2 3 ] [ 9 ] SELECT` is `[ 9 ]`. A Vector of truths chooses lane by lane, so a whole Vector branches at once: `[ -3 5 -1 ] 0 LT 0 [ -3 5 -1 ] SELECT`. An absent truth chooses neither and answers that same absence.
 - Run only the chosen code with `IF`: `4 0 LT [ 'negative' PRINT ] [ 'non-negative' PRINT ] IF` — the truth, then both branches as blocks. The block not chosen never runs, so an effect or a heavy computation belongs in a branch; UNKNOWN runs the second block. The branch reads and writes the stack below the operands, as `EXEC` does.
 - Iterate data, not counters: `MAP` / `FILTER` / `FOLD` with block operands (examples in §6). `FOLD` requires an explicit initial value: `[ 1 2 3 ] 0 [ ADD ] FOLD`. The block leaves **exactly one** value — the mapped element, the truth, the next accumulator; leaving none or a surplus is a `blockContractViolation` (§7).
+- Walk on the whole stack with `EACH`: `0 [ 1 2 3 ] [ ADD ] EACH` pushes each element and runs the block where it stands, as `EXEC` does, so several values step together (Forth's `DO … LOOP` over a collection). Unlike MAP / FILTER / FOLD / SCAN its block may leave any number of values; leaving the stack as deep as it found it, the element taken, is what gives a fixed stack effect.
 - Budget: a block iteration costs one step per element for every Word the block runs (literals are free), so under the MCP profile's 100,000-step budget a one-Word block (`[ ADD ] FOLD`) walks 100,000 elements, a two-Word block (`[ 3 MUL 1 ADD ] MAP`) 50,000, a three-Word block 33,000 — tens of thousands of elements divided by the Words in the block, not more. Beyond that, write the operation on whole vectors — `V 3 MUL 1 ADD` over 100,000 lanes is two steps — and leave no large intermediate on the stack.
 - Irrationals cost more than their class says: an axis marked `valueDependent: "algebraicTerms"` in `word_contract` (MUL, ADD, EQ, SORT and others) also grows with the number of terms in an algebraic value, and a product of distinct square roots doubles its terms with each factor. Run a small case first and read `resourceUsage.algebraicTerms`, the largest term count a result reached.
-- No recursion: `DEF` refuses a word whose body names itself, directly or through other user words (a diagnosed error at definition time, not at the call). Repetition is expressed only through MAP / FILTER / FOLD / SCAN over an already-finite vector.
-- No block runs itself: a block EXEC / MAP / FILTER / FOLD / SCAN runs is *written* (a `[ ]` literal of the code running it, or one nested inside) or *built from data* (taken apart and rebuilt, or bound in another frame). Only one block built from data may run at a time; a second is `nestedDataBlock`. So code that runs a block it is given cannot be given one that does the same — write such code as Words with `DEF`, which nest freely.
+- No recursion: `DEF` refuses a word whose body names itself, directly or through other user words (a diagnosed error at definition time, not at the call). Repetition is expressed only through MAP / FILTER / FOLD / SCAN / EACH over an already-finite vector.
+- No block runs itself: a block EXEC / IF / EACH / MAP / FILTER / FOLD / SCAN runs is *written* (a `[ ]` literal of the code running it, or one nested inside) or *built from data* (taken apart and rebuilt, or bound in another frame). Only one block built from data may run at a time; a second is `nestedDataBlock`. So code that runs a block it is given cannot be given one that does the same — write such code as Words with `DEF`, which nest freely.
 - JSON boundary: `JSON-ENCODE` writes a rational with no finite decimal, and `1/0` and `0/0`, as its lexeme in a string (`"1/3"`), so `JSON-DECODE` gives back a String and `NUM` recovers the number. For a receiver that needs a JSON or SQL number, choose the digits first: `1 3 DIV 2 FORMAT NUM JSON-ENCODE` is `'0.33'`.
 - Naming a Word: `DEF`, `BIND`, `DEL` and `CONTRACT` take its name as a String (`'INC' CONTRACT`); `CONTRACT` also takes a Symbol, written `[ INC ] 0 GET`. A bare `INC` *calls* the Word, so `INC CONTRACT` runs INC first. `DIGEST` is the one exception: a String is text there, so `'INC' DIGEST` digests the text and `[ INC ] 0 GET DIGEST` is the Word's content identity.
 
@@ -487,6 +488,8 @@ cannot produce a value produces NIL (§4); a malformed one raises an error.
   `4 0 LT NOT 'non-negative' 'negative' SELECT PRINT` → prints `non-negative`
 - IF: the truth, then both branches as blocks; only the chosen one runs
   `4 0 LT [ 'negative' PRINT ] [ 'non-negative' PRINT ] IF` → prints `non-negative`
+- EACH: run the block per element on the whole stack
+  `0 [ 1 2 3 ] [ ADD ] EACH` → stack: `6/1`
 - SELECT chooses lane by lane, so a whole vector branches at once
   `[ -3 5 -1 ] 0 LT 0 [ -3 5 -1 ] SELECT` → stack: `[ 0/1 5/1 0/1 ]`
 - One truth chooses a whole value, whatever its shape
@@ -551,8 +554,8 @@ than it looks like it answers, which is the harder kind to notice:
 
 ## 8. Forbidden patterns (each verified to fail)
 
-- **Inline IF … ELSE … THEN, WHILE** (`TRUE IF 'y' ELSE 'n' THEN` fails) — IF takes both branches as blocks written before it — `cond [ then ] [ else ] IF` — so there is no ELSE or THEN, and no loops: iterate with MAP / FILTER / FOLD / SCAN.
-- **A word calling itself** (`[ REC ] 'REC' DEF` fails) — The User dictionary is acyclic: `DEF` refuses a body that names the word being defined, directly or through other user words, so this fails at definition time rather than the call. Repetition is expressed only through MAP / FILTER / FOLD / SCAN over an already-finite vector.
+- **Inline IF … ELSE … THEN, WHILE** (`TRUE IF 'y' ELSE 'n' THEN` fails) — IF takes both branches as blocks written before it — `cond [ then ] [ else ] IF` — so there is no ELSE or THEN, and no loops: iterate with MAP / FILTER / FOLD / SCAN / EACH.
+- **A word calling itself** (`[ REC ] 'REC' DEF` fails) — The User dictionary is acyclic: `DEF` refuses a body that names the word being defined, directly or through other user words, so this fails at definition time rather than the call. Repetition is expressed only through MAP / FILTER / FOLD / SCAN / EACH over an already-finite vector.
 - **Parentheses ( )** (`( 1 2 )` fails) — Reserved; not valid in source. `[ ]` is the sole bracket, for vectors and code alike.
 - **Double-quoted strings** (`"hello" PRINT` fails) — Strings use single quotes: 'hello'.
 - **// line comments** (`// comment` fails) — Comments start with `#`.
@@ -560,8 +563,8 @@ than it looks like it answers, which is the harder kind to notice:
 ## 9. Word index
 
 Generated from `docs/word-manifest.json` — the complete inventory:
-78 canonical Words in one flat Core dictionary, of which
-53 form the Semantic Kernel and 25 are Standard Words. Both are
+79 canonical Words in one flat Core dictionary, of which
+54 form the Semantic Kernel and 25 are Standard Words. Both are
 ordinary Core Words called by their plain names; the split is a design
 classification, not a namespace. A word absent here does not exist. There is
 no module system and nothing to import. For a phrase you would otherwise
@@ -580,7 +583,7 @@ common ones at work.
 | knowledgeOrder | `RECONCILE` `ADD` `SUB` `MUL` `DIV` `FLOOR` `ROUND` `SQRT` `POW` `GCD` `RATIO` |
 | collection | `GET` `LENGTH` `SLICE` `CONCAT` `COLLECT` `RANGE` `FILL` `SHAPE` `RESHAPE` `FLATTEN` `DEPTH` `SORT` `ORDER` `UNIQUE` `ZIP` `PUT` `BSEARCH` |
 | record | `TALLY` `GROUP` `RECORD` `ENTRIES` `MERGE` |
-| higherOrder | `MAP` `FILTER` `FOLD` `SCAN` |
+| higherOrder | `MAP` `FILTER` `FOLD` `SCAN` `EACH` |
 | text | `CHARS` `JOIN` `TRIM` `UPPER` `LOWER` `TOKENIZE` `SEARCH` `REPLACE` `NUM` `STR` `FORMAT` `JSON-DECODE` `JSON-ENCODE` |
 | control | `DUP` `DROP` `SWAP` `OVER` `ROT` `EXEC` `IF` `FAIL` |
 | dictionary | `CONTRACT` `BIND` `DEF` `DEL` `DIGEST` |

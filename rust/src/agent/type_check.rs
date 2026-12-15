@@ -421,7 +421,7 @@ impl Walk<'_> {
                 }
                 stack.push(Ty::Vec(Box::new(Ty::Int)));
             }
-            "MAP" | "FILTER" | "FOLD" | "SCAN" | "IF" => self.walk_rule(w, stack)?,
+            "MAP" | "FILTER" | "FOLD" | "SCAN" | "EACH" | "IF" => self.walk_rule(w, stack)?,
             "BIND" => {
                 let names = Self::pop(stack, w)?;
                 let value = match Self::pop(stack, w)? {

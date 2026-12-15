@@ -53,6 +53,7 @@ fn nil_rejection_error(word_name: &str, offset: usize) -> AjisaiError {
         ("EXEC", 0)
         | ("IF", 1)
         | ("IF", 2)
+        | ("EACH", 1)
         | ("MAP", 1)
         | ("FILTER", 1)
         | ("FOLD", 2)

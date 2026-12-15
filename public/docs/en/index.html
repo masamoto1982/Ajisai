@@ -1180,8 +1180,8 @@ FILTER</code></td>
 <p>Every Word is listed under <a href="#word-index">Built-in Words</a>.</p>
 <h3 id="dictionaries">Dictionaries and Word identity</h3>
                     <h3>Two tiers: <code>Core</code> and <code>User</code></h3>
-                    <p>The dictionary has <strong>two tiers</strong>, and that is all. <strong>Core</strong> holds the 78 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds everything you defined with <code>DEF</code>.</p>
-                    <p>These 78 Words divide into the <strong>53-Word Semantic Kernel</strong> and <strong>25 Standard Words</strong>. A Kernel Word either builds or observes some kind of value, or is the one explicit way to do something — running a code block, recovering from NIL, changing the dictionary, output. A Standard Word, such as <code>SUB</code>, <code>MIN</code>, <code>SORT</code> or <code>TRIM</code>, gives a frequent idea one fixed name and contract. The division only tells you where a Word sits in the design; it changes nothing about how you use it. All 78 are ordinary Core Words in the same single flat dictionary, reached by their plain names, with the same contracts, examples and error conditions. Each Word's tier is listed with the <a href="#word-index">built-in Words</a> and in each page's contracts, and it is also shown when you look the Word up.</p>
+                    <p>The dictionary has <strong>two tiers</strong>, and that is all. <strong>Core</strong> holds the 79 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds everything you defined with <code>DEF</code>.</p>
+                    <p>These 79 Words divide into the <strong>54-Word Semantic Kernel</strong> and <strong>25 Standard Words</strong>. A Kernel Word either builds or observes some kind of value, or is the one explicit way to do something — running a code block, recovering from NIL, changing the dictionary, output. A Standard Word, such as <code>SUB</code>, <code>MIN</code>, <code>SORT</code> or <code>TRIM</code>, gives a frequent idea one fixed name and contract. The division only tells you where a Word sits in the design; it changes nothing about how you use it. All 79 are ordinary Core Words in the same single flat dictionary, reached by their plain names, with the same contracts, examples and error conditions. Each Word's tier is listed with the <a href="#word-index">built-in Words</a> and in each page's contracts, and it is also shown when you look the Word up.</p>
                     <h3 id="define">Making a new Word with <code>DEF</code></h3>
                     <p>A new Word is defined from a code block and a name: <code>[ body ] 'NAME' DEF</code>. The body runs every time the Word is called.</p>
                     <div class="sample">
@@ -1364,7 +1364,7 @@ FILTER</code></td>
                 
                 <h3 id="word-index">Built-in Words</h3>
 <!-- BEGIN generated word index (scripts/generate-word-reference.mjs; do not edit) -->
-<p>The 78 Words of the canonical vocabulary, by family, generated from <code>spec/words.json</code>. 53 of them form the Semantic Kernel and 25 are Standard Words; every one is an ordinary Core Word reached by its plain name, and the tier only says where it sits in the design (<a href="#dictionaries">Dictionaries and Word identity</a>). Choose a Word for its contract — syntax, stack effect, NIL policy, ERROR conditions — or a page for the explanation with samples.</p>
+<p>The 79 Words of the canonical vocabulary, by family, generated from <code>spec/words.json</code>. 54 of them form the Semantic Kernel and 25 are Standard Words; every one is an ordinary Core Word reached by its plain name, and the tier only says where it sits in the design (<a href="#dictionaries">Dictionaries and Word identity</a>). Choose a Word for its contract — syntax, stack effect, NIL policy, ERROR conditions — or a page for the explanation with samples.</p>
 <div class="ref-table-wrap word-jump">
 <table class="ref-table">
 <thead><tr><th>Family</th><th>Words</th><th>Explained in</th></tr></thead>
@@ -1373,7 +1373,7 @@ FILTER</code></td>
 <tr><td class="notes">Exact arithmetic (the knowledge order)</td><td><a href="#word-RECONCILE"><code>RECONCILE</code></a> <a href="#word-ADD"><code>ADD</code></a> <a href="#word-SUB"><code>SUB</code></a> <a href="#word-MUL"><code>MUL</code></a> <a href="#word-DIV"><code>DIV</code></a> <a href="#word-FLOOR"><code>FLOOR</code></a> <a href="#word-ROUND"><code>ROUND</code></a> <a href="#word-SQRT"><code>SQRT</code></a> <a href="#word-POW"><code>POW</code></a> <a href="#word-GCD"><code>GCD</code></a> <a href="#word-RATIO"><code>RATIO</code></a></td><td class="notes"><a href="#operators">2.4.2.1 Logic, comparison, arithmetic</a></td></tr>
 <tr><td class="notes">Vectors</td><td><a href="#word-GET"><code>GET</code></a> <a href="#word-LENGTH"><code>LENGTH</code></a> <a href="#word-SLICE"><code>SLICE</code></a> <a href="#word-CONCAT"><code>CONCAT</code></a> <a href="#word-COLLECT"><code>COLLECT</code></a> <a href="#word-RANGE"><code>RANGE</code></a> <a href="#word-FILL"><code>FILL</code></a> <a href="#word-SHAPE"><code>SHAPE</code></a> <a href="#word-RESHAPE"><code>RESHAPE</code></a> <a href="#word-FLATTEN"><code>FLATTEN</code></a> <a href="#word-DEPTH"><code>DEPTH</code></a> <a href="#word-SORT"><code>SORT</code></a> <a href="#word-ORDER"><code>ORDER</code></a> <a href="#word-UNIQUE"><code>UNIQUE</code></a> <a href="#word-ZIP"><code>ZIP</code></a> <a href="#word-PUT"><code>PUT</code></a> <a href="#word-BSEARCH"><code>BSEARCH</code></a></td><td class="notes"><a href="#vector-ops">2.4.2.2 Vector operations</a></td></tr>
 <tr><td class="notes">Records</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-ENTRIES"><code>ENTRIES</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 Keyed data</a></td></tr>
-<tr><td class="notes">Iteration</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
+<tr><td class="notes">Iteration</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a> <a href="#word-EACH"><code>EACH</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
 <tr><td class="notes">Text</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a> <a href="#word-FORMAT"><code>FORMAT</code></a> <a href="#word-JSON-DECODE"><code>JSON-DECODE</code></a> <a href="#word-JSON-ENCODE"><code>JSON-ENCODE</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 String operations</a></td></tr>
 <tr><td class="notes">Control</td><td><a href="#word-DUP"><code>DUP</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-SWAP"><code>SWAP</code></a> <a href="#word-OVER"><code>OVER</code></a> <a href="#word-ROT"><code>ROT</code></a> <a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-IF"><code>IF</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
 <tr><td class="notes">Dictionary and names</td><td><a href="#word-CONTRACT"><code>CONTRACT</code></a> <a href="#word-BIND"><code>BIND</code></a> <a href="#word-DEF"><code>DEF</code></a> <a href="#word-DEL"><code>DEL</code></a> <a href="#word-DIGEST"><code>DIGEST</code></a></td><td class="notes"><a href="#words">2.4.2 Words</a></td></tr>
@@ -3690,7 +3690,7 @@ SELECT</code></td>
 
                     <h3 id="higher-order">Iteration (<code>MAP</code>, <code>FILTER</code>, <code>FOLD</code>, <code>SCAN</code>)</h3>
                     <p>A code block <code>[ ]</code> is a first-class value. Higher-order Words apply a block, or the quoted name of a defined Word, to each element of a Vector.</p>
-                    <p class="ref-note">These four are all the iteration there is. There is no way to repeat by having a Word call itself, because <code>DEF</code> <a href="#acyclic">rejects cyclic definitions</a>. So the number of iterations is always written as the length of a finite Vector at hand, visible before you read the block.</p>
+                    <p class="ref-note">These four and <a href="#each"><code>EACH</code></a> are all the iteration there is. There is no way to repeat by having a Word call itself, because <code>DEF</code> <a href="#acyclic">rejects cyclic definitions</a>. So the number of iterations is always written as the length of a finite Vector at hand, visible before you read the block.</p>
                     <p class="ref-note">The one value the block leaves becomes the mapped element as it is. A one-element Vector is a one-element Vector, like any other value. So <code>[ 1 2 ] [ 1 COLLECT ] MAP</code> is <code>[ [ 1/1 ] [ 2/1 ] ]</code>, and <code>[ [ 1 ] [ 2 3 ] ] [ [ NIL NIL -1 ] SLICE ] MAP</code> is <code>[ [ 1/1 ] [ 3/1 2/1 ] ]</code>. Nothing unwraps a result just because it happens to be short. A cluster with a single point, or a row with a single output, keeps its shape all the way through.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
@@ -3851,6 +3851,32 @@ SELECT</code></td>
                     </div>
                     <p class="ref-note"><code>EXEC</code> runs a code block taken from the stack.</p>
 
+                    <h3 id="each">Walking on the whole stack (<code>EACH</code>)</h3>
+                    <p><code>EACH</code> pushes each element in order and runs its block where it stands, as <code>EXEC</code> does: <code>collection [ body ] EACH</code>. Unlike <code>FOLD</code>, whose block sees one accumulator and the element in a frame of its own, the block reads and writes <strong>the whole stack</strong>, so several values can step together without being packed into one Vector — Forth's <code>DO … LOOP</code> over a collection that already exists. The count of runs is the collection's length, so the walk always ends.</p>
+                    <div class="sample">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>Sample code</th><th>Expected value</th><th>Notes</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><code>0 [ 1 2 3 ] [ ADD ] EACH</code></td>
+                                    <td><code>6/1</code></td>
+                                    <td class="notes">The accumulator sits below the collection, as <code>[ 1 2 3 ] 0 [ ADD ] FOLD</code>.</td>
+                                </tr>
+                                <tr>
+                                    <td><code>0 0 [ 1 2 3 ] [ 'E' BIND E ADD SWAP 1 ADD SWAP ] EACH</code></td>
+                                    <td><code>3/1 6/1</code></td>
+                                    <td class="notes">A count and a sum step together.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <div class="sample-actions">
+                            <a class="btn js-open-playground" href="../../index.html">Open in Playground</a>
+                        </div>
+                    </div>
                     <h3 id="two-arguments">Writing a Word that takes two arguments</h3>
                     <p><strong>Several values travel inside a Vector, not on the stack</strong>. A Word that needs two arguments takes one two-element Vector. The caller writes it directly, as in <code>[ 3 4 ]</code>, or builds it from computed values with <code>COLLECT</code>.</p>
                     <div class="sample">
@@ -3965,6 +3991,23 @@ SELECT</code></td>
 <dt>Effects</dt><dd>none</dd>
 <dt>ERROR conditions</dt><dd><code>nonVector</code>, <code>notExecutable</code>, <code>nestedDataBlock</code>, <code>blockContractViolation</code></dd>
 <dt>Clauses</dt><dd><code>LANG.COLLECTIONS.HIGHER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-EACH">
+<h4><code>EACH</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>Run a block once for each element, in order, on the whole stack: each element is pushed and the block runs where it stands, as <code>EXEC</code> runs one, so <code>0 [ 1 2 3 ] [ ADD ] EACH</code> is <code>6</code> and <code>[ 1 2 ] [ 10 MUL ] EACH</code> is <code>10 20</code>. Forth's <code>DO … LOOP</code> over a collection that already exists, so the count of runs is the collection's length and the walk always ends (LANG.COLLECTIONS.HIGHER). Unlike <code>FOLD</code>, whose block sees one accumulator and the element in a frame of its own, the block reads and writes everything below (LANG.SOURCE.FRAME), so a game's several values step together without being packed into one. A Record walks its values in key order; an empty collection runs nothing; a NIL collection passes through. A body that leaves the stack as deep as it found it, the element taken, gives a fixed stack effect.</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>0 [ 1 2 3 ] [ ADD ] EACH</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ collection ] [ code ] -&gt; [ result... ]</span></dd>
+<dt>Stack</dt><dd>2 input(s) → variable output(s)</dd>
+<dt>Operands</dt><dd><code>data</code>, <code>control</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>passthrough</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>partial</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>conditional</code> / <code>stateRelative</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>ERROR conditions</dt><dd><code>nonVector</code>, <code>notExecutable</code>, <code>nestedDataBlock</code></dd>
+<dt>Clauses</dt><dd><code>LANG.COLLECTIONS.HIGHER</code>, <code>LANG.SOURCE.FRAME</code></dd>
 </dl>
 </div>
 <h3 id="family-control">Contracts: Control</h3>

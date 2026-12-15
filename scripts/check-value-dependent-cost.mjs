@@ -60,7 +60,7 @@ const EXEMPT = {
   'takes no operand': ['TRUE', 'FALSE', 'NIL'],
   'reads truth values, never a number': ['AND', 'NOT'],
   'reads text, never a number': ['CHARS', 'JOIN', 'TRIM', 'UPPER', 'LOWER', 'TOKENIZE', 'SEARCH', 'REPLACE', 'NUM', 'JSON-DECODE', 'FAIL', 'ABSENT'],
-  'reads a name or a block; what the block does is charged to the Words it runs': ['CONTRACT', 'DEF', 'DEL', 'MAP', 'FILTER', 'FOLD', 'SCAN', 'EXEC', 'IF'],
+  'reads a name or a block; what the block does is charged to the Words it runs': ['CONTRACT', 'DEF', 'DEL', 'MAP', 'FILTER', 'FOLD', 'SCAN', 'EXEC', 'IF', 'EACH'],
   'reads only the reason of a NIL': ['NIL-REASON'],
 };
 const exempt = new Map(Object.entries(EXEMPT).flatMap(([reason, names]) => names.map((name) => [name, reason])));

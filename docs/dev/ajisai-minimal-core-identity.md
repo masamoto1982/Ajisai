@@ -18,8 +18,8 @@
 >
 > 注記（2026-10-15）: §1〜§8 の語数・エントリ数（表層語彙 215、core 97、module 88 など）と
 > 語名（`OR-NIL` `KEEP` `IMPORT` `MOD` など）は本書を書いた 2026-09 時点のもので、その後の
-> 最小 Core への削減でモジュール・別名とともに消えた。現在の語彙は 78 語（Kernel 53・
-> Standard 25。2026-12-15 に Forth のスタック語 5 語と IF が加わった）で、数の記録は `docs/word-manifest.json` の `counts`。付録 B は現在の
+> 最小 Core への削減でモジュール・別名とともに消えた。現在の語彙は 79 語（Kernel 54・
+> Standard 25。2026-12-15 に Forth のスタック語 5 語と IF・EACH が加わった）で、数の記録は `docs/word-manifest.json` の `counts`。付録 B は現在の
 > 事実に合わせて改めた。
 
 ## 0. なぜ幹を定めるのか
@@ -224,9 +224,9 @@ B.1 は語を足すときの判断規則、B.2 はその規則の条件 2 が指
 
 **現在の事実（2026-12-15 時点。数と列はここではなくスクリプトが持つ）。**
 
-- 語彙は 78 語（Kernel 53・Standard 25）。2026-12-15 に Forth のスタック語
-  `DUP` `DROP` `SWAP` `OVER` `ROT` と条件分岐 `IF` が、枠を取らずに Kernel に加わった。数の記録は `docs/word-manifest.json` の
-  `counts`、検査は `scripts/check-minimal-core.mjs`（78・53・25 の一致）。
+- 語彙は 79 語（Kernel 54・Standard 25）。2026-12-15 に Forth のスタック語
+  `DUP` `DROP` `SWAP` `OVER` `ROT`、条件分岐 `IF`、集まりの上の反復 `EACH` が、枠を取らずに Kernel に加わった。数の記録は `docs/word-manifest.json` の
+  `counts`、検査は `scripts/check-minimal-core.mjs`（79・54・25 の一致）。
 - 語数の上限 100 を検査するのは `scripts/check-semantic-kernel.mjs` であって
   `check-minimal-core.mjs` ではない。
 - 退役候補の列は `scripts/check-minimal-core.mjs` の `RETIREMENT_QUEUE` が正本で、

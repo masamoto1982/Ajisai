@@ -6,12 +6,12 @@
   ],
   "semanticMetadataFrom": "docs/formalization-coverage.json",
   "counts": {
-    "canonicalWords": 78,
-    "semanticKernelWords": 53,
+    "canonicalWords": 79,
+    "semanticKernelWords": 54,
     "standardWords": 25,
-    "corewords": 78,
+    "corewords": 79,
     "surface_forms": 4,
-    "manifestEntries": 82
+    "manifestEntries": 83
   },
   "entries": [
     {
@@ -867,6 +867,23 @@
         "algebra.state-transformer.composition"
       ],
       "implementation_schema": "traversal_scheme(scan) -> block_application -> accumulator_policy",
+      "classification": "Core"
+    },
+    {
+      "id": "core.each",
+      "kind": "coreword",
+      "surface": "EACH",
+      "family": "higherOrder",
+      "vocabularyTier": "kernel",
+      "source": "spec/words.json",
+      "canonical": "EACH",
+      "coverage_entry_id": "core.each",
+      "semantic_role": "Derived",
+      "algebraic_family": "state-transformer",
+      "core_tier": "flow",
+      "derived_from": [
+        "algebra.state-transformer.composition"
+      ],
       "classification": "Core"
     },
     {

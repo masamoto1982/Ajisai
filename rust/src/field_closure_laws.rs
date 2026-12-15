@@ -135,7 +135,7 @@ async fn a_one_word_block_infers_the_field_its_word_declares() {
         // here, so the inference claims the weaker bound: it may leave.
         let expected = if matches!(
             word.name,
-            "MAP" | "FILTER" | "FOLD" | "SCAN" | "EXEC" | "IF"
+            "MAP" | "FILTER" | "FOLD" | "SCAN" | "EACH" | "EXEC" | "IF"
         ) {
             "leaving"
         } else {

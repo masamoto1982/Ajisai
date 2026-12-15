@@ -3,7 +3,7 @@
 
 This reference is generated from [`spec/words.json`](../spec/words.json). Runtime catalogs are implementation-validation inputs, not documentation authorities.
 
-Canonical inventory: **78 Words**, of which **53** form the Semantic Kernel and **25** are Standard Words. Every entry below is an ordinary Core Word reached by its plain name; the tier is a design classification, and each Word carries the same contract detail regardless of it. Syntax surfaces are listed in [the generated manifest](word-manifest.json) and are not counted here.
+Canonical inventory: **79 Words**, of which **54** form the Semantic Kernel and **25** are Standard Words. Every entry below is an ordinary Core Word reached by its plain name; the tier is a design classification, and each Word carries the same contract detail regardless of it. Syntax surfaces are listed in [the generated manifest](word-manifest.json) and are not counted here.
 
 ## `TRUE`
 
@@ -700,6 +700,21 @@ Reduce a vector step by step, answering the accumulator after each element rathe
 - **Clauses:** `LANG.COLLECTIONS.HIGHER`
 - **Syntax:** `[ 1 2 3 4 ] 0 [ ADD ] SCAN`
 - **ERROR conditions:** `nonVector`, `notExecutable`, `nestedDataBlock`, `blockContractViolation`
+
+## `EACH`
+
+Run a block once for each element, in order, on the whole stack: each element is pushed and the block runs where it stands, as `EXEC` runs one, so `0 [ 1 2 3 ] [ ADD ] EACH` is `6` and `[ 1 2 ] [ 10 MUL ] EACH` is `10 20`. Forth's `DO … LOOP` over a collection that already exists, so the count of runs is the collection's length and the walk always ends (LANG.COLLECTIONS.HIGHER). Unlike `FOLD`, whose block sees one accumulator and the element in a frame of its own, the block reads and writes everything below (LANG.SOURCE.FRAME), so a game's several values step together without being packed into one. A Record walks its values in key order; an empty collection runs nothing; a NIL collection passes through. A body that leaves the stack as deep as it found it, the element taken, gives a fixed stack effect.
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `higherOrder`
+- **Stack:** 2 input(s) → variable output(s)
+- **Operands:** `data`, `control` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `passthrough`; projection: none
+- **Purity / determinism:** `conditional` / `stateRelative`
+- **Effects:** none
+- **Clauses:** `LANG.COLLECTIONS.HIGHER`, `LANG.SOURCE.FRAME`
+- **Syntax:** `0 [ 1 2 3 ] [ ADD ] EACH`
+- **ERROR conditions:** `nonVector`, `notExecutable`, `nestedDataBlock`
 
 ## `CHARS`
 

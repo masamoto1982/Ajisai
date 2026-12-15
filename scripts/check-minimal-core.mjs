@@ -8,7 +8,7 @@ GET SLICE LENGTH CONCAT COLLECT RANGE FOLD MAP SHAPE RESHAPE FLATTEN DEPTH
 RECORD ENTRIES MERGE PUT
 CHARS JOIN NUM STR
 SELECT EXEC CONTRACT FAIL NIL NIL? NIL-REASON ABSENT BIND DEF DEL DIGEST PRINT
-DUP DROP SWAP OVER ROT IF`.split(/\s+/));
+DUP DROP SWAP OVER ROT IF EACH`.split(/\s+/));
 const STANDARD = new Set(`SUB ROUND MIN MAX GCD RATIO
 FILL SORT ORDER UNIQUE TALLY ZIP GROUP BSEARCH FILTER SCAN
 TRIM TOKENIZE SEARCH REPLACE UPPER LOWER FORMAT JSON-DECODE JSON-ENCODE`.split(/\s+/));
@@ -36,16 +36,19 @@ const OPERATIONAL = new Set('FILTER SCAN FILL SORT ORDER UNIQUE TALLY ZIP GROUP 
 
 // The order in which the vocabulary would give up Words, cheapest to lose first.
 //
-// The vocabulary is held at 78 (78 until BOTH retired with the three-valued
+// The vocabulary is held at 79 (78 until BOTH retired with the three-valued
 // truth domain, 2026-10; 77 until SLICE took the places of TAKE, DROP and
 // REVERSE and ENTRIES those of KEYS, VALUES, WITHOUT and HAS?, 2026-11; 72
-// until Forth's stack words DUP DROP SWAP OVER ROT and its conditional IF
-// were admitted in beta.31 without taking slots, the owner's call of
+// until Forth's stack words DUP DROP SWAP OVER ROT, its conditional IF and
+// its loop over a collection EACH were admitted in beta.31 without taking
+// slots, the owner's call of
 // 2026-12-15: the stack words are the frame's own machinery, a definition of
 // one through BIND taking its bound name from every User Word, and IF runs
 // blocks written in the code that runs it, which a User Word choosing a
 // block with SELECT and running it with EXEC cannot do inside a block built
-// from data), so any other addition has to take a slot from
+// from data, and EACH walks a collection on the whole stack, which FOLD's
+// one accumulator could only do by packing the stack into a Vector), so any
+// other addition has to take a slot from
 // something, and a candidate takes the head of this list. Every entry is a
 // derivable Standard, checked below: an operational Word cannot be written in
 // the language at all (LANG.AUTHORITY.FREEDOM's consequence for a total,
@@ -86,10 +89,10 @@ for (const name of setDifference(KERNEL, kernelWords)) fail(`${name}: missing Se
 for (const name of setDifference(kernelWords, KERNEL)) fail(`${name}: unexpected Semantic Kernel classification`);
 for (const name of setDifference(STANDARD, standardWords)) fail(`${name}: missing Standard classification`);
 for (const name of setDifference(standardWords, STANDARD)) fail(`${name}: unexpected Standard classification`);
-if (kernelWords.size !== 53) fail(`Semantic Kernel has ${kernelWords.size} Words; expected 53`);
+if (kernelWords.size !== 54) fail(`Semantic Kernel has ${kernelWords.size} Words; expected 54`);
 if (standardWords.size !== 25) fail(`Standard vocabulary has ${standardWords.size} Words; expected 25`);
 
-if (words.length !== 78) fail(`canonical inventory has ${words.length} Words; expected 78`);
+if (words.length !== 79) fail(`canonical inventory has ${words.length} Words; expected 79`);
 for (const name of REMOVED) if (wordNames.has(name)) fail(`${name}: removed Word remains canonical`);
 if (REMOVED.size !== REMOVED_LIST.length) fail('spec/retired-words.json names the same Word twice');
 

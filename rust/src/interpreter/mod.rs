@@ -82,6 +82,9 @@ pub(crate) mod builder;
 #[cfg(test)]
 mod builder_tests;
 mod ceiling_refusal;
+mod each_word;
+#[cfg(test)]
+mod each_word_tests;
 #[cfg(test)]
 mod if_word_tests;
 pub mod interpreter_core;
