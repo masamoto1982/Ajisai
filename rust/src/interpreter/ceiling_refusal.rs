@@ -11,7 +11,7 @@
 //! is never a value. Through 1.0.0-beta.1 a generative Word *projected* a
 //! `NIL(spaceExhausted)` here, and that NIL flowed on like any other: the
 //! same program then answered `status: ok` with different values on two
-//! conforming hosts — `0 X X NIL? SELECT` silently took the fallback on the
+//! conforming hosts — `X NIL? 0 X SELECT` silently took the fallback on the
 //! host with the smaller ceiling and the real answer on the other. An ERROR
 //! stops the run instead, so a value a program observes denotes the same
 //! thing on every host (LANG.VALUES.DENOTATION) and a host difference is

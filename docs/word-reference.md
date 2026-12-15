@@ -3,7 +3,7 @@
 
 This reference is generated from [`spec/words.json`](../spec/words.json). Runtime catalogs are implementation-validation inputs, not documentation authorities.
 
-Canonical inventory: **72 Words**, of which **47** form the Semantic Kernel and **25** are Standard Words. Every entry below is an ordinary Core Word reached by its plain name; the tier is a design classification, and each Word carries the same contract detail regardless of it. Syntax surfaces are listed in [the generated manifest](word-manifest.json) and are not counted here.
+Canonical inventory: **79 Words**, of which **54** form the Semantic Kernel and **25** are Standard Words. Every entry below is an ordinary Core Word reached by its plain name; the tier is a design classification, and each Word carries the same contract detail regardless of it. Syntax surfaces are listed in [the generated manifest](word-manifest.json) and are not counted here.
 
 ## `TRUE`
 
@@ -63,17 +63,17 @@ Negation under the strong Kleene table (LANG.VALUES.TRUTH), SQL's `NOT`: `TRUE N
 
 ## `SELECT`
 
-Choose between two already-computed values by a truth value: `'yes' 'no' TRUE SELECT` is `'yes'` and `'yes' 'no' FALSE SELECT` is `'no'`. One truth chooses a candidate whole, whatever its shape: `[ 1 2 3 ] [ 9 ] FALSE SELECT` is `[ 9/1 ]`. A Vector of truths chooses lane by lane (LANG.COLLECTIONS.LIFT), each candidate aligned with it and a one-lane candidate reused across its length, so candidates of another shape are `shapeMismatch`. An UNKNOWN truth — a NIL read in truth position, whatever its reason — chooses neither and answers that same absence, so the reason survives the choice. Both candidates are values the program already built: SELECT evaluates nothing, and whatever computed them ran before it, exactly once; a block is such a value, so `[ … ] [ … ] T SELECT EXEC` runs only the one chosen.
+Choose between two already-computed values by a truth value written first: `TRUE 'yes' 'no' SELECT` is `'yes'` and `FALSE 'yes' 'no' SELECT` is `'no'`, the order of Forth's `cond IF … ELSE … THEN` and of `IF`. One truth chooses a candidate whole, whatever its shape: `FALSE [ 1 2 3 ] [ 9 ] SELECT` is `[ 9/1 ]`. A Vector of truths chooses lane by lane (LANG.COLLECTIONS.LIFT), each candidate aligned with it and a one-lane candidate reused across its length, so candidates of another shape are `shapeMismatch`. An UNKNOWN truth — a NIL read in truth position, whatever its reason — chooses neither and answers that same absence, so the reason survives the choice. Both candidates are values the program already built: SELECT evaluates nothing, and whatever computed them ran before it, exactly once; to run only the chosen code, use `IF`.
 
 - **Vocabulary tier:** Semantic Kernel
 - **Family:** `truthOrder`
 - **Stack:** 3 input(s) → 1 output(s)
-- **Operands:** `element`, `element`, `truth` (LANG.FAILURE.PASSTHROUGH)
+- **Operands:** `truth`, `element`, `element` (LANG.FAILURE.PASSTHROUGH)
 - **NIL policy:** `kleeneAbsorbing`; projection: none
 - **Purity / determinism:** `pure` / `deterministic`
 - **Effects:** none
 - **Clauses:** `LANG.VALUES.TRUTH`, `LANG.COLLECTIONS.LIFT`
-- **Syntax:** `[ 'yes' ] [ 'no' ] TRUE SELECT`
+- **Syntax:** `TRUE [ 'yes' ] [ 'no' ] SELECT`
 - **ERROR conditions:** `nonTruthValue`, `shapeMismatch`
 
 ## `RECONCILE`
@@ -701,6 +701,21 @@ Reduce a vector step by step, answering the accumulator after each element rathe
 - **Syntax:** `[ 1 2 3 4 ] 0 [ ADD ] SCAN`
 - **ERROR conditions:** `nonVector`, `notExecutable`, `nestedDataBlock`, `blockContractViolation`
 
+## `EACH`
+
+Run a block once for each element, in order, on the whole stack: each element is pushed and the block runs where it stands, as `EXEC` runs one, so `0 [ 1 2 3 ] [ ADD ] EACH` is `6` and `[ 1 2 ] [ 10 MUL ] EACH` is `10 20`. Forth's `DO … LOOP` over a collection that already exists, so the count of runs is the collection's length and the walk always ends (LANG.COLLECTIONS.HIGHER). Unlike `FOLD`, whose block sees one accumulator and the element in a frame of its own, the block reads and writes everything below (LANG.SOURCE.FRAME), so a game's several values step together without being packed into one. A Record walks its values in key order; an empty collection runs nothing; a NIL collection passes through. A body that leaves the stack as deep as it found it, the element taken, gives a fixed stack effect.
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `higherOrder`
+- **Stack:** 2 input(s) → variable output(s)
+- **Operands:** `data`, `control` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `passthrough`; projection: none
+- **Purity / determinism:** `conditional` / `stateRelative`
+- **Effects:** none
+- **Clauses:** `LANG.COLLECTIONS.HIGHER`, `LANG.SOURCE.FRAME`
+- **Syntax:** `0 [ 1 2 3 ] [ ADD ] EACH`
+- **ERROR conditions:** `nonVector`, `notExecutable`, `nestedDataBlock`
+
 ## `CHARS`
 
 A text split into its characters, each a one-character text: `'héllo' CHARS` is `[ 'h' 'é' 'l' 'l' 'o' ]`, and `'' CHARS` is `[ ]`. A character is one Unicode code point, not a grapheme cluster: a precomposed `é` is one, a combining sequence or a family emoji built from several code points is several, each a text of its own. JOIN puts them back. A Vector of texts lifts; a non-text is `nonText`.
@@ -894,6 +909,76 @@ Write a value as JSON text, the inverse of `JSON-DECODE`: a Record with String k
 - **Clauses:** `LANG.VALUES.DISJOINT`, `LANG.RECORDS.STRUCTURE`, `LANG.VALUES.EXACT`, `LANG.FAILURE.PROJECT`
 - **Syntax:** `[ 'a' ] [ 1 ] RECORD JSON-ENCODE`
 
+## `DUP`
+
+The top value twice: `3 DUP` is `3 3`, so `3 DUP MUL` is `9`. A value is never changed in place (LANG.VALUES.DENOTATION), so the two are one value and nothing is copied that could later differ. A NIL is carried as it is, its reason kept. Forth's DUP; `x 'X' BIND X X` names the same value instead (LANG.STACK.CONSUMPTION).
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `control`
+- **Stack:** 1 input(s) → 2 output(s)
+- **Operands:** `element` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `consumeNil`; projection: none
+- **Purity / determinism:** `pure` / `deterministic`
+- **Effects:** none
+- **Clauses:** `LANG.STACK.CONSUMPTION`, `LANG.STACK.ORDER`
+- **Syntax:** `3 DUP`
+
+## `DROP`
+
+Discard the top value: `1 2 DROP` is `1`. It reads nothing of the value, so a NIL goes as any value does. Forth's DROP: a Shape name written only so that the formula reads it, `clk DROP`, makes the formula depend on it without using its value.
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `control`
+- **Stack:** 1 input(s) → 0 output(s)
+- **Operands:** `element` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `consumeNil`; projection: none
+- **Purity / determinism:** `pure` / `deterministic`
+- **Effects:** none
+- **Clauses:** `LANG.STACK.CONSUMPTION`, `LANG.STACK.ORDER`
+- **Syntax:** `1 2 DROP`
+
+## `SWAP`
+
+Exchange the top two values: `1 2 SWAP` is `2 1`, so `1 2 SWAP SUB` is `1`. Neither value is read, so a NIL is carried as it is. Forth's SWAP.
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `control`
+- **Stack:** 2 input(s) → 2 output(s)
+- **Operands:** `element`, `element` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `consumeNil`; projection: none
+- **Purity / determinism:** `pure` / `deterministic`
+- **Effects:** none
+- **Clauses:** `LANG.STACK.CONSUMPTION`, `LANG.STACK.ORDER`
+- **Syntax:** `1 2 SWAP`
+
+## `OVER`
+
+The second value pushed again on top: `1 2 OVER` is `1 2 1`. Neither value is read, so a NIL is carried as it is, and the two copies are one value (LANG.VALUES.DENOTATION). Forth's OVER.
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `control`
+- **Stack:** 2 input(s) → 3 output(s)
+- **Operands:** `element`, `element` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `consumeNil`; projection: none
+- **Purity / determinism:** `pure` / `deterministic`
+- **Effects:** none
+- **Clauses:** `LANG.STACK.CONSUMPTION`, `LANG.STACK.ORDER`
+- **Syntax:** `1 2 OVER`
+
+## `ROT`
+
+Rotate the top three values, the third coming to the top: `1 2 3 ROT` is `2 3 1`. No value is read, so a NIL is carried as it is. Forth's ROT; three ROTs leave the stack as it was.
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `control`
+- **Stack:** 3 input(s) → 3 output(s)
+- **Operands:** `element`, `element`, `element` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `consumeNil`; projection: none
+- **Purity / determinism:** `pure` / `deterministic`
+- **Effects:** none
+- **Clauses:** `LANG.STACK.CONSUMPTION`, `LANG.STACK.ORDER`
+- **Syntax:** `1 2 3 ROT`
+
 ## `EXEC`
 
 A block run where it stands, its results left on the stack: `[ 1 2 ADD ] EXEC` is `3`. It reads and writes the stack like any other code, so `2 [ 3 MUL ] EXEC` is `6`. A non-block is `notExecutable`, and a block built from data while another built from data runs is `nestedDataBlock` (LANG.SOURCE.CODE): a block may run the blocks written inside it, but not a copy of itself.
@@ -908,6 +993,21 @@ A block run where it stands, its results left on the stack: `[ 1 2 ADD ] EXEC` i
 - **Clauses:** `LANG.MACHINE.TRANSFORMERS`, `LANG.SOURCE.CODE`
 - **Syntax:** `[ 1 2 ADD ] EXEC`
 - **ERROR conditions:** `notExecutable`, `nestedDataBlock`
+
+## `IF`
+
+Run one of two blocks by a truth written first: `5 TRUE [ 10 ADD ] [ 10 SUB ] IF` is `15`, and the block not chosen never runs, so an effect or a heavy computation belongs in a branch. Forth's `cond IF … ELSE … THEN` with both branches written as blocks, as Factor writes `if`. The chosen block runs where it stands, as `EXEC` runs one (LANG.SOURCE.CODE): it reads and writes the stack below the three operands. An UNKNOWN truth — a NIL read in truth position — runs the second block, as SQL's `CASE WHEN` takes ELSE (LANG.VALUES.TRUTH). The truth is one value: a Vector of truths is `nonTruthValue`, since choosing lane by lane is `SELECT`'s. A non-block in either branch is `notExecutable`, whichever is chosen.
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `control`
+- **Stack:** 3 input(s) → variable output(s)
+- **Operands:** `truth`, `control`, `control` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `kleeneAbsorbing`; projection: none
+- **Purity / determinism:** `conditional` / `stateRelative`
+- **Effects:** none
+- **Clauses:** `LANG.VALUES.TRUTH`, `LANG.MACHINE.TRANSFORMERS`, `LANG.SOURCE.CODE`
+- **Syntax:** `5 TRUE [ 10 ADD ] [ 10 SUB ] IF`
+- **ERROR conditions:** `nonTruthValue`, `notExecutable`, `nestedDataBlock`
 
 ## `CONTRACT`
 
@@ -982,7 +1082,7 @@ The reason an absence carries, as text: `-1 SQRT NIL-REASON` is `'domainMiss'`, 
 
 ## `ABSENT`
 
-A NIL whose reason the program states: `'rate not quoted' ABSENT NIL?` is `TRUE`. `'rate not quoted' ABSENT NIL-REASON` answers `'rate not quoted'`. Its registered reason is `userDeclared`, and the text is the reason NIL-REASON answers, so a user Word can say why it has no answer exactly as a Core Word's contract does — and a caller recovers it the same way, `subject 'S' BIND fallback S S NIL? SELECT`. The text is part of the value (LANG.VALUES.NIL): two absences with different texts are two values. A non-text operand is the program being wrong.
+A NIL whose reason the program states: `'rate not quoted' ABSENT NIL?` is `TRUE`. `'rate not quoted' ABSENT NIL-REASON` answers `'rate not quoted'`. Its registered reason is `userDeclared`, and the text is the reason NIL-REASON answers, so a user Word can say why it has no answer exactly as a Core Word's contract does — and a caller recovers it the same way, `subject 'S' BIND S NIL? fallback S SELECT`. The text is part of the value (LANG.VALUES.NIL): two absences with different texts are two values. A non-text operand is the program being wrong.
 
 - **Vocabulary tier:** Semantic Kernel
 - **Family:** `absence`

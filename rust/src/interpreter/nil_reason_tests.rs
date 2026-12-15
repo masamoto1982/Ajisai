@@ -122,7 +122,7 @@ async fn bare_nil_literal_is_reasoned_as_literal() {
 async fn a_fallback_replaces_a_directly_projected_nil() {
     let mut interp = Interpreter::new();
     interp.execute("-1 SQRT").await.unwrap();
-    interp.execute("'X' BIND 42 X X NIL? SELECT").await.unwrap();
+    interp.execute("'X' BIND X NIL? 42 X SELECT").await.unwrap();
     let stack = interp.get_stack();
     assert_eq!(stack.len(), 1, "the choice leaves exactly one value");
     assert!(
@@ -193,7 +193,7 @@ async fn nil_projection_rule_domain_miss_without_safe_has_direct_reason() {
 async fn nil_projection_rule_domain_miss_is_recoverable() {
     let mut interp = Interpreter::new();
     interp
-        .execute("-10 SQRT 'S' BIND 99 S S NIL? SELECT")
+        .execute("-10 SQRT 'S' BIND S NIL? 99 S SELECT")
         .await
         .unwrap();
     let top = interp.get_stack().last().expect("top value");
@@ -214,7 +214,7 @@ async fn nil_projection_rule_get_out_of_range_without_safe_has_direct_reason() {
 async fn nil_projection_rule_get_out_of_range_is_recoverable() {
     let mut interp = Interpreter::new();
     interp
-        .execute("[ 10 20 ] 99 GET 'S' BIND 0 S S NIL? SELECT")
+        .execute("[ 10 20 ] 99 GET 'S' BIND S NIL? 0 S SELECT")
         .await
         .unwrap();
     let top = interp.get_stack().last().expect("top value");
@@ -244,7 +244,7 @@ async fn nil_projection_rule_num_parse_failure_has_direct_reason_and_fallback() 
 
     let mut interp = Interpreter::new();
     interp
-        .execute("'abc' NUM 'S' BIND 0 S S NIL? SELECT")
+        .execute("'abc' NUM 'S' BIND S NIL? 0 S SELECT")
         .await
         .unwrap();
     assert_eq!(format!("{}", interp.get_stack().last().unwrap()), "0/1");

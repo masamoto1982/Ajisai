@@ -18,7 +18,7 @@
 // then checked, untimed, against the native answer's DIGEST — its content
 // identity, so a value too large to display, or too costly for the agent
 // profile's ceilings, is still compared whole: `bench_execute` runs
-// `1 'mismatch' <case> DIGEST '<native digest>' EQ SELECT 1 ADD`, which
+// `<case> DIGEST '<native digest>' EQ 1 'mismatch' SELECT 1 ADD`, which
 // completes exactly when the two answers are one value and otherwise stops on
 // adding 1 to a String. Without `--expect` the answers go unchecked.
 
@@ -46,7 +46,7 @@ const expected = expectFlag >= 0 ? JSON.parse(readFileSync(resolve(args[expectFl
 // Whether this build's answer is the value whose content identity is `digest`.
 async function agrees(source, digest) {
   try {
-    await wasm.bench_execute(`1 'mismatch' ${source} DIGEST '${digest}' EQ SELECT 1 ADD`);
+    await wasm.bench_execute(`${source} DIGEST '${digest}' EQ 1 'mismatch' SELECT 1 ADD`);
     return true;
   } catch {
     return false;

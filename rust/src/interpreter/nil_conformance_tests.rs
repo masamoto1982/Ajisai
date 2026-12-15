@@ -417,15 +417,15 @@ async fn malformed_use_raises_error_not_a_projected_nil() {
 #[tokio::test]
 async fn a_chosen_fallback_replaces_a_reasoned_nil() {
     // bare NIL replaced by the fallback
-    let stack = run_ok("NIL 'S' BIND [ 0 ] S S NIL? SELECT").await;
+    let stack = run_ok("NIL 'S' BIND S NIL? [ 0 ] S SELECT").await;
     assert_eq!(format!("{}", stack[0]), "[ 0/1 ]");
 
     // non-NIL value passes through unchanged
-    let stack = run_ok("[ 42 ] 'S' BIND [ 0 ] S S NIL? SELECT").await;
+    let stack = run_ok("[ 42 ] 'S' BIND S NIL? [ 0 ] S SELECT").await;
     assert_eq!(format!("{}", stack[0]), "[ 42/1 ]");
 
     // a reasoned NIL (a negative radicand) is replaced; no NIL survives
-    let stack = run_ok("-1 SQRT 'S' BIND [ 7 ] S S NIL? SELECT").await;
+    let stack = run_ok("-1 SQRT 'S' BIND S NIL? [ 7 ] S SELECT").await;
     assert!(
         !is_nil(&stack[0]),
         "the fallback must replace the reasoned NIL"

@@ -283,7 +283,7 @@
 
                     <p>An Ajisai Word takes its operands from the stack and pushes its results back. A value that is read is <strong>always consumed</strong> on the spot and removed from the stack. No modifier changes this. Words that push no result, such as <code>BIND</code>, <code>DEF</code> and <code>DEL</code>, are no exception: they consume their operands too.</p>
                     <h3>Using the same value twice: <code>BIND</code></h3>
-                    <p>To use one value more than once, name it with <code>BIND</code> and write the name as many times as you need. Each time the name is written, its value is pushed onto the stack. <code>5 'N' BIND N N 1 ADD</code> is <code>5/1 6/1</code>. Because values are read by name, you can see from the text alone which value is used where.</p>
+                    <p>To use one value more than once, name it with <code>BIND</code> and write the name as many times as you need. Each time the name is written, its value is pushed onto the stack. <code>5 'N' BIND N N 1 ADD</code> is <code>5/1 6/1</code>. Because values are read by name, you can see from the text alone which value is used where. To use a value again right away, copy it on the stack with <code>DUP</code>, as in Forth: <code>5 DUP 1 ADD</code> is <code>5/1 6/1</code> too. <code>SWAP</code> <code>OVER</code> <code>ROT</code> reorder and <code>DROP</code> discards.</p>
                     <h3>A Word can be replaced by its body</h3>
                     <p>Every call consumes exactly the operands it reads, so writing a Word you defined as its body instead does not change which operands are consumed. Given <code>[ 2 MUL ] 'DOUBLE' DEF</code>, both <code>5 DOUBLE</code> and <code>5 2 MUL</code> are <code>10/1</code>. This property is what lets you check a program that uses User Words by expanding it into Core Words alone.</p>
                     <div class="sample">
@@ -547,7 +547,7 @@
                     <p class="ref-note">The work done by the whole program and the size of a single value are measured separately. Some Words, such as <code>0 99999 RANGE UNIQUE</code>, count as one step yet perform as many comparisons internally as there are elements, so the step budget alone does not show how heavy a value is. Recall the fraction whose denominator kept growing in the section on the cost of iteration: grow it without pruning to a grid, and exactly this <code>resourceLimitExceeded</code> is where it ends. <code>resourceLimitExceeded</code> naming <code>callDepth</code> is different again: not the size of a value but how deep calls are nested at once. <a href="#acyclic">A Word cannot name itself in its body</a>, so a long chain through many different Words, A→B→C→…, reaches it. A block that builds a copy of itself from data and runs it is refused long before, as <code>nestedDataBlock</code> (<a href="#data-blocks">A block cannot run itself</a>).</p>
 
                     <h3>Materialization limits: an error, not a value</h3>
-                    <p><code>RANGE</code> and <code>FILL</code> have a limit on the size of the Vector one call produces. Even when the request itself is well-formed, trying to materialize beyond that limit is an <strong>error</strong>, <code>resourceLimitExceeded</code>, naming <code>materializedElements</code>, and nothing is built. It is not a <code>NIL</code>: a limit is the host's, and a <code>NIL</code> would flow on and let a fallback such as <code>0 X X NIL? SELECT</code> choose a different branch on a host with a smaller limit. A dimension or shape that is itself wrong, such as a negative or non-integer number, is an error too, under its own name.</p>
+                    <p><code>RANGE</code> and <code>FILL</code> have a limit on the size of the Vector one call produces. Even when the request itself is well-formed, trying to materialize beyond that limit is an <strong>error</strong>, <code>resourceLimitExceeded</code>, naming <code>materializedElements</code>, and nothing is built. It is not a <code>NIL</code>: a limit is the host's, and a <code>NIL</code> would flow on and let a fallback such as <code>X NIL? 0 X SELECT</code> choose a different branch on a host with a smaller limit. A dimension or shape that is itself wrong, such as a negative or non-integer number, is an error too, under its own name.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -797,7 +797,7 @@
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>0 'D' BIND 0 1 D DIV D 0 EQ SELECT</code></td>
+                                    <td><code>0 'D' BIND D 0 EQ 0 1 D DIV SELECT</code></td>
                                     <td><code>0/1</code></td>
                                     <td class="notes">Name the divisor, then let <code>SELECT</code> choose: <code>0</code> when it is zero, the quotient otherwise. The point over zero is a value, so the program decides whether it wants it.</td>
                                 </tr>
@@ -1048,7 +1048,7 @@ FILTER</code></td>
                 <section id="names" class="ref-page">
                     <h2><span class="secnum">2.4.1</span> Bindings (<code>BIND</code>)</h2>
 <h3 id="bindings">Giving names with <code>BIND</code></h3>
-                    <p>The stack hands you one value at a time, but most expressions worth writing use a value more than once. A residual is used in both the squared error and the gradient; a threshold in both the comparison and the report; a pair of coordinates in both their sum and their difference. An Ajisai Word always consumes the values it reads, so by its second use a value is already gone from the stack.</p>
+                    <p>The stack hands you one value at a time, but most expressions worth writing use a value more than once. A residual is used in both the squared error and the gradient; a threshold in both the comparison and the report; a pair of coordinates in both their sum and their difference. An Ajisai Word always consumes the values it reads, so by its second use a value is already gone from the stack. Two uses side by side need only <code>DUP</code> or <code>OVER</code>; a value used many times far apart reads better with a name.</p>
                     <p>So <code>BIND</code> gives a value a name. It takes a value and a name, consumes both, and from then on the name <em>is</em> that value. Use it as often as you like, in any order.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
@@ -1180,8 +1180,8 @@ FILTER</code></td>
 <p>Every Word is listed under <a href="#word-index">Built-in Words</a>.</p>
 <h3 id="dictionaries">Dictionaries and Word identity</h3>
                     <h3>Two tiers: <code>Core</code> and <code>User</code></h3>
-                    <p>The dictionary has <strong>two tiers</strong>, and that is all. <strong>Core</strong> holds the 72 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds everything you defined with <code>DEF</code>.</p>
-                    <p>These 72 Words divide into the <strong>47-Word Semantic Kernel</strong> and <strong>25 Standard Words</strong>. A Kernel Word either builds or observes some kind of value, or is the one explicit way to do something — running a code block, recovering from NIL, changing the dictionary, output. A Standard Word, such as <code>SUB</code>, <code>MIN</code>, <code>SORT</code> or <code>TRIM</code>, gives a frequent idea one fixed name and contract. The division only tells you where a Word sits in the design; it changes nothing about how you use it. All 72 are ordinary Core Words in the same single flat dictionary, reached by their plain names, with the same contracts, examples and error conditions. Each Word's tier is listed with the <a href="#word-index">built-in Words</a> and in each page's contracts, and it is also shown when you look the Word up.</p>
+                    <p>The dictionary has <strong>two tiers</strong>, and that is all. <strong>Core</strong> holds the 79 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds everything you defined with <code>DEF</code>.</p>
+                    <p>These 79 Words divide into the <strong>54-Word Semantic Kernel</strong> and <strong>25 Standard Words</strong>. A Kernel Word either builds or observes some kind of value, or is the one explicit way to do something — running a code block, recovering from NIL, changing the dictionary, output. A Standard Word, such as <code>SUB</code>, <code>MIN</code>, <code>SORT</code> or <code>TRIM</code>, gives a frequent idea one fixed name and contract. The division only tells you where a Word sits in the design; it changes nothing about how you use it. All 79 are ordinary Core Words in the same single flat dictionary, reached by their plain names, with the same contracts, examples and error conditions. Each Word's tier is listed with the <a href="#word-index">built-in Words</a> and in each page's contracts, and it is also shown when you look the Word up.</p>
                     <h3 id="define">Making a new Word with <code>DEF</code></h3>
                     <p>A new Word is defined from a code block and a name: <code>[ body ] 'NAME' DEF</code>. The body runs every time the Word is called.</p>
                     <div class="sample">
@@ -1364,7 +1364,7 @@ FILTER</code></td>
                 
                 <h3 id="word-index">Built-in Words</h3>
 <!-- BEGIN generated word index (scripts/generate-word-reference.mjs; do not edit) -->
-<p>The 72 Words of the canonical vocabulary, by family, generated from <code>spec/words.json</code>. 47 of them form the Semantic Kernel and 25 are Standard Words; every one is an ordinary Core Word reached by its plain name, and the tier only says where it sits in the design (<a href="#dictionaries">Dictionaries and Word identity</a>). Choose a Word for its contract — syntax, stack effect, NIL policy, ERROR conditions — or a page for the explanation with samples.</p>
+<p>The 79 Words of the canonical vocabulary, by family, generated from <code>spec/words.json</code>. 54 of them form the Semantic Kernel and 25 are Standard Words; every one is an ordinary Core Word reached by its plain name, and the tier only says where it sits in the design (<a href="#dictionaries">Dictionaries and Word identity</a>). Choose a Word for its contract — syntax, stack effect, NIL policy, ERROR conditions — or a page for the explanation with samples.</p>
 <div class="ref-table-wrap word-jump">
 <table class="ref-table">
 <thead><tr><th>Family</th><th>Words</th><th>Explained in</th></tr></thead>
@@ -1373,9 +1373,9 @@ FILTER</code></td>
 <tr><td class="notes">Exact arithmetic (the knowledge order)</td><td><a href="#word-RECONCILE"><code>RECONCILE</code></a> <a href="#word-ADD"><code>ADD</code></a> <a href="#word-SUB"><code>SUB</code></a> <a href="#word-MUL"><code>MUL</code></a> <a href="#word-DIV"><code>DIV</code></a> <a href="#word-FLOOR"><code>FLOOR</code></a> <a href="#word-ROUND"><code>ROUND</code></a> <a href="#word-SQRT"><code>SQRT</code></a> <a href="#word-POW"><code>POW</code></a> <a href="#word-GCD"><code>GCD</code></a> <a href="#word-RATIO"><code>RATIO</code></a></td><td class="notes"><a href="#operators">2.4.2.1 Logic, comparison, arithmetic</a></td></tr>
 <tr><td class="notes">Vectors</td><td><a href="#word-GET"><code>GET</code></a> <a href="#word-LENGTH"><code>LENGTH</code></a> <a href="#word-SLICE"><code>SLICE</code></a> <a href="#word-CONCAT"><code>CONCAT</code></a> <a href="#word-COLLECT"><code>COLLECT</code></a> <a href="#word-RANGE"><code>RANGE</code></a> <a href="#word-FILL"><code>FILL</code></a> <a href="#word-SHAPE"><code>SHAPE</code></a> <a href="#word-RESHAPE"><code>RESHAPE</code></a> <a href="#word-FLATTEN"><code>FLATTEN</code></a> <a href="#word-DEPTH"><code>DEPTH</code></a> <a href="#word-SORT"><code>SORT</code></a> <a href="#word-ORDER"><code>ORDER</code></a> <a href="#word-UNIQUE"><code>UNIQUE</code></a> <a href="#word-ZIP"><code>ZIP</code></a> <a href="#word-PUT"><code>PUT</code></a> <a href="#word-BSEARCH"><code>BSEARCH</code></a></td><td class="notes"><a href="#vector-ops">2.4.2.2 Vector operations</a></td></tr>
 <tr><td class="notes">Records</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-ENTRIES"><code>ENTRIES</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 Keyed data</a></td></tr>
-<tr><td class="notes">Iteration</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
+<tr><td class="notes">Iteration</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a> <a href="#word-EACH"><code>EACH</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
 <tr><td class="notes">Text</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a> <a href="#word-FORMAT"><code>FORMAT</code></a> <a href="#word-JSON-DECODE"><code>JSON-DECODE</code></a> <a href="#word-JSON-ENCODE"><code>JSON-ENCODE</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 String operations</a></td></tr>
-<tr><td class="notes">Control</td><td><a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
+<tr><td class="notes">Control</td><td><a href="#word-DUP"><code>DUP</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-SWAP"><code>SWAP</code></a> <a href="#word-OVER"><code>OVER</code></a> <a href="#word-ROT"><code>ROT</code></a> <a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-IF"><code>IF</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
 <tr><td class="notes">Dictionary and names</td><td><a href="#word-CONTRACT"><code>CONTRACT</code></a> <a href="#word-BIND"><code>BIND</code></a> <a href="#word-DEF"><code>DEF</code></a> <a href="#word-DEL"><code>DEL</code></a> <a href="#word-DIGEST"><code>DIGEST</code></a></td><td class="notes"><a href="#words">2.4.2 Words</a></td></tr>
 <tr><td class="notes">Absence (NIL)</td><td><a href="#word-NIL"><code>NIL</code></a> <a href="#word-NIL_3f"><code>NIL?</code></a> <a href="#word-NIL-REASON"><code>NIL-REASON</code></a> <a href="#word-ABSENT"><code>ABSENT</code></a></td><td class="notes"><a href="#absence">2.4.2.6 Handling absence</a></td></tr>
 <tr><td class="notes">Output</td><td><a href="#word-PRINT"><code>PRINT</code></a></td><td class="notes"><a href="#output">2.4.2.7 Output</a></td></tr>
@@ -1907,12 +1907,12 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-SELECT">
 <h4><code>SELECT</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>Choose between two already-computed values by a truth value: <code>'yes' 'no' TRUE SELECT</code> is <code>'yes'</code> and <code>'yes' 'no' FALSE SELECT</code> is <code>'no'</code>. One truth chooses a candidate whole, whatever its shape: <code>[ 1 2 3 ] [ 9 ] FALSE SELECT</code> is <code>[ 9/1 ]</code>. A Vector of truths chooses lane by lane (LANG.COLLECTIONS.LIFT), each candidate aligned with it and a one-lane candidate reused across its length, so candidates of another shape are <code>shapeMismatch</code>. An UNKNOWN truth — a NIL read in truth position, whatever its reason — chooses neither and answers that same absence, so the reason survives the choice. Both candidates are values the program already built: SELECT evaluates nothing, and whatever computed them ran before it, exactly once; a block is such a value, so <code>[ … ] [ … ] T SELECT EXEC</code> runs only the one chosen.</p>
+<p>Choose between two already-computed values by a truth value written first: <code>TRUE 'yes' 'no' SELECT</code> is <code>'yes'</code> and <code>FALSE 'yes' 'no' SELECT</code> is <code>'no'</code>, the order of Forth's <code>cond IF … ELSE … THEN</code> and of <code>IF</code>. One truth chooses a candidate whole, whatever its shape: <code>FALSE [ 1 2 3 ] [ 9 ] SELECT</code> is <code>[ 9/1 ]</code>. A Vector of truths chooses lane by lane (LANG.COLLECTIONS.LIFT), each candidate aligned with it and a one-lane candidate reused across its length, so candidates of another shape are <code>shapeMismatch</code>. An UNKNOWN truth — a NIL read in truth position, whatever its reason — chooses neither and answers that same absence, so the reason survives the choice. Both candidates are values the program already built: SELECT evaluates nothing, and whatever computed them ran before it, exactly once; to run only the chosen code, use <code>IF</code>.</p>
 <dl class="word-contract">
-<dt>Syntax</dt><dd><code>[ 'yes' ] [ 'no' ] TRUE SELECT</code></dd>
-<dt>Stack effect</dt><dd><span class="notation">[ whenTrue ] [ whenFalse ] [ mask ] -&gt; [ chosen ]</span></dd>
+<dt>Syntax</dt><dd><code>TRUE [ 'yes' ] [ 'no' ] SELECT</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ mask ] [ whenTrue ] [ whenFalse ] -&gt; [ chosen ]</span></dd>
 <dt>Stack</dt><dd>3 input(s) → 1 output(s)</dd>
-<dt>Operands</dt><dd><code>element</code>, <code>element</code>, <code>truth</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>Operands</dt><dd><code>truth</code>, <code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
 <dt>NIL policy</dt><dd><code>kleeneAbsorbing</code>; projection: none</dd>
 <dt>Partiality</dt><dd><code>total</code></dd>
 <dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
@@ -2907,7 +2907,7 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 'x' 'y' ] [ 1 2 ] RECORD 'z' GET 'S' BIND 0 S S NIL? SELECT</code></td>
+                                    <td><code>[ 'x' 'y' ] [ 1 2 ] RECORD 'z' GET 'S' BIND S NIL? 0 S SELECT</code></td>
                                     <td><code>0/1</code></td>
                                     <td class="notes">The fallback <code>0</code> is chosen for the missing key.</td>
                                 </tr>
@@ -3558,12 +3558,12 @@ FILTER</code></td>
                 </section>
 
                 <section id="control" class="ref-page">
-                    <h2><span class="secnum">2.4.2.5</span> Choice and iteration (<code>SELECT</code>, <code>MAP</code>)</h2>
+                    <h2><span class="secnum">2.4.2.5</span> Choice and iteration (<code>SELECT</code>, <code>IF</code>, <code>MAP</code>)</h2>
 
 <h3 id="cond">Conditional choice (<code>SELECT</code>)</h3>
-                    <p><code>SELECT</code> takes three arguments: <strong>the value when true</strong>, <strong>the value when false</strong>, and <strong>the Boolean that decides which</strong>. Line them up as <code>[ whenTrue ] [ whenFalse ] [ mask ] SELECT</code>. The Boolean comes last because, as with other Words, the operand that decides what to do goes last.</p>
+                    <p><code>SELECT</code> takes three arguments: <strong>the Boolean that decides which</strong>, <strong>the value when true</strong> and <strong>the value when false</strong>. Line them up as <code>[ mask ] [ whenTrue ] [ whenFalse ] SELECT</code>. The Boolean comes first, as the condition does in Forth's <code>IF</code> and in <code>IF</code> here: the question is asked, then the two answers follow.</p>
                     <p><code>SELECT</code> <strong>evaluates nothing</strong>. The two candidates are values the program has already built. That is, each candidate has been computed once, in the order written, before it reaches <code>SELECT</code>. It is not that the side not chosen "does not run"; by the time the choice is made, both are already values. This is the fundamental difference from Words that take a block and run its contents (<code>MAP</code>, <code>EXEC</code>).</p>
-                    <p class="ref-note">So an effect such as <code>PRINT</code> cannot go inside a candidate — if you put it there, both would print. Choose the answer first, then apply the effect once, placing it <em>after</em> <code>SELECT</code>, as in <code>[ 'big' ] [ 'small' ] [ 5 ] [ 3 ] GT SELECT PRINT</code>.</p>
+                    <p class="ref-note">So an effect such as <code>PRINT</code> cannot go inside a candidate — if you put it there, both would print. Choose the answer first, then apply the effect once, placing it <em>after</em> <code>SELECT</code>, as in <code>[ 5 ] [ 3 ] GT [ 'big' ] [ 'small' ] SELECT PRINT</code>.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -3572,12 +3572,12 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 'negative' ]
+                                    <td><code>[ -5 ] [ 0 ] LT
+[ 'negative' ]
 [ 'positive' ]
-[ -5 ] [ 0 ] LT
 SELECT</code></td>
                                     <td><code>[ 'negative' ]</code></td>
-                                    <td class="notes">Push the two candidates, then the Boolean that chooses.</td>
+                                    <td class="notes">Push the Boolean that chooses, then the two candidates.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -3586,9 +3586,9 @@ SELECT</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Open in Playground</a>
                         </div>
                     </div>
-                    <h3>Choosing a whole value, running only the chosen block</h3>
+                    <h3 id="if">Choosing a whole value, running only the chosen block (<code>IF</code>)</h3>
                     <p>Given one truth, <code>SELECT</code> chooses a candidate <strong>whole, whatever its shape</strong>: Vectors of different lengths, deeply nested values or a Record such as a game's state come back exactly as they are. Only the truth operand lifts element by element.</p>
-                    <p>A block is a value too, so choosing one of two blocks and passing it to <code>EXEC</code> <strong>runs only the chosen one</strong>. Write it this way when computing both candidates is not wanted (heavy work, or an effect).</p>
+                    <p>To <strong>run only the chosen code</strong>, write the two branches as blocks and use <code>IF</code>: <code>truth [ then ] [ else ] IF</code>, Forth's <code>IF … ELSE … THEN</code> with both branches as blocks. The block not chosen never runs, so an effect such as <code>PRINT</code> or a heavy computation belongs in a branch. The chosen block runs where it stands, like <code>EXEC</code>, reading and writing the stack below the three operands. An UNKNOWN truth runs the second block, as SQL's <code>CASE WHEN</code> takes ELSE; the truth is one value, and choosing lane by lane is <code>SELECT</code>'s.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -3597,14 +3597,19 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 1 2 3 ] [ 9 ] FALSE SELECT</code></td>
+                                    <td><code>FALSE [ 1 2 3 ] [ 9 ] SELECT</code></td>
                                     <td><code>[ 9/1 ]</code></td>
                                     <td class="notes">One truth chooses candidates of different lengths whole.</td>
                                 </tr>
                                 <tr>
-                                    <td><code>5 [ 10 ADD ] [ 10 SUB ] TRUE SELECT EXEC</code></td>
+                                    <td><code>5 TRUE [ 10 ADD ] [ 10 SUB ] IF</code></td>
                                     <td><code>15/1</code></td>
                                     <td class="notes">Only the chosen block runs; <code>10 SUB</code> does not.</td>
+                                </tr>
+                                <tr>
+                                    <td><code>5 NIL [ 10 ADD ] [ 10 SUB ] IF</code></td>
+                                    <td><code>-5/1</code></td>
+                                    <td class="notes">UNKNOWN runs the second block.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -3623,7 +3628,7 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 0 ] [ -3 5 -1 ] [ -3 5 -1 ] [ 0 ] LT SELECT</code></td>
+                                    <td><code>[ -3 5 -1 ] [ 0 ] LT [ 0 ] [ -3 5 -1 ] SELECT</code></td>
                                     <td><code>[ 0/1 5/1 0/1 ]</code></td>
                                     <td class="notes">Replaces only the negative elements with <code>0</code>. The length-1 <code>[ 0 ]</code> reaches all three elements.</td>
                                 </tr>
@@ -3645,9 +3650,9 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 'zero' ]
-[ 'negative' ] [ 'positive' ] [ 0 ] [ 0 ] LT SELECT
-[ 0 ] [ 0 ] EQ
+                                    <td><code>[ 0 ] [ 0 ] EQ
+[ 'zero' ]
+[ 0 ] [ 0 ] LT [ 'negative' ] [ 'positive' ] SELECT
 SELECT</code></td>
                                     <td><code>[ 'zero' ]</code></td>
                                     <td class="notes">The inner <code>SELECT</code> becomes the outer one's false candidate.</td>
@@ -3670,7 +3675,7 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 'y' ] [ 'n' ] NIL SELECT</code></td>
+                                    <td><code>NIL [ 'y' ] [ 'n' ] SELECT</code></td>
                                     <td><code>NIL</code></td>
                                     <td class="notes">UNKNOWN chooses neither and answers the absence.</td>
                                 </tr>
@@ -3685,7 +3690,7 @@ SELECT</code></td>
 
                     <h3 id="higher-order">Iteration (<code>MAP</code>, <code>FILTER</code>, <code>FOLD</code>, <code>SCAN</code>)</h3>
                     <p>A code block <code>[ ]</code> is a first-class value. Higher-order Words apply a block, or the quoted name of a defined Word, to each element of a Vector.</p>
-                    <p class="ref-note">These four are all the iteration there is. There is no way to repeat by having a Word call itself, because <code>DEF</code> <a href="#acyclic">rejects cyclic definitions</a>. So the number of iterations is always written as the length of a finite Vector at hand, visible before you read the block.</p>
+                    <p class="ref-note">These four and <a href="#each"><code>EACH</code></a> are all the iteration there is. There is no way to repeat by having a Word call itself, because <code>DEF</code> <a href="#acyclic">rejects cyclic definitions</a>. So the number of iterations is always written as the length of a finite Vector at hand, visible before you read the block.</p>
                     <p class="ref-note">The one value the block leaves becomes the mapped element as it is. A one-element Vector is a one-element Vector, like any other value. So <code>[ 1 2 ] [ 1 COLLECT ] MAP</code> is <code>[ [ 1/1 ] [ 2/1 ] ]</code>, and <code>[ [ 1 ] [ 2 3 ] ] [ [ NIL NIL -1 ] SLICE ] MAP</code> is <code>[ [ 1/1 ] [ 3/1 2/1 ] ]</code>. Nothing unwraps a result just because it happens to be short. A cluster with a single point, or a row with a single output, keeps its shape all the way through.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
@@ -3846,6 +3851,32 @@ SELECT</code></td>
                     </div>
                     <p class="ref-note"><code>EXEC</code> runs a code block taken from the stack.</p>
 
+                    <h3 id="each">Walking on the whole stack (<code>EACH</code>)</h3>
+                    <p><code>EACH</code> pushes each element in order and runs its block where it stands, as <code>EXEC</code> does: <code>collection [ body ] EACH</code>. Unlike <code>FOLD</code>, whose block sees one accumulator and the element in a frame of its own, the block reads and writes <strong>the whole stack</strong>, so several values can step together without being packed into one Vector — Forth's <code>DO … LOOP</code> over a collection that already exists. The count of runs is the collection's length, so the walk always ends.</p>
+                    <div class="sample">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>Sample code</th><th>Expected value</th><th>Notes</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><code>0 [ 1 2 3 ] [ ADD ] EACH</code></td>
+                                    <td><code>6/1</code></td>
+                                    <td class="notes">The accumulator sits below the collection, as <code>[ 1 2 3 ] 0 [ ADD ] FOLD</code>.</td>
+                                </tr>
+                                <tr>
+                                    <td><code>0 0 [ 1 2 3 ] [ 'E' BIND E ADD SWAP 1 ADD SWAP ] EACH</code></td>
+                                    <td><code>3/1 6/1</code></td>
+                                    <td class="notes">A count and a sum step together.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <div class="sample-actions">
+                            <a class="btn js-open-playground" href="../../index.html">Open in Playground</a>
+                        </div>
+                    </div>
                     <h3 id="two-arguments">Writing a Word that takes two arguments</h3>
                     <p><strong>Several values travel inside a Vector, not on the stack</strong>. A Word that needs two arguments takes one two-element Vector. The caller writes it directly, as in <code>[ 3 4 ]</code>, or builds it from computed values with <code>COLLECT</code>.</p>
                     <div class="sample">
@@ -3962,7 +3993,104 @@ SELECT</code></td>
 <dt>Clauses</dt><dd><code>LANG.COLLECTIONS.HIGHER</code></dd>
 </dl>
 </div>
+<div class="word-entry" id="word-EACH">
+<h4><code>EACH</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>Run a block once for each element, in order, on the whole stack: each element is pushed and the block runs where it stands, as <code>EXEC</code> runs one, so <code>0 [ 1 2 3 ] [ ADD ] EACH</code> is <code>6</code> and <code>[ 1 2 ] [ 10 MUL ] EACH</code> is <code>10 20</code>. Forth's <code>DO … LOOP</code> over a collection that already exists, so the count of runs is the collection's length and the walk always ends (LANG.COLLECTIONS.HIGHER). Unlike <code>FOLD</code>, whose block sees one accumulator and the element in a frame of its own, the block reads and writes everything below (LANG.SOURCE.FRAME), so a game's several values step together without being packed into one. A Record walks its values in key order; an empty collection runs nothing; a NIL collection passes through. A body that leaves the stack as deep as it found it, the element taken, gives a fixed stack effect.</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>0 [ 1 2 3 ] [ ADD ] EACH</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ collection ] [ code ] -&gt; [ result... ]</span></dd>
+<dt>Stack</dt><dd>2 input(s) → variable output(s)</dd>
+<dt>Operands</dt><dd><code>data</code>, <code>control</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>passthrough</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>partial</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>conditional</code> / <code>stateRelative</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>ERROR conditions</dt><dd><code>nonVector</code>, <code>notExecutable</code>, <code>nestedDataBlock</code></dd>
+<dt>Clauses</dt><dd><code>LANG.COLLECTIONS.HIGHER</code>, <code>LANG.SOURCE.FRAME</code></dd>
+</dl>
+</div>
 <h3 id="family-control">Contracts: Control</h3>
+<div class="word-entry" id="word-DUP">
+<h4><code>DUP</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>The top value twice: <code>3 DUP</code> is <code>3 3</code>, so <code>3 DUP MUL</code> is <code>9</code>. A value is never changed in place (LANG.VALUES.DENOTATION), so the two are one value and nothing is copied that could later differ. A NIL is carried as it is, its reason kept. Forth's DUP; <code>x 'X' BIND X X</code> names the same value instead (LANG.STACK.CONSUMPTION).</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>3 DUP</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ a ] -&gt; [ a ] [ a ]</span></dd>
+<dt>Stack</dt><dd>1 input(s) → 2 output(s)</dd>
+<dt>Operands</dt><dd><code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>consumeNil</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>total</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>Clauses</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-DROP">
+<h4><code>DROP</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>Discard the top value: <code>1 2 DROP</code> is <code>1</code>. It reads nothing of the value, so a NIL goes as any value does. Forth's DROP: a Shape name written only so that the formula reads it, <code>clk DROP</code>, makes the formula depend on it without using its value.</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>1 2 DROP</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ a ] -&gt; [ ]</span></dd>
+<dt>Stack</dt><dd>1 input(s) → 0 output(s)</dd>
+<dt>Operands</dt><dd><code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>consumeNil</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>total</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>Clauses</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-SWAP">
+<h4><code>SWAP</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>Exchange the top two values: <code>1 2 SWAP</code> is <code>2 1</code>, so <code>1 2 SWAP SUB</code> is <code>1</code>. Neither value is read, so a NIL is carried as it is. Forth's SWAP.</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>1 2 SWAP</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ a ] [ b ] -&gt; [ b ] [ a ]</span></dd>
+<dt>Stack</dt><dd>2 input(s) → 2 output(s)</dd>
+<dt>Operands</dt><dd><code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>consumeNil</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>total</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>Clauses</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-OVER">
+<h4><code>OVER</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>The second value pushed again on top: <code>1 2 OVER</code> is <code>1 2 1</code>. Neither value is read, so a NIL is carried as it is, and the two copies are one value (LANG.VALUES.DENOTATION). Forth's OVER.</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>1 2 OVER</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ a ] [ b ] -&gt; [ a ] [ b ] [ a ]</span></dd>
+<dt>Stack</dt><dd>2 input(s) → 3 output(s)</dd>
+<dt>Operands</dt><dd><code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>consumeNil</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>total</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>Clauses</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-ROT">
+<h4><code>ROT</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>Rotate the top three values, the third coming to the top: <code>1 2 3 ROT</code> is <code>2 3 1</code>. No value is read, so a NIL is carried as it is. Forth's ROT; three ROTs leave the stack as it was.</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>1 2 3 ROT</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ a ] [ b ] [ c ] -&gt; [ b ] [ c ] [ a ]</span></dd>
+<dt>Stack</dt><dd>3 input(s) → 3 output(s)</dd>
+<dt>Operands</dt><dd><code>element</code>, <code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>consumeNil</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>total</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>Clauses</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
 <div class="word-entry" id="word-EXEC">
 <h4><code>EXEC</code> <span class="word-tier">Semantic Kernel</span></h4>
 <p>A block run where it stands, its results left on the stack: <code>[ 1 2 ADD ] EXEC</code> is <code>3</code>. It reads and writes the stack like any other code, so <code>2 [ 3 MUL ] EXEC</code> is <code>6</code>. A non-block is <code>notExecutable</code>, and a block built from data while another built from data runs is <code>nestedDataBlock</code> (LANG.SOURCE.CODE): a block may run the blocks written inside it, but not a copy of itself.</p>
@@ -3978,6 +4106,23 @@ SELECT</code></td>
 <dt>Effects</dt><dd>none</dd>
 <dt>ERROR conditions</dt><dd><code>notExecutable</code>, <code>nestedDataBlock</code></dd>
 <dt>Clauses</dt><dd><code>LANG.MACHINE.TRANSFORMERS</code>, <code>LANG.SOURCE.CODE</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-IF">
+<h4><code>IF</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>Run one of two blocks by a truth written first: <code>5 TRUE [ 10 ADD ] [ 10 SUB ] IF</code> is <code>15</code>, and the block not chosen never runs, so an effect or a heavy computation belongs in a branch. Forth's <code>cond IF … ELSE … THEN</code> with both branches written as blocks, as Factor writes <code>if</code>. The chosen block runs where it stands, as <code>EXEC</code> runs one (LANG.SOURCE.CODE): it reads and writes the stack below the three operands. An UNKNOWN truth — a NIL read in truth position — runs the second block, as SQL's <code>CASE WHEN</code> takes ELSE (LANG.VALUES.TRUTH). The truth is one value: a Vector of truths is <code>nonTruthValue</code>, since choosing lane by lane is <code>SELECT</code>'s. A non-block in either branch is <code>notExecutable</code>, whichever is chosen.</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>5 TRUE [ 10 ADD ] [ 10 SUB ] IF</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ truth ] [ then ] [ else ] -&gt; [ result... ]</span></dd>
+<dt>Stack</dt><dd>3 input(s) → variable output(s)</dd>
+<dt>Operands</dt><dd><code>truth</code>, <code>control</code>, <code>control</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>kleeneAbsorbing</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>partial</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>conditional</code> / <code>stateRelative</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>ERROR conditions</dt><dd><code>nonTruthValue</code>, <code>notExecutable</code>, <code>nestedDataBlock</code></dd>
+<dt>Clauses</dt><dd><code>LANG.VALUES.TRUTH</code>, <code>LANG.MACHINE.TRANSFORMERS</code>, <code>LANG.SOURCE.CODE</code></dd>
 </dl>
 </div>
 <div class="word-entry" id="word-FAIL">
@@ -4059,7 +4204,7 @@ SELECT</code></td>
                                     <td class="notes">The declared string becomes the reason as it is.</td>
                                 </tr>
                                 <tr>
-                                    <td><code>'rate not quoted' ABSENT 'S' BIND 0 S S NIL? SELECT</code></td>
+                                    <td><code>'rate not quoted' ABSENT 'S' BIND S NIL? 0 S SELECT</code></td>
                                     <td><code>0/1</code></td>
                                     <td class="notes">It is an ordinary <code>NIL</code>, so the recovery phrase below works on it unchanged.</td>
                                 </tr>
@@ -4077,9 +4222,9 @@ SELECT</code></td>
                     </div>
                     <h3 id="recovery">Supplying a fallback value: <code>BIND</code>, <code>NIL?</code>, <code>SELECT</code></h3>
                     <p>There is no special syntax for recovering from absence. Name the value being tested with <code>BIND</code>, then line up <a href="#cond"><code>SELECT</code></a> and <code>NIL?</code>.</p>
-                    <p>Like every other Word, <code>NIL?</code> <strong>consumes the value it inspects</strong> and pushes a Boolean saying whether it was absent (<code>[ x ] -&gt; [ bool ]</code>). So name the value once and read it twice. Writing <code>value 'S' BIND fallback S S NIL? SELECT</code> pushes things in exactly the order <code>SELECT</code> asks for (the candidate when true, the candidate when false, the Boolean), giving "the value if there is one, otherwise the fallback".</p>
+                    <p>Like every other Word, <code>NIL?</code> <strong>consumes the value it inspects</strong> and pushes a Boolean saying whether it was absent (<code>[ x ] -&gt; [ bool ]</code>). So name the value once and read it twice. Writing <code>value 'S' BIND S NIL? fallback S SELECT</code> pushes things in exactly the order <code>SELECT</code> asks for (the Boolean, the candidate when true, the candidate when false), giving "the value if there is one, otherwise the fallback".</p>
                     <p class="ref-note">The fallback is an ordinary operand, so like any other operand it has been computed before <code>SELECT</code> runs. In other words the fallback is computed even when the value is present (see the <a href="#cond"><code>SELECT</code></a> section). Do not put a heavy computation or an effect such as <code>PRINT</code> in the fallback position.</p>
-                    <p class="ref-note"><code>NIL?</code> asks about the <strong>whole value</strong>. Even if one lane of a Vector is <code>NIL</code>, the Vector itself is not absent, so the answer is <code>FALSE</code>. <code>[ 1 NIL ] 'S' BIND [ 0 0 ] S S NIL? SELECT</code> is <code>[ 1/1 NIL ]</code>: the lane's absence is not recovered. To recover a lane, recover inside the Vector rather than outside it.</p>
+                    <p class="ref-note"><code>NIL?</code> asks about the <strong>whole value</strong>. Even if one lane of a Vector is <code>NIL</code>, the Vector itself is not absent, so the answer is <code>FALSE</code>. <code>[ 1 NIL ] 'S' BIND S NIL? [ 0 0 ] S SELECT</code> is <code>[ 1/1 NIL ]</code>: the lane's absence is not recovered. To recover a lane, recover inside the Vector rather than outside it.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -4088,7 +4233,7 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>-1 SQRT 'S' BIND 99 S S NIL? SELECT</code></td>
+                                    <td><code>-1 SQRT 'S' BIND S NIL? 99 S SELECT</code></td>
                                     <td><code>99/1</code></td>
                                     <td class="notes">The value was absent, so the fallback is chosen.</td>
                                 </tr>
@@ -4107,7 +4252,7 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>7 2 DIV 'S' BIND 99 S S NIL? SELECT</code></td>
+                                    <td><code>7 2 DIV 'S' BIND S NIL? 99 S SELECT</code></td>
                                     <td><code>7/2</code></td>
                                     <td class="notes">When the result is a real value, the fallback is not chosen.</td>
                                 </tr>
@@ -4170,7 +4315,7 @@ SELECT</code></td>
 </div>
 <div class="word-entry" id="word-ABSENT">
 <h4><code>ABSENT</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>A NIL whose reason the program states: <code>'rate not quoted' ABSENT NIL?</code> is <code>TRUE</code>. <code>'rate not quoted' ABSENT NIL-REASON</code> answers <code>'rate not quoted'</code>. Its registered reason is <code>userDeclared</code>, and the text is the reason NIL-REASON answers, so a user Word can say why it has no answer exactly as a Core Word's contract does — and a caller recovers it the same way, <code>subject 'S' BIND fallback S S NIL? SELECT</code>. The text is part of the value (LANG.VALUES.NIL): two absences with different texts are two values. A non-text operand is the program being wrong.</p>
+<p>A NIL whose reason the program states: <code>'rate not quoted' ABSENT NIL?</code> is <code>TRUE</code>. <code>'rate not quoted' ABSENT NIL-REASON</code> answers <code>'rate not quoted'</code>. Its registered reason is <code>userDeclared</code>, and the text is the reason NIL-REASON answers, so a user Word can say why it has no answer exactly as a Core Word's contract does — and a caller recovers it the same way, <code>subject 'S' BIND S NIL? fallback S SELECT</code>. The text is part of the value (LANG.VALUES.NIL): two absences with different texts are two values. A non-text operand is the program being wrong.</p>
 <dl class="word-contract">
 <dt>Syntax</dt><dd><code>'rate not quoted' ABSENT</code></dd>
 <dt>Stack effect</dt><dd><span class="notation">[ reason ] -&gt; [ NIL ]</span></dd>
@@ -4280,7 +4425,7 @@ SELECT</code></td>
                     <h2><span class="secnum">Appendix A</span> Common patterns</h2>
 
 
-                    <p>Ajisai's vocabulary is 72 Words, deliberately kept small. A Word that a user definition can express <em>at the same cost</em> does not belong in Core. So operations such as argmin — the position of the smallest value — or a relaxation loop are written as combinations of short phrases. The common ones are collected below. Each is verified, and if you use one more than once it makes a fine body for your own <code>DEF</code>. Phrases that read better under a name — a remainder, a disjunction, a mean, text joined with a separator — are collected as ready-made User Word definitions in the <a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">phrasebook</a>, each with a verified contract and examples.</p>
+                    <p>Ajisai's vocabulary is 78 Words, deliberately kept small. A Word that a user definition can express <em>at the same cost</em> does not belong in Core. So operations such as argmin — the position of the smallest value — or a relaxation loop are written as combinations of short phrases. The common ones are collected below. Each is verified, and if you use one more than once it makes a fine body for your own <code>DEF</code>. Phrases that read better under a name — a remainder, a disjunction, a mean, text joined with a separator — are collected as ready-made User Word definitions in the <a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">phrasebook</a>, each with a verified contract and examples.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">

@@ -31,7 +31,7 @@ pub(crate) enum Op {
         value: Value,
         def_body: Option<Arc<[Token]>>,
         /// Whether the literal names a Word anywhere inside it, so that a
-        /// block run from it could run something (`block_is_written`).
+        /// block run from it could run something (`is_written_block`).
         names_words: bool,
     },
     /// A Core Word, resolved at compile time: Core is sealed.
@@ -284,7 +284,7 @@ impl Interpreter {
     }
 
     /// Begin recording the block literals of a code that starts running:
-    /// they are what a block it runs may be written as (`block_is_written`).
+    /// they are what a block it runs may be written as (`is_written_block`).
     fn open_code_frame(&mut self) -> usize {
         let base = self.code_literals.len();
         self.code_literal_bases.push(base);
@@ -296,17 +296,14 @@ impl Interpreter {
         self.code_literal_bases.pop();
     }
 
-    /// Whether the block on top of the stack is one the running code wrote:
-    /// equal to a block literal it has pushed, or to a block inside one. Such
-    /// a block is part of the code that runs it, so running it runs less code
+    /// Whether a block is one the running code wrote: equal to a block
+    /// literal it has pushed, or to a block inside one. Such a block is part
+    /// of the code that runs it, so running it runs less code
     /// (LANG.DICTIONARY.ACYCLIC). A block that names nothing runs nothing
     /// and counts as written. Anything else — a block taken apart and put
     /// back together, or one handed in from another frame — was built from
-    /// data. A top that is not a block is the Word's own refusal to make.
-    pub(crate) fn block_is_written(&self) -> bool {
-        let Some(top) = self.stack.last() else {
-            return true;
-        };
+    /// data. A value that is not a block is the Word's own refusal to make.
+    pub(crate) fn is_written_block(&self, top: &Value) -> bool {
         if !names_a_word(top) {
             return true;
         }

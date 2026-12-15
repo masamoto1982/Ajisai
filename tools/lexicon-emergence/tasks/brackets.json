@@ -13,7 +13,7 @@
     {
       "id": "brackets.depth",
       "prompt": "Leave the greatest nesting depth: the largest number of brackets (of either kind) open at once while reading left to right (0 for the empty String).",
-      "reference": "CHARS [ 'C' BIND C '(' EQ NOT C '[' EQ NOT AND NOT ] MAP 'O' BIND 1 -1 O SELECT 0 [ ADD ] SCAN 0 [ MAX ] FOLD"
+      "reference": "CHARS [ 'C' BIND C '(' EQ NOT C '[' EQ NOT AND NOT ] MAP 'O' BIND O 1 -1 SELECT 0 [ ADD ] SCAN 0 [ MAX ] FOLD"
     },
     {
       "id": "brackets.balanced",

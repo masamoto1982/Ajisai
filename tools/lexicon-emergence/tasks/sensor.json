@@ -17,7 +17,7 @@
     {
       "id": "sensor.filled",
       "prompt": "Leave a Vector as long as the input in which each missing reading is replaced by the nearest present reading before it; missing readings before the first present one take the first present reading.",
-      "reference": "'V' BIND V V [ NIL? NOT ] FILTER 0 GET [ 'E' BIND 'A' BIND A E E NIL? SELECT ] SCAN"
+      "reference": "'V' BIND V V [ NIL? NOT ] FILTER 0 GET [ 'E' BIND 'A' BIND E NIL? A E SELECT ] SCAN"
     },
     {
       "id": "sensor.gap_count",
@@ -27,7 +27,7 @@
     {
       "id": "sensor.longest_gap",
       "prompt": "Leave the length of the longest run of consecutive missing readings (0 when no reading is missing).",
-      "reference": "[ NIL? ] MAP 0 [ 'E' BIND 'A' BIND A 1 ADD 0 E SELECT ] SCAN 0 [ MAX ] FOLD"
+      "reference": "[ NIL? ] MAP 0 [ 'E' BIND 'A' BIND E A 1 ADD 0 SELECT ] SCAN 0 [ MAX ] FOLD"
     },
     {
       "id": "sensor.ratios",

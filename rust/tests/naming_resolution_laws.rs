@@ -156,7 +156,7 @@ fn a_binding_reaches_blocks_written_in_its_frame() {
     // A bound name reaches a block that a higher-order Word runs, and it
     // reaches the operands of an ordinary Word just as plainly — `SELECT`
     // opens no frame at all, so there is nothing for a name to cross.
-    assert_eq!(obs("5 'T' BIND T 0 T 1 GT SELECT"), vec!["5/1"]);
+    assert_eq!(obs("5 'T' BIND T 1 GT T 0 SELECT"), vec!["5/1"]);
     // A block that binds runs in its own scope per evaluation, so the name is
     // fresh each element rather than a collision on the second.
     assert_eq!(

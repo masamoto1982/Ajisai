@@ -133,7 +133,10 @@ async fn a_one_word_block_infers_the_field_its_word_declares() {
             .collect();
         // A Word that runs a block it is handed knows nothing of that block
         // here, so the inference claims the weaker bound: it may leave.
-        let expected = if matches!(word.name, "MAP" | "FILTER" | "FOLD" | "SCAN" | "EXEC") {
+        let expected = if matches!(
+            word.name,
+            "MAP" | "FILTER" | "FOLD" | "SCAN" | "EACH" | "EXEC" | "IF"
+        ) {
             "leaving"
         } else {
             word.field.as_spec_str()

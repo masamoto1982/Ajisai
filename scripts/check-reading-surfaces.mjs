@@ -41,6 +41,8 @@ const EXAMPLE_NAMES = new Set([
   // the name a Layout Eq state's Next value reads for the input used
   // (spec/gui-semantics.md, Sheet): Layout Eq's own, not a Word
   'TRIGGER',
+  // the element name a Reference EACH example binds
+  'E',
   // Layout Eq's common functions, given to every guest language as Words or
   // functions by its adapter, not Core (spec/gui-semantics.md, Sheet), and a
   // column named in their example
@@ -63,7 +65,7 @@ const EXAMPLE_NAMES = new Set([
   // names bound with BIND so a worked example can read a value twice
   'N', 'V', 'R', 'X',
   // the subject the recovery phrase names once and reads twice:
-  // `subject 'S' BIND fallback S S NIL? SELECT`
+  // `subject 'S' BIND S NIL? fallback S SELECT`
   'S',
   // the block-running example of "A block cannot run itself": a Word that
   // runs the block bound to F, which is its operand
@@ -138,6 +140,11 @@ const UNALLOCATED_MENTIONS = new Set([
   // named once beside it for the same reason: `COND` was the branch `SELECT`
   // replaced.
   'COND',
+  // Forth's `cond IF … ELSE … THEN` and SQL's `CASE WHEN … ELSE`, named
+  // where IF and SELECT say whose order and whose UNKNOWN rule they take.
+  'ELSE', 'THEN', 'CASE', 'WHEN',
+  // Forth's `DO … LOOP`, named where EACH says whose loop it is.
+  'DO', 'LOOP',
   // the brackets Ajisai gives no role to. They are ordinary name characters,
   // so the registry does not know them; the reference names them to say the
   // language allocates them nothing, and `{ }` also appears as the Record's

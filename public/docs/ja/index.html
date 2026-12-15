@@ -280,7 +280,7 @@
 
                     <p>Ajisaiのワードは、スタックからオペランドを取り出し、結果をスタックへ積み戻します。読み込んだ値は、その場で<strong>必ず消費</strong>されてスタックから取り除かれます。この挙動を変える修飾子はありません。<code>BIND</code>、<code>DEF</code>、<code>DEL</code>のように結果を何も積まないワードも例外ではなく、オペランドを消費します。</p>
                     <h3>同じ値を2回使うには<code>BIND</code></h3>
-                    <p>1つの値を2回以上使いたいときは、<code>BIND</code>で名前を付け、その名前を必要な回数だけ書きます。名前を書くたびに、その値がスタックに積まれます。<code>5 'N' BIND N N 1 ADD</code>は<code>5/1 6/1</code>になります。値は名前で読まれるので、どの値がどこで使われるかが字面から分かります。</p>
+                    <p>1つの値を2回以上使いたいときは、<code>BIND</code>で名前を付け、その名前を必要な回数だけ書きます。名前を書くたびに、その値がスタックに積まれます。<code>5 'N' BIND N N 1 ADD</code>は<code>5/1 6/1</code>になります。値は名前で読まれるので、どの値がどこで使われるかが字面から分かります。すぐ次で使うだけなら、Forthと同じく<code>DUP</code>でスタックの上に写すこともできます。<code>5 DUP 1 ADD</code>も<code>5/1 6/1</code>です。並べ替えには<code>SWAP</code> <code>OVER</code> <code>ROT</code>、捨てるには<code>DROP</code>を使います。</p>
                     <h3>ワードは本体に置き換えられる</h3>
                     <p>どの呼び出しも読んだオペランドをちょうど消費するので、自分で定義したワードを、その本体で置き換えて書いても、消費されるオペランドは変わりません。<code>[ 2 MUL ] 'DOUBLE' DEF</code>があるとき、<code>5 DOUBLE</code>と<code>5 2 MUL</code>はどちらも<code>10/1</code>です。ユーザー語を使ったプログラムを、Core語だけの形に展開して確かめられるのは、この性質があるからです。</p>
                     <div class="sample">
@@ -544,7 +544,7 @@
                     <p class="ref-note">プログラム全体の作業量と、1つの値の大きさは別々に測られています。<code>0 99999 RANGE UNIQUE</code>のように、ステップ数としては1回でも内部で要素数ぶんの比較を行うワードがあるので、ステップ予算だけを見ていては値の重さは見えません。反復のコストの節で見た、分母が肥大化していく分数を思い出してください。格子に丸めて刈り込まずに育て続ければ、行き着く先はまさにこの<code>resourceLimitExceeded</code>です。<code>callDepth</code>を名指す<code>resourceLimitExceeded</code>はさらに別の性質を持ちます。値の大きさではなく、同時に重なっている呼び出しの深さです。<a href="#acyclic">ワードは本体で自分自身を名指せない</a>ので、A→B→C→…と多数の異なるワードを渡り歩く長い連鎖で届きます。データから自分の複製を作って実行するブロックは、ここに届くずっと前に<code>nestedDataBlock</code>で拒否されます(<a href="#data-blocks">ブロックは自分自身を走らせられない</a>)。</p>
 
                     <h3>具体化の上限: 値ではなくエラー</h3>
-                    <p><code>RANGE</code>と<code>FILL</code>は、1回の呼び出しで生成するベクトルの大きさに上限を持ちます。要求そのものは整った形をしていても、それを超えて具体化しようとすると、何も組み立てずに<code>materializedElements</code>を名指す<strong>エラー</strong>(<code>resourceLimitExceeded</code>)になります。<code>NIL</code>にはなりません。上限はホストのものであり、<code>NIL</code>は流れ続けるので、<code>0 X X NIL? SELECT</code>のような代替処理が、上限の小さいホストでだけ別の分岐を選んでしまうからです。負の数や非整数のように、次元や形状の指定そのものが誤っている場合も、それぞれの名前のエラーになります。</p>
+                    <p><code>RANGE</code>と<code>FILL</code>は、1回の呼び出しで生成するベクトルの大きさに上限を持ちます。要求そのものは整った形をしていても、それを超えて具体化しようとすると、何も組み立てずに<code>materializedElements</code>を名指す<strong>エラー</strong>(<code>resourceLimitExceeded</code>)になります。<code>NIL</code>にはなりません。上限はホストのものであり、<code>NIL</code>は流れ続けるので、<code>X NIL? 0 X SELECT</code>のような代替処理が、上限の小さいホストでだけ別の分岐を選んでしまうからです。負の数や非整数のように、次元や形状の指定そのものが誤っている場合も、それぞれの名前のエラーになります。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -794,7 +794,7 @@
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>0 'D' BIND 0 1 D DIV D 0 EQ SELECT</code></td>
+                                    <td><code>0 'D' BIND D 0 EQ 0 1 D DIV SELECT</code></td>
                                     <td><code>0/1</code></td>
                                     <td class="notes">除数に名前を付け、<code>SELECT</code>に選ばせる。ゼロなら<code>0</code>、そうでなければ商。0の上の点は値なので、それを望むかどうかはプログラムが決める。</td>
                                 </tr>
@@ -1045,7 +1045,7 @@ FILTER</code></td>
                 <section id="names" class="ref-page">
                     <h2><span class="secnum">2.4.1</span> 束縛(<code>BIND</code>)</h2>
 <h3 id="bindings"><code>BIND</code>で名前を与える</h3>
-                    <p>スタックは一度に1つの値しか手渡してくれませんが、書く価値のあるたいていの式は、1つの値を2回以上使います。残差は二乗誤差と勾配の両方に使われ、閾値は比較と報告の両方に使われ、座標の組は和と差の両方に使われます。Ajisaiのワードは読んだ値を必ず消費するので、2回目に使う値はスタックには残っていません。</p>
+                    <p>スタックは一度に1つの値しか手渡してくれませんが、書く価値のあるたいていの式は、1つの値を2回以上使います。残差は二乗誤差と勾配の両方に使われ、閾値は比較と報告の両方に使われ、座標の組は和と差の両方に使われます。Ajisaiのワードは読んだ値を必ず消費するので、2回目に使う値はスタックには残っていません。すぐ隣で2回使うだけなら<code>DUP</code>や<code>OVER</code>で写せば足りますが、離れた場所で何度も使うなら名前を付けたほうが読みやすくなります。</p>
                     <p>そこで<code>BIND</code>は値に名前を与えます。値と名前を取って両方を消費し、それ以降その名前が<em>すなわち</em>その値になります。好きなだけ、好きな順序で使えます。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
@@ -1177,8 +1177,8 @@ FILTER</code></td>
 <p>すべてのワードの一覧は<a href="#word-index">組み込みワード</a>にあります。</p>
 <h3 id="dictionaries">辞書とワードの同一性</h3>
                     <h3>2つの階層: <code>Core</code>と<code>User</code></h3>
-                    <p>辞書には<strong>2つの階層</strong>があり、それがすべてです。<strong>Core</strong>は72個の正準なワードを保持し、封印されています。Coreの名前を再定義したり削除したりすることはできません。<strong>User</strong>は、<code>DEF</code>で定義したすべてを保持します。</p>
-                    <p>この72個のワードは、<strong>47語のSemantic Kernel</strong>と<strong>25語のStandardワード</strong>に分かれます。Kernelのワードは、ある種類の値を組み立てたり観察したりするものか、何かを行う唯一の明示的な方法であるものです。後者にはコードブロックの実行、NILからの回復、辞書の変更、出力が含まれます。Standardのワードは、<code>SUB</code>、<code>MIN</code>、<code>SORT</code>、<code>TRIM</code>のように、頻出する発想に1つの固定された名前と契約を与えます。この区分は、あるワードが設計の中のどこに位置するかを教えてくれるだけであり、それを使う方法には何も変えません。72個すべては同じ1つのフラットな辞書の中にある普通のCoreワードであり、平易な名前で参照でき、契約・例・エラー条件も同じです。各ワードの階層は<a href="#word-index">組み込みワード</a>の一覧と各頁の契約にあり、そのワードを調べたときにも表示されます。</p>
+                    <p>辞書には<strong>2つの階層</strong>があり、それがすべてです。<strong>Core</strong>は79個の正準なワードを保持し、封印されています。Coreの名前を再定義したり削除したりすることはできません。<strong>User</strong>は、<code>DEF</code>で定義したすべてを保持します。</p>
+                    <p>この79個のワードは、<strong>54語のSemantic Kernel</strong>と<strong>25語のStandardワード</strong>に分かれます。Kernelのワードは、ある種類の値を組み立てたり観察したりするものか、何かを行う唯一の明示的な方法であるものです。後者にはコードブロックの実行、NILからの回復、辞書の変更、出力が含まれます。Standardのワードは、<code>SUB</code>、<code>MIN</code>、<code>SORT</code>、<code>TRIM</code>のように、頻出する発想に1つの固定された名前と契約を与えます。この区分は、あるワードが設計の中のどこに位置するかを教えてくれるだけであり、それを使う方法には何も変えません。79個すべては同じ1つのフラットな辞書の中にある普通のCoreワードであり、平易な名前で参照でき、契約・例・エラー条件も同じです。各ワードの階層は<a href="#word-index">組み込みワード</a>の一覧と各頁の契約にあり、そのワードを調べたときにも表示されます。</p>
                     <h3 id="define"><code>DEF</code>で新しいワードを作る</h3>
                     <p>新しいワードは、コードブロックと名前から定義されます：<code>[ body ] 'NAME' DEF</code>。本体は、そのワードが呼ばれるたびに実行されます。</p>
                     <div class="sample">
@@ -1361,7 +1361,7 @@ FILTER</code></td>
                 
                 <h3 id="word-index">組み込みワード</h3>
 <!-- BEGIN generated word index (scripts/generate-word-reference.mjs; do not edit) -->
-<p>正準な語彙の全72語を族ごとにまとめたものです(<code>spec/words.json</code>から生成)。47語がSemantic Kernel、25語がStandardワードで、どれも平易な名前で参照できる普通のCoreワードです。階層は設計の中での位置を示すだけです(<a href="#dictionaries">辞書とワードの同一性</a>)。ワードを選ぶとその契約(構文・スタック効果・NIL方針・ERROR条件など)へ、頁名を選ぶとサンプル付きの解説へ移ります。</p>
+<p>正準な語彙の全79語を族ごとにまとめたものです(<code>spec/words.json</code>から生成)。54語がSemantic Kernel、25語がStandardワードで、どれも平易な名前で参照できる普通のCoreワードです。階層は設計の中での位置を示すだけです(<a href="#dictionaries">辞書とワードの同一性</a>)。ワードを選ぶとその契約(構文・スタック効果・NIL方針・ERROR条件など)へ、頁名を選ぶとサンプル付きの解説へ移ります。</p>
 <div class="ref-table-wrap word-jump">
 <table class="ref-table">
 <thead><tr><th>族</th><th>ワード</th><th>解説の頁</th></tr></thead>
@@ -1370,9 +1370,9 @@ FILTER</code></td>
 <tr><td class="notes">厳密な算術(知識順序)</td><td><a href="#word-RECONCILE"><code>RECONCILE</code></a> <a href="#word-ADD"><code>ADD</code></a> <a href="#word-SUB"><code>SUB</code></a> <a href="#word-MUL"><code>MUL</code></a> <a href="#word-DIV"><code>DIV</code></a> <a href="#word-FLOOR"><code>FLOOR</code></a> <a href="#word-ROUND"><code>ROUND</code></a> <a href="#word-SQRT"><code>SQRT</code></a> <a href="#word-POW"><code>POW</code></a> <a href="#word-GCD"><code>GCD</code></a> <a href="#word-RATIO"><code>RATIO</code></a></td><td class="notes"><a href="#operators">2.4.2.1 論理・比較・算術</a></td></tr>
 <tr><td class="notes">ベクトル</td><td><a href="#word-GET"><code>GET</code></a> <a href="#word-LENGTH"><code>LENGTH</code></a> <a href="#word-SLICE"><code>SLICE</code></a> <a href="#word-CONCAT"><code>CONCAT</code></a> <a href="#word-COLLECT"><code>COLLECT</code></a> <a href="#word-RANGE"><code>RANGE</code></a> <a href="#word-FILL"><code>FILL</code></a> <a href="#word-SHAPE"><code>SHAPE</code></a> <a href="#word-RESHAPE"><code>RESHAPE</code></a> <a href="#word-FLATTEN"><code>FLATTEN</code></a> <a href="#word-DEPTH"><code>DEPTH</code></a> <a href="#word-SORT"><code>SORT</code></a> <a href="#word-ORDER"><code>ORDER</code></a> <a href="#word-UNIQUE"><code>UNIQUE</code></a> <a href="#word-ZIP"><code>ZIP</code></a> <a href="#word-PUT"><code>PUT</code></a> <a href="#word-BSEARCH"><code>BSEARCH</code></a></td><td class="notes"><a href="#vector-ops">2.4.2.2 ベクトル操作</a></td></tr>
 <tr><td class="notes">Record</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-ENTRIES"><code>ENTRIES</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 キーによる対応</a></td></tr>
-<tr><td class="notes">反復</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
+<tr><td class="notes">反復</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a> <a href="#word-EACH"><code>EACH</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
 <tr><td class="notes">文字列</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a> <a href="#word-FORMAT"><code>FORMAT</code></a> <a href="#word-JSON-DECODE"><code>JSON-DECODE</code></a> <a href="#word-JSON-ENCODE"><code>JSON-ENCODE</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 文字列操作</a></td></tr>
-<tr><td class="notes">制御</td><td><a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
+<tr><td class="notes">制御</td><td><a href="#word-DUP"><code>DUP</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-SWAP"><code>SWAP</code></a> <a href="#word-OVER"><code>OVER</code></a> <a href="#word-ROT"><code>ROT</code></a> <a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-IF"><code>IF</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
 <tr><td class="notes">辞書と名前</td><td><a href="#word-CONTRACT"><code>CONTRACT</code></a> <a href="#word-BIND"><code>BIND</code></a> <a href="#word-DEF"><code>DEF</code></a> <a href="#word-DEL"><code>DEL</code></a> <a href="#word-DIGEST"><code>DIGEST</code></a></td><td class="notes"><a href="#words">2.4.2 ワード</a></td></tr>
 <tr><td class="notes">不在(NIL)</td><td><a href="#word-NIL"><code>NIL</code></a> <a href="#word-NIL_3f"><code>NIL?</code></a> <a href="#word-NIL-REASON"><code>NIL-REASON</code></a> <a href="#word-ABSENT"><code>ABSENT</code></a></td><td class="notes"><a href="#absence">2.4.2.6 不在を扱う</a></td></tr>
 <tr><td class="notes">出力</td><td><a href="#word-PRINT"><code>PRINT</code></a></td><td class="notes"><a href="#output">2.4.2.7 出力</a></td></tr>
@@ -1904,12 +1904,12 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-SELECT">
 <h4><code>SELECT</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>すでに計算済みの2つの値から、真偽値で一方を選ぶ。<code>'yes' 'no' TRUE SELECT</code>は<code>'yes'</code>、<code>'yes' 'no' FALSE SELECT</code>は<code>'no'</code>。真偽値が1つなら候補を形にかかわらず丸ごと選ぶ。<code>[ 1 2 3 ] [ 9 ] FALSE SELECT</code>は<code>[ 9/1 ]</code>。真偽値のベクトルならレーンごとに選び(LANG.COLLECTIONS.LIFT)、各候補はそれとそろえられ、1レーンの候補はその長さに合わせて繰り返し使われるので、形の違う候補は<code>shapeMismatch</code>。UNKNOWNの真偽値(真偽の位置で読まれたNIL。理由は問わない)はどちらも選ばず、その不在をそのまま答えるので、理由は選択を越えて残る。どちらの候補もプログラムが既に組み立てた値で、SELECTは何も評価せず、それらを計算した処理はSELECTの前にちょうど一度走っている。ブロックもそうした値なので、<code>[ … ] [ … ] T SELECT EXEC</code>は選んだ方だけを実行する。</p>
+<p>すでに計算済みの2つの値から、先に書いた真偽値で一方を選ぶ。<code>TRUE 'yes' 'no' SELECT</code>は<code>'yes'</code>、<code>FALSE 'yes' 'no' SELECT</code>は<code>'no'</code>で、Forthの<code>cond IF … ELSE … THEN</code>や<code>IF</code>と同じ並び。真偽値が1つなら候補を形にかかわらず丸ごと選ぶ。<code>FALSE [ 1 2 3 ] [ 9 ] SELECT</code>は<code>[ 9/1 ]</code>。真偽値のベクトルならレーンごとに選び(LANG.COLLECTIONS.LIFT)、各候補はそれとそろえられ、1レーンの候補はその長さに合わせて繰り返し使われるので、形の違う候補は<code>shapeMismatch</code>。UNKNOWNの真偽値(真偽の位置で読まれたNIL。理由は問わない)はどちらも選ばず、その不在をそのまま答えるので、理由は選択を越えて残る。どちらの候補もプログラムが既に組み立てた値で、SELECTは何も評価せず、それらを計算した処理はSELECTの前にちょうど一度走っている。選んだコードだけを走らせるには<code>IF</code>を使う。</p>
 <dl class="word-contract">
-<dt>構文</dt><dd><code>[ 'yes' ] [ 'no' ] TRUE SELECT</code></dd>
-<dt>スタック効果</dt><dd><span class="notation">[ whenTrue ] [ whenFalse ] [ mask ] -&gt; [ chosen ]</span></dd>
+<dt>構文</dt><dd><code>TRUE [ 'yes' ] [ 'no' ] SELECT</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ mask ] [ whenTrue ] [ whenFalse ] -&gt; [ chosen ]</span></dd>
 <dt>スタック</dt><dd>入力 3 → 出力 1</dd>
-<dt>オペランド</dt><dd><code>element</code>, <code>element</code>, <code>truth</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>オペランド</dt><dd><code>truth</code>, <code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
 <dt>NIL方針</dt><dd><code>kleeneAbsorbing</code>; 投影: なし</dd>
 <dt>部分性</dt><dd><code>total</code></dd>
 <dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
@@ -2904,7 +2904,7 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 'x' 'y' ] [ 1 2 ] RECORD 'z' GET 'S' BIND 0 S S NIL? SELECT</code></td>
+                                    <td><code>[ 'x' 'y' ] [ 1 2 ] RECORD 'z' GET 'S' BIND S NIL? 0 S SELECT</code></td>
                                     <td><code>0/1</code></td>
                                     <td class="notes">ないキーには代わりの値<code>0</code>が選ばれる。</td>
                                 </tr>
@@ -3555,12 +3555,12 @@ FILTER</code></td>
                 </section>
 
                 <section id="control" class="ref-page">
-                    <h2><span class="secnum">2.4.2.5</span> 選択と反復(<code>SELECT</code>, <code>MAP</code>)</h2>
+                    <h2><span class="secnum">2.4.2.5</span> 選択と反復(<code>SELECT</code>, <code>IF</code>, <code>MAP</code>)</h2>
 
 <h3 id="cond">条件分岐(<code>SELECT</code>)</h3>
-                    <p><code>SELECT</code>は3つの引数を取ります。<strong>trueのときの値</strong>、<strong>falseのときの値</strong>、そして<strong>どちらを選ぶかを決める真偽値</strong>です。<code>[ whenTrue ] [ whenFalse ] [ mask ] SELECT</code>と並べます。真偽値を最後に置くのは、何をするかを決めるオペランドを最後に置くという他のワードと同じ並びだからです。</p>
+                    <p><code>SELECT</code>は3つの引数を取ります。<strong>どちらを選ぶかを決める真偽値</strong>、<strong>trueのときの値</strong>、<strong>falseのときの値</strong>です。<code>[ mask ] [ whenTrue ] [ whenFalse ] SELECT</code>と並べます。真偽値を先に置くのは、ForthのIFやここでの<code>IF</code>と同じく、まず問いを立て、2つの答えをその後に続けるためです。</p>
                     <p><code>SELECT</code>は<strong>何も評価しません</strong>。2つの候補は、プログラムが既に組み立て終えた値です。つまりどちらの候補も、<code>SELECT</code>に届く前に一度ずつ、書かれた順に計算され終わっています。選ばれなかった側が「実行されない」のではなく、選ぶ時点で両方とも既に値になっている、ということです。ブロックを受け取って中身を走らせるワード(<code>MAP</code>や<code>EXEC</code>)とは、ここが根本的に違います。</p>
-                    <p class="ref-note">したがって<code>PRINT</code>のような作用は候補の中には書けません。書いても両方printされます。答えを選んでから、一度だけ作用させてください。<code>[ 'big' ] [ 'small' ] [ 5 ] [ 3 ] GT SELECT PRINT</code>のように、<code>SELECT</code>の<em>後ろ</em>に置きます。</p>
+                    <p class="ref-note">したがって<code>PRINT</code>のような作用は候補の中には書けません。書いても両方printされます。答えを選んでから、一度だけ作用させてください。<code>[ 5 ] [ 3 ] GT [ 'big' ] [ 'small' ] SELECT PRINT</code>のように、<code>SELECT</code>の<em>後ろ</em>に置きます。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -3569,12 +3569,12 @@ FILTER</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 'negative' ]
+                                    <td><code>[ -5 ] [ 0 ] LT
+[ 'negative' ]
 [ 'positive' ]
-[ -5 ] [ 0 ] LT
 SELECT</code></td>
                                     <td><code>[ 'negative' ]</code></td>
-                                    <td class="notes">2つの候補を積んでから、選ぶ真偽値を積む。</td>
+                                    <td class="notes">選ぶ真偽値を積んでから、2つの候補を積む。</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -3583,9 +3583,9 @@ SELECT</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
                         </div>
                     </div>
-                    <h3>値をまるごと選ぶ・選んだ方だけ実行する</h3>
+                    <h3 id="if">値をまるごと選ぶ・選んだ方だけ実行する(<code>IF</code>)</h3>
                     <p>真偽値が1つなら、<code>SELECT</code>は候補を<strong>形にかかわらずまるごと</strong>選びます。長さの違うベクトルでも、入れ子の深い値でも、ゲームの状態のようなRecordでも、選ばれた側がそのまま答えになります。要素ごとに持ち上がるのは真偽値の側だけです。</p>
-                    <p>ブロックも値なので、2つのブロックから1つを選んで<code>EXEC</code>すれば、<strong>選んだ方だけが実行されます</strong>。候補を両方とも計算したくないとき(重い計算、作用のある処理)はこの形にします。</p>
+                    <p><strong>選んだコードだけを走らせる</strong>には、2つの分岐をブロックとして書き<code>IF</code>を使います。<code>truth [ then ] [ else ] IF</code>は、Forthの<code>IF … ELSE … THEN</code>の両分岐をブロックにしたものです。選ばれなかったブロックは決して走らないので、<code>PRINT</code>のような作用や重い計算は分岐の中に書けます。選んだブロックは<code>EXEC</code>と同じくその場で走り、3つのオペランドの下のスタックを読み書きします。UNKNOWNの真偽値は、SQLの<code>CASE WHEN</code>がELSEに進むのと同じく2つ目のブロックを走らせます。真偽値は1つの値で、レーンごとに選ぶのは<code>SELECT</code>の役目です。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -3594,14 +3594,19 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 1 2 3 ] [ 9 ] FALSE SELECT</code></td>
+                                    <td><code>FALSE [ 1 2 3 ] [ 9 ] SELECT</code></td>
                                     <td><code>[ 9/1 ]</code></td>
                                     <td class="notes">真偽値が1つなら、長さの違う候補をまるごと選ぶ。</td>
                                 </tr>
                                 <tr>
-                                    <td><code>5 [ 10 ADD ] [ 10 SUB ] TRUE SELECT EXEC</code></td>
+                                    <td><code>5 TRUE [ 10 ADD ] [ 10 SUB ] IF</code></td>
                                     <td><code>15/1</code></td>
                                     <td class="notes">選んだブロックだけを実行する。<code>10 SUB</code>は走らない。</td>
+                                </tr>
+                                <tr>
+                                    <td><code>5 NIL [ 10 ADD ] [ 10 SUB ] IF</code></td>
+                                    <td><code>-5/1</code></td>
+                                    <td class="notes">UNKNOWNは2つ目のブロックを走らせる。</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -3620,7 +3625,7 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 0 ] [ -3 5 -1 ] [ -3 5 -1 ] [ 0 ] LT SELECT</code></td>
+                                    <td><code>[ -3 5 -1 ] [ 0 ] LT [ 0 ] [ -3 5 -1 ] SELECT</code></td>
                                     <td><code>[ 0/1 5/1 0/1 ]</code></td>
                                     <td class="notes">負の要素だけを<code>0</code>に置き換える。長さ1の<code>[ 0 ]</code>が3要素に行き渡る。</td>
                                 </tr>
@@ -3642,9 +3647,9 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 'zero' ]
-[ 'negative' ] [ 'positive' ] [ 0 ] [ 0 ] LT SELECT
-[ 0 ] [ 0 ] EQ
+                                    <td><code>[ 0 ] [ 0 ] EQ
+[ 'zero' ]
+[ 0 ] [ 0 ] LT [ 'negative' ] [ 'positive' ] SELECT
 SELECT</code></td>
                                     <td><code>[ 'zero' ]</code></td>
                                     <td class="notes">内側の<code>SELECT</code>が外側のfalse側の候補になる。</td>
@@ -3667,7 +3672,7 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>[ 'y' ] [ 'n' ] NIL SELECT</code></td>
+                                    <td><code>NIL [ 'y' ] [ 'n' ] SELECT</code></td>
                                     <td><code>NIL</code></td>
                                     <td class="notes">UNKNOWNはどちらも選ばず、その不在を答える。</td>
                                 </tr>
@@ -3682,7 +3687,7 @@ SELECT</code></td>
 
                     <h3 id="higher-order">反復(<code>MAP</code>・<code>FILTER</code>・<code>FOLD</code>・<code>SCAN</code>)</h3>
                     <p>コードブロック<code>[ ]</code>は第一級の値です。高階ワードは、ブロックや、定義済みワードの引用された名前を、ベクトルの各要素に適用します。</p>
-                    <p class="ref-note">この4つが反復のすべてです。ワードが自分自身を呼び出して繰り返す書き方はありません。<code>DEF</code>が<a href="#acyclic">循環する定義を拒否する</a>からです。したがって反復の回数は、必ず手元にある有限なベクトルの長さとして書かれており、ブロックを読む前から見えています。</p>
+                    <p class="ref-note">この4つと<a href="#each"><code>EACH</code></a>が反復のすべてです。ワードが自分自身を呼び出して繰り返す書き方はありません。<code>DEF</code>が<a href="#acyclic">循環する定義を拒否する</a>からです。したがって反復の回数は、必ず手元にある有限なベクトルの長さとして書かれており、ブロックを読む前から見えています。</p>
                     <p class="ref-note">ブロックが残したちょうど1つの値が、そのまま写像後の要素になります。要素数1のベクトルは、他のどんな値とも同じく要素数1のベクトルです。したがって<code>[ 1 2 ] [ 1 COLLECT ] MAP</code>は<code>[ [ 1/1 ] [ 2/1 ] ]</code>であり、<code>[ [ 1 ] [ 2 3 ] ] [ [ NIL NIL -1 ] SLICE ] MAP</code>は<code>[ [ 1/1 ] [ 3/1 2/1 ] ]</code>です。結果がたまたま短いからといって、何かがそれを展開して取り出すことはありません。点が1つしかないクラスタや、出力が1つしかない行も、最後までその形を保ちます。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
@@ -3843,6 +3848,32 @@ SELECT</code></td>
                     </div>
                     <p class="ref-note"><code>EXEC</code>はスタックから取ったコードブロックを実行する。</p>
 
+                    <h3 id="each">スタック全体の上で巡る(<code>EACH</code>)</h3>
+                    <p><code>EACH</code>は各要素を順に積み、<code>EXEC</code>と同じくその場でブロックを走らせます。<code>collection [ body ] EACH</code>と書きます。ブロックが自分のフレームで1つのアキュムレータと要素だけを見る<code>FOLD</code>と違い、ブロックは<strong>スタック全体</strong>を読み書きするので、いくつもの値を1つのベクトルに詰めずにそろって進められます。すでにある集まりの上のForthの<code>DO … LOOP</code>です。回数は集まりの長さなので、巡回は必ず終わります。</p>
+                    <div class="sample">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>サンプルコード</th><th>期待値</th><th>注記</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><code>0 [ 1 2 3 ] [ ADD ] EACH</code></td>
+                                    <td><code>6/1</code></td>
+                                    <td class="notes">アキュムレータは集まりの下に置く。<code>[ 1 2 3 ] 0 [ ADD ] FOLD</code>と同じ。</td>
+                                </tr>
+                                <tr>
+                                    <td><code>0 0 [ 1 2 3 ] [ 'E' BIND E ADD SWAP 1 ADD SWAP ] EACH</code></td>
+                                    <td><code>3/1 6/1</code></td>
+                                    <td class="notes">個数と合計がそろって進む。</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <div class="sample-actions">
+                            <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
+                        </div>
+                    </div>
                     <h3 id="two-arguments">2つの引数を取るワードを書く</h3>
                     <p><strong>複数の値はスタック上ではなくベクトルの中を運ばれます</strong>。2つの引数を必要とするワードは、要素数2のベクトルを1つ取ります。呼び出す側は、<code>[ 3 4 ]</code>のように直接書くか、計算済みの値から<code>COLLECT</code>で組み立てます。</p>
                     <div class="sample">
@@ -3959,7 +3990,104 @@ SELECT</code></td>
 <dt>条項</dt><dd><code>LANG.COLLECTIONS.HIGHER</code></dd>
 </dl>
 </div>
+<div class="word-entry" id="word-EACH">
+<h4><code>EACH</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>各要素について1回ずつ、順にスタック全体の上でブロックを走らせる。各要素を積んでから、<code>EXEC</code>と同じくその場でブロックを走らせるので、<code>0 [ 1 2 3 ] [ ADD ] EACH</code>は<code>6</code>、<code>[ 1 2 ] [ 10 MUL ] EACH</code>は<code>10 20</code>。すでにある集まりの上のForthの<code>DO … LOOP</code>で、回数は集まりの長さなので巡回は必ず終わる(LANG.COLLECTIONS.HIGHER)。ブロックが自分のフレームで1つのアキュムレータと要素だけを見る<code>FOLD</code>と違い、ブロックは下にあるすべてを読み書きする(LANG.SOURCE.FRAME)ので、ゲームのいくつもの値を1つに詰めずにそろって進められる。Recordは値をキーの順に巡り、空の集まりは何も走らせず、NILの集まりはそのまま通る。要素を取ったうえで見つけたときと同じ深さを残す本体なら、スタック効果は決まる。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>0 [ 1 2 3 ] [ ADD ] EACH</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ collection ] [ code ] -&gt; [ result... ]</span></dd>
+<dt>スタック</dt><dd>入力 2 → 出力 variable</dd>
+<dt>オペランド</dt><dd><code>data</code>, <code>control</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>passthrough</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>partial</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>conditional</code> / <code>stateRelative</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>ERROR条件</dt><dd><code>nonVector</code>, <code>notExecutable</code>, <code>nestedDataBlock</code></dd>
+<dt>条項</dt><dd><code>LANG.COLLECTIONS.HIGHER</code>, <code>LANG.SOURCE.FRAME</code></dd>
+</dl>
+</div>
 <h3 id="family-control">契約: 制御</h3>
+<div class="word-entry" id="word-DUP">
+<h4><code>DUP</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>いちばん上の値を2つにする。<code>3 DUP</code>は<code>3 3</code>なので、<code>3 DUP MUL</code>は<code>9</code>。値がその場で変わることはない(LANG.VALUES.DENOTATION)ので、2つは同じ一つの値で、あとで食い違うような複製は作られない。NILは理由を保ったまま運ばれる。ForthのDUPである。<code>x 'X' BIND X X</code>は同じ値に名前をつけて読む書き方(LANG.STACK.CONSUMPTION)。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>3 DUP</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ a ] -&gt; [ a ] [ a ]</span></dd>
+<dt>スタック</dt><dd>入力 1 → 出力 2</dd>
+<dt>オペランド</dt><dd><code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>consumeNil</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>total</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>条項</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-DROP">
+<h4><code>DROP</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>いちばん上の値を捨てる。<code>1 2 DROP</code>は<code>1</code>。値の中身を読まないので、NILもほかの値と同じように捨てられる。ForthのDROPである。式が読むためだけに書いたShape名は、<code>clk DROP</code>のようにすると、その値を使わずに式をそのShapeに依存させられる。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>1 2 DROP</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ a ] -&gt; [ ]</span></dd>
+<dt>スタック</dt><dd>入力 1 → 出力 0</dd>
+<dt>オペランド</dt><dd><code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>consumeNil</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>total</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>条項</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-SWAP">
+<h4><code>SWAP</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>上の2つの値を入れ替える。<code>1 2 SWAP</code>は<code>2 1</code>なので、<code>1 2 SWAP SUB</code>は<code>1</code>。どちらの値も読まないので、NILはそのまま運ばれる。ForthのSWAPである。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>1 2 SWAP</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ a ] [ b ] -&gt; [ b ] [ a ]</span></dd>
+<dt>スタック</dt><dd>入力 2 → 出力 2</dd>
+<dt>オペランド</dt><dd><code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>consumeNil</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>total</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>条項</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-OVER">
+<h4><code>OVER</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>上から2番目の値をもう一度いちばん上に積む。<code>1 2 OVER</code>は<code>1 2 1</code>。どちらの値も読まないので、NILはそのまま運ばれ、2つの写しは同じ一つの値である(LANG.VALUES.DENOTATION)。ForthのOVERである。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>1 2 OVER</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ a ] [ b ] -&gt; [ a ] [ b ] [ a ]</span></dd>
+<dt>スタック</dt><dd>入力 2 → 出力 3</dd>
+<dt>オペランド</dt><dd><code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>consumeNil</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>total</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>条項</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-ROT">
+<h4><code>ROT</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>上の3つの値を回し、3番目をいちばん上に持ってくる。<code>1 2 3 ROT</code>は<code>2 3 1</code>。どの値も読まないので、NILはそのまま運ばれる。ForthのROTで、ROTを3回行うとスタックは元に戻る。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>1 2 3 ROT</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ a ] [ b ] [ c ] -&gt; [ b ] [ c ] [ a ]</span></dd>
+<dt>スタック</dt><dd>入力 3 → 出力 3</dd>
+<dt>オペランド</dt><dd><code>element</code>, <code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>consumeNil</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>total</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>条項</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
 <div class="word-entry" id="word-EXEC">
 <h4><code>EXEC</code> <span class="word-tier">Semantic Kernel</span></h4>
 <p>ブロックをその場で実行し、結果をスタックに残す。<code>[ 1 2 ADD ] EXEC</code>は<code>3</code>。他のコードと同じくスタックを読み書きするので、<code>2 [ 3 MUL ] EXEC</code>は<code>6</code>。ブロックでないものは<code>notExecutable</code>、データから組み立てたブロックを、同じくデータから組み立てた別のブロックの実行中に走らせると<code>nestedDataBlock</code>(LANG.SOURCE.CODE)。ブロックは中に書かれたブロックを走らせられるが、自分の複製は走らせられない。</p>
@@ -3975,6 +4103,23 @@ SELECT</code></td>
 <dt>作用</dt><dd>なし</dd>
 <dt>ERROR条件</dt><dd><code>notExecutable</code>, <code>nestedDataBlock</code></dd>
 <dt>条項</dt><dd><code>LANG.MACHINE.TRANSFORMERS</code>, <code>LANG.SOURCE.CODE</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-IF">
+<h4><code>IF</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>先に書いた真偽値で2つのブロックのどちらかを走らせる。<code>5 TRUE [ 10 ADD ] [ 10 SUB ] IF</code>は<code>15</code>で、選ばれなかったブロックは決して走らないので、作用や重い計算は分岐の中に書ける。Forthの<code>cond IF … ELSE … THEN</code>の両方の分岐をブロックとして書いたもので、Factorの<code>if</code>と同じ書き方。選んだブロックは<code>EXEC</code>と同じくその場で走り(LANG.SOURCE.CODE)、3つのオペランドの下のスタックを読み書きする。UNKNOWNの真偽値(真偽の位置で読まれたNIL)は、SQLの<code>CASE WHEN</code>がELSEに進むのと同じく2つ目のブロックを走らせる(LANG.VALUES.TRUTH)。真偽値は1つの値で、真偽値のベクトルは<code>nonTruthValue</code>。レーンごとに選ぶのは<code>SELECT</code>の役目である。どちらの分岐もブロックでなければ、どちらが選ばれても<code>notExecutable</code>。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>5 TRUE [ 10 ADD ] [ 10 SUB ] IF</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ truth ] [ then ] [ else ] -&gt; [ result... ]</span></dd>
+<dt>スタック</dt><dd>入力 3 → 出力 variable</dd>
+<dt>オペランド</dt><dd><code>truth</code>, <code>control</code>, <code>control</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>kleeneAbsorbing</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>partial</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>conditional</code> / <code>stateRelative</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>ERROR条件</dt><dd><code>nonTruthValue</code>, <code>notExecutable</code>, <code>nestedDataBlock</code></dd>
+<dt>条項</dt><dd><code>LANG.VALUES.TRUTH</code>, <code>LANG.MACHINE.TRANSFORMERS</code>, <code>LANG.SOURCE.CODE</code></dd>
 </dl>
 </div>
 <div class="word-entry" id="word-FAIL">
@@ -4056,7 +4201,7 @@ SELECT</code></td>
                                     <td class="notes">宣言した文字列がそのまま理由になる。</td>
                                 </tr>
                                 <tr>
-                                    <td><code>'rate not quoted' ABSENT 'S' BIND 0 S S NIL? SELECT</code></td>
+                                    <td><code>'rate not quoted' ABSENT 'S' BIND S NIL? 0 S SELECT</code></td>
                                     <td><code>0/1</code></td>
                                     <td class="notes">普通の<code>NIL</code>なので、下の回復の書き方がそのまま効く。</td>
                                 </tr>
@@ -4074,9 +4219,9 @@ SELECT</code></td>
                     </div>
                     <h3 id="recovery">代わりの値を与える: <code>BIND</code>・<code>NIL?</code>・<code>SELECT</code></h3>
                     <p>不在の回復に専用の構文はありません。調べる値に<code>BIND</code>で名前を付け、<a href="#cond"><code>SELECT</code></a>と<code>NIL?</code>を並べるだけです。</p>
-                    <p><code>NIL?</code>は他のワードと同じく<strong>調べた値を消費し</strong>、それが不在だったかどうかの真偽値を積みます(<code>[ x ] -&gt; [ bool ]</code>)。そこで調べる値に一度だけ名前を付け、2回読みます。<code>調べる値 'S' BIND 代わりの値 S S NIL? SELECT</code>と書けば、積まれる順番が<code>SELECT</code>の求める順番(真のときの候補、偽のときの候補、真偽値)とちょうど一致し、「値があればその値、なければ代わりの値」になります。</p>
+                    <p><code>NIL?</code>は他のワードと同じく<strong>調べた値を消費し</strong>、それが不在だったかどうかの真偽値を積みます(<code>[ x ] -&gt; [ bool ]</code>)。そこで調べる値に一度だけ名前を付け、2回読みます。<code>調べる値 'S' BIND S NIL? 代わりの値 S SELECT</code>と書けば、積まれる順番が<code>SELECT</code>の求める順番(真偽値、真のときの候補、偽のときの候補)とちょうど一致し、「値があればその値、なければ代わりの値」になります。</p>
                     <p class="ref-note">代わりの値は普通のオペランドなので、他のオペランドと同じく<code>SELECT</code>より前に計算され終わります。値がある場合でも代わりの値の計算は行われる、ということです(<a href="#cond"><code>SELECT</code></a>の節を参照)。重い計算や<code>PRINT</code>のような作用を代わりの値の位置に書かないでください。</p>
-                    <p class="ref-note"><code>NIL?</code>が尋ねるのは<strong>値全体</strong>についてです。ベクトルの中の1レーンが<code>NIL</code>でも、そのベクトル自体は不在ではないので<code>FALSE</code>と答えます。<code>[ 1 NIL ] 'S' BIND [ 0 0 ] S S NIL? SELECT</code>は<code>[ 1/1 NIL ]</code>であり、レーンの不在は回復されません。レーンを回復したいなら、ベクトルの外側ではなく内側で回復してください。</p>
+                    <p class="ref-note"><code>NIL?</code>が尋ねるのは<strong>値全体</strong>についてです。ベクトルの中の1レーンが<code>NIL</code>でも、そのベクトル自体は不在ではないので<code>FALSE</code>と答えます。<code>[ 1 NIL ] 'S' BIND S NIL? [ 0 0 ] S SELECT</code>は<code>[ 1/1 NIL ]</code>であり、レーンの不在は回復されません。レーンを回復したいなら、ベクトルの外側ではなく内側で回復してください。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -4085,7 +4230,7 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>-1 SQRT 'S' BIND 99 S S NIL? SELECT</code></td>
+                                    <td><code>-1 SQRT 'S' BIND S NIL? 99 S SELECT</code></td>
                                     <td><code>99/1</code></td>
                                     <td class="notes">不在だったので代わりの値が選ばれる。</td>
                                 </tr>
@@ -4104,7 +4249,7 @@ SELECT</code></td>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><code>7 2 DIV 'S' BIND 99 S S NIL? SELECT</code></td>
+                                    <td><code>7 2 DIV 'S' BIND S NIL? 99 S SELECT</code></td>
                                     <td><code>7/2</code></td>
                                     <td class="notes">結果が実際の値であるとき、代わりの値は選ばれない。</td>
                                 </tr>
@@ -4167,7 +4312,7 @@ SELECT</code></td>
 </div>
 <div class="word-entry" id="word-ABSENT">
 <h4><code>ABSENT</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>プログラムが理由を述べるNIL。<code>'rate not quoted' ABSENT NIL?</code>は<code>TRUE</code>、<code>'rate not quoted' ABSENT NIL-REASON</code>は<code>'rate not quoted'</code>を答える。登録された理由は<code>userDeclared</code>で、テキストがNIL-REASONの答える理由になる。だからユーザーワードも、Coreワードの契約とまったく同じように答えがない理由を言え、呼び出し側も同じ書き方<code>subject 'S' BIND fallback S S NIL? SELECT</code>で回復できる。テキストは値の一部なので(LANG.VALUES.NIL)、テキストの違う2つの不在は2つの値である。テキストでないオペランドはプログラムの誤り。</p>
+<p>プログラムが理由を述べるNIL。<code>'rate not quoted' ABSENT NIL?</code>は<code>TRUE</code>、<code>'rate not quoted' ABSENT NIL-REASON</code>は<code>'rate not quoted'</code>を答える。登録された理由は<code>userDeclared</code>で、テキストがNIL-REASONの答える理由になる。だからユーザーワードも、Coreワードの契約とまったく同じように答えがない理由を言え、呼び出し側も同じ書き方<code>subject 'S' BIND S NIL? fallback S SELECT</code>で回復できる。テキストは値の一部なので(LANG.VALUES.NIL)、テキストの違う2つの不在は2つの値である。テキストでないオペランドはプログラムの誤り。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>'rate not quoted' ABSENT</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ reason ] -&gt; [ NIL ]</span></dd>
@@ -4277,7 +4422,7 @@ SELECT</code></td>
                     <h2><span class="secnum">付録 A</span> よくあるパターン</h2>
 
 
-                    <p>Ajisaiの語彙は72個のワードで、意図的に小さく保たれています。ユーザー定義が<em>同じコストで</em>表現できるワードは、Coreには属しません。そのため、最小値の位置を求めるargminや緩和ループのような処理は、短いフレーズの組み合わせとして書きます。よく使うものを以下にまとめます。それぞれ検証済みであり、2回以上使うなら自分の<code>DEF</code>の本体として上出来です。名前を付けたほうが読みやすい句（剰余、論理和、平均、区切り文字を挟んだ連結など）は、検証済みの契約と例を添えたユーザー語の定義として<a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">句集</a>にまとめてあります。</p>
+                    <p>Ajisaiの語彙は79個のワードで、意図的に小さく保たれています。ユーザー定義が<em>同じコストで</em>表現できるワードは、Coreには属しません。そのため、最小値の位置を求めるargminや緩和ループのような処理は、短いフレーズの組み合わせとして書きます。よく使うものを以下にまとめます。それぞれ検証済みであり、2回以上使うなら自分の<code>DEF</code>の本体として上出来です。名前を付けたほうが読みやすい句（剰余、論理和、平均、区切り文字を挟んだ連結など）は、検証済みの契約と例を添えたユーザー語の定義として<a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">句集</a>にまとめてあります。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">

@@ -328,7 +328,7 @@ fn every_workbook_has_layout_eqs_common_functions() {
         shown("{ held: [ 'ArrowUp' ] pressed: [ ] } 'ArrowUp' PRESSED"),
         "FALSE"
     );
-    assert_eq!(shown("[ 1 2 3 ] [ 9 ] FALSE CHOOSE"), "[ 9/1 ]");
+    assert_eq!(shown("FALSE [ 1 2 3 ] [ 9 ] CHOOSE"), "[ 9/1 ]");
     assert!(library.words().is_reserved_name("cell"));
     let shared = Library::load("[ 2 MUL ] 'TWICE' DEF", &Interpreter::new()).unwrap();
     assert_eq!(

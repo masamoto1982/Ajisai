@@ -230,15 +230,15 @@ describe('formatAjisaiSource', () => {
     test('indents the body of a multi-line block and dedents its close', () => {
         const input = [
             '[',
-            "[ 'big' ]   [ 'small' ]",
             'N [ 5 ]  GT',
+            "[ 'big' ]   [ 'small' ]",
             'SELECT',
             "] 'SIZE' DEF",
         ].join('\n');
         const expected = [
             '[',
-            "  [ 'big' ] [ 'small' ]",
             '  N [ 5 ] GT',
+            "  [ 'big' ] [ 'small' ]",
             '  SELECT',
             "] 'SIZE' DEF",
         ].join('\n');
@@ -289,12 +289,12 @@ describe('formatAjisaiSource', () => {
 // to leave alone.
 describe('formatAjisaiSource line structure', () => {
     test('a branch written on one line stays on one line', () => {
-        const source = "[ 'big' ] [ 'small' ] [ 5 ] [ 3 ] GT SELECT";
+        const source = "[ 5 ] [ 3 ] GT [ 'big' ] [ 'small' ] SELECT";
         expect(formatAjisaiSource(source)).toBe(source);
     });
 
     test('a branch written across lines keeps every break', () => {
-        const source = "[ 'big' ]\n[ 'small' ]\n[ 5 ] [ 3 ] GT\nSELECT";
+        const source = "[ 5 ] [ 3 ] GT\n[ 'big' ]\n[ 'small' ]\nSELECT";
         expect(formatAjisaiSource(source)).toBe(source);
     });
 

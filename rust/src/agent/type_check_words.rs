@@ -22,6 +22,32 @@ fn pop(stack: &mut Vec<Ty>, word: &str) -> Outcome<Ty> {
     )
 }
 
+/// The stack words move types as they move values (LANG.STACK.CONSUMPTION):
+/// `3 DUP` of an `int` leaves two `int`, `SWAP` exchanges two types. `true`
+/// when `w` is one of them and its rule was applied.
+pub(super) fn stack_rule(w: &str, stack: &mut Vec<Ty>) -> Outcome<bool> {
+    let takes = match w {
+        "DUP" | "DROP" => 1,
+        "SWAP" | "OVER" => 2,
+        "ROT" => 3,
+        _ => return Ok(false),
+    };
+    let base = stack
+        .len()
+        .checked_sub(takes)
+        .ok_or_else(|| format!("{w} would find too few values on the stack"))?;
+    let top: Vec<Ty> = stack.split_off(base);
+    let order: &[usize] = match w {
+        "DUP" => &[0, 0],
+        "DROP" => &[],
+        "SWAP" => &[1, 0],
+        "OVER" => &[0, 1, 0],
+        _ => &[1, 2, 0],
+    };
+    stack.extend(order.iter().map(|&i| top[i].clone()));
+    Ok(true)
+}
+
 /// A Core Word of fixed arity given an `any` operand: nothing is known
 /// of what it leaves but how many, so it takes its operands and leaves
 /// that many `any`.

@@ -143,7 +143,7 @@ async fn a_known_shape_misreading_is_answered_with_what_was_meant() {
         assert_eq!(usage_hint(word, condition, None).as_deref(), Some(*pointer));
     }
     // Lanes chosen by a Vector of truths from candidates of another shape.
-    let select = diagnosis("[ 'a' 'b' ] [ ] [ TRUE FALSE ] SELECT").await;
+    let select = diagnosis("[ TRUE FALSE ] [ 'a' 'b' ] [ ] SELECT").await;
     assert!(
         select.starts_with("SELECT: expected shapes that align")
             && select.ends_with(MISTAKEN_SHAPE[0].2),

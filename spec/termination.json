@@ -102,7 +102,7 @@
   "stratification": {
     "id": "oneDataBlockAtATime",
     "clause": "LANG.SOURCE.CODE",
-    "statement": "A block run by EXEC, MAP, FILTER, FOLD or SCAN is written when it equals a Vector literal of the code running it, or a Vector nested inside one, or names no Word; otherwise it is built from data. A block built from data is refused while another block built from data is running.",
+    "statement": "A block run by EXEC, IF, EACH, MAP, FILTER, FOLD or SCAN is written when it equals a Vector literal of the code running it, or a Vector nested inside one, or names no Word; otherwise it is built from data. A block built from data is refused while another block built from data is running.",
     "errorCategory": "nestedDataBlock",
     "why": "The dictionary's acyclicity bounds every call made by name, but a block can be taken apart and rebuilt from data — `1 COLLECT [ 0 0 ] GET` makes two copies of one — and a copy names nothing that a reference graph could see. A written block is part of the code that runs it, so it is smaller; a block built from data can be as large as anything, including the block running it. Allowing one such run per chain of descents and no more is what puts it under a measure.",
     "history": "Until 1.0.0-beta.3 nothing enforced this. `[ 1 COLLECT [ 0 0 ] GET EXEC EXEC ] 1 COLLECT [ 0 0 ] GET EXEC EXEC` ran a copy of itself until the callDepth ceiling stopped it at 257 frames, and a block that chose its own base case with SELECT ran a countdown that ended on its own: the claim below was false, and a ceiling decided termination.",
@@ -114,7 +114,7 @@
           "note": "Self-application with no Word and no binding: the written block runs, its copy is built from data, and the copy's copy is the second one."
         },
         {
-          "source": "[ 'N' BIND N PRINT 1 COLLECT [ 0 0 ] GET EXEC N 1 SUB 3 COLLECT [ 0 2 1 ] GET [ EXEC EXEC ] [ 'done' ] N 0 GT SELECT EXEC ] 3 [ 'N' BIND N PRINT 1 COLLECT [ 0 0 ] GET EXEC N 1 SUB 3 COLLECT [ 0 2 1 ] GET [ EXEC EXEC ] [ 'done' ] N 0 GT SELECT EXEC ] EXEC",
+          "source": "[ 'N' BIND N PRINT 1 COLLECT [ 0 0 ] GET EXEC N 1 SUB 3 COLLECT [ 0 2 1 ] GET N 0 GT [ EXEC EXEC ] [ 'done' ] SELECT EXEC ] 3 [ 'N' BIND N PRINT 1 COLLECT [ 0 0 ] GET EXEC N 1 SUB 3 COLLECT [ 0 2 1 ] GET N 0 GT [ EXEC EXEC ] [ 'done' ] SELECT EXEC ] EXEC",
           "expect": "error:nestedDataBlock",
           "note": "A recursion with a base case chosen by SELECT, which ended on its own before this rule: a terminating recursion is refused as surely as a divergent one, because the rule reads where a block stands and not what it would do."
         },
@@ -143,7 +143,7 @@
           "note": "One block built from data, run by a Word that was handed it."
         },
         {
-          "source": "[ 'a' ] [ 'b' ] TRUE SELECT EXEC",
+          "source": "TRUE [ 'a' ] [ 'b' ] SELECT EXEC",
           "note": "SELECT chooses between two written blocks, and the chosen one is still written: a branch costs nothing new."
         }
       ]
@@ -196,6 +196,14 @@
       "witness": "[ [ [ 1 ] EXEC ] EXEC ] EXEC"
     },
     {
+      "id": "IF",
+      "kind": "word",
+      "descendsInto": "the branch the truth chose, read as code, when it is written",
+      "decreases": "codeSize",
+      "why": "As EXEC's, for the one branch it runs: a written branch equals a Vector literal of the code running IF, or one nested inside it, so the code it runs is strictly part of the code that ran it; a branch built from data is the dataBuiltBlock site. The branch not chosen never runs.",
+      "witness": "5 TRUE [ 10 ADD ] [ 10 SUB ] IF"
+    },
+    {
       "id": "MAP",
       "kind": "word",
       "descendsInto": "the code block, once per element",
@@ -226,6 +234,14 @@
       "decreases": "remainingElements",
       "why": "As FOLD — the same walk over the same materialized collection. Keeping every accumulator rather than only the last one adds a value to the answer, not a descent.",
       "witness": "[ 1 2 3 ] 0 [ ADD ] SCAN"
+    },
+    {
+      "id": "EACH",
+      "kind": "word",
+      "descendsInto": "the code block, once per element, on the whole stack",
+      "decreases": "remainingElements",
+      "why": "As MAP: the collection is finite and already materialized, so the block runs a fixed number of times, each run descending as EXEC's does. The block reads and writes the whole stack, which changes values, not the count of runs.",
+      "witness": "0 [ 1 2 3 ] [ ADD ] EACH"
     }
   ],
   "ceilings": {

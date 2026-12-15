@@ -81,7 +81,53 @@ type Memo = HashMap<Arc<str>, Arc<WordContract>>;
 
 /// The Words that run the `[ ... ]` written immediately before them as code.
 fn runs_code(name: &str) -> bool {
-    matches!(name, "MAP" | "FILTER" | "FOLD" | "SCAN" | "EXEC")
+    matches!(
+        name,
+        "MAP" | "FILTER" | "FOLD" | "SCAN" | "EACH" | "EXEC" | "IF"
+    )
+}
+
+/// Whether the first branch of the `IF` at `at` is a block written there,
+/// read as code: the group closing right before the second branch opens.
+fn then_branch_is_read(tokens: &[Token], code: &[bool], at: usize) -> bool {
+    at.checked_sub(1)
+        .and_then(|close| group_open(tokens, close))
+        .and_then(|open| open.checked_sub(1))
+        .is_some_and(|then_close| tokens[then_close] == Token::VectorEnd && code[then_close])
+}
+
+/// The `[` that opens the group closing at `close`, when `close` is a `]`.
+fn group_open(tokens: &[Token], close: usize) -> Option<usize> {
+    if tokens.get(close) != Some(&Token::VectorEnd) {
+        return None;
+    }
+    let mut depth = 0usize;
+    for i in (0..=close).rev() {
+        match tokens[i] {
+            Token::VectorEnd => depth += 1,
+            Token::VectorStart => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether the group opening at `open` is a branch `IF` runs: the first of
+/// the two blocks written right before it (the second is found by
+/// `runs_code` like any block written right before its Word).
+fn opens_then_branch(tokens: &[Token], close_of: &[Option<usize>], open: usize) -> bool {
+    let Some(next) = close_of[open].map(|close| close + 1) else {
+        return false;
+    };
+    matches!(tokens.get(next), Some(Token::VectorStart))
+        && close_of[next]
+            .and_then(|close| tokens.get(close + 1))
+            .is_some_and(|after| matches!(after, Token::Symbol(s) if canonical_word_name(s).as_ref() == "IF"))
 }
 
 /// For every token, whether it sits inside a `[ ... ]` some Word runs as
@@ -108,11 +154,12 @@ pub(crate) fn code_positions(tokens: &[Token]) -> Vec<bool> {
         match token {
             Token::VectorStart => {
                 let runs = enclosing != Some(false)
-                    && close_of[i]
+                    && (close_of[i]
                         .and_then(|close| tokens.get(close + 1))
                         .is_some_and(|next| {
                             matches!(next, Token::Symbol(s) if runs_code(&canonical_word_name(s)))
-                        });
+                        })
+                        || opens_then_branch(tokens, &close_of, i));
                 code[i] = enclosing.unwrap_or(false);
                 levels.push(runs);
             }
@@ -214,8 +261,75 @@ impl Interpreter {
     }
 
     fn infer_body(&self, body: &[Token], memo: &mut Memo) -> WordContract {
+        self.infer_body_bound(body, memo, BoundNames::new())
+    }
+
+    /// The flow of `IF` written right after its two branches: the branches'
+    /// own flow when both are fixed and leave the stack the same depth, as a
+    /// Forth `IF … ELSE … THEN` must, beneath the three operands it takes.
+    /// Branches that differ make the call dynamic, as `EXEC`'s is.
+    fn if_flow(
+        &self,
+        body: &[Token],
+        at: usize,
+        bound: &BoundNames,
+        memo: &mut Memo,
+    ) -> Option<ContractFlow> {
+        let else_close = at.checked_sub(1)?;
+        let else_open = group_open(body, else_close)?;
+        let then_close = else_open.checked_sub(1)?;
+        let then_open = group_open(body, then_close)?;
+        let mut branch = |open: usize, close: usize| match self
+            .infer_body_bound(&body[open + 1..close], memo, bound.clone())
+            .flow
+        {
+            ContractFlow::Fixed { consumes, produces } => Some((consumes, produces)),
+            ContractFlow::Dynamic => None,
+        };
+        let (c1, p1) = branch(then_open, then_close)?;
+        let (c2, p2) = branch(else_open, else_close)?;
+        if i32::from(p1) - i32::from(c1) != i32::from(p2) - i32::from(c2) {
+            return None;
+        }
+        let consumes = c1.max(c2);
+        Some(ContractFlow::Fixed {
+            consumes: consumes.checked_add(3)?,
+            produces: consumes - c1 + p1,
+        })
+    }
+
+    /// The flow of `EACH` written right after its block: fixed when each run
+    /// leaves the stack as deep as it found it, the element taken, so the
+    /// count of runs, which the data decides, cannot change the depth.
+    fn each_flow(
+        &self,
+        body: &[Token],
+        at: usize,
+        bound: &BoundNames,
+        memo: &mut Memo,
+    ) -> Option<ContractFlow> {
+        let close = at.checked_sub(1)?;
+        let open = group_open(body, close)?;
+        let ContractFlow::Fixed { consumes, produces } = self
+            .infer_body_bound(&body[open + 1..close], memo, bound.clone())
+            .flow
+        else {
+            return None;
+        };
+        // The element is the one value pushed before each run.
+        (consumes >= 1 && produces == consumes - 1).then(|| ContractFlow::Fixed {
+            consumes: produces + 2,
+            produces,
+        })
+    }
+
+    fn infer_body_bound(
+        &self,
+        body: &[Token],
+        memo: &mut Memo,
+        mut bound: BoundNames,
+    ) -> WordContract {
         let mut flow = FlowSim::new();
-        let mut bound = BoundNames::new();
         let mut exits = Vec::new();
         let mut unread = false;
         let code = code_positions(body);
@@ -253,7 +367,11 @@ impl Interpreter {
             }
             // Code that is not the literal written right before the Word that
             // runs it was never read here.
-            if runs_code(&canonical) && !(prev == Some(&Token::VectorEnd) && code[idx - 1]) {
+            if runs_code(&canonical)
+                && !(prev == Some(&Token::VectorEnd)
+                    && code[idx - 1]
+                    && (canonical.as_ref() != "IF" || then_branch_is_read(body, &code, idx)))
+            {
                 unread = true;
             }
             let Some((name, def)) = self.resolve_word_entry(&canonical) else {
@@ -264,7 +382,12 @@ impl Interpreter {
             };
             let callee = self.contract_of(&name, &def, memo);
             if top_level {
-                flow.feed_word(&collect_flow(&name, prev).unwrap_or_else(|| callee.flow.clone()));
+                let written = match name.as_ref() {
+                    "IF" => self.if_flow(body, idx, &bound, memo),
+                    "EACH" => self.each_flow(body, idx, &bound, memo),
+                    _ => collect_flow(&name, prev),
+                };
+                flow.feed_word(&written.unwrap_or_else(|| callee.flow.clone()));
             }
             if callee.field == FieldClosure::Leaving && !literal_keeps_field(&name, prev) {
                 if callee.field_unread {

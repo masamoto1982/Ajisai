@@ -31,39 +31,14 @@ use crate::kernel::generated::{generated_word, GENERATED_WORDS};
 /// Word (`diagnostic_hint_tests` asserts it).
 pub(crate) const FOREIGN_IDIOMS: &[(&str, &str, &str)] = &[
     (
-        "DUP",
-        "name the value with BIND and read the name twice",
-        "5 'X' BIND X X",
-    ),
-    (
-        "SWAP",
-        "name both values with BIND and read them in the new order",
-        "1 2 'B' BIND 'A' BIND B A",
-    ),
-    (
-        "OVER",
-        "name both values with BIND and read them in the order you need",
-        "1 2 'B' BIND 'A' BIND A B A",
-    ),
-    (
-        "ROT",
-        "name the values with BIND and read them in the order you need",
-        "1 2 3 'C' BIND 'B' BIND 'A' BIND B C A",
-    ),
-    (
-        "IF",
-        "push both candidates, then the truth, then SELECT",
-        "'yes' 'no' 1 2 LT SELECT",
-    ),
-    (
         "ELSE",
-        "push both candidates, then the truth, then SELECT",
-        "'yes' 'no' 1 2 LT SELECT",
+        "write both branches as blocks after the truth, then IF",
+        "1 2 LT [ 'yes' ] [ 'no' ] IF",
     ),
     (
         "THEN",
-        "push both candidates, then the truth, then SELECT",
-        "'yes' 'no' 1 2 LT SELECT",
+        "write both branches as blocks after the truth, then IF",
+        "1 2 LT [ 'yes' ] [ 'no' ] IF",
     ),
     (
         "WHILE",
@@ -143,7 +118,7 @@ pub(crate) const MISTAKEN_SHAPE: &[(&str, &str, &str)] = &[
     (
         "SELECT",
         "shapeMismatch",
-        "a Vector of truths chooses lane by lane, so the candidates need its shape; one truth chooses a whole value, whatever its shape: `[ 1 2 3 ] [ 9 ] FALSE SELECT`",
+        "a Vector of truths chooses lane by lane, so the candidates need its shape; one truth chooses a whole value, whatever its shape: `FALSE [ 1 2 3 ] [ 9 ] SELECT`",
     ),
     // RECORD takes every key, then every value: keys and values written in
     // turn in one Vector read a value below it as the keys (a Layout Eq game

@@ -158,18 +158,28 @@ const canonicalExamples = [
   },
   {
     id: 'select-basic',
-    title: 'SELECT: the two candidates, then the truth that chooses between them',
-    code: "'non-negative' 'negative' 4 0 LT NOT SELECT PRINT",
+    title: 'SELECT: the truth that chooses, then the two candidates',
+    code: "4 0 LT NOT 'non-negative' 'negative' SELECT PRINT",
+  },
+  {
+    id: 'if-basic',
+    title: 'IF: the truth, then both branches as blocks; only the chosen one runs',
+    code: "4 0 LT [ 'negative' PRINT ] [ 'non-negative' PRINT ] IF",
+  },
+  {
+    id: 'each-basic',
+    title: 'EACH: run the block per element on the whole stack',
+    code: '0 [ 1 2 3 ] [ ADD ] EACH',
   },
   {
     id: 'select-lanes',
     title: 'SELECT chooses lane by lane, so a whole vector branches at once',
-    code: '0 [ -3 5 -1 ] [ -3 5 -1 ] 0 LT SELECT',
+    code: '[ -3 5 -1 ] 0 LT 0 [ -3 5 -1 ] SELECT',
   },
   {
     id: 'select-whole',
-    title: 'To choose one whole value by one truth, collect both and GET',
-    code: '[ 1 2 3 ] [ 9 ] 2 COLLECT 0 1 FALSE SELECT GET',
+    title: 'One truth chooses a whole value, whatever its shape',
+    code: 'FALSE [ 1 2 3 ] [ 9 ] SELECT',
   },
   { title: 'Strings are bare \'...\' literals; CHARS/JOIN convert', code: "'hello' CHARS [ NIL NIL -1 ] SLICE JOIN" },
   { title: 'Cast a string to an exact number', code: "'42' NUM" },
@@ -199,7 +209,7 @@ const commonErrors = [
   {
     title: 'A Word from another language that Ajisai writes as a phrase',
     code: '10 3 MOD',
-    fix: 'The message carries one runnable line that does the same thing with Core Words — MOD, OR, ABS, DUP, SWAP, IF, SUM and the like each have one. Adapt it to your operands; DEF it as a User Word if you need it more than once.',
+    fix: 'The message carries one runnable line that does the same thing with Core Words — MOD, OR, ABS, SUM and the like each have one. Adapt it to your operands; DEF it as a User Word if you need it more than once.',
   },
   {
     title: 'Stack underflow: operands must be pushed first',
@@ -222,14 +232,14 @@ const commonErrors = [
     fix: 'The declaration is checked before anything runs, and a violated one stops the run (`contractDecls.findings` lists every finding). Fix the body or the line; `ajisai agent infer-contracts` answers a paste-ready `suggested` line for the Word as written.',
   },
   {
-    title: 'SELECT takes three operands: both candidates, then the truth',
-    code: "[ 'big' ] [ 5 ] [ 3 ] GT SELECT",
-    fix: "SELECT is `whenTrue whenFalse truth SELECT` — push both candidates before the test that chooses between them: `[ 'big' ] [ 'small' ] [ 5 ] [ 3 ] GT SELECT`. It chooses between values, never running either one, so an effect goes after it: `... SELECT PRINT`.",
+    title: 'SELECT takes three operands: the truth, then both candidates',
+    code: "[ 5 ] [ 3 ] GT [ 'big' ] SELECT",
+    fix: "SELECT is `truth whenTrue whenFalse SELECT` — the test that chooses comes first, then both candidates: `[ 5 ] [ 3 ] GT [ 'big' ] [ 'small' ] SELECT`. It chooses between values, never running either one, so an effect goes after it: `... SELECT PRINT`.",
   },
   {
     title: 'SELECT needs a truth value, not a number',
-    code: "[ 'y' ] [ 'n' ] 1 SELECT",
-    fix: 'The third operand must be TRUE, FALSE or an absence — a scalar is not a truth value (§4). Write the test: `1 0 EQ NOT`.',
+    code: "1 [ 'y' ] [ 'n' ] SELECT",
+    fix: 'The first operand must be TRUE, FALSE or an absence — a scalar is not a truth value (§4). Write the test: `1 0 EQ NOT`.',
   },
   {
     title: 'Broadcast shape mismatch',
@@ -264,19 +274,14 @@ const silentMistakes = [
 
 const forbiddenPatterns = [
   {
-    pattern: 'DUP / SWAP / DROP / OVER / ROT',
-    code: 'DUP',
-    why: 'Forth-style stack shufflers do not exist. Every Word consumes the operands it reads; name a value with `BIND` to use it more than once.',
-  },
-  {
-    pattern: 'IF / ELSE / THEN / WHILE',
-    code: '[ 1 ] IF',
-    why: 'No structured keywords, and no loops. Branch with SELECT over two values; iterate with MAP / FILTER / FOLD / SCAN.',
+    pattern: 'Inline IF … ELSE … THEN, WHILE',
+    code: "TRUE IF 'y' ELSE 'n' THEN",
+    why: 'IF takes both branches as blocks written before it — `cond [ then ] [ else ] IF` — so there is no ELSE or THEN, and no loops: iterate with MAP / FILTER / FOLD / SCAN / EACH.',
   },
   {
     pattern: 'A word calling itself',
     code: "[ REC ] 'REC' DEF",
-    why: 'The User dictionary is acyclic: `DEF` refuses a body that names the word being defined, directly or through other user words, so this fails at definition time rather than the call. Repetition is expressed only through MAP / FILTER / FOLD / SCAN over an already-finite vector.',
+    why: 'The User dictionary is acyclic: `DEF` refuses a body that names the word being defined, directly or through other user words, so this fails at definition time rather than the call. Repetition is expressed only through MAP / FILTER / FOLD / SCAN / EACH over an already-finite vector.',
   },
   {
     pattern: 'Parentheses ( )',
@@ -308,7 +313,7 @@ function renderResult(json) {
 }
 
 // §2/§3 used to restate a runnable-looking syntax shape (`[ body ] 'NAME'
-// DEF`, `[ a ] [ b ] truth SELECT`) as its own hand-typed
+// DEF`, `truth [ a ] [ b ] SELECT`) as its own hand-typed
 // backtick span, independent of the identical, generator-executed example a
 // few sections later in §6 — exactly the "same fact in two places, only one
 // of them cross-checked" pattern this repo's Phase-2 alignment pass looks
@@ -403,7 +408,7 @@ function verifiedNilSection() {
   if (projected.stackDisplay.join(' ') !== 'NIL') fail('a negative radicand must project to NIL');
   const reason = projected.stack[0]?.semantics?.absence?.reason;
   if (reason !== 'domainMiss') fail('a negative radicand must carry the reason domainMiss');
-  const fallback = expectOk("-1 SQRT 'S' BIND 99 S S NIL? SELECT");
+  const fallback = expectOk("-1 SQRT 'S' BIND S NIL? 99 S SELECT");
   if (fallback.stackDisplay.join(' ') !== '99/1') fail('the fallback must replace NIL');
   // Lifted over a vector the same law projects lane by lane, so the top stays
   // a vector. Written with a scalar operand it would read as `NIL`, which
@@ -475,13 +480,12 @@ Read the JSON in this order (contract: docs/dev/agent-cli-output-contract.md):
 - Numbers are **exact rationals** (\`1/3\`, \`3.14\` → 157/50). No floats. Display shows \`3/1\` for 3.
 - A scalar is written bare: \`${canonicalExampleCode('scalar')}\`, \`${canonicalExampleCode('div')}\`. Data lives in vectors: \`[ 1 2 3 ]\`, and vectors nest for ragged and grouped data. \`[ 42 ]\` is a one-element *vector*, not another way to write 42 — arithmetic broadcasts it like a scalar, but a Word that takes an *element* (\`PUT\`, \`GET\`, \`RECONCILE\`) stores or reads the vector itself, and nothing errors (§7). Write scalars bare and the question never arises.
 - Strings: \`'single quotes'\` (a value domain of its own, not a vector of codepoints). Booleans: \`TRUE\` / \`FALSE\`, with a NIL read as UNKNOWN — SQL's three-valued logic. Absence: \`NIL\`.
-- Code blocks are quoted programs passed to MAP / FILTER / FOLD / DEF, written as an ordinary Vector (§6) — there is no separate block bracket. SELECT is not among them: it takes values, not code.
+- Code blocks are quoted programs passed to MAP / FILTER / FOLD / DEF, written as an ordinary Vector (§6) — there is no separate block bracket. \`IF\` runs one of two blocks written before it; SELECT takes values, not code.
 - Named data is a Record, built by \`RECORD\` from a Vector of keys and a Vector of values: \`${canonicalExampleCode('record-basic')}\`. It is not a Vector and is never code. It displays as \`${canonicalExampleDisplay('record-basic')}\` — the keys, the values and the Word that joins them, which is also valid source that rebuilds it.
 - Define a user word with a body Vector, then a \`'NAME'\` string, then \`DEF\`, then call \`NAME\`: \`${canonicalExampleCode('def-basic')}\` (§6). Words are case-insensitive (canonicalized to upper case).
 - Declare a user word's contract on a \`#:contract\` comment line — \`#:contract DOUBLE any -> any field=closed\` — and \`check\` verifies it against the body before anything runs; \`compute\` runs the same check first and refuses a program whose declaration is violated (§2a).
 - Comments: \`#\` to end of line.
-- Every Word consumes the operands it reads. To use a value more than once, name it with \`BIND\` and read the name: \`5 'N' BIND N N 1 ADD\` leaves \`5/1  6/1\`.
-- One word does one thing to the stack; there are **no** DUP/SWAP-style shufflers (§8).
+- Every Word consumes the operands it reads. To use a value more than once, copy it with Forth's stack words — \`DUP\`, \`OVER\` — or name it with \`BIND\` and read the name: \`5 DUP 1 ADD\` and \`5 'N' BIND N N 1 ADD\` both leave \`5/1  6/1\`. \`DROP\`, \`SWAP\` and \`ROT\` discard and reorder, as in Forth.
 
 ## 2a. Declaring a contract (\`#:contract\`)
 
@@ -509,12 +513,14 @@ ${renderContractDeclarations()}
 
 ## 3. Control and iteration
 
-- Branch: the two candidates, then the truth that chooses between them, then \`SELECT\`: \`${canonicalExampleCode('select-basic')}\` (§6). Both candidates are values the program already built, so neither is skipped and nothing is evaluated by SELECT itself. The choice is made lane by lane, so a Vector of truths branches a whole Vector at once: \`${canonicalExampleCode('select-lanes')}\`. An absent truth chooses neither and answers that same absence. For the same reason SELECT cannot choose between two whole Vectors: candidates of different lengths are \`shapeMismatch\`, and a one-element candidate is silently repeated (\`[ 1 2 3 ] [ 9 ] FALSE SELECT\` is \`[ 9 9 9 ]\`). To pick one whole value by one truth, collect both and read one: \`${canonicalExampleCode('select-whole')}\` is \`[ 9 ]\`.
+- Branch: the truth that chooses, then the two candidates, then \`SELECT\`: \`${canonicalExampleCode('select-basic')}\` (§6). Both candidates are values the program already built, so neither is skipped and nothing is evaluated by SELECT itself. One truth chooses a candidate whole, whatever its shape: \`${canonicalExampleCode('select-whole')}\` is \`[ 9 ]\`. A Vector of truths chooses lane by lane, so a whole Vector branches at once: \`${canonicalExampleCode('select-lanes')}\`. An absent truth chooses neither and answers that same absence.
+- Run only the chosen code with \`IF\`: \`${canonicalExampleCode('if-basic')}\` — the truth, then both branches as blocks. The block not chosen never runs, so an effect or a heavy computation belongs in a branch; UNKNOWN runs the second block. The branch reads and writes the stack below the operands, as \`EXEC\` does.
 - Iterate data, not counters: \`MAP\` / \`FILTER\` / \`FOLD\` with block operands (examples in §6). \`FOLD\` requires an explicit initial value: \`${canonicalExampleCode('fold')}\`. The block leaves **exactly one** value — the mapped element, the truth, the next accumulator; leaving none or a surplus is a \`blockContractViolation\` (§7).
+- Walk on the whole stack with \`EACH\`: \`${canonicalExampleCode('each-basic')}\` pushes each element and runs the block where it stands, as \`EXEC\` does, so several values step together (Forth's \`DO … LOOP\` over a collection). Unlike MAP / FILTER / FOLD / SCAN its block may leave any number of values; leaving the stack as deep as it found it, the element taken, is what gives a fixed stack effect.
 - Budget: a block iteration costs one step per element for every Word the block runs (literals are free), so under the MCP profile's 100,000-step budget a one-Word block (\`[ ADD ] FOLD\`) walks 100,000 elements, a two-Word block (\`[ 3 MUL 1 ADD ] MAP\`) 50,000, a three-Word block 33,000 — tens of thousands of elements divided by the Words in the block, not more. Beyond that, write the operation on whole vectors — \`V 3 MUL 1 ADD\` over 100,000 lanes is two steps — and leave no large intermediate on the stack.
 - Irrationals cost more than their class says: an axis marked \`valueDependent: "algebraicTerms"\` in \`word_contract\` (MUL, ADD, EQ, SORT and others) also grows with the number of terms in an algebraic value, and a product of distinct square roots doubles its terms with each factor. Run a small case first and read \`resourceUsage.algebraicTerms\`, the largest term count a result reached.
-- No recursion: \`DEF\` refuses a word whose body names itself, directly or through other user words (a diagnosed error at definition time, not at the call). Repetition is expressed only through MAP / FILTER / FOLD / SCAN over an already-finite vector.
-- No block runs itself: a block EXEC / MAP / FILTER / FOLD / SCAN runs is *written* (a \`[ ]\` literal of the code running it, or one nested inside) or *built from data* (taken apart and rebuilt, or bound in another frame). Only one block built from data may run at a time; a second is \`nestedDataBlock\`. So code that runs a block it is given cannot be given one that does the same — write such code as Words with \`DEF\`, which nest freely.
+- No recursion: \`DEF\` refuses a word whose body names itself, directly or through other user words (a diagnosed error at definition time, not at the call). Repetition is expressed only through MAP / FILTER / FOLD / SCAN / EACH over an already-finite vector.
+- No block runs itself: a block EXEC / IF / EACH / MAP / FILTER / FOLD / SCAN runs is *written* (a \`[ ]\` literal of the code running it, or one nested inside) or *built from data* (taken apart and rebuilt, or bound in another frame). Only one block built from data may run at a time; a second is \`nestedDataBlock\`. So code that runs a block it is given cannot be given one that does the same — write such code as Words with \`DEF\`, which nest freely.
 - JSON boundary: \`JSON-ENCODE\` writes a rational with no finite decimal, and \`1/0\` and \`0/0\`, as its lexeme in a string (\`"1/3"\`), so \`JSON-DECODE\` gives back a String and \`NUM\` recovers the number. For a receiver that needs a JSON or SQL number, choose the digits first: \`1 3 DIV 2 FORMAT NUM JSON-ENCODE\` is \`'0.33'\`.
 - Naming a Word: \`DEF\`, \`BIND\`, \`DEL\` and \`CONTRACT\` take its name as a String (\`'INC' CONTRACT\`); \`CONTRACT\` also takes a Symbol, written \`[ INC ] 0 GET\`. A bare \`INC\` *calls* the Word, so \`INC CONTRACT\` runs INC first. \`DIGEST\` is the one exception: a String is text there, so \`'INC' DIGEST\` digests the text and \`[ INC ] 0 GET DIGEST\` is the Word's content identity.
 
@@ -533,7 +539,7 @@ compare by \`EQ\`. \`1/0\` is unsigned and \`0/0\` absorbs everything it meets;
 neither has a place in the order, so \`LT\` / \`GT\` / \`MIN\` / \`MAX\` / \`SORT\`
 project \`domainMiss\` on them.
 
-- Provide a fallback with \`BIND\`, \`NIL?\` and \`SELECT\`: \`-1 SQRT 'S' BIND 99 S S NIL? SELECT\` → stack \`${nil.fallbackStack}\`. \`NIL?\` consumes its subject like every Word and answers whether it was absent, which is exactly where \`SELECT\` wants the truth — so name the subject once and read it twice: the phrase reads "S, or the fallback if S is absent".
+- Provide a fallback with \`BIND\`, \`NIL?\` and \`SELECT\`: \`-1 SQRT 'S' BIND S NIL? 99 S SELECT\` → stack \`${nil.fallbackStack}\`. \`NIL?\` consumes its subject like every Word and answers whether it was absent, which is exactly where \`SELECT\` wants the truth — so name the subject once and read it twice: the phrase reads "if S is absent, the fallback; otherwise S".
 - Over a vector the projection is **per lane, not per value**: \`[ 4 -1 ] SQRT\` → stack \`${nil.liftedStack}\`. The lane that had no root is the only one emptied.
 - That makes the top a vector, not a NIL, so \`NIL?\` — which asks about the whole value — answers FALSE and the fallback is not chosen. Recover a lifted result inside the vector, not around it.
 - NIL flows through later operations (NIL projection rule); check for it where it matters instead of letting it propagate to the end.

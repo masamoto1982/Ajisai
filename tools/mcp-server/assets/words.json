@@ -229,15 +229,15 @@
         "inputs": 3,
         "outputs": 1,
         "operands": [
+          "truth",
           "element",
-          "element",
-          "truth"
+          "element"
         ],
         "domains": {
           "operands": [
+            "boolean",
             "any",
-            "any",
-            "boolean"
+            "any"
           ],
           "results": [
             "any"
@@ -274,10 +274,10 @@
         "LANG.COLLECTIONS.LIFT"
       ],
       "documentation": {
-        "summary": "Choose between two already-computed values by a truth value: `'yes' 'no' TRUE SELECT` is `'yes'` and `'yes' 'no' FALSE SELECT` is `'no'`. One truth chooses a candidate whole, whatever its shape: `[ 1 2 3 ] [ 9 ] FALSE SELECT` is `[ 9/1 ]`. A Vector of truths chooses lane by lane (LANG.COLLECTIONS.LIFT), each candidate aligned with it and a one-lane candidate reused across its length, so candidates of another shape are `shapeMismatch`. An UNKNOWN truth — a NIL read in truth position, whatever its reason — chooses neither and answers that same absence, so the reason survives the choice. Both candidates are values the program already built: SELECT evaluates nothing, and whatever computed them ran before it, exactly once; a block is such a value, so `[ … ] [ … ] T SELECT EXEC` runs only the one chosen.",
+        "summary": "Choose between two already-computed values by a truth value written first: `TRUE 'yes' 'no' SELECT` is `'yes'` and `FALSE 'yes' 'no' SELECT` is `'no'`, the order of Forth's `cond IF … ELSE … THEN` and of `IF`. One truth chooses a candidate whole, whatever its shape: `FALSE [ 1 2 3 ] [ 9 ] SELECT` is `[ 9/1 ]`. A Vector of truths chooses lane by lane (LANG.COLLECTIONS.LIFT), each candidate aligned with it and a one-lane candidate reused across its length, so candidates of another shape are `shapeMismatch`. An UNKNOWN truth — a NIL read in truth position, whatever its reason — chooses neither and answers that same absence, so the reason survives the choice. Both candidates are values the program already built: SELECT evaluates nothing, and whatever computed them ran before it, exactly once; to run only the chosen code, use `IF`.",
         "hover": "SELECT — choose between two values by truth",
-        "syntax": "[ 'yes' ] [ 'no' ] TRUE SELECT",
-        "stackEffect": "[ whenTrue ] [ whenFalse ] [ mask ] -> [ chosen ]"
+        "syntax": "TRUE [ 'yes' ] [ 'no' ] SELECT",
+        "stackEffect": "[ mask ] [ whenTrue ] [ whenFalse ] -> [ chosen ]"
       },
       "executorKey": "Select",
       "effects": [],
@@ -3014,6 +3014,59 @@
       "standardKind": "operational"
     },
     {
+      "name": "EACH",
+      "family": "higherOrder",
+      "stack": {
+        "inputs": 2,
+        "outputs": "variable",
+        "operands": [
+          "data",
+          "control"
+        ]
+      },
+      "nilPolicy": "passthrough",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [
+        "nonVector",
+        "notExecutable",
+        "nestedDataBlock"
+      ],
+      "purity": "conditional",
+      "determinism": "stateRelative",
+      "cost": {
+        "steps": {
+          "class": "unbounded",
+          "exact": false
+        },
+        "numeric": {
+          "class": "unbounded",
+          "exact": false
+        },
+        "collection": {
+          "class": "unbounded",
+          "exact": false
+        }
+      },
+      "clauses": [
+        "LANG.COLLECTIONS.HIGHER",
+        "LANG.SOURCE.FRAME"
+      ],
+      "documentation": {
+        "summary": "Run a block once for each element, in order, on the whole stack: each element is pushed and the block runs where it stands, as `EXEC` runs one, so `0 [ 1 2 3 ] [ ADD ] EACH` is `6` and `[ 1 2 ] [ 10 MUL ] EACH` is `10 20`. Forth's `DO … LOOP` over a collection that already exists, so the count of runs is the collection's length and the walk always ends (LANG.COLLECTIONS.HIGHER). Unlike `FOLD`, whose block sees one accumulator and the element in a frame of its own, the block reads and writes everything below (LANG.SOURCE.FRAME), so a game's several values step together without being packed into one. A Record walks its values in key order; an empty collection runs nothing; a NIL collection passes through. A body that leaves the stack as deep as it found it, the element taken, gives a fixed stack effect.",
+        "hover": "EACH — run a block for each element on the whole stack",
+        "syntax": "0 [ 1 2 3 ] [ ADD ] EACH",
+        "stackEffect": "[ collection ] [ code ] -> [ result... ]"
+      },
+      "executorKey": "Each",
+      "effects": [],
+      "partiality": "partial",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
       "name": "CHARS",
       "family": "text",
       "stack": {
@@ -3820,6 +3873,298 @@
       "standardKind": "algorithm"
     },
     {
+      "name": "DUP",
+      "family": "control",
+      "stack": {
+        "inputs": 1,
+        "outputs": 2,
+        "operands": [
+          "element"
+        ],
+        "domains": {
+          "operands": [
+            "any"
+          ],
+          "results": [
+            "any",
+            "any"
+          ]
+        }
+      },
+      "nilPolicy": "consumeNil",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [],
+      "purity": "pure",
+      "determinism": "deterministic",
+      "cost": {
+        "steps": {
+          "class": "const",
+          "exact": true
+        },
+        "numeric": {
+          "class": "const",
+          "exact": true
+        },
+        "collection": {
+          "class": "const",
+          "exact": true
+        }
+      },
+      "clauses": [
+        "LANG.STACK.CONSUMPTION",
+        "LANG.STACK.ORDER"
+      ],
+      "documentation": {
+        "summary": "The top value twice: `3 DUP` is `3 3`, so `3 DUP MUL` is `9`. A value is never changed in place (LANG.VALUES.DENOTATION), so the two are one value and nothing is copied that could later differ. A NIL is carried as it is, its reason kept. Forth's DUP; `x 'X' BIND X X` names the same value instead (LANG.STACK.CONSUMPTION).",
+        "hover": "DUP — duplicate the top value",
+        "syntax": "3 DUP",
+        "stackEffect": "[ a ] -> [ a ] [ a ]"
+      },
+      "executorKey": "Dup",
+      "effects": [],
+      "partiality": "total",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
+      "name": "DROP",
+      "family": "control",
+      "stack": {
+        "inputs": 1,
+        "outputs": 0,
+        "operands": [
+          "element"
+        ],
+        "domains": {
+          "operands": [
+            "any"
+          ],
+          "results": []
+        }
+      },
+      "nilPolicy": "consumeNil",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [],
+      "purity": "pure",
+      "determinism": "deterministic",
+      "cost": {
+        "steps": {
+          "class": "const",
+          "exact": true
+        },
+        "numeric": {
+          "class": "const",
+          "exact": true
+        },
+        "collection": {
+          "class": "const",
+          "exact": true
+        }
+      },
+      "clauses": [
+        "LANG.STACK.CONSUMPTION",
+        "LANG.STACK.ORDER"
+      ],
+      "documentation": {
+        "summary": "Discard the top value: `1 2 DROP` is `1`. It reads nothing of the value, so a NIL goes as any value does. Forth's DROP: a Shape name written only so that the formula reads it, `clk DROP`, makes the formula depend on it without using its value.",
+        "hover": "DROP — discard the top value",
+        "syntax": "1 2 DROP",
+        "stackEffect": "[ a ] -> [ ]"
+      },
+      "executorKey": "Drop",
+      "effects": [],
+      "partiality": "total",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
+      "name": "SWAP",
+      "family": "control",
+      "stack": {
+        "inputs": 2,
+        "outputs": 2,
+        "operands": [
+          "element",
+          "element"
+        ],
+        "domains": {
+          "operands": [
+            "any",
+            "any"
+          ],
+          "results": [
+            "any",
+            "any"
+          ]
+        }
+      },
+      "nilPolicy": "consumeNil",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [],
+      "purity": "pure",
+      "determinism": "deterministic",
+      "cost": {
+        "steps": {
+          "class": "const",
+          "exact": true
+        },
+        "numeric": {
+          "class": "const",
+          "exact": true
+        },
+        "collection": {
+          "class": "const",
+          "exact": true
+        }
+      },
+      "clauses": [
+        "LANG.STACK.CONSUMPTION",
+        "LANG.STACK.ORDER"
+      ],
+      "documentation": {
+        "summary": "Exchange the top two values: `1 2 SWAP` is `2 1`, so `1 2 SWAP SUB` is `1`. Neither value is read, so a NIL is carried as it is. Forth's SWAP.",
+        "hover": "SWAP — exchange the top two values",
+        "syntax": "1 2 SWAP",
+        "stackEffect": "[ a ] [ b ] -> [ b ] [ a ]"
+      },
+      "executorKey": "Swap",
+      "effects": [],
+      "partiality": "total",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
+      "name": "OVER",
+      "family": "control",
+      "stack": {
+        "inputs": 2,
+        "outputs": 3,
+        "operands": [
+          "element",
+          "element"
+        ],
+        "domains": {
+          "operands": [
+            "any",
+            "any"
+          ],
+          "results": [
+            "any",
+            "any",
+            "any"
+          ]
+        }
+      },
+      "nilPolicy": "consumeNil",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [],
+      "purity": "pure",
+      "determinism": "deterministic",
+      "cost": {
+        "steps": {
+          "class": "const",
+          "exact": true
+        },
+        "numeric": {
+          "class": "const",
+          "exact": true
+        },
+        "collection": {
+          "class": "const",
+          "exact": true
+        }
+      },
+      "clauses": [
+        "LANG.STACK.CONSUMPTION",
+        "LANG.STACK.ORDER"
+      ],
+      "documentation": {
+        "summary": "The second value pushed again on top: `1 2 OVER` is `1 2 1`. Neither value is read, so a NIL is carried as it is, and the two copies are one value (LANG.VALUES.DENOTATION). Forth's OVER.",
+        "hover": "OVER — copy the second value to the top",
+        "syntax": "1 2 OVER",
+        "stackEffect": "[ a ] [ b ] -> [ a ] [ b ] [ a ]"
+      },
+      "executorKey": "Over",
+      "effects": [],
+      "partiality": "total",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
+      "name": "ROT",
+      "family": "control",
+      "stack": {
+        "inputs": 3,
+        "outputs": 3,
+        "operands": [
+          "element",
+          "element",
+          "element"
+        ],
+        "domains": {
+          "operands": [
+            "any",
+            "any",
+            "any"
+          ],
+          "results": [
+            "any",
+            "any",
+            "any"
+          ]
+        }
+      },
+      "nilPolicy": "consumeNil",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [],
+      "purity": "pure",
+      "determinism": "deterministic",
+      "cost": {
+        "steps": {
+          "class": "const",
+          "exact": true
+        },
+        "numeric": {
+          "class": "const",
+          "exact": true
+        },
+        "collection": {
+          "class": "const",
+          "exact": true
+        }
+      },
+      "clauses": [
+        "LANG.STACK.CONSUMPTION",
+        "LANG.STACK.ORDER"
+      ],
+      "documentation": {
+        "summary": "Rotate the top three values, the third coming to the top: `1 2 3 ROT` is `2 3 1`. No value is read, so a NIL is carried as it is. Forth's ROT; three ROTs leave the stack as it was.",
+        "hover": "ROT — bring the third value to the top",
+        "syntax": "1 2 3 ROT",
+        "stackEffect": "[ a ] [ b ] [ c ] -> [ b ] [ c ] [ a ]"
+      },
+      "executorKey": "Rot",
+      "effects": [],
+      "partiality": "total",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
       "name": "EXEC",
       "family": "control",
       "stack": {
@@ -3865,6 +4210,61 @@
         "stackEffect": "[ code ] -> [ result... ]"
       },
       "executorKey": "Exec",
+      "effects": [],
+      "partiality": "partial",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
+      "name": "IF",
+      "family": "control",
+      "stack": {
+        "inputs": 3,
+        "outputs": "variable",
+        "operands": [
+          "truth",
+          "control",
+          "control"
+        ]
+      },
+      "nilPolicy": "kleeneAbsorbing",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [
+        "nonTruthValue",
+        "notExecutable",
+        "nestedDataBlock"
+      ],
+      "purity": "conditional",
+      "determinism": "stateRelative",
+      "cost": {
+        "steps": {
+          "class": "unbounded",
+          "exact": false
+        },
+        "numeric": {
+          "class": "unbounded",
+          "exact": false
+        },
+        "collection": {
+          "class": "unbounded",
+          "exact": false
+        }
+      },
+      "clauses": [
+        "LANG.VALUES.TRUTH",
+        "LANG.MACHINE.TRANSFORMERS",
+        "LANG.SOURCE.CODE"
+      ],
+      "documentation": {
+        "summary": "Run one of two blocks by a truth written first: `5 TRUE [ 10 ADD ] [ 10 SUB ] IF` is `15`, and the block not chosen never runs, so an effect or a heavy computation belongs in a branch. Forth's `cond IF … ELSE … THEN` with both branches written as blocks, as Factor writes `if`. The chosen block runs where it stands, as `EXEC` runs one (LANG.SOURCE.CODE): it reads and writes the stack below the three operands. An UNKNOWN truth — a NIL read in truth position — runs the second block, as SQL's `CASE WHEN` takes ELSE (LANG.VALUES.TRUTH). The truth is one value: a Vector of truths is `nonTruthValue`, since choosing lane by lane is `SELECT`'s. A non-block in either branch is `notExecutable`, whichever is chosen.",
+        "hover": "IF — run one of two blocks by truth",
+        "syntax": "5 TRUE [ 10 ADD ] [ 10 SUB ] IF",
+        "stackEffect": "[ truth ] [ then ] [ else ] -> [ result... ]"
+      },
+      "executorKey": "If",
       "effects": [],
       "partiality": "partial",
       "field": "closed",
@@ -4206,7 +4606,7 @@
         "LANG.FAILURE.PROJECT"
       ],
       "documentation": {
-        "summary": "A NIL whose reason the program states: `'rate not quoted' ABSENT NIL?` is `TRUE`. `'rate not quoted' ABSENT NIL-REASON` answers `'rate not quoted'`. Its registered reason is `userDeclared`, and the text is the reason NIL-REASON answers, so a user Word can say why it has no answer exactly as a Core Word's contract does — and a caller recovers it the same way, `subject 'S' BIND fallback S S NIL? SELECT`. The text is part of the value (LANG.VALUES.NIL): two absences with different texts are two values. A non-text operand is the program being wrong.",
+        "summary": "A NIL whose reason the program states: `'rate not quoted' ABSENT NIL?` is `TRUE`. `'rate not quoted' ABSENT NIL-REASON` answers `'rate not quoted'`. Its registered reason is `userDeclared`, and the text is the reason NIL-REASON answers, so a user Word can say why it has no answer exactly as a Core Word's contract does — and a caller recovers it the same way, `subject 'S' BIND S NIL? fallback S SELECT`. The text is part of the value (LANG.VALUES.NIL): two absences with different texts are two values. A non-text operand is the program being wrong.",
         "hover": "ABSENT — a NIL carrying a reason the program states",
         "syntax": "'rate not quoted' ABSENT",
         "stackEffect": "[ reason ] -> [ NIL ]"

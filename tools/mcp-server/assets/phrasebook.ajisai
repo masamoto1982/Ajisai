@@ -23,8 +23,8 @@
 
 # a b MOD — the remainder with the divisor's sign: a - b·floor(a/b).
 #:contract MOD any any -> any field=leaving
-[ 'Y' BIND 'X' BIND X X Y DIV FLOOR Y MUL SUB ] 'MOD' DEF
-#:digest MOD #06500ddf07929816b5521d327661789b60b7ac8d4479a8ea48d10be5b4d426ee
+[ OVER OVER DIV FLOOR MUL SUB ] 'MOD' DEF
+#:digest MOD #142f19c007517a50d476f3c1966604832861040a2b17b2cb403484676ce877fc
 #= 10 3 MOD → 1/1
 #= -7 3 MOD → 2/1
 #= [ 10 11 12 ] 3 MOD → [ 1/1 2/1 0/1 ]
@@ -37,15 +37,15 @@
 
 # x ABS — the magnitude; exact for every number SQRT builds.
 #:contract ABS any -> any field=closed
-[ 'X' BIND X X MUL SQRT ] 'ABS' DEF
-#:digest ABS #994fd822337d18276c1c0c84c62c63cde934e5a36fb83ce5d71b98830e8c7098
+[ DUP MUL SQRT ] 'ABS' DEF
+#:digest ABS #990e416b6590be6952361010eefd0639e9109036ac77123dc2789d4ebd66de22
 #= -5 ABS → 5/1
 #= 2 SQRT -1 MUL ABS → sqrt(2)
 
 # x SIGN — -1, 0 or 1.
 #:contract SIGN any -> any field=closed
-[ 'X' BIND 0 -1 1 X 0 LT SELECT X 0 EQ SELECT ] 'SIGN' DEF
-#:digest SIGN #ee7d3093dc32d1768783d6414371a4bfc804786f12a40bafe88ef5760b48ca70
+[ 'X' BIND X 0 EQ 0 X 0 LT -1 1 SELECT SELECT ] 'SIGN' DEF
+#:digest SIGN #a4a9292ef10a486368b61f6e40856e7d57d87eed0ffd0db48ced7f9833b59403
 #= -5 SIGN → -1/1
 #= 0 SIGN → 0/1
 #= [ 3 -2 ] SIGN → [ 1/1 -1/1 ]
@@ -74,8 +74,8 @@
 # a b OR — the disjunction, by De Morgan: an UNKNOWN operand stays UNKNOWN
 # unless the other one is TRUE.
 #:contract OR any any -> any field=closed
-[ NOT 'B' BIND NOT B AND NOT ] 'OR' DEF
-#:digest OR #55a854c87595e8f0623ed4c60dd3d041a65cf9113ffe5f3a83856192c2e2bc45
+[ NOT SWAP NOT AND NOT ] 'OR' DEF
+#:digest OR #8f1f8aa43b725e291517fbd10d1d2523a8ec9550ccb30110b2f9836665eeaf20
 #= TRUE FALSE OR → TRUE
 #= NIL TRUE OR → TRUE
 #= NIL FALSE OR NIL? → TRUE
@@ -97,15 +97,15 @@
 
 # v MEAN — the arithmetic mean; 0/0 for an empty Vector.
 #:contract MEAN any -> any field=leaving
-[ 'V' BIND V SUM V LENGTH DIV ] 'MEAN' DEF
-#:digest MEAN #3a2f2abf467b6b9fd3b3d3751994159ce5c1df7d133d22609517eee0b1379ad5
+[ DUP SUM SWAP LENGTH DIV ] 'MEAN' DEF
+#:digest MEAN #9b4d9b942636d2bc8605aea330ebb4f4f48872f7650cf7f3de1d93d6575699dc
 #= [ 1 2 3 4 ] MEAN → 5/2
 #= [ ] MEAN → 0/0
 
 # truths ANY — TRUE when some element is TRUE.
 #:contract ANY any -> any field=closed
 [ FALSE [ OR ] FOLD ] 'ANY' DEF
-#:digest ANY #744a74874c7906de4bbb9a3ae64de4c4be616565d7571e86f914aed1c1883be9
+#:digest ANY #207fdbf1d7080889b3db0dfcd6d3d883033edcac79cb2bfd314b48fa77287993
 #= [ 1 5 3 ] [ 4 GT ] MAP ANY → TRUE
 
 # truths ALL — TRUE when every element is TRUE; TRUE for an empty Vector.
@@ -126,8 +126,8 @@
 
 # texts sep JOIN-WITH — the Strings joined with sep between them.
 #:contract JOIN-WITH any any -> any field=closed
-[ 'S' BIND [ 'E' BIND S E 2 COLLECT ] MAP FLATTEN 'P' BIND '' P [ 1 NIL ] SLICE JOIN P LENGTH 0 EQ SELECT ] 'JOIN-WITH' DEF
-#:digest JOIN-WITH #231fe1982aa87877d477e06c3c5d9b65906b8438bb8ffc07ab53f656d5b5ca84
+[ 'S' BIND [ 'E' BIND S E 2 COLLECT ] MAP FLATTEN 'P' BIND P LENGTH 0 EQ '' P [ 1 NIL ] SLICE JOIN SELECT ] 'JOIN-WITH' DEF
+#:digest JOIN-WITH #dc136da035b8f4b98ef7514507a10c2b3159ec752dcd508d36ae2c948cb5533a
 #= [ 'a' 'b' 'c' ] ', ' JOIN-WITH → 'a, b, c'
 #= [ ] ', ' JOIN-WITH → ''
 
@@ -140,8 +140,8 @@
 
 # text prefix STARTS-WITH? — whether text begins with prefix.
 #:contract STARTS-WITH? any any -> any field=closed
-[ SEARCH 'I' BIND FALSE I 0 EQ I NIL? SELECT ] 'STARTS-WITH?' DEF
-#:digest STARTS-WITH? #907f8e3403654e95d0b647cbdb3af91af2c1b1494bc0d8e040a448ae95057492
+[ SEARCH 'I' BIND I NIL? FALSE I 0 EQ SELECT ] 'STARTS-WITH?' DEF
+#:digest STARTS-WITH? #35ceb153cc6e9d6f05c2e640d37989e3cc37089809d0488a99ec791fe661a10f
 #= 'hello' 'he' STARTS-WITH? → TRUE
 #= 'hello' 'el' STARTS-WITH? → FALSE
 #= 'hello' 'xy' STARTS-WITH? → FALSE

@@ -596,7 +596,7 @@ async fn lookup_of_a_user_word_round_trips_through_def() {
 async fn lookup_of_a_branching_word_round_trips_through_def() {
     let mut interp = Interpreter::new();
     interp
-        .execute("[ 'N' BIND\n[ 'small' ] [ 'big' ]\nN [ 5 ] LT\nSELECT ] 'SIZE' DEF")
+        .execute("[ 'N' BIND\nN [ 5 ] LT\n[ 'small' ] [ 'big' ]\nSELECT ] 'SIZE' DEF")
         .await
         .unwrap();
     let loaded = lookup_source(&interp, "SIZE");

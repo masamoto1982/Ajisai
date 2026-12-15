@@ -18,7 +18,7 @@ which call to make.
 ## 0. What it does, in one table
 
 Ajisai is more than arithmetic, and a caller who assumes otherwise stops
-reaching for it exactly where it would have helped. The 72 Words are:
+reaching for it exactly where it would have helped. The 79 Words are:
 
 | you need | Words |
 |---|---|
@@ -31,7 +31,8 @@ reaching for it exactly where it would have helped. The 72 Words are:
 | text | `CHARS` `JOIN` `TOKENIZE` `TRIM` `UPPER` `LOWER` `SEARCH` `REPLACE` `NUM` `STR` · `FORMAT` (decimal text at a stated precision, the one place rounding happens) |
 | JSON in and out | `JSON-DECODE` (object → Record, array → Vector, numbers exact) `JSON-ENCODE` (no rounding: `1/3` travels as `"1/3"`, and so do `1/0` and `0/0`; decoding gives back the String, so apply `NUM`, or write `2 FORMAT NUM` first when the receiver needs a JSON number) |
 | absence | `NIL` `NIL?` `NIL-REASON` `ABSENT` (declare a reasoned NIL from your own text) |
-| naming, control, output | `DEF` `BIND` `DEL` · `EXEC` `FAIL` (raise a declared ERROR) · `PRINT` |
+| naming, control, output | `DEF` `BIND` `DEL` · `EXEC` `IF` (`truth [ then ] [ else ] IF` runs only the chosen block) `EACH` (`collection [ body ] EACH` runs the body per element on the whole stack) `FAIL` (raise a declared ERROR) · `PRINT` |
+| the stack, as in Forth | `DUP` `DROP` `SWAP` `OVER` `ROT` (copy, discard and reorder values without reading them) |
 | reflection | `DIGEST` (content identity of a Word, denotation digest of a value) `CONTRACT` (a Word's or a block's contract as a Record keyed `takes` `leaves` `field`, inferred without running it) |
 
 **This is the whole list.** Word names are case-insensitive — `add` runs as
@@ -130,7 +131,7 @@ and answers whether it was absent, which is exactly where `SELECT` reads its
 truth operand, so name the subject once and read it twice:
 
 ```ajisai tool=compute status=ok stack="[ 99/1 ]"
--1 SQRT 'S' BIND [ 99 ] S S NIL? SELECT
+-1 SQRT 'S' BIND S NIL? [ 99 ] S SELECT
 ```
 
 `NIL?` asks about the whole value, and a vector holding an absent lane is not

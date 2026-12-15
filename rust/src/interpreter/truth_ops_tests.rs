@@ -117,13 +117,13 @@ proptest! {
         // Lifting reaches the mask alone: a single truth chooses a whole
         // candidate, a Vector of truths chooses per lane.
         let expected = if mask.is_vector() {
-            lifted([&t, &f, &mask], |[t, f, m]| compute_selection(t, f, m))
+            lifted([&mask, &t, &f], |[m, t, f]| compute_selection(t, f, m))
         } else {
             compute_selection(&t, &f, &mask)
                 .map(|v| exactly(&v))
                 .map_err(|e| format!("{e:?} / 3"))
         };
-        prop_assert_eq!(run(vec![t, f, mask], op_select), expected);
+        prop_assert_eq!(run(vec![mask, t, f], op_select), expected);
     }
 }
 

@@ -171,7 +171,7 @@
       },
       "hostDivergence": {
         "playground": "succeeds, materializing 100002 elements",
-        "why": "The browser playground applies the interpreter's default RuntimeLimits (max_materialized_elements = 1,000,000); this profile applies LOCAL_AGENT_RUNTIME_LIMITS (100,000). Both are correct for their host: LANG.MACHINE.LIMITS makes limits a safety control rather than value semantics, so a conforming host chooses its own — and that is exactly why a crossed ceiling is an ERROR and never a value. A host difference is visible here as a failure that names the ceiling, not as a different `ok` answer (through engine 1.0.0-beta.1 this projected a NIL that flowed on, and `0 X X NIL? SELECT` silently chose a different branch per host). Recorded here so the divergence is a documented decision rather than a surprise for anyone who prototypes in the playground and runs through MCP. See docs/dev/mcp-host-profiles.md."
+        "why": "The browser playground applies the interpreter's default RuntimeLimits (max_materialized_elements = 1,000,000); this profile applies LOCAL_AGENT_RUNTIME_LIMITS (100,000). Both are correct for their host: LANG.MACHINE.LIMITS makes limits a safety control rather than value semantics, so a conforming host chooses its own — and that is exactly why a crossed ceiling is an ERROR and never a value. A host difference is visible here as a failure that names the ceiling, not as a different `ok` answer (through engine 1.0.0-beta.1 this projected a NIL that flowed on, and `X NIL? 0 X SELECT` silently chose a different branch per host). Recorded here so the divergence is a documented decision rather than a surprise for anyone who prototypes in the playground and runs through MCP. See docs/dev/mcp-host-profiles.md."
       }
     },
     {
@@ -186,12 +186,12 @@
     },
     {
       "name": "SELECT's truth-operand failure is its own category",
-      "source": "[ 'y' ] [ 'n' ] 1 SELECT",
+      "source": "1 [ 'y' ] [ 'n' ] SELECT",
       "expect": {
         "/status": "error",
         "/outcome": "error:nonTruthValue",
         "/error/word": "SELECT",
-        "/message": "SELECT: expected a truth value, got Scalar — for example `[ 'yes' ] [ 'no' ] TRUE SELECT`"
+        "/message": "SELECT: expected a truth value, got Scalar — for example `TRUE [ 'yes' ] [ 'no' ] SELECT`"
       }
     },
     {

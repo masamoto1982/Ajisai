@@ -25,7 +25,7 @@ mod walks;
 mod words;
 use words::{
     arith, closing, decimal, fixed_arity_rule, gets, lift1, lift2, number, numeric, position_of,
-    product, reads_any, scale, show_token, widen, word_rule,
+    product, reads_any, scale, show_token, stack_rule, widen, word_rule,
 };
 
 /// Where the walk finds the body of an untyped User Word a typed body calls.
@@ -334,7 +334,7 @@ impl Walk<'_> {
             return Ok(());
         }
         let w = word.as_ref();
-        if reads_any(w, stack) {
+        if stack_rule(w, stack)? || reads_any(w, stack) {
             return Ok(());
         }
         match w {
@@ -368,9 +368,9 @@ impl Walk<'_> {
                 stack.push(lift1(&a, w, |x| numeric(x).then_some(Ty::Int))?);
             }
             "SELECT" => {
-                let mask = Self::pop_data(stack, w)?;
                 let otherwise = Self::pop_data(stack, w)?;
                 let then = Self::pop_data(stack, w)?;
+                let mask = Self::pop_data(stack, w)?;
                 let (m, mask_depth) = mask.split();
                 if !matches!(m, Ty::Bool | Ty::Empty) {
                     return Err(format!("SELECT's mask is {}, not bool", mask.show()));
@@ -421,7 +421,7 @@ impl Walk<'_> {
                 }
                 stack.push(Ty::Vec(Box::new(Ty::Int)));
             }
-            "MAP" | "FILTER" | "FOLD" | "SCAN" => self.walk_rule(w, stack)?,
+            "MAP" | "FILTER" | "FOLD" | "SCAN" | "EACH" | "IF" => self.walk_rule(w, stack)?,
             "BIND" => {
                 let names = Self::pop(stack, w)?;
                 let value = match Self::pop(stack, w)? {

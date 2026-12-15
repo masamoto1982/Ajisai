@@ -34,7 +34,7 @@ fn lane_and_call_programs_agree() {
         "1 20 RANGE [ 0 ] [ 'E' BIND 'A' BIND A 10 LT ] FOLD",
         "1 20 RANGE [ 0 ] [ 'E' BIND 'A' BIND A 5 EQ ] FOLD",
         "1 20 RANGE [ 0 ] [ ADD FLOOR ] FOLD",
-        "1 20 RANGE [ 0 ] [ 'E' BIND 'A' BIND A A A TRUE SELECT ] FOLD",
+        "1 20 RANGE [ 0 ] [ 'E' BIND 'A' BIND A TRUE A A SELECT ] FOLD",
         "1 20 RANGE [ 0 ] [ 'E' BIND 'A' BIND E 1 ADD ] FOLD",
         "1 20 RANGE [ 0 ] [ 'E' BIND 'A' BIND A 5 LT 'T' BIND A E ADD ] FOLD",
         "1 20 RANGE [ 0 ] [ 'E' BIND 'A' BIND A FLOOR 'T' BIND A E ADD ] FOLD",
@@ -73,21 +73,21 @@ fn lane_and_call_programs_agree() {
         // small-rational tier's walk then), an exact quotient of i64::MIN,
         // i64::MIN / -1, a zero divisor, a quotient bound and read back, both
         // candidates inexact, and a quotient fed to a Word that is not SELECT.
-        "0 600 RANGE [ 'N' BIND N 2 DIV N 3 MUL 1 ADD N 2 DIV FLOOR 2 MUL N EQ SELECT ] MAP",
-        "0 600 RANGE [ 'N' BIND N 2 DIV N 3 MUL 1 ADD N 2 DIV FLOOR 2 MUL N EQ NOT SELECT ] MAP",
-        "0 600 RANGE [ 'N' BIND N 3 DIV N N 3 DIV FLOOR 3 MUL N EQ NOT SELECT ] MAP",
-        "[ -9223372036854775808 4 ] [ 'N' BIND N 1 DIV N TRUE SELECT ] MAP",
-        "[ -9223372036854775808 4 ] [ 'N' BIND N -1 DIV N FALSE SELECT ] MAP",
-        "[ 4 0 6 ] [ 'N' BIND 12 N DIV 7 N 0 EQ NOT SELECT ] MAP",
-        "1 600 RANGE [ 'N' BIND N 4 DIV 'Q' BIND Q N N 4 DIV FLOOR 4 MUL N EQ NOT SELECT ] MAP",
-        "1 600 RANGE [ 'N' BIND N 2 DIV N 3 DIV N 6 GT SELECT ] MAP",
-        "1 600 RANGE [ 'N' BIND N 2 DIV N 3 DIV N 0 GT SELECT ] MAP",
+        "0 600 RANGE [ 'N' BIND N 2 DIV FLOOR 2 MUL N EQ N 2 DIV N 3 MUL 1 ADD SELECT ] MAP",
+        "0 600 RANGE [ 'N' BIND N 2 DIV FLOOR 2 MUL N EQ NOT N 2 DIV N 3 MUL 1 ADD SELECT ] MAP",
+        "0 600 RANGE [ 'N' BIND N 3 DIV FLOOR 3 MUL N EQ NOT N 3 DIV N SELECT ] MAP",
+        "[ -9223372036854775808 4 ] [ 'N' BIND TRUE N 1 DIV N SELECT ] MAP",
+        "[ -9223372036854775808 4 ] [ 'N' BIND FALSE N -1 DIV N SELECT ] MAP",
+        "[ 4 0 6 ] [ 'N' BIND N 0 EQ NOT 12 N DIV 7 SELECT ] MAP",
+        "1 600 RANGE [ 'N' BIND N 4 DIV 'Q' BIND N 4 DIV FLOOR 4 MUL N EQ NOT Q N SELECT ] MAP",
+        "1 600 RANGE [ 'N' BIND N 6 GT N 2 DIV N 3 DIV SELECT ] MAP",
+        "1 600 RANGE [ 'N' BIND N 0 GT N 2 DIV N 3 DIV SELECT ] MAP",
         "1 600 RANGE [ 2 DIV 1 ADD ] MAP",
         "1 600 RANGE [ 2 DIV 3 GT ] FILTER",
         "1 600 RANGE [ 2 DIV ] MAP",
         "[ 2 4 6 ] [ 2 DIV ] MAP",
-        "1 600 RANGE 0 [ 'E' BIND 'A' BIND E 2 DIV A E E 2 DIV FLOOR 2 MUL EQ NOT SELECT ] FOLD",
-        "1 600 RANGE 0 [ 'E' BIND 'A' BIND A E 2 DIV A E E 2 DIV FLOOR 2 MUL EQ SELECT ] SCAN",
+        "1 600 RANGE 0 [ 'E' BIND 'A' BIND E E 2 DIV FLOOR 2 MUL EQ NOT E 2 DIV A SELECT ] FOLD",
+        "1 600 RANGE 0 [ 'E' BIND 'A' BIND A E E 2 DIV FLOOR 2 MUL EQ E 2 DIV A SELECT ] SCAN",
         "1 600 RANGE [ 'E' BIND E 2 DIV E E 2 MUL EQ SELECT 0 LT ] FILTER",
         // MIN and MAX: a step each, no fast-path hit and no work, the left
         // operand on a tie; on each tier, as a FOLD's whole body, and on a
@@ -118,9 +118,9 @@ fn a_fraction_chosen_or_not_keeps_the_column_tier() {
         crate::agent::block_on(interp.execute(source)).unwrap();
         crate::interpreter::fused_block_columns::column_runs_on_this_thread() - before
     };
-    let collatz = "[ 'N' BIND N 2 DIV N 3 MUL 1 ADD N 2 DIV FLOOR 2 MUL N EQ SELECT ] MAP";
+    let collatz = "[ 'N' BIND N 2 DIV FLOOR 2 MUL N EQ N 2 DIV N 3 MUL 1 ADD SELECT ] MAP";
     assert_eq!(column_runs(&format!("0 1000 RANGE {collatz}")), 1);
-    let chosen = "[ 'N' BIND N 2 DIV N N 2 DIV FLOOR 2 MUL N EQ NOT SELECT ] MAP";
+    let chosen = "[ 'N' BIND N 2 DIV FLOOR 2 MUL N EQ NOT N 2 DIV N SELECT ] MAP";
     assert_eq!(column_runs(&format!("0 1000 RANGE {chosen}")), 1);
 }
 

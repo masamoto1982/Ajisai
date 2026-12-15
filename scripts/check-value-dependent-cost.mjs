@@ -41,7 +41,7 @@ const OPERANDS = [
 
 // Word -> the operands it is handed, written over X.
 const PROBES = {
-  EQ: 'X X', LT: 'X 1', GT: 'X 1', MIN: 'X 1', MAX: 'X 1', SELECT: 'X 1 TRUE',
+  EQ: 'X X', LT: 'X 1', GT: 'X 1', MIN: 'X 1', MAX: 'X 1', SELECT: 'TRUE X 1',
   RECONCILE: 'X X', ADD: 'X X', SUB: 'X 1', MUL: 'X X', DIV: 'X 3', FLOOR: 'X', ROUND: 'X',
   SQRT: 'X', POW: 'X 2', GCD: 'X 2', RATIO: 'X',
   GET: 'X 1 2 COLLECT 0', LENGTH: 'X 1 2 COLLECT', SLICE: 'X 1 2 COLLECT [ 0 1 ]',
@@ -53,13 +53,14 @@ const PROBES = {
   ENTRIES: "[ 'a' ] X 1 COLLECT RECORD",
   MERGE: "[ 'a' ] X 1 COLLECT RECORD [ 'b' ] X 1 COLLECT RECORD",
   STR: 'X', FORMAT: 'X 3', 'JSON-ENCODE': 'X', DIGEST: 'X', BIND: "X 'Y'", 'NIL?': 'X', PRINT: 'X',
+  DUP: 'X', DROP: 'X', SWAP: 'X X', OVER: 'X X', ROT: 'X X X',
 };
 
 const EXEMPT = {
   'takes no operand': ['TRUE', 'FALSE', 'NIL'],
   'reads truth values, never a number': ['AND', 'NOT'],
   'reads text, never a number': ['CHARS', 'JOIN', 'TRIM', 'UPPER', 'LOWER', 'TOKENIZE', 'SEARCH', 'REPLACE', 'NUM', 'JSON-DECODE', 'FAIL', 'ABSENT'],
-  'reads a name or a block; what the block does is charged to the Words it runs': ['CONTRACT', 'DEF', 'DEL', 'MAP', 'FILTER', 'FOLD', 'SCAN', 'EXEC'],
+  'reads a name or a block; what the block does is charged to the Words it runs': ['CONTRACT', 'DEF', 'DEL', 'MAP', 'FILTER', 'FOLD', 'SCAN', 'EXEC', 'IF', 'EACH'],
   'reads only the reason of a NIL': ['NIL-REASON'],
 };
 const exempt = new Map(Object.entries(EXEMPT).flatMap(([reason, names]) => names.map((name) => [name, reason])));

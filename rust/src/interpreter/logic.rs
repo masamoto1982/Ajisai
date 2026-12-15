@@ -182,13 +182,13 @@ pub fn op_and(interp: &mut Interpreter) -> Result<()> {
 
 /// `SELECT` — the conditional.
 ///
-/// `[ whenTrue ] [ whenFalse ] [ mask ] SELECT` answers one of the two
+/// `[ mask ] [ whenTrue ] [ whenFalse ] SELECT` answers one of the two
 /// candidates: lifting reaches the mask and nothing else, so a single truth
 /// chooses one candidate whole, whatever its shape, and a Vector of truths
-/// chooses per lane (LANG.COLLECTIONS.LIFT). The truth operand comes last because that is where
-/// every Word puts the operand that decides what it does, and because
-/// `NIL?` leaves its answer exactly there: `[ 0 ] X X NIL? SELECT` reads as
-/// "0 if X is absent, else X" with nothing moved on the stack.
+/// chooses per lane (LANG.COLLECTIONS.LIFT). The truth operand comes first,
+/// as it does in `IF` and in Forth's `cond IF … ELSE … THEN`: the condition
+/// is written, then what it chooses between — `X NIL? 0 X SELECT` reads as
+/// "if X is absent, 0, else X".
 ///
 /// Unlike the `COND` this replaces, `SELECT` evaluates nothing and holds no
 /// frame: its operands are ordinary values, aligned by the one lifting rule
@@ -200,9 +200,9 @@ pub fn op_select(interp: &mut Interpreter) -> Result<()> {
         return Err(AjisaiError::stack_underflow());
     }
 
-    let mask = interp.stack.pop().ok_or(AjisaiError::stack_underflow())?;
     let when_false = interp.stack.pop().ok_or(AjisaiError::stack_underflow())?;
     let when_true = interp.stack.pop().ok_or(AjisaiError::stack_underflow())?;
+    let mask = interp.stack.pop().ok_or(AjisaiError::stack_underflow())?;
     // A single truth — a Boolean or UNKNOWN — chooses a whole candidate.
     // Over candidates of one shape this is what lane-by-lane choice with
     // the truth reused on every lane answers; it differs only where those
@@ -217,9 +217,9 @@ pub fn op_select(interp: &mut Interpreter) -> Result<()> {
                 Ok(())
             }
             Err(e) => {
+                interp.stack.push(mask);
                 interp.stack.push(when_true);
                 interp.stack.push(when_false);
-                interp.stack.push(mask);
                 Err(e)
             }
         };
@@ -229,14 +229,14 @@ pub fn op_select(interp: &mut Interpreter) -> Result<()> {
         return Ok(());
     }
 
-    let result = match lift_lanes([&when_true, &when_false, &mask], |[t, f, m]| {
+    let result = match lift_lanes([&mask, &when_true, &when_false], |[m, t, f]| {
         compute_selection(t, f, m)
     }) {
         Ok(v) => v,
         Err(e) => {
+            interp.stack.push(mask);
             interp.stack.push(when_true);
             interp.stack.push(when_false);
-            interp.stack.push(mask);
             return Err(e);
         }
     };
