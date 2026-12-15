@@ -36,6 +36,7 @@ import {
     renameCard,
     resizeCard,
     saveBook,
+    savedLibraries,
     renameSheet,
     cardRect,
     saveCards,
@@ -406,6 +407,21 @@ describe('sheets', () => {
         expect(renameSheet([first, second], first, 'Mul', rules)).toBe(false);
         expect(renameSheet([first, second], first, 'Data', rules)).toBe(true);
         expect(total.cell?.text).toBe('Data.price shape1');
+    });
+
+    it('keeps each sheet\'s language and each language\'s shared code, reading a one-language save as every sheet\'s', () => {
+        const first = newSheet([], makeId, true);
+        const second = newSheet([first], makeId, true, 'Lua');
+        const saved = JSON.parse(JSON.stringify(saveBook([first, second], 0, { Lua: 'x = 1', Ajisai: '  ' })));
+        expect(saved.libraries).toEqual({ Lua: 'x = 1' });
+        const read = readSavedBook(saved, makeId);
+        expect(read.sheets.map((sheet) => sheet.language)).toEqual([undefined, 'Lua']);
+        expect(savedLibraries(saved, 'Ajisai')).toEqual({ Lua: 'x = 1' });
+        // Before each sheet had its own, one language and one shared code served the workbook.
+        const old = { language: 'Lua', library: 'y = 2', sheets: [{ name: 'A', cards: [] }, { name: 'B', cards: [] }], active: 0 };
+        expect(readSavedBook(old, makeId).sheets.map((sheet) => sheet.language)).toEqual(['Lua', 'Lua']);
+        expect(savedLibraries(old, 'Ajisai')).toEqual({ Lua: 'y = 2' });
+        expect(savedLibraries({ library: 'z' }, 'Ajisai')).toEqual({ Ajisai: 'z' });
     });
 
     it('saves a workbook and reads it back, and reads old saves as one sheet', () => {
@@ -992,7 +1008,7 @@ describe('clocks and keys', () => {
         state.cell = { kind: 'state', text: '0', held: num(3), seed: 12345 };
         const kept = saveBook(oneSheet(state), 0).sheets[0]!.cards[0]!;
         expect(kept).toMatchObject({ seed: 7, undoAll: true, cell: { kind: 'state', text: '0', held: num(3), seed: 12345 } });
-        const started = saveBook(oneSheet(state), 0, undefined, '', () => false).sheets[0]!.cards[0]!;
+        const started = saveBook(oneSheet(state), 0, {}, () => false).sheets[0]!.cards[0]!;
         expect(started.cell).toEqual({ kind: 'state', text: '0' });
         const back = readSavedBook(JSON.parse(JSON.stringify(saveBook(oneSheet(state), 0))), makeId).sheets[0]!.cards[0]!;
         expect(back.seed).toBe(7);

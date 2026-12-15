@@ -102,7 +102,7 @@ const shapeKey = (sheet: string, name: string): string => `${sheet}.${name}`.toU
 
 /** What the engine kept of a shape from the last time it worked the workbook out. */
 interface Kept {
-    /** The shape's cell, as the text that decides its value: its kind and text, or nothing. */
+    /** The shape's cell, as the text that decides its value: its kind and text, or nothing; and the language it is written in. */
     readonly cell: string;
     readonly plan: Plan;
     readonly result: ShapeResult;
@@ -112,6 +112,7 @@ interface Kept {
 
 /** An extra formula as kept: its text, plan and result, and for a Next value the seed it drew from. */
 interface KeptExtra {
+    /** Its text, with the language it is written in. */
     readonly text: string;
     readonly plan: Plan;
     readonly result: ShapeResult;
@@ -141,8 +142,10 @@ export interface Worked {
  * given, and on its library, which `reset` is told of.
  */
 export class SheetEngine {
-    private readonly reads = new Map<string, FormulaRead | GuestError>();
-    private readonly reservedNames = new Map<string, boolean>();
+    /** What each language said of a text and of a name, by language. */
+    private readonly cached = new Map<string, GuestLanguage>();
+    private readonly reads = new Map<string, Map<string, FormulaRead | GuestError>>();
+    private readonly reservedNames = new Map<string, Map<string, boolean>>();
     private kept = new Map<string, Kept>();
     private globalsKey = '[]';
     /** How many formulas the guest was asked to work out, all told. */
@@ -154,7 +157,15 @@ export class SheetEngine {
      */
     gone: ReadonlyMap<string, 'sheet' | 'shape'> = new Map();
 
-    constructor(private readonly guest: GuestLanguage) {}
+    /**
+     * Works shapes out in `guest`, or, given a function, each shape in the
+     * language its sheet (by name) is written in; a value crosses from one
+     * language to another in the shared form.
+     */
+    constructor(guest: GuestLanguage | ((sheet: string) => GuestLanguage)) {
+        this.guestFor = typeof guest === 'function' ? guest : () => guest;
+    }
+    private readonly guestFor: (sheet: string) => GuestLanguage;
 
     /**
      * Forgets everything worked out: the guest's library changed, so any
@@ -163,6 +174,7 @@ export class SheetEngine {
     reset(): void {
         this.reads.clear();
         this.reservedNames.clear();
+        this.cached.clear();
         this.kept = new Map();
     }
 
@@ -173,7 +185,9 @@ export class SheetEngine {
      * very result object it had.
      */
     update(shapes: readonly EngineShape[], globals: Readonly<Record<string, GuestValue>> = {}): Worked {
-        const guest = this.cachedGuest();
+        const guestOf = (sheet: string): GuestLanguage => this.cachedGuest(this.guestFor(sheet));
+        // What decides a shape's value: its cell and the language it is written in.
+        const cellOf = (shape: EngineShape): string => `${guestOf(shape.sheet).name}\u0000${cellKey(shape)}`;
         // Values only an extra formula may read, by name (upper-cased), and whether they changed since the last time.
         const globalValues = new Map(Object.entries(globals).map(([name, value]) => [name.toUpperCase(), value]));
         const globalsKey = JSON.stringify([...globalValues]);
@@ -187,10 +201,10 @@ export class SheetEngine {
         /** Shapes to work out again whatever their sources do. */
         const stale = new Set<string>();
         for (const shape of shapes) {
-            const shapePlan = plan(shape, byName, sheets, guest, this.gone);
+            const shapePlan = plan(shape, byName, sheets, guestOf(shape.sheet), this.gone);
             plans.set(shape.id, shapePlan);
             const before = this.kept.get(shape.id);
-            if (!before || before.cell !== cellKey(shape) || !samePlan(before.plan, shapePlan)) stale.add(shape.id);
+            if (!before || before.cell !== cellOf(shape) || !samePlan(before.plan, shapePlan)) stale.add(shape.id);
         }
 
         // Kahn's order over the references: a shape runs once every shape it reads has.
@@ -223,7 +237,7 @@ export class SheetEngine {
             const before = this.kept.get(id)?.result;
             const again = !before || stale.has(id) || shapePlan.reads.some(([, source]) => changed.has(source));
             if (again) {
-                settle(id, workOut(byId.get(id)!, shapePlan, byId, results, guest));
+                settle(id, workOut(byId.get(id)!, shapePlan, byId, results, guestOf(byId.get(id)!.sheet)));
             } else {
                 results.set(id, before);
             }
@@ -252,7 +266,10 @@ export class SheetEngine {
             }
             const mine = new Map<string, KeptExtra>();
             const shown = new Map<string, ShapeResult>();
-            for (const [purpose, text] of shape.extras) {
+            const guest = guestOf(shape.sheet);
+            for (const [purpose, written] of shape.extras) {
+                const text = written;
+                const keyed = `${guest.name}\u0000${written}`;
                 // Only a state's Next value reads the workbook's own values
                 // (TRIGGER), and its random numbers, which its seed decides.
                 const next = purpose === 'next';
@@ -260,12 +277,12 @@ export class SheetEngine {
                 const own = stream ? new Map([...globalValues, [RANDOM, exactFraction(stream.draw())]]) : undefined;
                 const extraPlan = readsOf(text, shape.sheet, byName, sheets, guest, this.gone, own, false);
                 const was = before?.get(purpose);
-                const fresh = !was || was.text !== text || !samePlan(was.plan, extraPlan) || extraPlan.reads.some(([, source]) => valuesChanged.has(source))
+                const fresh = !was || was.text !== keyed || !samePlan(was.plan, extraPlan) || extraPlan.reads.some(([, source]) => valuesChanged.has(source))
                     || (globalsChanged && (extraPlan.globals?.length ?? 0) > 0) || was.seed !== shape.seed;
                 let result = fresh ? workOutText(text, extraPlan, byId, results, guest, own, stream) : was.result;
                 if (was && fresh && sameResult(was.result, result)) result = was.result;
                 if (!was || result !== was.result) changed.add(shape.id);
-                mine.set(purpose, { text, plan: extraPlan, result, ...(next ? { seed: shape.seed } : {}) });
+                mine.set(purpose, { text: keyed, plan: extraPlan, result, ...(next ? { seed: shape.seed } : {}) });
                 shown.set(purpose, result);
             }
             if (before && [...before.keys()].some((purpose) => !mine.has(purpose))) changed.add(shape.id);
@@ -275,19 +292,24 @@ export class SheetEngine {
 
         const kept = new Map<string, Kept>();
         for (const shape of shapes) {
-            kept.set(shape.id, { cell: cellKey(shape), plan: plans.get(shape.id)!, result: results.get(shape.id)!, extras: keptExtras.get(shape.id) });
+            kept.set(shape.id, { cell: cellOf(shape), plan: plans.get(shape.id)!, result: results.get(shape.id)!, extras: keptExtras.get(shape.id) });
         }
         this.kept = kept;
         return { results, extras, changed };
     }
 
     /** The guest, answering `read` and `reserved` from what it said before. */
-    private cachedGuest(): GuestLanguage {
-        const { guest, reads, reservedNames } = this;
+    private cachedGuest(guest: GuestLanguage): GuestLanguage {
+        const known = this.cached.get(guest.name);
+        if (known) return known;
+        const reads = new Map<string, FormulaRead | GuestError>();
+        const reservedNames = new Map<string, boolean>();
+        this.reads.set(guest.name, reads);
+        this.reservedNames.set(guest.name, reservedNames);
         const count = (): void => {
             this.evaluations += 1;
         };
-        return {
+        const cached: GuestLanguage = {
             name: guest.name,
             read: (text) => {
                 let read = reads.get(text);
@@ -312,6 +334,8 @@ export class SheetEngine {
                 return reserved;
             }
         };
+        this.cached.set(guest.name, cached);
+        return cached;
     }
 }
 

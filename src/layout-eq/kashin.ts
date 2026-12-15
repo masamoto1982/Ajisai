@@ -11,7 +11,10 @@
  * (動かす), and those whose effects drive it (動かされる).
  */
 
-import { namesReach, type Card, type Sheet } from './card-model';
+import { namesReach, namesTrigger, type Card, type Sheet } from './card-model';
+
+/** The kinds of shape a person uses, each of which moves on a state that reads TRIGGER on its sheet. */
+const INPUT_KINDS = new Set(['checkbox', 'dropdown', 'button', 'board', 'clock', 'keys']);
 
 /** A shape's connections, each a set of shape ids. */
 export interface Connections {
@@ -38,7 +41,7 @@ export const shapeFormulas = (card: Card): string[] => {
  * Every shape's connections in the workbook `sheets`, `read` giving the
  * names a formula writes (null where it cannot be read).
  */
-export const connectionsOf = (sheets: readonly Sheet[], read: (text: string) => readonly string[] | null): Map<string, Connections> => {
+export const connectionsOf = (sheets: readonly Sheet[], read: (text: string, sheet: Sheet) => readonly string[] | null): Map<string, Connections> => {
     const all = new Map<string, Connections>();
     const of = (id: string): Connections => {
         let found = all.get(id);
@@ -53,10 +56,13 @@ export const connectionsOf = (sheets: readonly Sheet[], read: (text: string) => 
     for (const sheet of sheets) {
         for (const card of sheet.cards) {
             of(card.id);
-            const names = shapeFormulas(card).flatMap((text) => read(text) ?? []);
+            const names = shapeFormulas(card).flatMap((text) => read(text, sheet) ?? []);
             if (names.length > 0) {
+                // TRIGGER reads every input on the shape's sheet: any of them moves it.
+                const anyInput = namesTrigger(names, sheet);
                 for (const [other, home] of everyCard) {
-                    if (other === card || !namesReach(names, other, home, sheet)) continue;
+                    const triggered = anyInput && home === sheet && INPUT_KINDS.has(other.cell?.kind ?? '');
+                    if (other === card || !(triggered || namesReach(names, other, home, sheet))) continue;
                     of(card.id).reads.add(other.id);
                     of(other.id).readBy.add(card.id);
                 }

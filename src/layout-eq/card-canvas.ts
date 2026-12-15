@@ -15,6 +15,7 @@ import {
     drivenCard,
     drivenOrder,
     EFFECT_ITEM_HINTS,
+    effectExample,
     EFFECT_ITEM_NAMES,
     EFFECT_ITEMS,
     effectExtra,
@@ -121,8 +122,7 @@ import {
     sameValue,
     setInputKind,
     type InputKind,
-    savedLanguage,
-    savedLibrary,
+    savedLibraries,
     type NameRules,
     type Alignment,
     type Card,
@@ -219,19 +219,28 @@ export const createCardCanvas = (
 ): CardCanvas => {
     const { onChanged: saveSession, runExclusive } = callbacks;
     const languages: GuestCatalog = callbacks.languages ?? { names: [firstGuest.name], load: async () => firstGuest };
-    /** The language the workbook's formulas are written in, and its guest once started. */
-    let language = firstGuest.name;
-    /** The workbook's shared code, for a language that keeps it with the workbook (Lua, Ajisai). */
-    let library = '';
-    /** Gives the guest the shared code; why it cannot be read, or null. */
-    const applyLibrary = (): string | null => guest.setLibrary?.(library) ?? null;
-    let guest = firstGuest;
-    /** The language being started, while it is: nothing is worked out until it is. */
+    /** The language a sheet with none named is written in. */
+    const firstLanguage = languages.names[0] ?? firstGuest.name;
+    /** Each language started so far, by its name: a sheet's formulas are written in its sheet's. */
+    const guests = new Map<string, GuestLanguage>([[firstGuest.name, firstGuest]]);
+    /** The workbook's shared code for each language that keeps it with the workbook (Lua, Ajisai), by the language's name. */
+    let libraries = new Map<string, string>();
+    /** Gives the language `name` its shared code; why it cannot be read, or null. */
+    const applyLibrary = (name: string): string | null => guests.get(name)?.setLibrary?.(libraries.get(name) ?? '') ?? null;
+    /** The language the languages being started are, while they are: nothing is worked out until they are. */
     let starting: string | null = null;
     // The workbook: its sheets in tab order, and the one shown.
     let sheets: Sheet[] = [];
     let active = 0;
     const sheet = (): Sheet => sheets[active]!;
+    /** The language `of`'s formulas are written in, by its name. */
+    const languageOf = (of: Sheet): string => of.language ?? firstLanguage;
+    /** The guest that works out `of`'s formulas: its language once started (the first, until then). */
+    const guestOf = (of: Sheet): GuestLanguage => guests.get(languageOf(of)) ?? firstGuest;
+    /** The shown sheet's guest: the language the formulas written now are in. */
+    const guest = (): GuestLanguage => guestOf(sheet());
+    /** The sheet named `name` (upper-cased or as written). */
+    const sheetNamed = (name: string): Sheet | undefined => sheets.find((each) => each.name.toUpperCase() === name.toUpperCase());
     let nextId = 0;
     const makeId = (): string => `card-${(nextId += 1)}`;
     let selection: Selection | null = null;
@@ -244,24 +253,29 @@ export const createCardCanvas = (
     let extraValues = new Map<string, ReadonlyMap<string, ShapeResult>>();
     /** The sheets and shapes deleted in this session, so a formula that reads one can say so. */
     const deleted = new Map<string, 'sheet' | 'shape'>();
-    /** Works the shapes out, doing again only what a change reaches. */
-    const engineFor = (language: GuestLanguage): SheetEngine => {
-        const made = new SheetEngine(language);
+    /** Works the shapes out, each in its sheet's language, doing again only what a change reaches. */
+    const engineFor = (guestFor: (of: Sheet) => GuestLanguage): SheetEngine => {
+        const made = new SheetEngine((name) => guestFor(sheetNamed(name) ?? sheet()));
         made.gone = deleted;
         return made;
     };
-    let engine = engineFor(guest);
+    const engine = engineFor(guestOf);
     /** The cards whose value changed since their cells were last painted. */
     let unpainted = new Set<string>();
-    /** What the model asks of the guest language. */
+    /** The language that already uses `name`: `of`'s, or, for a sheet's name (of no sheet), any language a sheet is written in; null when none does. */
+    const reservedBy = (name: string, of?: Sheet): string | null => {
+        const asked = of ? [guestOf(of)] : [...new Set(sheets.map(guestOf))];
+        return asked.find((each) => each.reserved(name))?.name ?? null;
+    };
+    /** What the model asks of the guest languages, each of its own sheet's formulas. */
     const rules: NameRules = {
-        references: (text) => {
-            const read = guest.read(text);
+        references: (text, of) => {
+            const read = guestOf(of ?? sheet()).read(text);
             return isGuestError(read) ? null : read.names;
         },
-        rename: (text, replacements) => guest.rename(text, replacements),
-        reserved: (name) => guest.reserved(name),
-        isPlainText: (text, names) => isPlainText(text, names, guest)
+        rename: (text, replacements, of) => guestOf(of ?? sheet()).rename(text, replacements),
+        reserved: (name, of) => reservedBy(name, of) !== null,
+        isPlainText: (text, names, of) => isPlainText(text, names, guestOf(of ?? sheet()))
     };
     /** The sheet `card` stands on. */
     const sheetOf = (card: Card): Sheet => sheets.find((each) => each.cards.includes(card)) ?? sheet();
@@ -274,12 +288,12 @@ export const createCardCanvas = (
     // Undo and redo: the workbook's sheets as saved, after each change.
     const history = createHistory();
     /**
-     * The workbook as undo keeps it. The language is part of each state, so
-     * undo takes a change of language back too. A state marked `moves`
+     * The workbook as undo keeps it. Each sheet's language is part of each
+     * state, so undo takes a change of language back too. A state marked `moves`
      * takes back, with it, what a clock or keys moved: a clock's run, ended
      * by stopping it, a tick stepped by hand, a state started over.
      */
-    const snapshot = (moves = false): string => JSON.stringify({ language, library, sheets: saveBook(sheets, 0).sheets, ticks: clockCounts(), ...(moves ? { moves: true } : {}) });
+    const snapshot = (moves = false): string => JSON.stringify({ libraries: Object.fromEntries(libraries), sheets: saveBook(sheets, 0).sheets, ticks: clockCounts(), ...(moves ? { moves: true } : {}) });
     /** Each clock's count of ticks, by sheet and name: undo keeps it, as no saved workbook does, so a run undone takes its ticks back too. */
     const clockCounts = (): Record<string, number> => {
         const counts: Record<string, number> = {};
@@ -432,6 +446,7 @@ export const createCardCanvas = (
                 ring();
                 applyEffects();
                 paintValues(unpainted);
+                if (!flipped) paintOverlaps();
                 const waiting = afterRecompute;
                 afterRecompute = [];
                 for (const each of waiting) each(results);
@@ -441,36 +456,35 @@ export const createCardCanvas = (
             });
     };
     /**
-     * Writes the workbook's formulas in `name` from now on, starting the
-     * language first if it is not running, then does `then`.
+     * Starts each language of `names` not yet running, then does `then`;
+     * nothing is worked out meanwhile. A language that cannot start leaves
+     * its sheets worked out in the first.
      */
-    const useLanguage = (name: string, then: () => void): void => {
-        if (name === guest.name) {
-            language = name;
+    const startLanguages = (names: Iterable<string>, then: () => void): void => {
+        const missing = [...new Set(names)].filter((name) => !guests.has(name) && languages.names.includes(name));
+        if (missing.length === 0) {
             then();
             return;
         }
-        starting = name;
-        say(`Starting ${name}…`);
-        languages.load(name).then(
+        const waiting = missing.join(', ');
+        starting = waiting;
+        say(`Starting ${waiting}…`);
+        const problems: string[] = [];
+        void Promise.all(missing.map((name) => languages.load(name).then(
             (started) => {
-                if (starting !== name) return;
-                guest = started;
-                applyLibrary();
-                engine = engineFor(started);
-                ruleTruth = null;
-                startLevels = null;
-                linked = null;
-                say('');
+                guests.set(name, started);
+                applyLibrary(name);
             },
             (error: unknown) => {
-                if (starting !== name) return;
-                say(`${name} could not be started (${String(error)}); the formulas are worked out in ${guest.name}.`);
+                problems.push(`${name} could not be started (${String(error)}); its sheets are worked out in ${firstGuest.name}.`);
             }
-        ).finally(() => {
-            if (starting !== name) return;
+        ))).then(() => {
+            if (starting !== waiting) return;
             starting = null;
-            language = guest.name;
+            say(problems.join(' '));
+            ruleTruth = null;
+            startLevels = null;
+            linked = null;
             then();
             unpainted = new Set();
             values = new Map();
@@ -479,26 +493,28 @@ export const createCardCanvas = (
         });
     };
     /**
-     * Says that the workbook's formulas are now in the new language, and
-     * what that did: how many shapes now show an error, and which have a
+     * Says that `of`'s formulas are now in its new language, and what that
+     * did: how many shapes now show an error, and which of its shapes have a
      * name the language uses (each to be renamed).
      */
-    const announceLanguage = (results: ReadonlyMap<string, ShapeResult>): void => {
-        const cards = bookCards(sheets);
+    const announceLanguage = (of: Sheet, before: number) => (results: ReadonlyMap<string, ShapeResult>): void => {
+        const written = guestOf(of);
         const failing = errorCount(results, extraValues);
-        const clashing = cards.filter((card) => guest.reserved(card.name)).map((card) => card.name);
-        let text = `Every sheet's formulas are now ${guest.name}.`;
-        if (failing.total > 0) text += ` ${failing.total} ${failing.total === 1 ? 'shape shows' : 'shapes show'} an error (${failing.where})`;
+        const clashing = of.cards.filter((card) => written.reserved(card.name)).map((card) => card.name);
+        let text = `${of.name}'s formulas are now ${written.name}.`;
+        if (failing.total > 0) text += ` ${failing.total} ${failing.total === 1 ? 'shape shows' : 'shapes show'} an error (${failing.where}${before > 0 ? `; ${before} did before` : ''})`;
         if (clashing.length > 0) {
-            text += `${failing.total > 0 ? ';' : ''} ${clashing.length === 1 ? 'a name' : `${clashing.length} names`} ${guest.name} uses (${clashing.slice(0, 5).join(', ')}${clashing.length > 5 ? ', …' : ''}) must be renamed`;
+            text += `${failing.total > 0 ? ';' : ''} ${clashing.length === 1 ? 'a name' : `${clashing.length} names`} ${written.name} uses (${clashing.slice(0, 5).join(', ')}${clashing.length > 5 ? ', …' : ''}) must be renamed`;
         }
-        if (failing.total > 0 || clashing.length > 0) text += '. Undo (Ctrl+Z) changes the language back.';
+        if (failing.total > before || clashing.length > 0) text += '. Undo (Ctrl+Z) changes the language back.';
         say(text);
     };
     /**
-     * How many shapes show an error (`!`) as `results` and `extras` have
+     * How many shapes have a formula in error as `results` and `extras` have
      * them worked out, and on which sheets (`Sheet1 3, Sheet2 1`): a value
-     * in error, or a board's picture, a clock's rate or a keys shape's keys.
+     * in error, a board's picture, a clock's rate or a keys shape's keys,
+     * and any formula of its own besides (a Next value, an effect, a rule,
+     * Show when), which shows no `!` but no longer does its work.
      */
     const errorCount = (
         results: ReadonlyMap<string, ShapeResult>,
@@ -510,22 +526,25 @@ export const createCardCanvas = (
             if (kind === 'board') return own?.get(PICTURE_EXTRA)?.error !== undefined;
             if (kind === 'clock') return 'problem' in clockRate(card.cell!.text, own?.get(RATE_EXTRA));
             if (kind === 'keys') return 'problem' in acceptedKeys(card.cell!.text, own?.get(ACCEPT_EXTRA));
+            if ([...(own?.values() ?? [])].some((result) => result.error !== undefined)) return true;
             return results.get(card.id)?.error !== undefined;
         };
         const counts = sheets.map((each) => [each.name, each.cards.filter(shows).length] as const).filter(([, count]) => count > 0);
         return { total: counts.reduce((sum, [, count]) => sum + count, 0), where: counts.map(([name, count]) => `${name} ${count}`).join(', ') };
     };
     /**
-     * How many shapes would show an error with every formula in `name`,
-     * worked out apart, the shapes left as they are; null when the language
-     * cannot be started.
+     * How many shapes would have a formula in error with `of`'s formulas in
+     * `name`, worked out apart, the shapes left as they are; null when the
+     * language cannot be started.
      */
-    const foresee = async (name: string): Promise<{ total: number; where: string } | null> => {
+    const foresee = async (of: Sheet, name: string): Promise<{ total: number; where: string } | null> => {
         try {
-            const other = await languages.load(name);
-            other.setLibrary?.(library);
-            const trial = new SheetEngine(other);
-            trial.gone = deleted;
+            const other = guests.get(name) ?? await languages.load(name);
+            if (!guests.has(name)) {
+                guests.set(name, other);
+                applyLibrary(name);
+            }
+            const trial = engineFor((each) => (each === of ? other : guestOf(each)));
             const globals = { [TRIGGER]: trigger === null ? NIL_VALUE : { t: 'str', v: trigger } as GuestValue };
             const { results, extras } = await runExclusive(async () => trial.update(engineShapes(sheets), globals));
             return errorCount(results, extras);
@@ -600,7 +619,7 @@ export const createCardCanvas = (
     /** What the shapes' effects drive now; nothing until the first working out. */
     let driven: Driven = { drives: new Map(), problems: new Map() };
     /** Each edge-triggered part's level as last worked out (a state's Start over, a shape's Play sound); none before the first, which fires nothing. */
-    let startLevels: Map<string, boolean> | null = null;
+    let startLevels: Map<string, number> | null = null;
     /**
      * Works out what the effects drive from the formulas just worked out:
      * draws the shapes again where that changed, starts over each state
@@ -814,7 +833,7 @@ export const createCardCanvas = (
     };
 
     /** How the formulas' language writes NIL, a List and the truth values. */
-    const notation = (): Notation => guest.notation ?? AJISAI_NOTATION;
+    const notation = (): Notation => guest().notation ?? AJISAI_NOTATION;
 
     /** Writes the cards' values on their cells: only those of `only`, or every one. */
     const paintValues = (only?: ReadonlySet<string>): void => {
@@ -1031,7 +1050,8 @@ export const createCardCanvas = (
     overlaps.setAttribute('class', 'canvas-overlaps');
     overlaps.setAttribute('aria-hidden', 'true');
     const paintOverlaps = (): void => {
-        const pairs = overlapPairs(shownCards());
+        // A hidden shape (Show when, or an effect) lies over nothing that needs telling.
+        const pairs = overlapPairs(shownCards().filter((card) => driven.drives.get(card.id)?.shown ?? isShown(card, extraValues.get(card.id))));
         const stacked = new Set(pairs.flatMap(([back, front]) => [back.id, front.id]));
         for (const element of surface.querySelectorAll<HTMLElement>('.card')) {
             element.classList.toggle('is-stacked', stacked.has(element.dataset.card ?? ''));
@@ -1070,6 +1090,7 @@ export const createCardCanvas = (
         sizeSurface();
         paintTurns();
         if (flipped) {
+            paintKashin(undefined);
             surface.replaceChildren(sheetBack());
             return;
         }
@@ -1323,7 +1344,7 @@ export const createCardCanvas = (
         if (!card) return;
         const name = nameBox.value.trim();
         if (name === card.name) return;
-        const problem = nameProblem(sheets, card, name, rules, guest.name);
+        const problem = nameProblem(sheets, card, name, rules, reservedBy(name, sheetOf(card)) ?? guest().name);
         if (problem !== null || !renameCard(sheets, card, name, rules)) {
             say(`${problem ?? `'${name}' cannot be a name`}. ${card.name} keeps its name.`);
             if (keep) nameBox.select();
@@ -1384,6 +1405,8 @@ export const createCardCanvas = (
             fx.textContent = 'fx';
             formula.placeholder = FORMULA_PLACEHOLDER;
             delete formulaBar.dataset.kind;
+            // Nothing chosen: no shape's connections stay shown.
+            paintKashin(undefined);
             return;
         }
         nameBox.disabled = false;
@@ -1419,8 +1442,8 @@ export const createCardCanvas = (
 
     // ── 仮身: a shape's connections ──────────────────────────────────────────
     const connections = (): Map<string, Connections> => {
-        linked ??= connectionsOf(sheets, (text) => {
-            const read = guest.read(text);
+        linked ??= connectionsOf(sheets, (text, of) => {
+            const read = guestOf(of).read(text);
             return isGuestError(read) ? null : read.names;
         });
         return linked;
@@ -1434,15 +1457,16 @@ export const createCardCanvas = (
         return text.length > 14 ? `${text.slice(0, 13)}…` : text;
     };
     /** A closed 仮身 for `card`, named as `reader` writes it, that goes to it when pressed. */
-    const kashinChip = (card: Card, reader: Sheet, label?: string): HTMLButtonElement => {
+    const kashinChip = (card: Card, reader: Sheet, label?: string, parts?: string): HTMLButtonElement => {
         const home = sheetOf(card);
         const name = label ?? (home === reader ? card.name : `${home.name}.${card.name}`);
         const chip = el('button', 'kashin');
         chip.type = 'button';
         chip.append(el('span', 'kashin-name', name));
         const value = kashinValue(card);
+        if (parts) chip.append(el('span', 'kashin-parts', parts));
         if (value !== '') chip.append(el('span', 'kashin-value', value));
-        chip.title = `Go to ${home.name}.${card.name}${value === '' ? '' : ` (now ${value})`}`;
+        chip.title = `Go to ${home.name}.${card.name}${parts ? `: ${parts}` : ''}${value === '' ? '' : ` (now ${value})`}`;
         chip.addEventListener('pointerdown', (event) => event.preventDefault());
         chip.addEventListener('click', (event) => {
             event.stopPropagation();
@@ -1476,14 +1500,19 @@ export const createCardCanvas = (
             group.append(head);
             for (const id of ids!) {
                 const other = anyCard(id);
-                if (other) group.append(kashinChip(other, reader));
+                if (!other) continue;
+                // What an effect drives is named on its 仮身: player · Fill, Play sound.
+                const effects = label === 'Drives' ? (card!.effects ?? []).filter((effect) => effect.target === id)
+                    : label === 'Driven by' ? (other.effects ?? []).filter((effect) => effect.target === card!.id) : [];
+                const parts = [...new Set(effects.map((effect) => EFFECT_ITEM_NAMES[effect.item]))].join(', ');
+                group.append(kashinChip(other, reader, undefined, parts || undefined));
             }
             kashinBar.append(group);
         }
         // The formula bar: names as 仮身, only at rest.
         formulaKashin.replaceChildren();
         const text = card && card.cell && card.cell.kind !== 'text' && card.cell.kind !== 'checkbox' && card.cell.kind !== 'button' ? card.cell.text : '';
-        const read = text && document.activeElement !== formula && !text.includes('\n') ? guest.read(text) : null;
+        const read = text && card && document.activeElement !== formula && !text.includes('\n') ? guestOf(sheetOf(card)).read(text) : null;
         const names = read && !isGuestError(read) ? read.names : [];
         const parts = names.length > 0 ? formulaParts(text, names) : [];
         const home = card ? sheetOf(card) : reader;
@@ -1538,7 +1567,7 @@ export const createCardCanvas = (
             return;
         }
         const before = card.cell;
-        setCardText(card, text, isPlainText(text, shapeNames(), guest) ? 'text' : 'formula');
+        setCardText(card, text, isPlainText(text, shapeNames(), guest()) ? 'text' : 'formula');
         // Painted even if its value is the one it had: an empty cell shows nothing, a NIL shows NIL.
         unpainted.add(card.id);
         changedValue(card, before);
@@ -1596,7 +1625,7 @@ export const createCardCanvas = (
         const originals = chosenCards();
         if (originals.length === 0) return;
         editor?.blur();
-        const copies = duplicateCards(sheet().cards, originals, makeId, page(), sheet().cards, sheetNames(sheets), rules.reserved);
+        const copies = duplicateCards(sheet().cards, originals, makeId, page(), sheet().cards, sheetNames(sheets), (name) => rules.reserved(name, sheet()));
         if (!copies) {
             say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}.`);
             return;
@@ -1728,13 +1757,13 @@ export const createCardCanvas = (
      * sheet (`Sheet1.board`).
      */
     const formulaReads = (text: string, card: Card, reader: Sheet): boolean => {
-        const read = guest.read(text);
+        const read = guestOf(reader).read(text);
         return !isGuestError(read) && namesReach(read.names, card, sheetOf(card), reader);
     };
 
     /** Whether the formula `text`, on `reader`, reads TRIGGER (and no shape there has that name), so every input used on its sheet moves it. */
     const readsTrigger = (text: string, reader: Sheet): boolean => {
-        const read = guest.read(text);
+        const read = guestOf(reader).read(text);
         return !isGuestError(read) && namesTrigger(read.names, reader);
     };
 
@@ -1940,6 +1969,13 @@ export const createCardCanvas = (
     }
     /** Starts `clock`, or stops it if it runs. */
     const toggleClock = (clock: Card): void => {
+        // A clock an effect drives runs or stops as the effect says, for as long as it says so.
+        const driving = driven.drives.get(clock.id)?.running;
+        if (driving !== undefined) {
+            const by = [...(connections().get(clock.id)?.drivenBy ?? [])].map((id) => anyCard(id)?.name).filter(Boolean).join(', ');
+            say(`${clock.name} ${driving ? 'runs' : 'is stopped'} by an effect${by ? ` of ${by}` : ''}: it ${driving ? 'runs' : 'stays stopped'} while that effect's formula gives ${driving ? LAYOUT_EQ_NOTATION.true : LAYOUT_EQ_NOTATION.false}`);
+            return;
+        }
         if (runs.has(clock.id)) stopClock(clock);
         else startClock(clock);
     };
@@ -2654,7 +2690,7 @@ export const createCardCanvas = (
             render();
             panel.querySelector<HTMLElement>(focus)?.focus();
         };
-        const example = guest.name === 'Lua' ? `${card.name} > 100` : `${card.name} 100 GT`;
+        const example = guest().name === 'Lua' ? `${card.name} > 100` : `${card.name} 100 GT`;
         const render = (): void => {
             panel.replaceChildren();
             statuses.length = 0;
@@ -2798,7 +2834,7 @@ export const createCardCanvas = (
             return input;
         };
         panel.append(el('p', 'canvas-rules-note', `${card.name}'s value must meet a formula that reads it as ${card.name}; a value that breaks it is marked at the shape's corner`));
-        const when = field(current().when, guest.name === 'Lua' ? `${card.name} > 0` : `${card.name} 0 GT`, 'Validation formula', true, (text) => {
+        const when = field(current().when, guest().name === 'Lua' ? `${card.name} > 0` : `${card.name} 0 GT`, 'Validation formula', true, (text) => {
             if (text !== current().when) setCheck({ ...current(), when: text });
         });
         const message = field(current().message, 'Message, such as: a number above 0', 'Validation message', false, (text) => {
@@ -2858,7 +2894,7 @@ export const createCardCanvas = (
         input.spellcheck = false;
         input.autocomplete = 'off';
         input.value = card.showWhen ?? '';
-        input.placeholder = guest.name === 'Lua' ? 'done == true' : 'done';
+        input.placeholder = guest().name === 'Lua' ? 'done == true' : 'done';
         input.setAttribute('aria-label', 'Show when formula');
         const commit = (): void => {
             if (input.value !== (card.showWhen ?? '')) setShow(input.value);
@@ -2902,7 +2938,7 @@ export const createCardCanvas = (
                 const result = results?.get(effectExtra(index));
                 const problem = (driven.problems.get(card.id) ?? []).find((text) => text.startsWith(`Effect ${index + 1}`) || text.includes(` by ${card.name} `) || text.includes(` and ${card.name}`));
                 status.className = 'canvas-rule-status';
-                if (effect.when.trim() === '') status.textContent = `Write a formula giving ${EFFECT_ITEM_HINTS[effect.item]}; NIL drives nothing`;
+                if (effect.when.trim() === '') status.textContent = `Write a formula giving ${EFFECT_ITEM_HINTS[effect.item]}; ${LAYOUT_EQ_NOTATION.nil} drives nothing`;
                 else if (problem) {
                     status.textContent = problem.replace(/^Effect \d+ \([^)]*\): /u, '');
                     status.classList.add('is-error');
@@ -2953,8 +2989,8 @@ export const createCardCanvas = (
                 input.spellcheck = false;
                 input.autocomplete = 'off';
                 input.value = effect.when;
-                input.placeholder = EFFECT_ITEM_HINTS[effect.item];
-                input.title = EFFECT_ITEM_HINTS[effect.item];
+                input.placeholder = effectExample(effect.item, notation());
+                input.title = `Takes ${EFFECT_ITEM_HINTS[effect.item]}`;
                 input.setAttribute('aria-label', `Effect ${index + 1} formula`);
                 const commit = (): void => {
                     const now = card.effects?.[index];
@@ -2984,7 +3020,9 @@ export const createCardCanvas = (
             const add = el('button', 'canvas-rule-add', 'Add effect');
             add.type = 'button';
             add.addEventListener('click', () => {
-                setEffects([...(card.effects ?? []), { target: card.id, item: 'fill', when: '' }], `.canvas-effect:nth-of-type(${effects.length + 1}) .canvas-rule-when`);
+                // A new effect drives what the one before it drives, as effects mostly come several to one shape.
+                const last = (card.effects ?? []).at(-1);
+                setEffects([...(card.effects ?? []), { target: last?.target ?? card.id, item: 'fill', when: '' }], `.canvas-effect:nth-of-type(${effects.length + 1}) .canvas-rule-when`);
             });
             panel.append(add);
             paintStatus();
@@ -3011,7 +3049,7 @@ export const createCardCanvas = (
             const result = extraValues.get(card.id)?.get(NEXT_EXTRA);
             status.className = 'canvas-rule-status';
             const reader = sheetOf(card);
-            const read = card.next ? guest.read(card.next) : null;
+            const read = card.next ? guestOf(reader).read(card.next) : null;
             const { any: anyInput, inputs } = read && !isGuestError(read) ? stateMovers(read.names, reader, sheets) : { any: false, inputs: [] };
             if (!card.next || card.next.trim() === '') status.textContent = 'No Next value: it stays at its start';
             else if (result?.error !== undefined) {
@@ -3022,7 +3060,8 @@ export const createCardCanvas = (
                 status.classList.add('is-error');
             } else {
                 const next = result ? showValue(result.value) : '…';
-                const after = trigger === null ? '' : ` after ${trigger}`;
+                // What TRIGGER names matters only to a state that reads it.
+                const after = anyInput && trigger !== null ? ` after ${trigger}` : '';
                 status.textContent = anyInput
                     ? `Moves on when any input on ${reader.name} is used, a clock ticks or a key is pressed or let go, ${TRIGGER} naming which; next${after}: ${next}`
                     : `Moves on when ${inputs.join(', ')} ${inputs.length === 1 ? 'is' : 'are'} used (a clock at each tick, keys as a key is pressed or let go); next${after}: ${next}`;
@@ -3041,7 +3080,7 @@ export const createCardCanvas = (
         input.spellcheck = false;
         input.autocomplete = 'off';
         input.value = card.next ?? '';
-        input.placeholder = guest.name === 'Lua' ? `${card.name} + 1` : `${card.name} 1 ADD`;
+        input.placeholder = guest().name === 'Lua' ? `${card.name} + 1` : `${card.name} 1 ADD`;
         input.setAttribute('aria-label', 'Next value formula');
         const commit = (): void => {
             if (input.value !== (card.next ?? '')) setNext(input.value);
@@ -3127,7 +3166,7 @@ export const createCardCanvas = (
         });
         const fields = el('div', 'canvas-check-fields');
         fields.append(input, status);
-        panel.append(el('p', 'canvas-rules-note', `RANDOM, in ${card.name}'s Next value${guest.name === 'Lua' ? ' (math.random too)' : ''}, gives a number from 0 up to 1, drawn from this seed: the same seed, the same numbers. Start over goes back to it`), fields);
+        panel.append(el('p', 'canvas-rules-note', `RANDOM, in ${card.name}'s Next value${guest().name === 'Lua' ? ' (math.random too)' : ''}, gives a number from 0 up to 1, drawn from this seed: the same seed, the same numbers. Start over goes back to it`), fields);
         return panel;
     };
 
@@ -3335,11 +3374,14 @@ export const createCardCanvas = (
         if (state === null) return;
         editor?.blur();
         current = state;
-        const { language: written, library: shared = '', sheets: target, ticks = {} } = JSON.parse(state) as { language: string; library?: string; sheets: unknown[]; ticks?: Record<string, number> };
+        const { libraries: shared = {}, sheets: target, ticks = {} } = JSON.parse(state) as { libraries?: Record<string, string>; sheets: { language?: string }[]; ticks?: Record<string, number> };
+        const languageBefore = new Map(sheets.map((each) => [each.name, languageOf(each)]));
         const put = (): void => {
-            if (shared !== library) {
-                library = shared;
-                applyLibrary();
+            const now = new Map(Object.entries(shared));
+            const libraryChanged = [...new Set([...now.keys(), ...libraries.keys()])].filter((name) => (now.get(name) ?? '') !== (libraries.get(name) ?? ''));
+            if (libraryChanged.length > 0) {
+                libraries = now;
+                for (const name of libraryChanged) applyLibrary(name);
                 engine.reset();
             }
             const before = saveBook(sheets, 0).sheets.map((each) => JSON.stringify(each));
@@ -3350,20 +3392,15 @@ export const createCardCanvas = (
             active = Math.min(changedAt === -1 ? active : changedAt, sheets.length - 1);
             selection = null;
             picked = new Set();
+            linked = null;
             draw();
             recompute();
             saveSession();
+            // A step that changed a sheet's language changes it back, and says so.
+            const turned = sheets.filter((each) => languageBefore.has(each.name) && languageBefore.get(each.name) !== languageOf(each));
+            say(turned.map((each) => `${each.name}'s formulas are in ${guestOf(each).name} again.`).join(' '));
         };
-        if (written === language) {
-            say('');
-            put();
-            return;
-        }
-        // The step changed the language: it is changed back, and said so.
-        useLanguage(written, () => {
-            put();
-            say(`Formulas in ${guest.name} again, on every sheet.`);
-        });
+        startLanguages(target.map((each) => each.language ?? firstLanguage), put);
     };
     /** Whether `state` takes back what clocks and keys moved: a run stopped, a tick stepped by hand, a state started over. */
     const marksMoves = (state: string | null): boolean => state !== null && state !== unmarked(state);
@@ -3507,7 +3544,8 @@ export const createCardCanvas = (
     };
 
     const addSheet = (): void => {
-        sheets.push(newSheet(sheets, makeId));
+        // A new sheet is written in the language of the one it follows.
+        sheets.push(newSheet(sheets, makeId, false, sheet().language));
         showSheetAt(sheets.length - 1);
         changed();
     };
@@ -3696,30 +3734,33 @@ export const createCardCanvas = (
         field.focus();
     }
 
-    /** The shared code's field on a sheet's back, with whether it can be read. */
+    /** The shared code's field on a sheet's back: the code of the sheet's language, with whether it can be read. */
     function sharedCode(): HTMLElement {
+        const written = guest();
+        const name = written.name;
+        const code = (): string => libraries.get(name) ?? '';
         const box = el('div', 'sheet-back-shared');
-        const label = el('label', 'sheet-back-label', 'Shared code');
+        const label = el('label', 'sheet-back-label', `Shared code (${name})`);
         const field = el('textarea', 'sheet-back-code');
         field.id = 'sheet-back-shared-code';
         label.htmlFor = field.id;
         field.spellcheck = false;
         field.autocomplete = 'off';
         field.rows = 8;
-        field.value = library;
-        field.placeholder = guest.name === 'Lua'
+        field.value = code();
+        field.placeholder = name === 'Lua'
             ? `PIECES = {K = '♔', Q = '♕'}\nfunction twice(n) return n * 2 end`
             : `[ 2 MUL ] 'TWICE' DEF\n[ [ 'O' 'I' 'T' ] ] 'PIECES' DEF`;
         const status = el('p', 'sheet-back-note');
         const paint = (problem: string | null): void => {
             status.classList.toggle('is-error', problem !== null);
-            status.textContent = problem ?? `Every ${guest.name} formula may use what this defines; it reads no shape. Ctrl+Enter or leaving the field puts it in`;
+            status.textContent = problem ?? `Every ${name} formula, on any sheet written in ${name}, may use what this defines; it reads no shape. Ctrl+Enter or leaving the field puts it in`;
         };
-        paint(library.trim() === '' ? null : guest.setLibrary?.(library) ?? null);
+        paint(code().trim() === '' ? null : written.setLibrary?.(code()) ?? null);
         const commit = (): void => {
-            if (field.value === library) return;
-            library = field.value;
-            paint(applyLibrary());
+            if (field.value === code()) return;
+            libraries.set(name, field.value);
+            paint(applyLibrary(name));
             onChanged();
             recomputeAll();
         };
@@ -3734,10 +3775,10 @@ export const createCardCanvas = (
         const large = el('button', 'btn sheet-back-btn', 'Large editor');
         large.type = 'button';
         large.addEventListener('click', () => {
-            openCodeEditor('Shared code', library, (text) => {
+            openCodeEditor(`Shared code (${name})`, code(), (text) => {
                 field.value = text;
                 commit();
-            }, () => (library.trim() === '' ? null : guest.setLibrary?.(library) ?? null));
+            }, () => (code().trim() === '' ? null : written.setLibrary?.(code()) ?? null));
         });
         const head = el('div', 'sheet-back-row');
         head.append(label, large);
@@ -3799,7 +3840,7 @@ export const createCardCanvas = (
         const commit = (keep = false): boolean => {
             const typed = name.value.trim();
             if (typed === shown.name) return true;
-            const problem = nameProblem(sheets, shown, typed, rules, guest.name);
+            const problem = nameProblem(sheets, shown, typed, rules, reservedBy(typed) ?? guest().name);
             if (problem === null && renameSheet(sheets, shown, typed, rules)) {
                 say('');
                 changed();
@@ -3834,42 +3875,50 @@ export const createCardCanvas = (
             choice('Landscape', shown.orientation === 'landscape', () => turnPage('landscape')),
             choice('Portrait', shown.orientation === 'portrait', () => turnPage('portrait'))
         );
-        // One language for the whole workbook, chosen on any sheet's back.
+        // Each sheet's own language, chosen on its back: sheets of one workbook may be written in different ones.
         const written = el('div', 'sheet-back-row');
         written.setAttribute('role', 'group');
-        written.setAttribute('aria-label', 'Formulas are written in (every sheet)');
-        written.title = 'The language every sheet\'s formulas are written in';
+        written.setAttribute('aria-label', `${shown.name}'s formulas are written in`);
+        written.title = `The language ${shown.name}'s formulas are written in; other sheets keep theirs`;
         written.append(el('span', 'sheet-back-label', 'Formulas in'));
         for (const name of languages.names) {
-            written.append(choice(name, name === language, () => {
-                if (name === language || starting !== null) return;
+            written.append(choice(name, name === languageOf(shown), () => {
+                if (name === languageOf(shown) || starting !== null) return;
+                const before = errorCount(values, extraValues).total;
                 const change = (): void => {
-                    useLanguage(name, () => {
-                        onChanged();
-                        recompute(announceLanguage);
+                    startLanguages([name], () => {
+                        shown.language = name;
+                        linked = null;
+                        changed();
+                        recompute(announceLanguage(shown, before));
                     });
-                    if (starting !== null) draw();
+                    draw();
                 };
-                // Every sheet is written in the one language, so what the change would break is said, and asked, first.
-                say(`Working the shapes out in ${name}…`);
-                void foresee(name).then((failing) => {
+                // What the change would break is said, and asked, first: either way, to any language.
+                say(`Working ${shown.name} out in ${name}…`);
+                void foresee(shown, name).then((failing) => {
+                    if (failing === null) {
+                        say(`${name} could not be started; ${shown.name}'s formulas stay in ${guestOf(shown).name}.`);
+                        return;
+                    }
                     say('');
-                    if (failing === null || failing.total === 0) change();
-                    else if (window.confirm(`Write every sheet's formulas in ${name}? ${failing.total} ${failing.total === 1 ? 'shape' : 'shapes'} would show an error (${failing.where}): the language is the whole workbook's. Undo changes it back.`)) change();
+                    if (failing.total <= before) change();
+                    else if (window.confirm(`Write ${shown.name}'s formulas in ${name}? ${failing.total} ${failing.total === 1 ? 'shape' : 'shapes'} would have a formula in error (${failing.where})${before > 0 ? `, against ${before} now` : ''}. Other sheets keep their languages. Undo changes it back.`)) change();
                 });
             }));
         }
-        const credit = guest.credit ? el('p', 'sheet-back-credit') : null;
-        if (credit && guest.credit) {
+        const credited = guest().credit;
+        const credit = credited ? el('p', 'sheet-back-credit') : null;
+        if (credit && credited) {
             const licenses = el('a', '', 'Licenses');
-            licenses.href = guest.credit.href;
+            licenses.href = credited.href;
             licenses.target = '_blank';
             licenses.rel = 'noopener';
-            credit.append(`${guest.credit.text} · `, licenses);
+            credit.append(`${credited.text} · `, licenses);
         }
         // Shared code, for a language that keeps it with the workbook:
         // definitions every formula may use, which read no shape.
-        const shared = guest.setLibrary ? sharedCode() : null;
+        const shared = guest().setLibrary ? sharedCode() : null;
         const actions = el('div', 'sheet-back-row');
         const print = el('button', 'btn sheet-back-btn', 'Print…');
         print.type = 'button';
@@ -4123,12 +4172,13 @@ export const createCardCanvas = (
     return {
         refresh: () => recomputeAll(),
         // A state a clock or keys move is saved at its start, unless set to be saved as it is.
-        save: () => saveBook(sheets, active, language, library, (card) => card.keepValue === true || !isLive(card)),
+        save: () => saveBook(sheets, active, Object.fromEntries(libraries), (card) => card.keepValue === true || !isLive(card)),
         restore: (saved) => {
             stopAll(false);
-            library = savedLibrary(saved);
-            useLanguage(savedLanguage(saved) ?? languages.names[0] ?? guest.name, () => {
-                applyLibrary();
+            libraries = new Map(Object.entries(savedLibraries(saved, firstLanguage)));
+            for (const name of guests.keys()) applyLibrary(name);
+            const book = readSavedBook(saved, makeId);
+            startLanguages(book.sheets.map(languageOf), () => {
                 ({ sheets, active } = readSavedBook(saved, makeId, rules));
                 ruleTruth = null;
                 startLevels = null;

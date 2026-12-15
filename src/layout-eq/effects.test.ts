@@ -89,17 +89,30 @@ describe('working out what drives what', () => {
         ]);
     });
 
-    it('fires an edge once, as the signal rises from FALSE to TRUE, NIL keeping the level', () => {
-        const at = (level: boolean | undefined) => new Map(level === undefined ? [] : [['s', { startOver: level, play: level }]]);
-        let state = risingEdges(at(true), null);
+    it('fires an edge as the signal rises, FALSE to TRUE or a count going up, NIL keeping the level', () => {
+        const at = (level: number | undefined) => new Map(level === undefined ? [] : [['s', { startOver: level, play: level }]]);
+        let state = risingEdges(at(1), null);
         // The first working out fires nothing.
         expect(state.fired).toEqual([]);
-        state = risingEdges(at(false), state.levels);
-        state = risingEdges(at(true), state.levels);
+        state = risingEdges(at(0), state.levels);
+        state = risingEdges(at(1), state.levels);
         expect(state.fired).toEqual([['s', 'startOver'], ['s', 'play']]);
         state = risingEdges(at(undefined), state.levels);
-        state = risingEdges(at(true), state.levels);
+        state = risingEdges(at(1), state.levels);
         expect(state.fired).toEqual([]);
+        // A button's presses: each press is a rise.
+        state = risingEdges(at(2), state.levels);
+        expect(state.fired.length).toBe(2);
+        state = risingEdges(at(3), state.levels);
+        expect(state.fired.length).toBe(2);
+    });
+
+    it('reads an edge\'s signal as a truth or a count, never a negative one', () => {
+        expect(readDrive('startOver', bool(true))).toEqual({ startOver: 1 });
+        expect(readDrive('startOver', bool(false))).toEqual({ startOver: 0 });
+        expect(readDrive('startOver', num(4))).toEqual({ startOver: 4 });
+        expect(readDrive('play', num(-1))).toHaveProperty('problem');
+        expect(readDrive('play', str('x'))).toHaveProperty('problem');
     });
 });
 
@@ -116,7 +129,7 @@ describe('sound effects', () => {
         expect(readDrive('timbre', str('square'))).toEqual({ timbre: 'square' });
         expect(readDrive('decay', str('linear'))).toEqual({ decay: 'linear' });
         expect(readDrive('volume', num(2))).toHaveProperty('problem');
-        expect(readDrive('play', num(1))).toEqual({ play: true });
+        expect(readDrive('play', num(1))).toEqual({ play: 1 });
     });
 
     it('plays the shape\'s sound as driven: a preset, or one note of the pitch given', () => {

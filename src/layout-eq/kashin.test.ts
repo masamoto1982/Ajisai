@@ -44,3 +44,25 @@ describe('a formula shown with its names as 仮身', () => {
         expect(formulaParts('game.over', ['game'])).toEqual([{ name: 'game', written: 'game' }, { text: '.over' }]);
     });
 });
+
+describe('a state that reads TRIGGER', () => {
+    it('reads every input on its sheet, and no shape elsewhere', () => {
+        const one = newSheet([], makeId, true);
+        const two = newSheet([one], makeId, true);
+        const button = shape(one, 'retry');
+        button.cell = { kind: 'button', text: 'Again' };
+        const plain = shape(one, 'plain', '3');
+        const state = shape(one, 'score');
+        state.cell = { kind: 'state', text: '0' };
+        state.next = 'TRIGGER';
+        const far = shape(two, 'far');
+        far.cell = { kind: 'button', text: 'Far' };
+        const read = (text: string): string[] => text.split(/\s+/u).filter((word) => /^[a-z]/iu.test(word));
+        const all = connectionsOf([one, two], read);
+        expect([...all.get(state.id)!.reads]).toEqual([button.id]);
+        expect([...all.get(button.id)!.readBy]).toEqual([state.id]);
+        expect(all.get(plain.id)!.readBy.size).toBe(0);
+        expect(all.get(far.id)!.readBy.size).toBe(0);
+    });
+});
+
