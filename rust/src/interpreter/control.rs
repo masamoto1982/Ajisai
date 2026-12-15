@@ -1,6 +1,6 @@
 use crate::error::{AjisaiError, Result};
 use crate::interpreter::Interpreter;
-use crate::types::{Value, ValueData};
+use crate::types::ValueData;
 
 /// `EXEC` — evaluate a Vector's elements as instructions.
 ///
@@ -33,7 +33,12 @@ pub(crate) fn op_exec(interp: &mut Interpreter) -> Result<()> {
 /// UNKNOWN — a NIL in truth position — the second, as SQL's `CASE WHEN` takes
 /// ELSE (LANG.VALUES.TRUTH). Both branches must be blocks whichever is
 /// chosen, so a mistake in the branch not taken is found the first time.
-pub(crate) fn if_branch(interp: &Interpreter) -> Result<(usize, Vec<crate::types::Token>)> {
+pub(crate) fn if_branch(
+    interp: &mut Interpreter,
+) -> Result<(
+    usize,
+    std::sync::Arc<crate::interpreter::higher_order::ExecutableCode>,
+)> {
     let n = interp.stack.len();
     if n < 3 {
         return Err(AjisaiError::stack_underflow());
@@ -74,35 +79,24 @@ pub(crate) fn if_branch(interp: &Interpreter) -> Result<(usize, Vec<crate::types
         }
     }
     let index = if takes_then { n - 2 } else { n - 1 };
-    let elements = interp.stack[index]
-        .as_vector_view()
-        .expect("both branches were checked to be blocks");
-    let tokens = block_tokens(&elements)?;
-    Ok((index, tokens))
-}
-
-fn block_tokens(elements: &[Value]) -> Result<Vec<crate::types::Token>> {
-    crate::interpreter::value_as_code::value_elements_to_tokens(elements).and_then(|tokens| {
-        crate::tokenizer::validate_code_tokens(&tokens)
-            .map_err(AjisaiError::MalformedSource)
-            .map(|()| tokens)
-    })
+    // Compiled once and kept, as a higher-order Word's block is: a branch
+    // inside a loop or a walk is met many times.
+    let branch = interp.stack[index].clone();
+    let code = crate::interpreter::higher_order::extract_executable_code(interp, &branch)?;
+    Ok((index, code))
 }
 
 fn exec_block(interp: &mut Interpreter) -> Result<()> {
-    let target: Value = interp.stack.pop().ok_or(AjisaiError::stack_underflow())?;
-
-    let Some(elements) = target.as_vector_view() else {
-        let got = target.domain_name();
-        interp.stack.push(target);
-        return Err(AjisaiError::declared(
-            "notExecutable",
-            format!("expected a Vector ([ ... ]) as the code operand, got {got}"),
-        ));
-    };
-    // Every refusal before the block starts puts the operand back (the ERROR
-    // discipline of every Core Word, LANG.STACK.CONSUMPTION). Once the block
-    // runs, the frame is the whole stack and what it leaves is the state.
+    let target = interp
+        .stack
+        .last()
+        .cloned()
+        .ok_or(AjisaiError::stack_underflow())?;
+    // Every refusal before the block starts leaves the operand where it was
+    // (the ERROR discipline of every Core Word, LANG.STACK.CONSUMPTION):
+    // `extract_executable_code` refuses anything but a Vector, as
+    // `notExecutable`. Once the block runs, the frame is the whole stack and
+    // what it leaves is the state.
     //
     // The elements are values already built, not lexemes: the numeric-literal
     // ceiling (LANG.MACHINE.LIMITS) bounds what a lexeme may denote at the
@@ -110,16 +104,13 @@ fn exec_block(interp: &mut Interpreter) -> Result<()> {
     // them. A Scalar the program computed within its `bigintBits` used to be
     // refused here as a "literal" of too many digits, while the same block
     // applied by `MAP` ran it — the outcome depended on the route.
-    let tokens = match block_tokens(&elements) {
-        Ok(t) => t,
-        Err(e) => {
-            interp.stack.push(target);
-            return Err(e);
-        }
-    };
-    // The block `EXEC` runs is its own token stream and is never the enclosing
-    // word's tail position — see `Interpreter::execute_nested_block`.
-    interp.execute_nested_block(&tokens)
+    //
+    // The block is compiled once and kept, as a higher-order Word's is.
+    let code = crate::interpreter::higher_order::extract_executable_code(interp, &target)?;
+    interp.stack.pop();
+    // The block `EXEC` runs is its own frame and is never the enclosing
+    // word's tail position — see `Interpreter::run_block`.
+    crate::interpreter::higher_order::execute_executable_code(interp, &code)
 }
 
 #[cfg(test)]

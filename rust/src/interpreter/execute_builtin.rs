@@ -273,7 +273,7 @@ impl Interpreter {
     /// another built from data. Every refusal leaves the three operands.
     fn run_if(&mut self) -> Result<()> {
         self.check_call_depth()?;
-        let (index, tokens) = control::if_branch(self)?;
+        let (index, code) = control::if_branch(self)?;
         let from_data = !self.is_written_block(&self.stack[index]);
         if from_data && self.data_block_running {
             return Err(AjisaiError::declared(
@@ -287,7 +287,7 @@ impl Interpreter {
         let outer = self.data_block_running;
         self.data_block_running = outer || from_data;
         self.call_depth += 1;
-        let result = self.execute_nested_block(&tokens);
+        let result = super::higher_order::execute_executable_code(self, &code);
         self.call_depth -= 1;
         self.data_block_running = outer;
         result
@@ -484,6 +484,7 @@ impl OuterWalk {
         let steps_per_element = higher_order::extract_executable_code(interp, &self.block)
             .ok()
             .and_then(|code| code.fused(interp, arity))
+            .filter(|block| block.fixed_cost())
             .map(|block| block.steps_per_run as usize);
         crate::error::WalkAtLimit {
             word: self.word,

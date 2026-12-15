@@ -40,6 +40,11 @@ pub(crate) fn op_each(interp: &mut Interpreter) -> Result<()> {
         }
         return Ok(());
     }
+    if let Some(result) = fold_shaped(interp, &executable, &target) {
+        interp.stack.pop();
+        interp.stack.push(result);
+        return Ok(());
+    }
     let mut children = target.children_reader();
     for i in 0..target.len() {
         let element: Value = children
@@ -49,4 +54,28 @@ pub(crate) fn op_each(interp: &mut Interpreter) -> Result<()> {
         execute_executable_code(interp, &executable)?;
     }
     Ok(())
+}
+
+/// A body that takes the value below the element and the element and leaves
+/// one value — `0 v [ ADD ] EACH` — is `FOLD`'s block with that value as the
+/// seed: each run finds the last run's value and the element on top, as a
+/// `FOLD` run finds its accumulator and the element. Such a body is walked on
+/// `FOLD`'s fused route, which charges what the runs here would
+/// (LANG.AUTHORITY.FREEDOM), or `None`, having touched nothing, for the runs
+/// to go one by one.
+fn fold_shaped(
+    interp: &mut Interpreter,
+    executable: &crate::interpreter::higher_order::ExecutableCode,
+    target: &Value,
+) -> Option<Value> {
+    if target.is_empty() {
+        return None;
+    }
+    let seed = interp.stack.last()?.clone();
+    executable.fused(interp, 2)?.run(
+        interp,
+        crate::interpreter::fused_block::FusedWalk::Fold,
+        target,
+        Some(&seed),
+    )
 }

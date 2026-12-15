@@ -134,6 +134,19 @@ pub(crate) struct Instr {
     pub(crate) c: Src,
 }
 
+/// An `IF` the block makes: both branches are lowered and run on every
+/// element, and a `SELECT` on the truth keeps the chosen one's values. What
+/// the interpreted walk charges for a run depends on which branch it took, so
+/// each branch's steps (and, per input kinds, its work) are kept apart and
+/// charged per element by the truth (`fused_block_columns::run`). Only the
+/// element walks (`MAP`, `FILTER`) on the column tier answer such a block.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Branch {
+    pub(crate) truth: Src,
+    /// The steps of the TRUE branch and of the FALSE one.
+    pub(crate) steps: [u64; 2],
+}
+
 /// A number or a truth value: what each register holds, the same for every
 /// run once the inputs' kinds are known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -169,8 +182,13 @@ pub(crate) struct FusedBlock {
     /// the element.
     pub(crate) inputs: usize,
     pub(crate) out: Src,
-    /// Words dispatched per run, User Word calls included.
+    /// Words dispatched per run, User Word calls included — outside any
+    /// `IF` branch, whose steps are its own (`branches`).
     pub(crate) steps_per_run: u64,
+    pub(crate) branches: Vec<Branch>,
+    /// Per instruction, the branch it belongs to and whether it is the TRUE
+    /// one, or `None` for one every run charges.
+    pub(crate) guards: Vec<Option<(usize, bool)>>,
     /// Whether a name bound outside the block was read into it as a
     /// constant, which ties the lowering to that binding.
     pub(crate) reads_outer: bool,
@@ -215,6 +233,8 @@ impl FusedBlock {
             inputs,
             out,
             steps_per_run: lowering.words,
+            branches: lowering.branches,
+            guards: lowering.guards,
             reads_outer: lowering.reads_outer,
             lanes_from_element: None,
             lanes_from_seed: None,
@@ -282,15 +302,25 @@ impl FusedBlock {
         Some(value)
     }
 
+    /// Whether every run charges the same, as a block without `IF` does.
+    pub(crate) fn fixed_cost(&self) -> bool {
+        self.branches.is_empty()
+    }
+
     /// The kind of every register and of the answer for inputs of kinds
     /// `inputs`, and the work one run charges when every number is a machine
-    /// word (each arithmetic Word `binary_numeric_work(1, 1)`), or `None` when
-    /// some op meets the wrong kind or is a kernel, which only the general
-    /// tier runs.
-    pub(crate) fn types(&self, inputs: &[Ty]) -> Option<(Vec<Ty>, u64)> {
+    /// word (each arithmetic Word `binary_numeric_work(1, 1)`) — outside any
+    /// branch, and per branch its TRUE and FALSE side — or `None` when some op
+    /// meets the wrong kind or is a kernel, which only the general tier runs.
+    pub(crate) fn types(&self, inputs: &[Ty]) -> Option<(Vec<Ty>, u64, Vec<[u64; 2]>)> {
         let mut types = inputs.to_vec();
         let mut work = 0u64;
-        for ins in &self.instrs {
+        let mut branch_work = vec![[0u64; 2]; self.branches.len()];
+        for (j, ins) in self.instrs.iter().enumerate() {
+            let charged = match self.guards.get(j).copied().flatten() {
+                None => &mut work,
+                Some((b, then)) => &mut branch_work[b][usize::from(!then)],
+            };
             let ty = |s: Src| match s {
                 Src::Reg(r) => types[r],
                 Src::Const(k) => match self.consts[k] {
@@ -305,7 +335,7 @@ impl FusedBlock {
             use Ty::{Bool, Num};
             let out = match (ins.op, a, b) {
                 (Op::Arith(_) | Op::FloorDiv | Op::Pow | Op::Gcd, Num, Num) => {
-                    work += binary_numeric_work(1, 1);
+                    *charged += binary_numeric_work(1, 1);
                     Num
                 }
                 (Op::Extremum { .. }, Num, Num) => Num,
@@ -319,7 +349,7 @@ impl FusedBlock {
             };
             types.push(out);
         }
-        Some((types, work))
+        Some((types, work, branch_work))
     }
 
     /// For a walk that holds one-lane Tensors — a one-lane accumulator, or
@@ -357,6 +387,9 @@ impl FusedBlock {
     /// The steps `runs` runs take, if the step ceiling lets all of them run.
     /// A walk the ceiling would stop part way is the ordinary walk's to stop.
     pub(crate) fn steps_within_ceiling(&self, interp: &Interpreter, runs: u64) -> Option<usize> {
+        if !self.fixed_cost() {
+            return None;
+        }
         let steps = usize::try_from(runs.checked_mul(self.steps_per_run)?).ok()?;
         (interp.execution_step_count.checked_add(steps)? <= interp.max_execution_steps)
             .then_some(steps)
@@ -369,6 +402,8 @@ impl FusedBlock {
 #[derive(Debug)]
 pub(crate) struct Prepared {
     pub(crate) work_per_run: u64,
+    /// Per branch, the work of its TRUE and of its FALSE side.
+    pub(crate) branch_work: Vec<[u64; 2]>,
     pub(crate) out_ty: Ty,
     pub(crate) consts: Vec<(i64, i64)>,
     /// Per register, whether it depends on the accumulator (register 0).
