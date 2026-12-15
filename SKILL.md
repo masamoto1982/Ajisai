@@ -241,7 +241,7 @@ Generated from `docs/word-manifest.json` — the complete inventory:
 ordinary Core Words called by their plain names; the split is a design
 classification, not a namespace. A word absent here does not exist. There is
 no module system and nothing to import. For a phrase you would otherwise
-write out again and again — a remainder, a disjunction, a sum or mean, text
+write out again and again — Forth's NIP TUCK -ROT 2DUP 2DROP, a remainder, a disjunction, a sum or mean, text
 joined with a separator — `docs/phrasebook/phrasebook.ajisai` holds User Word
 definitions whose contracts and examples CI verifies; copy the definitions
 you need to the top of your program (over MCP, name them in `words`).
