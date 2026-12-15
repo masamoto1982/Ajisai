@@ -169,6 +169,14 @@ const COMMON: &str = "\
 [ SELECT ] 'CHOOSE' DEF
 ";
 
+/// Layout Eq's dates and times (spec/gui-semantics.md, Sheet;
+/// `src/layout-eq/time-values.ts`), common functions as the four above
+/// are: `{ timestamp: s }`, `{ datetime: s }`, `{ date: n }` and
+/// `{ time: s }`, none holding a time zone, and a time zone a value of its
+/// own, read from a shape, which every conversion between an instant and
+/// a calendar's name for it is given. Seconds stay exact.
+const TIME: &str = include_str!("guest_time.ajisai");
+
 /// The Core and the common functions, with `limits_from`'s ceilings.
 fn common_words(limits_from: Option<&Interpreter>) -> Interpreter {
     let mut words = Interpreter::new();
@@ -179,6 +187,9 @@ fn common_words(limits_from: Option<&Interpreter>) -> Interpreter {
     words
         .execute_rewritten(COMMON, |_| Ok(()))
         .expect("the common functions are Ajisai");
+    words
+        .execute_rewritten(TIME, |_| Ok(()))
+        .expect("the date and time functions are Ajisai");
     words
 }
 

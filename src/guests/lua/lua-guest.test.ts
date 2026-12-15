@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { GuestLanguage, GuestValue } from '../../layout-eq/guest-language';
 import { evaluateShapes, isPlainText, SheetEngine, type EngineShape } from '../../layout-eq/sheet-engine';
 import { showValue } from '../../layout-eq/value-display';
+import { zoneValue } from '../../layout-eq/time-values';
 import { loadLuaGuest, luaLiteral } from './lua-guest';
 import { luaReferences, luaTokens } from './lua-lexer';
 import { stateMovers, type Card, type Sheet } from '../../layout-eq/card-model';
@@ -226,5 +227,41 @@ describe("Layout Eq's common functions in Lua", () => {
         expect(shown('pressed({held = {"ArrowUp"}, pressed = {}}, "ArrowUp")')).toBe('false');
         expect(shown('choose(false, {1, 2, 3}, {9})')).toBe('{9}');
         expect(lua.reserved('Cell')).toBe(true);
+    });
+});
+
+describe("Layout Eq's dates and times in Lua", () => {
+    const tokyo = zoneValue('Asia/Tokyo')!;
+    const newYork = zoneValue('America/New_York')!;
+    const at = (text: string): string => {
+        const result = lua.evaluate(text, { tokyo, ny: newYork });
+        return 'error' in result ? `error: ${result.error}` : showValue(result);
+    };
+
+    it('makes and takes apart dates and times, as the Ajisai Words do', () => {
+        expect(at('as_date({2023, 12, 2})')).toBe('2023-12-02');
+        expect(at('time_parts(as_datetime({1969, 12, 31, 23, 59, 30}))')).toBe('[ 1969 12 31 23 59 30 ]');
+        expect(at('as_datetime({as_date({2023, 12, 2}), as_time({9, 0})})')).toBe('2023-12-02 09:00:00');
+        expect(at('day_of_week(as_date({2024, 2, 29}))')).toBe('4');
+        expect(at('add_months(as_date({2024, 1, 31}), 1)')).toBe('2024-02-29');
+        expect(at('days_between(as_date({2023, 1, 1}), as_date({2024, 1, 1}))')).toBe('365');
+        expect(at('add_seconds(as_time({22, 13, 20}), 10000)')).toBe('01:00:00');
+        expect(at('as_date({2023, 2, 29})')).toMatch(/that month has no such day$/u);
+    });
+
+    it('turns an instant into a datetime and back only with a time zone', () => {
+        expect(at('to_datetime({timestamp = 1701486000}, tokyo)')).toBe('2023-12-02 12:00:00');
+        expect(at('to_timestamp(as_datetime({2023, 12, 2, 12, 0, 0}), tokyo)')).toBe('2023-12-02T03:00:00Z');
+        expect(at('to_timestamp(as_datetime({2023, 3, 12, 2, 30, 0}), ny)')).toBe('2023-03-12T07:30:00Z');
+        expect(at('to_timestamp(as_datetime({2023, 11, 5, 1, 30, 0}), ny)')).toBe('2023-11-05T05:30:00Z');
+        expect(at('to_datetime({timestamp = 0}, "Asia/Tokyo")')).toMatch(/to_datetime needs a time zone/u);
+        expect(at('time_parts({timestamp = 0})')).toMatch(/a timestamp is an instant and has no date or hour until a time zone names it/u);
+        expect(at('add_days({timestamp = 0}, 1)')).toMatch(/a day is not always 86400 seconds/u);
+        expect(at('seconds_between({timestamp = 0}, {datetime = 0})')).toMatch(/are different kinds and cannot be compared/u);
+    });
+
+    it('reserves their names', () => {
+        expect(lua.reserved('to_datetime')).toBe(true);
+        expect(lua.reserved('date')).toBe(false);
     });
 });

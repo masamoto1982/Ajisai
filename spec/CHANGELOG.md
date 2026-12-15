@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.33
+
+- **breaking** Presentation Profile — Layout Eq has dates and times, after BigQuery's four kinds and none holding a time zone: a timestamp `{ timestamp: s }` (an instant, exact seconds since 1970 UTC), a datetime `{ datetime: s }`, a date `{ date: n }` and a time `{ time: s }`, shown in ISO 8601 (`2023-12-02T03:00:00Z`, `2023-12-02 12:00:00`, `2023-12-02`, `12:00:00`). Text typed into a shape that names one is that value, and a time zone's name (`Asia/Tokyo`, `UTC`, `+09:00`) is a time zone, a value holding the browser's offsets: `12:00` typed in was the String `'12:00'`, is a time. Every language is given AS-DATE, AS-TIME, AS-DATETIME, TIME-PARTS, TO-DATETIME, TO-TIMESTAMP, ADD-SECONDS, ADD-DAYS, ADD-MONTHS, SECONDS-BETWEEN, DAYS-BETWEEN and DAY-OF-WEEK (Lua: `as_date` …), whose names no shape may take; a time zone is given to each conversion between an instant and a calendar's name for it and never assumed, and a timestamp's year, day or hour, or a day or month added to it, is refused until TO-DATETIME and a time zone name it. Ajisai's Core is unchanged.
+
 ## 1.0.0-beta.32
 
 - **compatible** LANG.OBSERVATION.DIAGNOSIS — A name from Forth that resolves to nothing is answered with the Ajisai that does what it does: `1 2 NIP` says "the phrasebook's NIP is SWAP DROP: `1 2 SWAP DROP`", and so for TUCK -ROT 2DUP 2DROP 2SWAP PICK >R R> VARIABLE ! @ CONSTANT ; NEGATE INVERT <> <= >= 0= 0< 0> 1+ 1- /MOD */ BEGIN UNTIL REPEAT DO I RECURSE CR EMIT. A number where IF, AND or NOT reads a truth says a number is not a truth value and shows a comparison; IF reached with too few values shows the truth and both blocks written before it. The retired phrases of MOD, ABS and OR are the phrasebook's, over the stack words: `10 3 OVER OVER DIV FLOOR MUL SUB`. No program's answer changes.

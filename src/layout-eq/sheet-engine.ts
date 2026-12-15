@@ -5,9 +5,11 @@
 // shapes are worked out in the order their references need, each given the
 // values it refers to; a shape that reaches itself is a circular reference,
 // and one that reads a shape in error is in error too. A text shape is its
-// text, and an empty shape is NIL.
+// text, or the date, time or time zone it names (`time-values.ts`), and an
+// empty shape is NIL.
 
 import { isGuestError, type FormulaRead, type GuestError, type GuestLanguage, type GuestValue } from './guest-language';
+import { timeLiteral } from './time-values';
 
 /** A shape as the engine reads it. */
 export interface EngineShape {
@@ -444,7 +446,7 @@ const workOut = (
     if (plan.problem !== null) return { error: plan.problem };
     const { cell } = shape;
     if (!cell) return { value: NIL };
-    if (cell.kind === 'text') return { value: { t: 'str', v: cell.text.trim() } };
+    if (cell.kind === 'text') return { value: timeLiteral(cell.text) ?? { t: 'str', v: cell.text.trim() } };
     if (cell.kind === 'checkbox') return { value: { t: 'bool', v: cell.checked === true } };
     if (cell.kind === 'dropdown') return { value: cell.choice ?? NIL };
     if (cell.kind === 'board') return { value: cell.pick ?? NIL };
@@ -493,9 +495,12 @@ const workOutText = (
  * (`Unit cost` is text whatever shapes there are; `price` and `price FOO`
  * are formulas, as a formula starts from what it reads). Text its language
  * cannot read is a formula in error, never text: a slip of the keyboard is
- * shown, not kept as words. Decided once, when the text is entered.
+ * shown, not kept as words. A date, a time or a time zone typed in
+ * (`2023-12-02`, `12:00`, `Asia/Tokyo`) is text, which names that value.
+ * Decided once, when the text is entered.
  */
 export const isPlainText = (text: string, shapeNames: ReadonlySet<string>, guest: GuestLanguage): boolean => {
+    if (timeLiteral(text) !== null) return true;
     const read = guest.read(text);
     if (isGuestError(read) || !read.plain) return false;
     const first = read.names[0];

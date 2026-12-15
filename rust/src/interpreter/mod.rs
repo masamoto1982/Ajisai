@@ -47,6 +47,8 @@ mod fused_block_wide;
 pub mod guest;
 #[cfg(test)]
 mod guest_tests;
+#[cfg(test)]
+mod guest_time_tests;
 #[cfg(any(test, feature = "wasm"))]
 pub mod guest_value;
 pub mod higher_order;
