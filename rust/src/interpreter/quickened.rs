@@ -235,7 +235,7 @@ pub(crate) fn apply(kind: Kind, operands: &[Slot]) -> Option<Answer> {
         }
         // Either candidate may be a number or a truth value; anything else
         // would be lifted over, which is the dispatch's to do.
-        Kind::Select => answered(if x(2).truth()? { x(0) } else { x(1) }, 0),
+        Kind::Select => answered(if x(0).truth()? { x(1) } else { x(2) }, 0),
         Kind::Pow => {
             let (a, b) = (x(0).num()?, x(1).num()?);
             answered(Slot::Num(small_power(a, b)?), 1)

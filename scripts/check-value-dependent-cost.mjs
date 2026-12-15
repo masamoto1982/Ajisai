@@ -41,7 +41,7 @@ const OPERANDS = [
 
 // Word -> the operands it is handed, written over X.
 const PROBES = {
-  EQ: 'X X', LT: 'X 1', GT: 'X 1', MIN: 'X 1', MAX: 'X 1', SELECT: 'X 1 TRUE',
+  EQ: 'X X', LT: 'X 1', GT: 'X 1', MIN: 'X 1', MAX: 'X 1', SELECT: 'TRUE X 1',
   RECONCILE: 'X X', ADD: 'X X', SUB: 'X 1', MUL: 'X X', DIV: 'X 3', FLOOR: 'X', ROUND: 'X',
   SQRT: 'X', POW: 'X 2', GCD: 'X 2', RATIO: 'X',
   GET: 'X 1 2 COLLECT 0', LENGTH: 'X 1 2 COLLECT', SLICE: 'X 1 2 COLLECT [ 0 1 ]',

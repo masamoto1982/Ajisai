@@ -90,7 +90,7 @@
    },
    "expectedTool": "compute",
    "arguments": {
-    "source": "-1 SQRT 'S' BIND 42 S S NIL? SELECT"
+    "source": "-1 SQRT 'S' BIND S NIL? 42 S SELECT"
    },
    "expect": {
     "/status": "ok",

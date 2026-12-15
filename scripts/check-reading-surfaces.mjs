@@ -63,7 +63,7 @@ const EXAMPLE_NAMES = new Set([
   // names bound with BIND so a worked example can read a value twice
   'N', 'V', 'R', 'X',
   // the subject the recovery phrase names once and reads twice:
-  // `subject 'S' BIND fallback S S NIL? SELECT`
+  // `subject 'S' BIND S NIL? fallback S SELECT`
   'S',
   // the block-running example of "A block cannot run itself": a Word that
   // runs the block bound to F, which is its operand

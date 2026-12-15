@@ -106,7 +106,8 @@ pub(crate) enum Op {
     Round,
     Not,
     And,
-    /// `when_true when_false mask SELECT`: operands `a`, `b`, `c`.
+    /// `mask when_true when_false SELECT`: held as `a` = when_true,
+    /// `b` = when_false, `c` = mask (`fused_block_lower` reorders).
     Select,
     /// `POW` on plain operands (`quickened::small_power`): a step and one
     /// unit of work; any power that function declines declines the walk.

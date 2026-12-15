@@ -232,7 +232,7 @@
 
 <section class="ajisai-case" id="core-absent-is-recoverable" data-category="absence">
   <h3>A declared absence is an ordinary NIL: NIL? sees it and SELECT recovers it (LANG.FAILURE.RECOVERY)</h3>
-  <pre class="ajisai-source">'rate not quoted' ABSENT 'S' BIND 0 S S NIL? SELECT</pre>
+  <pre class="ajisai-source">'rate not quoted' ABSENT 'S' BIND S NIL? 0 S SELECT</pre>
   <pre class="ajisai-expect-result">0/1</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -505,7 +505,7 @@
 
 <section class="ajisai-case" id="core-absence-fallback" data-category="truthOrder">
   <h3>A chosen fallback turns a domain-miss NIL into a value</h3>
-  <pre class="ajisai-source">-1 SQRT 'S' BIND 99 S S NIL? SELECT</pre>
+  <pre class="ajisai-source">-1 SQRT 'S' BIND S NIL? 99 S SELECT</pre>
   <pre class="ajisai-expect-result">99/1</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -595,7 +595,7 @@
 
 <section class="ajisai-case" id="core-select-conflict-chooses-neither" data-category="truthOrder">
   <h3>A conflict in truth position chooses neither candidate and answers the conflict, reason kept</h3>
-  <pre class="ajisai-source">1 2 TRUE FALSE RECONCILE SELECT NIL-REASON</pre>
+  <pre class="ajisai-source">TRUE FALSE RECONCILE 1 2 SELECT NIL-REASON</pre>
   <pre class="ajisai-expect-result">'conflict'</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -786,26 +786,26 @@
 <!-- Recovering an absence is `BIND`, `NIL?` and `SELECT`, not a construct of
      its own. `NIL?` consumes its subject and answers whether it was absent,
      which puts the truth exactly where `SELECT` wants it, so
-     `subject 'S' BIND fallback S S NIL? SELECT` reads as "S, or the fallback
+     `subject 'S' BIND S NIL? fallback S SELECT` reads as "S, or the fallback
      if S is absent": the subject is named once and read twice. -->
 
 <section class="ajisai-case" id="core-absence-present-value-is-kept" data-category="truthOrder">
   <h3>A present value is kept and the fallback is not chosen</h3>
-  <pre class="ajisai-source">5 'S' BIND 99 S S NIL? SELECT</pre>
+  <pre class="ajisai-source">5 'S' BIND S NIL? 99 S SELECT</pre>
   <pre class="ajisai-expect-result">5/1</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
 <section class="ajisai-case" id="core-absence-written-nil-takes-the-fallback" data-category="absence">
   <h3>A written NIL takes the fallback, as a computed one does</h3>
-  <pre class="ajisai-source">NIL 'S' BIND 99 S S NIL? SELECT</pre>
+  <pre class="ajisai-source">NIL 'S' BIND S NIL? 99 S SELECT</pre>
   <pre class="ajisai-expect-result">99/1</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
 <section class="ajisai-case" id="core-absence-fallback-is-an-ordinary-operand" data-category="truthOrder">
   <h3>The fallback is an ordinary operand: a phrase computes it like any other</h3>
-  <pre class="ajisai-source">NIL 'S' BIND 2 3 ADD S S NIL? SELECT</pre>
+  <pre class="ajisai-source">NIL 'S' BIND S NIL? 2 3 ADD S SELECT</pre>
   <pre class="ajisai-expect-result">5/1</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -1162,7 +1162,7 @@
 
 <section class="ajisai-case" id="core-logic-unknown-takes-a-fallback" data-category="truthOrder">
   <h3>An UNKNOWN takes a fallback, like any other absence</h3>
-  <pre class="ajisai-source">TRUE NIL AND 'S' BIND 99 S S NIL? SELECT</pre>
+  <pre class="ajisai-source">TRUE NIL AND 'S' BIND S NIL? 99 S SELECT</pre>
   <pre class="ajisai-expect-result">99/1</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -1716,14 +1716,14 @@
 
 <section class="ajisai-case" id="core-select-unknown-truth-chooses-neither" data-category="truthOrder">
   <h3>An UNKNOWN truth chooses neither candidate and answers that same absence</h3>
-  <pre class="ajisai-source">[ 'big' ] [ 'small' ] NIL SELECT</pre>
+  <pre class="ajisai-source">NIL [ 'big' ] [ 'small' ] SELECT</pre>
   <pre class="ajisai-expect-result">NIL</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
 <section class="ajisai-case" id="core-select-an-absent-candidate-is-a-value-like-any-other" data-category="truthOrder">
   <h3>An absent candidate is chosen like any other value: absence in a candidate is not absence in the truth</h3>
-  <pre class="ajisai-source">NIL 'no' TRUE SELECT</pre>
+  <pre class="ajisai-source">TRUE NIL 'no' SELECT</pre>
   <pre class="ajisai-expect-result">NIL</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -1744,7 +1744,7 @@
 
 <section class="ajisai-case" id="core-put-out-of-bounds-recovered" data-category="collection">
   <h3>A projected PUT is recovered with the vector the caller already wrote — no data is lost by projecting</h3>
-  <pre class="ajisai-source">[ 1 2 3 ] 9 5 PUT 'S' BIND [ 1 2 3 ] S S NIL? SELECT</pre>
+  <pre class="ajisai-source">[ 1 2 3 ] 9 5 PUT 'S' BIND S NIL? [ 1 2 3 ] S SELECT</pre>
   <pre class="ajisai-expect-result">[ 1/1 2/1 3/1 ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -1832,14 +1832,14 @@ ADD ] 'A' DEF [ 1 2 ADD ] 'B' DEF [ A B ] 0 GET DIGEST [ A B ] 1 GET DIGEST EQ</
 
 <section class="ajisai-case" id="core-absence-vector-fallback" data-category="truthOrder">
   <h3>A Vector is a fallback like any other value</h3>
-  <pre class="ajisai-source">NIL 'S' BIND [ 5 ] S S NIL? SELECT</pre>
+  <pre class="ajisai-source">NIL 'S' BIND S NIL? [ 5 ] S SELECT</pre>
   <pre class="ajisai-expect-result">[ 5/1 ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
 <section class="ajisai-case" id="core-absence-is-asked-of-the-whole-value" data-category="truthOrder">
   <h3>NIL? asks about the whole value: a Vector holding an absent lane is present</h3>
-  <pre class="ajisai-source">[ 1 NIL ] 'S' BIND [ 0 0 ] S S NIL? SELECT</pre>
+  <pre class="ajisai-source">[ 1 NIL ] 'S' BIND S NIL? [ 0 0 ] S SELECT</pre>
   <pre class="ajisai-expect-result">[ 1/1 NIL ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -1848,14 +1848,14 @@ ADD ] 'A' DEF [ 1 2 ADD ] 'B' DEF [ A B ] 0 GET DIGEST [ A B ] 1 GET DIGEST EQ</
 
 <section class="ajisai-case" id="core-select-chooses-by-truth" data-category="truthOrder">
   <h3>SELECT answers the first candidate on TRUE and the second on FALSE</h3>
-  <pre class="ajisai-source">[ 'y' ] [ 'n' ] TRUE SELECT</pre>
+  <pre class="ajisai-source">TRUE [ 'y' ] [ 'n' ] SELECT</pre>
   <pre class="ajisai-expect-result">[ 'y' ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
 <section class="ajisai-case" id="core-select-truthy-number-is-not-a-truth-value" data-category="truthOrder">
   <h3>A bare number is malformed use, not truthy</h3>
-  <pre class="ajisai-source">[ 'y' ] [ 'n' ] 1 SELECT</pre>
+  <pre class="ajisai-source">1 [ 'y' ] [ 'n' ] SELECT</pre>
   <pre class="ajisai-expect-result"></pre>
   <pre class="ajisai-expect-error">expected a truth value</pre>
   <div class="ajisai-expect-effects"></div>
@@ -1863,21 +1863,21 @@ ADD ] 'A' DEF [ 1 2 ADD ] 'B' DEF [ A B ] 0 GET DIGEST [ A B ] 1 GET DIGEST EQ</
 
 <section class="ajisai-case" id="core-select-chooses-lane-by-lane" data-category="truthOrder">
   <h3>A Vector of truths chooses lane by lane: no clause order to read</h3>
-  <pre class="ajisai-source">[ 1 2 3 ] [ 10 20 30 ] [ TRUE FALSE TRUE ] SELECT</pre>
+  <pre class="ajisai-source">[ TRUE FALSE TRUE ] [ 1 2 3 ] [ 10 20 30 ] SELECT</pre>
   <pre class="ajisai-expect-result">[ 1/1 20/1 3/1 ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
 <section class="ajisai-case" id="core-select-reuses-a-one-lane-candidate" data-category="truthOrder">
   <h3>A one-lane candidate is reused across the truth's length (LANG.COLLECTIONS.LIFT)</h3>
-  <pre class="ajisai-source">[ 0 ] [ -3 5 -1 ] [ -3 5 -1 ] [ 0 ] LT SELECT</pre>
+  <pre class="ajisai-source">[ -3 5 -1 ] [ 0 ] LT [ 0 ] [ -3 5 -1 ] SELECT</pre>
   <pre class="ajisai-expect-result">[ 0/1 5/1 0/1 ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
 <section class="ajisai-case" id="core-select-disagreeing-lane-counts-are-an-error" data-category="truthOrder">
   <h3>Lane counts that neither match nor reduce to one are a shape error</h3>
-  <pre class="ajisai-source">[ 1 2 3 ] [ 10 20 ] [ TRUE FALSE TRUE ] SELECT</pre>
+  <pre class="ajisai-source">[ TRUE FALSE TRUE ] [ 1 2 3 ] [ 10 20 ] SELECT</pre>
   <pre class="ajisai-expect-result"></pre>
   <pre class="ajisai-expect-error">expected shapes that align</pre>
   <div class="ajisai-expect-effects"></div>
@@ -1885,9 +1885,9 @@ ADD ] 'A' DEF [ 1 2 ADD ] 'B' DEF [ A B ] 0 GET DIGEST [ A B ] 1 GET DIGEST EQ</
 
 <section class="ajisai-case" id="core-select-written-flat-is-the-same-program" data-category="truthOrder">
   <h3>Layout is presentation: a SELECT written across lines denotes the same program</h3>
-  <pre class="ajisai-source">[ 'big' ]
+  <pre class="ajisai-source">[ 5 ] [ 3 ] GT
+[ 'big' ]
 [ 'small' ]
-[ 5 ] [ 3 ] GT
 SELECT</pre>
   <pre class="ajisai-expect-result">[ 'big' ]</pre>
   <div class="ajisai-expect-effects"></div>
@@ -1896,8 +1896,8 @@ SELECT</pre>
 <section class="ajisai-case" id="core-word-body-multi-line-select" data-category="truthOrder">
   <h3>A word body may hold a multi-line SELECT inside a nested block</h3>
   <pre class="ajisai-source">[ [ 'N' BIND
-[ 1 ] [ 0 ]
 N [ 0 ] GT
+[ 1 ] [ 0 ]
 SELECT ] MAP ] 'STEPFN' DEF
 [ -1 2 ] STEPFN</pre>
   <pre class="ajisai-expect-result">[ [ 0/1 ] [ 1/1 ] ]</pre>
@@ -2074,7 +2074,7 @@ W</pre>
 
 <section class="ajisai-case" id="core-exec-recursion-with-a-base-case-refused" data-category="control">
   <h3>A recursion that would end is refused as surely: the rule reads where a block stands, not what it would do</h3>
-  <pre class="ajisai-source">[ 'N' BIND N PRINT 1 COLLECT [ 0 0 ] GET EXEC N 1 SUB 3 COLLECT [ 0 2 1 ] GET [ EXEC EXEC ] [ 'done' ] N 0 GT SELECT EXEC ] 3 [ 'N' BIND N PRINT 1 COLLECT [ 0 0 ] GET EXEC N 1 SUB 3 COLLECT [ 0 2 1 ] GET [ EXEC EXEC ] [ 'done' ] N 0 GT SELECT EXEC ] EXEC</pre>
+  <pre class="ajisai-source">[ 'N' BIND N PRINT 1 COLLECT [ 0 0 ] GET EXEC N 1 SUB 3 COLLECT [ 0 2 1 ] GET N 0 GT [ EXEC EXEC ] [ 'done' ] SELECT EXEC ] 3 [ 'N' BIND N PRINT 1 COLLECT [ 0 0 ] GET EXEC N 1 SUB 3 COLLECT [ 0 2 1 ] GET N 0 GT [ EXEC EXEC ] [ 'done' ] SELECT EXEC ] EXEC</pre>
   <pre class="ajisai-expect-result"></pre>
   <pre class="ajisai-expect-error">built from data while another block built from data is running</pre>
   <div class="ajisai-expect-effects"><span class="ajisai-effect" data-kind="print" data-payload="3/1"></span><span class="ajisai-effect" data-kind="print" data-payload="2/1"></span></div>
@@ -2653,14 +2653,14 @@ W</pre>
 
 <section class="ajisai-case" id="core-lift-select-innermost-axis" data-category="truthOrder">
   <h3>SELECT lifts over its truth alone: one truth chooses a whole candidate, whatever the candidates' shapes</h3>
-  <pre class="ajisai-source">[ [ 1 2 ] [ 3 4 ] ] [ 8 9 ] FALSE SELECT</pre>
+  <pre class="ajisai-source">FALSE [ [ 1 2 ] [ 3 4 ] ] [ 8 9 ] SELECT</pre>
   <pre class="ajisai-expect-result">[ 8/1 9/1 ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
 <section class="ajisai-case" id="core-lift-select-truth-vector-weaves-lanes" data-category="truthOrder">
   <h3>A Vector of truths chooses lane by lane, aligned at the innermost axis as every lifted Word aligns</h3>
-  <pre class="ajisai-source">[ [ 1 2 ] [ 3 4 ] ] [ 8 9 ] [ FALSE TRUE ] SELECT</pre>
+  <pre class="ajisai-source">[ FALSE TRUE ] [ [ 1 2 ] [ 3 4 ] ] [ 8 9 ] SELECT</pre>
   <pre class="ajisai-expect-result">[ [ 8/1 2/1 ] [ 8/1 4/1 ] ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -2963,7 +2963,7 @@ W</pre>
 <section class="ajisai-case" id="standard-unique" data-category="collection"><h3>UNIQUE</h3><pre class="ajisai-source">[ 'b' 'a' 'b' 'c' ] UNIQUE</pre><pre class="ajisai-expect-result">[ 'b' 'a' 'c' ]</pre><div class="ajisai-expect-effects"></div></section>
 <section class="ajisai-case" id="standard-tally" data-category="record"><h3>TALLY answers a Record from each distinct element to its count, keys in UNIQUE order (LANG.RECORDS.STRUCTURE)</h3><pre class="ajisai-source">[ 'b' 'a' 'b' 'c' ] TALLY</pre><pre class="ajisai-expect-result">[ 'b' 'a' 'c' ] [ 2/1 1/1 1/1 ] RECORD</pre><div class="ajisai-expect-effects"></div></section>
 <section class="ajisai-case" id="record-vector-key-is-not-addressed-by-key" data-category="record"><h3>A key operand is a leaf, so a Vector names several keys rather than a Vector-valued key (LANG.RECORDS.STRUCTURE, LANG.COLLECTIONS.LIFT)</h3><pre class="ajisai-source">[ [ 1 2 ] [ 1 2 ] [ 3 ] ] TALLY [ 3 ] GET</pre><pre class="ajisai-expect-result">[ NIL ]</pre><div class="ajisai-expect-effects"></div></section>
-<section class="ajisai-case" id="record-vector-key-read-through-keys-and-values" data-category="record"><h3>A Vector-valued key is read through ENTRIES, EQ comparing each key whole and RECONCILE keeping the one match (LANG.RECORDS.STRUCTURE)</h3><pre class="ajisai-source">[ [ 1 2 ] [ 1 2 ] [ 3 ] ] TALLY ENTRIES 'T' BIND T 1 GET NIL T 0 GET [ [ 1 2 ] EQ ] MAP SELECT NIL [ RECONCILE ] FOLD</pre><pre class="ajisai-expect-result">2/1</pre><div class="ajisai-expect-effects"></div></section>
+<section class="ajisai-case" id="record-vector-key-read-through-keys-and-values" data-category="record"><h3>A Vector-valued key is read through ENTRIES, EQ comparing each key whole and RECONCILE keeping the one match (LANG.RECORDS.STRUCTURE)</h3><pre class="ajisai-source">[ [ 1 2 ] [ 1 2 ] [ 3 ] ] TALLY ENTRIES 'T' BIND T 0 GET [ [ 1 2 ] EQ ] MAP T 1 GET NIL SELECT NIL [ RECONCILE ] FOLD</pre><pre class="ajisai-expect-result">2/1</pre><div class="ajisai-expect-effects"></div></section>
 <section class="ajisai-case" id="standard-zip" data-category="collection"><h3>ZIP</h3><pre class="ajisai-source">[ [ 1 2 3 ] [ 4 5 6 ] ] ZIP</pre><pre class="ajisai-expect-result">[ [ 1/1 4/1 ] [ 2/1 5/1 ] [ 3/1 6/1 ] ]</pre><div class="ajisai-expect-effects"></div></section>
 <section class="ajisai-case" id="standard-slice-open-end" data-category="collection">
   <h3>An open end answers everything after the first N</h3>

@@ -27,7 +27,7 @@ fn a_body_that_fits_its_signature_is_verified() {
         "#:contract NAME -> str\n[ 'ajisai' ] 'NAME' DEF",
         "#:contract SQ int -> int\n[ 'X' BIND X X MUL ] 'SQ' DEF\n\
          #:contract SQS [int] -> [int]\n[ [ SQ ] MAP ] 'SQS' DEF",
-        "#:contract CLAMP [int] -> [int]\n[ 'X' BIND X 0 X 0 LT SELECT ] 'CLAMP' DEF",
+        "#:contract CLAMP [int] -> [int]\n[ 'X' BIND X 0 LT X 0 SELECT ] 'CLAMP' DEF",
     ] {
         let decls = contract_decls(source);
         assert_eq!(decls["outcome"], "value", "{source}: {decls}");

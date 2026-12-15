@@ -109,14 +109,14 @@ async fn a_projected_address_is_recovered_in_one_phrase() {
     assert_eq!(
         format!(
             "{}",
-            top_of("[ 1 2 3 ] 9 5 PUT 'S' BIND [ 1 2 3 ] S S NIL? SELECT").await
+            top_of("[ 1 2 3 ] 9 5 PUT 'S' BIND S NIL? [ 1 2 3 ] S SELECT").await
         ),
         "[ 1/1 2/1 3/1 ]"
     );
     assert_eq!(
         format!(
             "{}",
-            top_of("[ 1 2 3 ] [ 0 5 ] SLICE 'S' BIND [ 1 2 3 ] S S NIL? SELECT").await
+            top_of("[ 1 2 3 ] [ 0 5 ] SLICE 'S' BIND S NIL? [ 1 2 3 ] S SELECT").await
         ),
         "[ 1/1 2/1 3/1 ]"
     );

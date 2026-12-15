@@ -33,17 +33,17 @@ pub(crate) const FOREIGN_IDIOMS: &[(&str, &str, &str)] = &[
     (
         "IF",
         "push both candidates, then the truth, then SELECT",
-        "'yes' 'no' 1 2 LT SELECT",
+        "1 2 LT 'yes' 'no' SELECT",
     ),
     (
         "ELSE",
         "push both candidates, then the truth, then SELECT",
-        "'yes' 'no' 1 2 LT SELECT",
+        "1 2 LT 'yes' 'no' SELECT",
     ),
     (
         "THEN",
         "push both candidates, then the truth, then SELECT",
-        "'yes' 'no' 1 2 LT SELECT",
+        "1 2 LT 'yes' 'no' SELECT",
     ),
     (
         "WHILE",
@@ -123,7 +123,7 @@ pub(crate) const MISTAKEN_SHAPE: &[(&str, &str, &str)] = &[
     (
         "SELECT",
         "shapeMismatch",
-        "a Vector of truths chooses lane by lane, so the candidates need its shape; one truth chooses a whole value, whatever its shape: `[ 1 2 3 ] [ 9 ] FALSE SELECT`",
+        "a Vector of truths chooses lane by lane, so the candidates need its shape; one truth chooses a whole value, whatever its shape: `FALSE [ 1 2 3 ] [ 9 ] SELECT`",
     ),
     // RECORD takes every key, then every value: keys and values written in
     // turn in one Vector read a value below it as the keys (a Layout Eq game

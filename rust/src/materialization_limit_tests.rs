@@ -58,7 +58,7 @@ async fn a_ceiling_is_never_recovered_as_a_value() {
     // large one, both as `ok`, when the ceiling projected a NIL.
     let mut interp = Interpreter::new();
     let result = interp
-        .execute("0 9999999999999 RANGE 'S' BIND [ 42 ] S S NIL? SELECT")
+        .execute("0 9999999999999 RANGE 'S' BIND S NIL? [ 42 ] S SELECT")
         .await;
     assert!(
         result.is_err(),

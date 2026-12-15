@@ -44,8 +44,8 @@
 
 # x SIGN — -1, 0 or 1.
 #:contract SIGN any -> any field=closed
-[ 'X' BIND 0 -1 1 X 0 LT SELECT X 0 EQ SELECT ] 'SIGN' DEF
-#:digest SIGN #ee7d3093dc32d1768783d6414371a4bfc804786f12a40bafe88ef5760b48ca70
+[ 'X' BIND X 0 EQ 0 X 0 LT -1 1 SELECT SELECT ] 'SIGN' DEF
+#:digest SIGN #a4a9292ef10a486368b61f6e40856e7d57d87eed0ffd0db48ced7f9833b59403
 #= -5 SIGN → -1/1
 #= 0 SIGN → 0/1
 #= [ 3 -2 ] SIGN → [ 1/1 -1/1 ]
@@ -126,8 +126,8 @@
 
 # texts sep JOIN-WITH — the Strings joined with sep between them.
 #:contract JOIN-WITH any any -> any field=closed
-[ 'S' BIND [ 'E' BIND S E 2 COLLECT ] MAP FLATTEN 'P' BIND '' P [ 1 NIL ] SLICE JOIN P LENGTH 0 EQ SELECT ] 'JOIN-WITH' DEF
-#:digest JOIN-WITH #231fe1982aa87877d477e06c3c5d9b65906b8438bb8ffc07ab53f656d5b5ca84
+[ 'S' BIND [ 'E' BIND S E 2 COLLECT ] MAP FLATTEN 'P' BIND P LENGTH 0 EQ '' P [ 1 NIL ] SLICE JOIN SELECT ] 'JOIN-WITH' DEF
+#:digest JOIN-WITH #dc136da035b8f4b98ef7514507a10c2b3159ec752dcd508d36ae2c948cb5533a
 #= [ 'a' 'b' 'c' ] ', ' JOIN-WITH → 'a, b, c'
 #= [ ] ', ' JOIN-WITH → ''
 
@@ -140,8 +140,8 @@
 
 # text prefix STARTS-WITH? — whether text begins with prefix.
 #:contract STARTS-WITH? any any -> any field=closed
-[ SEARCH 'I' BIND FALSE I 0 EQ I NIL? SELECT ] 'STARTS-WITH?' DEF
-#:digest STARTS-WITH? #907f8e3403654e95d0b647cbdb3af91af2c1b1494bc0d8e040a448ae95057492
+[ SEARCH 'I' BIND I NIL? FALSE I 0 EQ SELECT ] 'STARTS-WITH?' DEF
+#:digest STARTS-WITH? #35ceb153cc6e9d6f05c2e640d37989e3cc37089809d0488a99ec791fe661a10f
 #= 'hello' 'he' STARTS-WITH? → TRUE
 #= 'hello' 'el' STARTS-WITH? → FALSE
 #= 'hello' 'xy' STARTS-WITH? → FALSE

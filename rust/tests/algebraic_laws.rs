@@ -166,12 +166,12 @@ proptest! {
     /// value is kept (LANG.FAILURE.RECOVERY). `NIL?` consumes its subject and
     /// answers whether it was absent, which is exactly `SELECT`'s truth
     /// operand, so the handler names the subject once and reads it twice:
-    /// `subject 'S' BIND fallback S S NIL? SELECT`.
+    /// `subject 'S' BIND S NIL? fallback S SELECT`.
     #[test]
     fn absence_handler(a in small()) {
-        assert_law("absence-recovers-projection", &format!("-1 SQRT 'S' BIND {a} S S NIL? SELECT"), &format!("{a}"));
+        assert_law("absence-recovers-projection", &format!("-1 SQRT 'S' BIND S NIL? {a} S SELECT"), &format!("{a}"));
         // A present value is its own result regardless of the fallback.
-        assert_law("absence-present", &format!("{a} 'S' BIND 999 S S NIL? SELECT"), &format!("{a}"));
+        assert_law("absence-present", &format!("{a} 'S' BIND S NIL? 999 S SELECT"), &format!("{a}"));
     }
 }
 

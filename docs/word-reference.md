@@ -63,17 +63,17 @@ Negation under the strong Kleene table (LANG.VALUES.TRUTH), SQL's `NOT`: `TRUE N
 
 ## `SELECT`
 
-Choose between two already-computed values by a truth value: `'yes' 'no' TRUE SELECT` is `'yes'` and `'yes' 'no' FALSE SELECT` is `'no'`. One truth chooses a candidate whole, whatever its shape: `[ 1 2 3 ] [ 9 ] FALSE SELECT` is `[ 9/1 ]`. A Vector of truths chooses lane by lane (LANG.COLLECTIONS.LIFT), each candidate aligned with it and a one-lane candidate reused across its length, so candidates of another shape are `shapeMismatch`. An UNKNOWN truth — a NIL read in truth position, whatever its reason — chooses neither and answers that same absence, so the reason survives the choice. Both candidates are values the program already built: SELECT evaluates nothing, and whatever computed them ran before it, exactly once; a block is such a value, so `[ … ] [ … ] T SELECT EXEC` runs only the one chosen.
+Choose between two already-computed values by a truth value written first: `TRUE 'yes' 'no' SELECT` is `'yes'` and `FALSE 'yes' 'no' SELECT` is `'no'`, the order of Forth's `cond IF … ELSE … THEN` and of `IF`. One truth chooses a candidate whole, whatever its shape: `FALSE [ 1 2 3 ] [ 9 ] SELECT` is `[ 9/1 ]`. A Vector of truths chooses lane by lane (LANG.COLLECTIONS.LIFT), each candidate aligned with it and a one-lane candidate reused across its length, so candidates of another shape are `shapeMismatch`. An UNKNOWN truth — a NIL read in truth position, whatever its reason — chooses neither and answers that same absence, so the reason survives the choice. Both candidates are values the program already built: SELECT evaluates nothing, and whatever computed them ran before it, exactly once; to run only the chosen code, use `IF`.
 
 - **Vocabulary tier:** Semantic Kernel
 - **Family:** `truthOrder`
 - **Stack:** 3 input(s) → 1 output(s)
-- **Operands:** `element`, `element`, `truth` (LANG.FAILURE.PASSTHROUGH)
+- **Operands:** `truth`, `element`, `element` (LANG.FAILURE.PASSTHROUGH)
 - **NIL policy:** `kleeneAbsorbing`; projection: none
 - **Purity / determinism:** `pure` / `deterministic`
 - **Effects:** none
 - **Clauses:** `LANG.VALUES.TRUTH`, `LANG.COLLECTIONS.LIFT`
-- **Syntax:** `[ 'yes' ] [ 'no' ] TRUE SELECT`
+- **Syntax:** `TRUE [ 'yes' ] [ 'no' ] SELECT`
 - **ERROR conditions:** `nonTruthValue`, `shapeMismatch`
 
 ## `RECONCILE`
@@ -1052,7 +1052,7 @@ The reason an absence carries, as text: `-1 SQRT NIL-REASON` is `'domainMiss'`, 
 
 ## `ABSENT`
 
-A NIL whose reason the program states: `'rate not quoted' ABSENT NIL?` is `TRUE`. `'rate not quoted' ABSENT NIL-REASON` answers `'rate not quoted'`. Its registered reason is `userDeclared`, and the text is the reason NIL-REASON answers, so a user Word can say why it has no answer exactly as a Core Word's contract does — and a caller recovers it the same way, `subject 'S' BIND fallback S S NIL? SELECT`. The text is part of the value (LANG.VALUES.NIL): two absences with different texts are two values. A non-text operand is the program being wrong.
+A NIL whose reason the program states: `'rate not quoted' ABSENT NIL?` is `TRUE`. `'rate not quoted' ABSENT NIL-REASON` answers `'rate not quoted'`. Its registered reason is `userDeclared`, and the text is the reason NIL-REASON answers, so a user Word can say why it has no answer exactly as a Core Word's contract does — and a caller recovers it the same way, `subject 'S' BIND S NIL? fallback S SELECT`. The text is part of the value (LANG.VALUES.NIL): two absences with different texts are two values. A non-text operand is the program being wrong.
 
 - **Vocabulary tier:** Semantic Kernel
 - **Family:** `absence`

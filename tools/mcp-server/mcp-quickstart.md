@@ -131,7 +131,7 @@ and answers whether it was absent, which is exactly where `SELECT` reads its
 truth operand, so name the subject once and read it twice:
 
 ```ajisai tool=compute status=ok stack="[ 99/1 ]"
--1 SQRT 'S' BIND [ 99 ] S S NIL? SELECT
+-1 SQRT 'S' BIND S NIL? [ 99 ] S SELECT
 ```
 
 `NIL?` asks about the whole value, and a vector holding an absent lane is not

@@ -163,8 +163,8 @@ pub struct Library {
 /// workbook reads alike whatever its language. Each counts as Ajisai counts,
 /// from 0.
 const COMMON: &str = "\
-[ 2 COLLECT [ '_LE_X' '_LE_D' ] BIND _LE_D _LE_X _LE_X NIL? SELECT ] 'COALESCE' DEF
-[ 3 COLLECT [ '_LE_G' '_LE_R' '_LE_C' ] BIND _LE_G _LE_R GET _LE_C GET NIL _LE_R 0 LT NOT _LE_C 0 LT NOT AND SELECT ] 'CELL' DEF
+[ OVER NIL? ROT ROT SWAP SELECT ] 'COALESCE' DEF
+[ 3 COLLECT [ '_LE_G' '_LE_R' '_LE_C' ] BIND _LE_R 0 LT NOT _LE_C 0 LT NOT AND _LE_G _LE_R GET _LE_C GET NIL SELECT ] 'CELL' DEF
 [ 2 COLLECT [ '_LE_K' '_LE_N' ] BIND _LE_K 'pressed' GET [ _LE_N EQ ] FILTER LENGTH 0 GT ] 'PRESSED' DEF
 [ SELECT ] 'CHOOSE' DEF
 ";

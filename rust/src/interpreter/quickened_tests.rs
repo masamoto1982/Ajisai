@@ -98,14 +98,14 @@ fn hand_picked_programs_agree() {
         "[ 9223372036854775807/2 ] [ [ 7 ] LENGTH 7 SUB ADD ROUND ] MAP",
         "[ 1 -1 0 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND X 0 LT NOT X 0 GT AND ] MAP",
         "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND X 0 LT X 0 GT EQ ] MAP",
-        "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND X X 2 MUL X 0 LT SELECT ] MAP",
-        "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND TRUE FALSE X 0 LT SELECT ] MAP",
-        "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND 'a' 'b' X 0 LT SELECT ] MAP",
-        "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND [ 1 2 ] 9 X 0 LT SELECT ] MAP",
+        "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND X 0 LT X X 2 MUL SELECT ] MAP",
+        "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND X 0 LT TRUE FALSE SELECT ] MAP",
+        "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND X 0 LT 'a' 'b' SELECT ] MAP",
+        "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND X 0 LT [ 1 2 ] 9 SELECT ] MAP",
         // A Vector candidate lifts the choice lane by lane: `[ 9 9 ]`, not 9.
-        "[ 7 8 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND [ 1 2 ] 9 X 0 LT SELECT ] MAP",
-        "[ 1 2 ] 9 FALSE SELECT",
-        "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND X 9 NIL SELECT ] MAP",
+        "[ 7 8 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND X 0 LT [ 1 2 ] 9 SELECT ] MAP",
+        "FALSE [ 1 2 ] 9 SELECT",
+        "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND NIL X 9 SELECT ] MAP",
         "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND NIL NOT ] MAP",
         "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND X NOT ] MAP",
         "[ 1 -1 ] [ [ 7 ] LENGTH 7 SUB ADD 'X' BIND TRUE X AND ] MAP",
@@ -214,7 +214,7 @@ fn step() -> impl Strategy<Value = String> {
         2 => prop_oneof![Just("FLOOR"), Just("ROUND"), Just("NOT")].prop_map(String::from),
         1 => (prop_oneof![Just("[ ]"), Just("[ 1 2 ]"), Just("[ NIL ]"), Just("X"), Just("'ab'"), Just("NIL")], word())
             .prop_map(|(v, w)| format!("{v} LENGTH {w}")),
-        1 => (operand(), operand(), mask).prop_map(|(a, b, m)| format!("{a} {b} {m} SELECT")),
+        1 => (operand(), operand(), mask).prop_map(|(a, b, m)| format!("{m} {a} {b} SELECT")),
     ]
 }
 

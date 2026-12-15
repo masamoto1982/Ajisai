@@ -60,7 +60,7 @@ async fn get_reads_a_record_by_key_and_projects_not_found() {
         Some("notFound")
     );
     assert_eq!(
-        top(&format!("{R} 'z' GET 'S' BIND 0 S S NIL? SELECT")).await,
+        top(&format!("{R} 'z' GET 'S' BIND S NIL? 0 S SELECT")).await,
         "0/1"
     );
     // A Record's keys are any value, so an integer is a key like another:
@@ -114,7 +114,7 @@ async fn a_record_holds_no_nil() {
         "[ 'x' ] [ 1/1 ] RECORD"
     );
     assert_eq!(
-        top(&format!("{R} [ 'V' BIND NIL V V 1 EQ SELECT ] MAP")).await,
+        top(&format!("{R} [ 'V' BIND V 1 EQ NIL V SELECT ] MAP")).await,
         "[ 'y' ] [ 2/1 ] RECORD"
     );
     assert_eq!(

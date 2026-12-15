@@ -26,7 +26,7 @@ fn samples(word: &str) -> Option<(Vec<&'static str>, Vec<&'static str>)> {
         "RATIO" => pair(&["1/2"], &["3/4"]),
         "AND" => pair(&["TRUE", "TRUE"], &["FALSE", "TRUE"]),
         "NOT" => pair(&["TRUE"], &["FALSE"]),
-        "SELECT" => pair(&["1", "2", "TRUE"], &["1", "2", "FALSE"]),
+        "SELECT" => pair(&["TRUE", "1", "2"], &["FALSE", "1", "2"]),
         "GET" => pair(&["[ 10 20 ]", "0"], &["[ 10 20 ]", "1"]),
         "SLICE" => pair(&["[ 1 2 3 ]", "[ 0 1 ]"], &["[ 1 2 3 ]", "[ 1 NIL ]"]),
         "PUT" => pair(&["[ 1 2 ]", "0", "9"], &["[ 1 2 ]", "1", "9"]),

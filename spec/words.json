@@ -229,15 +229,15 @@
         "inputs": 3,
         "outputs": 1,
         "operands": [
+          "truth",
           "element",
-          "element",
-          "truth"
+          "element"
         ],
         "domains": {
           "operands": [
+            "boolean",
             "any",
-            "any",
-            "boolean"
+            "any"
           ],
           "results": [
             "any"
@@ -274,10 +274,10 @@
         "LANG.COLLECTIONS.LIFT"
       ],
       "documentation": {
-        "summary": "Choose between two already-computed values by a truth value: `'yes' 'no' TRUE SELECT` is `'yes'` and `'yes' 'no' FALSE SELECT` is `'no'`. One truth chooses a candidate whole, whatever its shape: `[ 1 2 3 ] [ 9 ] FALSE SELECT` is `[ 9/1 ]`. A Vector of truths chooses lane by lane (LANG.COLLECTIONS.LIFT), each candidate aligned with it and a one-lane candidate reused across its length, so candidates of another shape are `shapeMismatch`. An UNKNOWN truth — a NIL read in truth position, whatever its reason — chooses neither and answers that same absence, so the reason survives the choice. Both candidates are values the program already built: SELECT evaluates nothing, and whatever computed them ran before it, exactly once; a block is such a value, so `[ … ] [ … ] T SELECT EXEC` runs only the one chosen.",
+        "summary": "Choose between two already-computed values by a truth value written first: `TRUE 'yes' 'no' SELECT` is `'yes'` and `FALSE 'yes' 'no' SELECT` is `'no'`, the order of Forth's `cond IF … ELSE … THEN` and of `IF`. One truth chooses a candidate whole, whatever its shape: `FALSE [ 1 2 3 ] [ 9 ] SELECT` is `[ 9/1 ]`. A Vector of truths chooses lane by lane (LANG.COLLECTIONS.LIFT), each candidate aligned with it and a one-lane candidate reused across its length, so candidates of another shape are `shapeMismatch`. An UNKNOWN truth — a NIL read in truth position, whatever its reason — chooses neither and answers that same absence, so the reason survives the choice. Both candidates are values the program already built: SELECT evaluates nothing, and whatever computed them ran before it, exactly once; to run only the chosen code, use `IF`.",
         "hover": "SELECT — choose between two values by truth",
-        "syntax": "[ 'yes' ] [ 'no' ] TRUE SELECT",
-        "stackEffect": "[ whenTrue ] [ whenFalse ] [ mask ] -> [ chosen ]"
+        "syntax": "TRUE [ 'yes' ] [ 'no' ] SELECT",
+        "stackEffect": "[ mask ] [ whenTrue ] [ whenFalse ] -> [ chosen ]"
       },
       "executorKey": "Select",
       "effects": [],
@@ -4498,7 +4498,7 @@
         "LANG.FAILURE.PROJECT"
       ],
       "documentation": {
-        "summary": "A NIL whose reason the program states: `'rate not quoted' ABSENT NIL?` is `TRUE`. `'rate not quoted' ABSENT NIL-REASON` answers `'rate not quoted'`. Its registered reason is `userDeclared`, and the text is the reason NIL-REASON answers, so a user Word can say why it has no answer exactly as a Core Word's contract does — and a caller recovers it the same way, `subject 'S' BIND fallback S S NIL? SELECT`. The text is part of the value (LANG.VALUES.NIL): two absences with different texts are two values. A non-text operand is the program being wrong.",
+        "summary": "A NIL whose reason the program states: `'rate not quoted' ABSENT NIL?` is `TRUE`. `'rate not quoted' ABSENT NIL-REASON` answers `'rate not quoted'`. Its registered reason is `userDeclared`, and the text is the reason NIL-REASON answers, so a user Word can say why it has no answer exactly as a Core Word's contract does — and a caller recovers it the same way, `subject 'S' BIND S NIL? fallback S SELECT`. The text is part of the value (LANG.VALUES.NIL): two absences with different texts are two values. A non-text operand is the program being wrong.",
         "hover": "ABSENT — a NIL carrying a reason the program states",
         "syntax": "'rate not quoted' ABSENT",
         "stackEffect": "[ reason ] -> [ NIL ]"

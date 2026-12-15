@@ -368,9 +368,9 @@ impl Walk<'_> {
                 stack.push(lift1(&a, w, |x| numeric(x).then_some(Ty::Int))?);
             }
             "SELECT" => {
-                let mask = Self::pop_data(stack, w)?;
                 let otherwise = Self::pop_data(stack, w)?;
                 let then = Self::pop_data(stack, w)?;
+                let mask = Self::pop_data(stack, w)?;
                 let (m, mask_depth) = mask.split();
                 if !matches!(m, Ty::Bool | Ty::Empty) {
                     return Err(format!("SELECT's mask is {}, not bool", mask.show()));

@@ -18,8 +18,8 @@
       "summary": "強Kleeneの真理値表による否定で、SQLの`NOT`と同じ(LANG.VALUES.TRUTH)。`TRUE NOT`は`FALSE`で、ベクトルには要素ごとに働き、`[ TRUE FALSE ] NOT`は`[ FALSE TRUE ]`になる。UNKNOWN(ここで読まれたNIL)は理由を保ったままUNKNOWNにとどまる。真偽値でもNILでもないオペランドは`nonTruthValue`。"
     },
     "SELECT": {
-      "source": "e16d6ef4b10a7a66",
-      "summary": "すでに計算済みの2つの値から、真偽値で一方を選ぶ。`'yes' 'no' TRUE SELECT`は`'yes'`、`'yes' 'no' FALSE SELECT`は`'no'`。真偽値が1つなら候補を形にかかわらず丸ごと選ぶ。`[ 1 2 3 ] [ 9 ] FALSE SELECT`は`[ 9/1 ]`。真偽値のベクトルならレーンごとに選び(LANG.COLLECTIONS.LIFT)、各候補はそれとそろえられ、1レーンの候補はその長さに合わせて繰り返し使われるので、形の違う候補は`shapeMismatch`。UNKNOWNの真偽値(真偽の位置で読まれたNIL。理由は問わない)はどちらも選ばず、その不在をそのまま答えるので、理由は選択を越えて残る。どちらの候補もプログラムが既に組み立てた値で、SELECTは何も評価せず、それらを計算した処理はSELECTの前にちょうど一度走っている。ブロックもそうした値なので、`[ … ] [ … ] T SELECT EXEC`は選んだ方だけを実行する。"
+      "source": "064186e70c3044f1",
+      "summary": "すでに計算済みの2つの値から、先に書いた真偽値で一方を選ぶ。`TRUE 'yes' 'no' SELECT`は`'yes'`、`FALSE 'yes' 'no' SELECT`は`'no'`で、Forthの`cond IF … ELSE … THEN`や`IF`と同じ並び。真偽値が1つなら候補を形にかかわらず丸ごと選ぶ。`FALSE [ 1 2 3 ] [ 9 ] SELECT`は`[ 9/1 ]`。真偽値のベクトルならレーンごとに選び(LANG.COLLECTIONS.LIFT)、各候補はそれとそろえられ、1レーンの候補はその長さに合わせて繰り返し使われるので、形の違う候補は`shapeMismatch`。UNKNOWNの真偽値(真偽の位置で読まれたNIL。理由は問わない)はどちらも選ばず、その不在をそのまま答えるので、理由は選択を越えて残る。どちらの候補もプログラムが既に組み立てた値で、SELECTは何も評価せず、それらを計算した処理はSELECTの前にちょうど一度走っている。選んだコードだけを走らせるには`IF`を使う。"
     },
     "RECONCILE": {
       "source": "43f5fd308cea0f13",
@@ -286,8 +286,8 @@
       "summary": "不在が持つ理由をテキストで答える。`-1 SQRT NIL-REASON`は`'domainMiss'`で、ABSENTが作ったNILは与えられたテキストを答える。理由はNILの観測できる内容のすべてなので(LANG.VALUES.NIL)、これがプログラムがそれを読む方法である。NILでない値は、問いの定義域の外にある整ったオペランドなので、SQRTに対する負の数と同じくNIL(domainMiss)を投影する。"
     },
     "ABSENT": {
-      "source": "2fa81bebb60a59ea",
-      "summary": "プログラムが理由を述べるNIL。`'rate not quoted' ABSENT NIL?`は`TRUE`、`'rate not quoted' ABSENT NIL-REASON`は`'rate not quoted'`を答える。登録された理由は`userDeclared`で、テキストがNIL-REASONの答える理由になる。だからユーザーワードも、Coreワードの契約とまったく同じように答えがない理由を言え、呼び出し側も同じ書き方`subject 'S' BIND fallback S S NIL? SELECT`で回復できる。テキストは値の一部なので(LANG.VALUES.NIL)、テキストの違う2つの不在は2つの値である。テキストでないオペランドはプログラムの誤り。"
+      "source": "a2940c9de41b9f28",
+      "summary": "プログラムが理由を述べるNIL。`'rate not quoted' ABSENT NIL?`は`TRUE`、`'rate not quoted' ABSENT NIL-REASON`は`'rate not quoted'`を答える。登録された理由は`userDeclared`で、テキストがNIL-REASONの答える理由になる。だからユーザーワードも、Coreワードの契約とまったく同じように答えがない理由を言え、呼び出し側も同じ書き方`subject 'S' BIND S NIL? fallback S SELECT`で回復できる。テキストは値の一部なので(LANG.VALUES.NIL)、テキストの違う2つの不在は2つの値である。テキストでないオペランドはプログラムの誤り。"
     },
     "BIND": {
       "source": "22594d98d238c398",

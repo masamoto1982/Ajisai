@@ -119,7 +119,7 @@ async fn a_truth_disagreement_is_a_conflict_and_unknown_selects_nothing() {
         );
     }
     assert_eq!(
-        one("TRUE FALSE RECONCILE 'M' BIND 1 2 M SELECT NIL-REASON")
+        one("TRUE FALSE RECONCILE 'M' BIND M 1 2 SELECT NIL-REASON")
             .await
             .to_string(),
         "'conflict'",

@@ -114,7 +114,7 @@
           "note": "Self-application with no Word and no binding: the written block runs, its copy is built from data, and the copy's copy is the second one."
         },
         {
-          "source": "[ 'N' BIND N PRINT 1 COLLECT [ 0 0 ] GET EXEC N 1 SUB 3 COLLECT [ 0 2 1 ] GET [ EXEC EXEC ] [ 'done' ] N 0 GT SELECT EXEC ] 3 [ 'N' BIND N PRINT 1 COLLECT [ 0 0 ] GET EXEC N 1 SUB 3 COLLECT [ 0 2 1 ] GET [ EXEC EXEC ] [ 'done' ] N 0 GT SELECT EXEC ] EXEC",
+          "source": "[ 'N' BIND N PRINT 1 COLLECT [ 0 0 ] GET EXEC N 1 SUB 3 COLLECT [ 0 2 1 ] GET N 0 GT [ EXEC EXEC ] [ 'done' ] SELECT EXEC ] 3 [ 'N' BIND N PRINT 1 COLLECT [ 0 0 ] GET EXEC N 1 SUB 3 COLLECT [ 0 2 1 ] GET N 0 GT [ EXEC EXEC ] [ 'done' ] SELECT EXEC ] EXEC",
           "expect": "error:nestedDataBlock",
           "note": "A recursion with a base case chosen by SELECT, which ended on its own before this rule: a terminating recursion is refused as surely as a divergent one, because the rule reads where a block stands and not what it would do."
         },
@@ -143,7 +143,7 @@
           "note": "One block built from data, run by a Word that was handed it."
         },
         {
-          "source": "[ 'a' ] [ 'b' ] TRUE SELECT EXEC",
+          "source": "TRUE [ 'a' ] [ 'b' ] SELECT EXEC",
           "note": "SELECT chooses between two written blocks, and the chosen one is still written: a branch costs nothing new."
         }
       ]

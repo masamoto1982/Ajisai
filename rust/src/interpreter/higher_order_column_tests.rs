@@ -17,9 +17,9 @@ fn map_answers_what_promoting_its_answers_builds() {
         "[ [ 7 ] LENGTH 7 SUB ADD 2 SQRT MUL ]",
         "[ [ 7 ] LENGTH 7 SUB ADD 'X' BIND [ X X ] ]",
         "[ [ 7 ] LENGTH 7 SUB ADD 'X' BIND X 2 GT ]",
-        "[ 'X' BIND X [ 5 ] LENGTH X 2 GT SELECT ]",
-        "[ 'X' BIND X 3 GT 'a' [ 7 ] LENGTH SELECT ]",
-        "[ 'X' BIND [ 7 ] LENGTH X 2 GT [ 1 2 ] SWAP SELECT ]",
+        "[ 'X' BIND X 2 GT X [ 5 ] LENGTH SELECT ]",
+        "[ 'X' BIND [ 7 ] LENGTH X 3 GT 'a' SELECT ]",
+        "[ 'X' BIND [ 1 2 ] SWAP [ 7 ] LENGTH X 2 GT SELECT ]",
     ];
     for block in blocks {
         for target in ["[ 1 2 3 4 5 ]", "[ 1/2 3 7/3 ]", "[ 5 ]", "[ 0 1 2 ]"] {

@@ -331,7 +331,7 @@ fn walk_lanes(
 
     let Some(width) = extent else {
         // No operand is a Vector with an extent to pair. A single lane still
-        // has to be entered — `[ TRUE ] [ FALSE ] [ TRUE ] SELECT` answers
+        // has to be entered — `[ TRUE ] [ TRUE ] [ FALSE ] SELECT` answers
         // `[ TRUE ]`, because a one-element Vector is a Vector
         // (LANG.VALUES.DISJOINT) and only its contents were reused.
         if lanes.iter().any(Lanes::is_vector) {
@@ -416,19 +416,19 @@ mod tests {
             ("[ ] [ [ NIL ] ] ADD", "[ [ ] ]"),
             ("[ [ NIL ] [ 1 ] ] [ ] MUL", "[ [ ] [ ] ]"),
             // A single truth reaches no lane: it chooses a whole candidate.
-            ("[ [ 1 2 ] [ 3 4 ] ] [ 8 9 ] FALSE SELECT", "[ 8/1 9/1 ]"),
+            ("FALSE [ [ 1 2 ] [ 3 4 ] ] [ 8 9 ] SELECT", "[ 8/1 9/1 ]"),
             (
-                "[ [ 1 2 ] [ 3 ] ] [ 7 8 ] TRUE SELECT",
+                "TRUE [ [ 1 2 ] [ 3 ] ] [ 7 8 ] SELECT",
                 "[ [ 1/1 2/1 ] [ 3/1 ] ]",
             ),
             (
-                "[ [ 1 2 ] [ 3 4 ] ] 0 [ TRUE FALSE ] SELECT",
+                "[ TRUE FALSE ] [ [ 1 2 ] [ 3 4 ] ] 0 SELECT",
                 "[ [ 1/1 0/1 ] [ 3/1 0/1 ] ]",
             ),
-            ("[ 1 2 ] 0 NIL SELECT", "NIL"),
+            ("NIL [ 1 2 ] 0 SELECT", "NIL"),
             ("[ 1 2 3 ] [ 2 ] GT", "[ FALSE FALSE TRUE ]"),
             ("[ [ 1 ] ] [ [ 2 ] [ 3 ] ] LT", "[ [ TRUE ] [ TRUE ] ]"),
-            ("[ [ 1 2 ] [ 3 ] ] 0 TRUE SELECT", "[ [ 1/1 2/1 ] [ 3/1 ] ]"),
+            ("TRUE [ [ 1 2 ] [ 3 ] ] 0 SELECT", "[ [ 1/1 2/1 ] [ 3/1 ] ]"),
             ("[ TRUE [ FALSE ] ] NOT", "[ FALSE [ TRUE ] ]"),
         ] {
             assert_eq!(shown(code).await.as_deref(), Ok(expected), "`{code}`");
@@ -439,7 +439,7 @@ mod tests {
     #[tokio::test]
     async fn a_ragged_vector_pairs_with_no_vector() {
         for code in [
-            "[ [ 1 2 ] [ 3 ] ] [ 7 8 ] [ TRUE TRUE ] SELECT",
+            "[ TRUE TRUE ] [ [ 1 2 ] [ 3 ] ] [ 7 8 ] SELECT",
             "[ [ 1 2 ] [ 3 ] ] [ 1 ] LT",
             "[ [ TRUE ] FALSE ] [ TRUE ] AND",
         ] {

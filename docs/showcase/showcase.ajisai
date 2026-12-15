@@ -60,7 +60,7 @@
 
 # A point over zero can be found and replaced element by element. EQ compares
 # two whole values, so MAP asks it of each element.
-#= [ 10 20 30 ] [ 2 0 5 ] DIV 'Q' BIND 0 Q Q [ 1/0 EQ ] MAP SELECT → [ 5/1 0/1 6/1 ]
+#= [ 10 20 30 ] [ 2 0 5 ] DIV 'Q' BIND Q [ 1/0 EQ ] MAP 0 Q SELECT → [ 5/1 0/1 6/1 ]
 
 # v MEAN — the arithmetic mean. The contract says before anything runs that it
 # can leave the field: the divisor is computed, and the mean of nothing is

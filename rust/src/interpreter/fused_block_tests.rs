@@ -87,7 +87,7 @@ fn hand_picked_programs_agree() {
         "[ TRUE FALSE TRUE ] [ TRUE EQ ] FILTER",
         "[ TRUE FALSE ] TRUE [ AND ] FOLD",
         "[ TRUE FALSE ] [ 1 EQ ] MAP",
-        "1 10 RANGE [ 'X' BIND X 2 MUL X 1 ADD X 5 LT SELECT ] MAP",
+        "1 10 RANGE [ 'X' BIND X 5 LT X 2 MUL X 1 ADD SELECT ] MAP",
         // The remainder idiom: integer floor division, and its zero divisor.
         "1 30 RANGE [ 'N' BIND N N 7 DIV FLOOR 7 MUL SUB ] MAP",
         "-10 10 RANGE [ 'N' BIND N N -3 DIV FLOOR -3 MUL SUB ] MAP",
@@ -105,7 +105,7 @@ fn hand_picked_programs_agree() {
         "1 10 RANGE [ TRUE ADD ] MAP",
         "1 10 RANGE [ 2 MUL ] FILTER",
         "[ TRUE ] [ 1 LT ] MAP",
-        "1 10 RANGE [ 1 2 3 SELECT ] MAP",
+        "1 10 RANGE [ 3 1 2 SELECT ] MAP",
         // The register form: an accumulator on either side of the one
         // instruction that reads it, against a column or a constant.
         "1 600 RANGE 0 [ 'E' BIND 'A' BIND E A SUB ] FOLD",
@@ -113,7 +113,7 @@ fn hand_picked_programs_agree() {
         "1 600 RANGE 1 [ 'E' BIND 2 MUL ] FOLD",
         "1 40 RANGE 1 [ 'E' BIND 'A' BIND 3 A SUB ] FOLD",
         "1 600 RANGE 0 [ 'E' BIND 'A' BIND A E E MUL ADD ] FOLD",
-        "1 600 RANGE 0 [ 'E' BIND 'A' BIND A A 1000 GT A 1000 SUB A SELECT E ADD ] FOLD",
+        "1 600 RANGE 0 [ 'E' BIND 'A' BIND A A A 1000 GT A 1000 SUB SELECT E ADD ] FOLD",
         // A result that is a constant, or the input itself.
         "1 600 RANGE [ TRUE ] FILTER",
         "1 600 RANGE [ 5 ] MAP",
@@ -146,7 +146,7 @@ fn hand_picked_programs_agree() {
         "1 1 60 RANGE DIV 0 [ ADD ] FOLD",
         "1 1 60 RANGE DIV 0 [ ADD ] SCAN",
         "1 1 60 RANGE DIV 1 [ MUL ] FOLD",
-        "[ 1/2 1/3 ] 1/5 [ 'E' BIND 'A' BIND A E A E GT SELECT ] FOLD",
+        "[ 1/2 1/3 ] 1/5 [ 'E' BIND 'A' BIND A E GT A E SELECT ] FOLD",
     ] {
         assert_same(source, Limits::default());
     }
@@ -352,7 +352,7 @@ fn typed_expr() -> impl Strategy<Value = (String, String)> {
             (num.clone(), 0u32..4).prop_map(|(a, e)| format!("{a} {e} POW")),
             num.clone().prop_map(|a| format!("{a} [ 1 2 ] LENGTH ADD")),
             (num.clone(), num.clone(), boolean.clone())
-                .prop_map(|(a, b, m)| format!("{a} {b} {m} SELECT")),
+                .prop_map(|(a, b, m)| format!("{m} {a} {b} SELECT")),
         ];
         let truth = prop_oneof![
             (num.clone(), num, cmp).prop_map(|(a, b, op)| format!("{a} {b} {op}")),

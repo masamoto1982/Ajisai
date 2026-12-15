@@ -26,7 +26,7 @@
     {
       "id": "ledger.debtors",
       "prompt": "Leave a Vector of the names whose amounts sum to less than zero, in order of first appearance (an empty Vector when there are none).",
-      "reference": "ZIP 'Z' BIND Z 0 GET Z 1 GET GROUP 'G' BIND G KEYS 'K' BIND K NIL G VALUES [ 0 [ ADD ] FOLD ] MAP 0 LT SELECT [ NIL? NOT ] FILTER"
+      "reference": "ZIP 'Z' BIND Z 0 GET Z 1 GET GROUP 'G' BIND G KEYS 'K' BIND K VALUES [ 0 [ ADD ] FOLD ] MAP 0 LT NIL G SELECT [ NIL? NOT ] FILTER"
     },
     {
       "id": "ledger.count_names",

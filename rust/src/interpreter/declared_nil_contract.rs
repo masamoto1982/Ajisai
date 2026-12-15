@@ -386,7 +386,7 @@ mod declared_outcomes_tests {
             "'rate not quoted'"
         );
         assert_eq!(top("'why' ABSENT NIL?").await, "TRUE");
-        assert_eq!(top("'why' ABSENT 'S' BIND 0 S S NIL? SELECT").await, "0/1");
+        assert_eq!(top("'why' ABSENT 'S' BIND S NIL? 0 S SELECT").await, "0/1");
         let interp = run("'why' ABSENT").await;
         let value = interp.stack.last().cloned().expect("an answer");
         assert_eq!(

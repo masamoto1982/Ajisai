@@ -79,7 +79,13 @@ impl Lowering<'_> {
         let mut operands = [Src::Const(0); 3];
         operands[..op.arity()].copy_from_slice(&self.stack[at..]);
         self.stack.truncate(at);
-        let [a, b, c] = operands;
+        // SELECT is written `mask whenTrue whenFalse SELECT`; its
+        // instruction holds the candidates first and the mask last.
+        let [a, b, c] = if matches!(op, Op::Select) {
+            [operands[1], operands[2], operands[0]]
+        } else {
+            operands
+        };
         self.instrs.push(Instr { op, a, b, c });
         self.stack
             .push(Src::Reg(self.inputs + self.instrs.len() - 1));

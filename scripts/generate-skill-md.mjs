@@ -158,18 +158,18 @@ const canonicalExamples = [
   },
   {
     id: 'select-basic',
-    title: 'SELECT: the two candidates, then the truth that chooses between them',
-    code: "'non-negative' 'negative' 4 0 LT NOT SELECT PRINT",
+    title: 'SELECT: the truth that chooses, then the two candidates',
+    code: "4 0 LT NOT 'non-negative' 'negative' SELECT PRINT",
   },
   {
     id: 'select-lanes',
     title: 'SELECT chooses lane by lane, so a whole vector branches at once',
-    code: '0 [ -3 5 -1 ] [ -3 5 -1 ] 0 LT SELECT',
+    code: '[ -3 5 -1 ] 0 LT 0 [ -3 5 -1 ] SELECT',
   },
   {
     id: 'select-whole',
-    title: 'To choose one whole value by one truth, collect both and GET',
-    code: '[ 1 2 3 ] [ 9 ] 2 COLLECT 0 1 FALSE SELECT GET',
+    title: 'One truth chooses a whole value, whatever its shape',
+    code: 'FALSE [ 1 2 3 ] [ 9 ] SELECT',
   },
   { title: 'Strings are bare \'...\' literals; CHARS/JOIN convert', code: "'hello' CHARS [ NIL NIL -1 ] SLICE JOIN" },
   { title: 'Cast a string to an exact number', code: "'42' NUM" },
@@ -222,14 +222,14 @@ const commonErrors = [
     fix: 'The declaration is checked before anything runs, and a violated one stops the run (`contractDecls.findings` lists every finding). Fix the body or the line; `ajisai agent infer-contracts` answers a paste-ready `suggested` line for the Word as written.',
   },
   {
-    title: 'SELECT takes three operands: both candidates, then the truth',
-    code: "[ 'big' ] [ 5 ] [ 3 ] GT SELECT",
-    fix: "SELECT is `whenTrue whenFalse truth SELECT` — push both candidates before the test that chooses between them: `[ 'big' ] [ 'small' ] [ 5 ] [ 3 ] GT SELECT`. It chooses between values, never running either one, so an effect goes after it: `... SELECT PRINT`.",
+    title: 'SELECT takes three operands: the truth, then both candidates',
+    code: "[ 5 ] [ 3 ] GT [ 'big' ] SELECT",
+    fix: "SELECT is `truth whenTrue whenFalse SELECT` — the test that chooses comes first, then both candidates: `[ 5 ] [ 3 ] GT [ 'big' ] [ 'small' ] SELECT`. It chooses between values, never running either one, so an effect goes after it: `... SELECT PRINT`.",
   },
   {
     title: 'SELECT needs a truth value, not a number',
-    code: "[ 'y' ] [ 'n' ] 1 SELECT",
-    fix: 'The third operand must be TRUE, FALSE or an absence — a scalar is not a truth value (§4). Write the test: `1 0 EQ NOT`.',
+    code: "1 [ 'y' ] [ 'n' ] SELECT",
+    fix: 'The first operand must be TRUE, FALSE or an absence — a scalar is not a truth value (§4). Write the test: `1 0 EQ NOT`.',
   },
   {
     title: 'Broadcast shape mismatch',
@@ -303,7 +303,7 @@ function renderResult(json) {
 }
 
 // §2/§3 used to restate a runnable-looking syntax shape (`[ body ] 'NAME'
-// DEF`, `[ a ] [ b ] truth SELECT`) as its own hand-typed
+// DEF`, `truth [ a ] [ b ] SELECT`) as its own hand-typed
 // backtick span, independent of the identical, generator-executed example a
 // few sections later in §6 — exactly the "same fact in two places, only one
 // of them cross-checked" pattern this repo's Phase-2 alignment pass looks
@@ -398,7 +398,7 @@ function verifiedNilSection() {
   if (projected.stackDisplay.join(' ') !== 'NIL') fail('a negative radicand must project to NIL');
   const reason = projected.stack[0]?.semantics?.absence?.reason;
   if (reason !== 'domainMiss') fail('a negative radicand must carry the reason domainMiss');
-  const fallback = expectOk("-1 SQRT 'S' BIND 99 S S NIL? SELECT");
+  const fallback = expectOk("-1 SQRT 'S' BIND S NIL? 99 S SELECT");
   if (fallback.stackDisplay.join(' ') !== '99/1') fail('the fallback must replace NIL');
   // Lifted over a vector the same law projects lane by lane, so the top stays
   // a vector. Written with a scalar operand it would read as `NIL`, which
@@ -503,7 +503,7 @@ ${renderContractDeclarations()}
 
 ## 3. Control and iteration
 
-- Branch: the two candidates, then the truth that chooses between them, then \`SELECT\`: \`${canonicalExampleCode('select-basic')}\` (§6). Both candidates are values the program already built, so neither is skipped and nothing is evaluated by SELECT itself. The choice is made lane by lane, so a Vector of truths branches a whole Vector at once: \`${canonicalExampleCode('select-lanes')}\`. An absent truth chooses neither and answers that same absence. For the same reason SELECT cannot choose between two whole Vectors: candidates of different lengths are \`shapeMismatch\`, and a one-element candidate is silently repeated (\`[ 1 2 3 ] [ 9 ] FALSE SELECT\` is \`[ 9 9 9 ]\`). To pick one whole value by one truth, collect both and read one: \`${canonicalExampleCode('select-whole')}\` is \`[ 9 ]\`.
+- Branch: the truth that chooses, then the two candidates, then \`SELECT\`: \`${canonicalExampleCode('select-basic')}\` (§6). Both candidates are values the program already built, so neither is skipped and nothing is evaluated by SELECT itself. One truth chooses a candidate whole, whatever its shape: \`${canonicalExampleCode('select-whole')}\` is \`[ 9 ]\`. A Vector of truths chooses lane by lane, so a whole Vector branches at once: \`${canonicalExampleCode('select-lanes')}\`. An absent truth chooses neither and answers that same absence.
 - Iterate data, not counters: \`MAP\` / \`FILTER\` / \`FOLD\` with block operands (examples in §6). \`FOLD\` requires an explicit initial value: \`${canonicalExampleCode('fold')}\`. The block leaves **exactly one** value — the mapped element, the truth, the next accumulator; leaving none or a surplus is a \`blockContractViolation\` (§7).
 - Budget: a block iteration costs one step per element for every Word the block runs (literals are free), so under the MCP profile's 100,000-step budget a one-Word block (\`[ ADD ] FOLD\`) walks 100,000 elements, a two-Word block (\`[ 3 MUL 1 ADD ] MAP\`) 50,000, a three-Word block 33,000 — tens of thousands of elements divided by the Words in the block, not more. Beyond that, write the operation on whole vectors — \`V 3 MUL 1 ADD\` over 100,000 lanes is two steps — and leave no large intermediate on the stack.
 - Irrationals cost more than their class says: an axis marked \`valueDependent: "algebraicTerms"\` in \`word_contract\` (MUL, ADD, EQ, SORT and others) also grows with the number of terms in an algebraic value, and a product of distinct square roots doubles its terms with each factor. Run a small case first and read \`resourceUsage.algebraicTerms\`, the largest term count a result reached.
@@ -527,7 +527,7 @@ compare by \`EQ\`. \`1/0\` is unsigned and \`0/0\` absorbs everything it meets;
 neither has a place in the order, so \`LT\` / \`GT\` / \`MIN\` / \`MAX\` / \`SORT\`
 project \`domainMiss\` on them.
 
-- Provide a fallback with \`BIND\`, \`NIL?\` and \`SELECT\`: \`-1 SQRT 'S' BIND 99 S S NIL? SELECT\` → stack \`${nil.fallbackStack}\`. \`NIL?\` consumes its subject like every Word and answers whether it was absent, which is exactly where \`SELECT\` wants the truth — so name the subject once and read it twice: the phrase reads "S, or the fallback if S is absent".
+- Provide a fallback with \`BIND\`, \`NIL?\` and \`SELECT\`: \`-1 SQRT 'S' BIND S NIL? 99 S SELECT\` → stack \`${nil.fallbackStack}\`. \`NIL?\` consumes its subject like every Word and answers whether it was absent, which is exactly where \`SELECT\` wants the truth — so name the subject once and read it twice: the phrase reads "if S is absent, the fallback; otherwise S".
 - Over a vector the projection is **per lane, not per value**: \`[ 4 -1 ] SQRT\` → stack \`${nil.liftedStack}\`. The lane that had no root is the only one emptied.
 - That makes the top a vector, not a NIL, so \`NIL?\` — which asks about the whole value — answers FALSE and the fallback is not chosen. Recover a lifted result inside the vector, not around it.
 - NIL flows through later operations (NIL projection rule); check for it where it matters instead of letting it propagate to the end.

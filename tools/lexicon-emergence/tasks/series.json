@@ -31,7 +31,7 @@
     {
       "id": "series.mode",
       "prompt": "Leave the number that occurs most often; when several occur equally often, the smallest of them.",
-      "reference": "TALLY 'T' BIND T VALUES 'C' BIND NIL T KEYS C C 0 [ MAX ] FOLD LT SELECT SORT 0 GET"
+      "reference": "TALLY 'T' BIND T VALUES 'C' BIND NIL C C 0 [ MAX ] FOLD LT T KEYS SELECT SORT 0 GET"
     },
     {
       "id": "series.trimmed",
