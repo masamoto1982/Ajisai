@@ -31,13 +31,13 @@
         "NEG": "5 -1 MUL",
         "ANY": "[ 1 5 3 ] [ 4 GT ] FILTER LENGTH 0 GT",
         "ALL": "[ 1 5 3 ] [ 0 GT ] MAP TRUE [ AND ] FOLD",
-        "OR": "TRUE 'A' BIND FALSE 'B' BIND A NOT B NOT AND NOT",
+        "OR": "TRUE FALSE NOT SWAP NOT AND NOT",
         "LTE": "1 2 GT NOT",
         "GTE": "2 1 LT NOT",
         "CEIL": "5/2 -1 MUL FLOOR -1 MUL",
         "QUANTIZE": "7/3 'X' BIND 1/4 'Q' BIND X Q DIV ROUND Q MUL",
-        "ABS": "-5 'X' BIND X X MUL SQRT",
-        "MOD": "10 'X' BIND 3 'Y' BIND X X Y DIV FLOOR Y MUL SUB"
+        "ABS": "-5 DUP MUL SQRT",
+        "MOD": "10 3 OVER OVER DIV FLOOR MUL SUB"
       }
     },
     {
