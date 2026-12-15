@@ -47,6 +47,10 @@ const EXAMPLE_NAMES = new Set([
   // functions by its adapter, not Core (spec/gui-semantics.md, Sheet), and a
   // column named in their example
   'CELL', 'COALESCE', 'PRESSED', 'CHOOSE', 'C',
+  // Layout Eq's date and time functions, common functions as the four above
+  // are, and the one time zone named without a place (spec/gui-semantics.md, Sheet)
+  'AS-DATE', 'AS-TIME', 'AS-DATETIME', 'TIME-PARTS', 'TO-DATETIME', 'TO-TIMESTAMP',
+  'ADD-SECONDS', 'ADD-DAYS', 'ADD-MONTHS', 'SECONDS-BETWEEN', 'DAYS-BETWEEN', 'DAY-OF-WEEK', 'UTC',
   // the random number a Layout Eq state's Next value reads (spec/gui-semantics.md,
   // Sheet): Layout Eq's own, not a Word
   'RANDOM',
