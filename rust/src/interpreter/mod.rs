@@ -76,11 +76,14 @@ pub(crate) mod lane_lift;
 // The limit-profile enumeration lives in `host_profile_defaults.rs`; the
 // module path it used to have is kept for the agent profile and the wasm
 // bindings, which import it by that name.
+pub(crate) use self::declared_nil_contract::lifts_role;
 pub(crate) use self::host_profile_defaults as limit_profile;
 pub(crate) mod builder;
 #[cfg(test)]
 mod builder_tests;
 mod ceiling_refusal;
+#[cfg(test)]
+mod if_word_tests;
 pub mod interpreter_core;
 pub mod logic;
 pub mod math_ops;

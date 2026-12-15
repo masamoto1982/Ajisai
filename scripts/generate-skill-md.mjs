@@ -162,6 +162,11 @@ const canonicalExamples = [
     code: "4 0 LT NOT 'non-negative' 'negative' SELECT PRINT",
   },
   {
+    id: 'if-basic',
+    title: 'IF: the truth, then both branches as blocks; only the chosen one runs',
+    code: "4 0 LT [ 'negative' PRINT ] [ 'non-negative' PRINT ] IF",
+  },
+  {
     id: 'select-lanes',
     title: 'SELECT chooses lane by lane, so a whole vector branches at once',
     code: '[ -3 5 -1 ] 0 LT 0 [ -3 5 -1 ] SELECT',
@@ -199,7 +204,7 @@ const commonErrors = [
   {
     title: 'A Word from another language that Ajisai writes as a phrase',
     code: '10 3 MOD',
-    fix: 'The message carries one runnable line that does the same thing with Core Words — MOD, OR, ABS, IF, SUM and the like each have one. Adapt it to your operands; DEF it as a User Word if you need it more than once.',
+    fix: 'The message carries one runnable line that does the same thing with Core Words — MOD, OR, ABS, SUM and the like each have one. Adapt it to your operands; DEF it as a User Word if you need it more than once.',
   },
   {
     title: 'Stack underflow: operands must be pushed first',
@@ -264,9 +269,9 @@ const silentMistakes = [
 
 const forbiddenPatterns = [
   {
-    pattern: 'IF / ELSE / THEN / WHILE',
-    code: '[ 1 ] IF',
-    why: 'No structured keywords, and no loops. Branch with SELECT over two values; iterate with MAP / FILTER / FOLD / SCAN.',
+    pattern: 'Inline IF … ELSE … THEN, WHILE',
+    code: "TRUE IF 'y' ELSE 'n' THEN",
+    why: 'IF takes both branches as blocks written before it — `cond [ then ] [ else ] IF` — so there is no ELSE or THEN, and no loops: iterate with MAP / FILTER / FOLD / SCAN.',
   },
   {
     pattern: 'A word calling itself',
@@ -470,7 +475,7 @@ Read the JSON in this order (contract: docs/dev/agent-cli-output-contract.md):
 - Numbers are **exact rationals** (\`1/3\`, \`3.14\` → 157/50). No floats. Display shows \`3/1\` for 3.
 - A scalar is written bare: \`${canonicalExampleCode('scalar')}\`, \`${canonicalExampleCode('div')}\`. Data lives in vectors: \`[ 1 2 3 ]\`, and vectors nest for ragged and grouped data. \`[ 42 ]\` is a one-element *vector*, not another way to write 42 — arithmetic broadcasts it like a scalar, but a Word that takes an *element* (\`PUT\`, \`GET\`, \`RECONCILE\`) stores or reads the vector itself, and nothing errors (§7). Write scalars bare and the question never arises.
 - Strings: \`'single quotes'\` (a value domain of its own, not a vector of codepoints). Booleans: \`TRUE\` / \`FALSE\`, with a NIL read as UNKNOWN — SQL's three-valued logic. Absence: \`NIL\`.
-- Code blocks are quoted programs passed to MAP / FILTER / FOLD / DEF, written as an ordinary Vector (§6) — there is no separate block bracket. SELECT is not among them: it takes values, not code.
+- Code blocks are quoted programs passed to MAP / FILTER / FOLD / DEF, written as an ordinary Vector (§6) — there is no separate block bracket. \`IF\` runs one of two blocks written before it; SELECT takes values, not code.
 - Named data is a Record, built by \`RECORD\` from a Vector of keys and a Vector of values: \`${canonicalExampleCode('record-basic')}\`. It is not a Vector and is never code. It displays as \`${canonicalExampleDisplay('record-basic')}\` — the keys, the values and the Word that joins them, which is also valid source that rebuilds it.
 - Define a user word with a body Vector, then a \`'NAME'\` string, then \`DEF\`, then call \`NAME\`: \`${canonicalExampleCode('def-basic')}\` (§6). Words are case-insensitive (canonicalized to upper case).
 - Declare a user word's contract on a \`#:contract\` comment line — \`#:contract DOUBLE any -> any field=closed\` — and \`check\` verifies it against the body before anything runs; \`compute\` runs the same check first and refuses a program whose declaration is violated (§2a).
@@ -504,6 +509,7 @@ ${renderContractDeclarations()}
 ## 3. Control and iteration
 
 - Branch: the truth that chooses, then the two candidates, then \`SELECT\`: \`${canonicalExampleCode('select-basic')}\` (§6). Both candidates are values the program already built, so neither is skipped and nothing is evaluated by SELECT itself. One truth chooses a candidate whole, whatever its shape: \`${canonicalExampleCode('select-whole')}\` is \`[ 9 ]\`. A Vector of truths chooses lane by lane, so a whole Vector branches at once: \`${canonicalExampleCode('select-lanes')}\`. An absent truth chooses neither and answers that same absence.
+- Run only the chosen code with \`IF\`: \`${canonicalExampleCode('if-basic')}\` — the truth, then both branches as blocks. The block not chosen never runs, so an effect or a heavy computation belongs in a branch; UNKNOWN runs the second block. The branch reads and writes the stack below the operands, as \`EXEC\` does.
 - Iterate data, not counters: \`MAP\` / \`FILTER\` / \`FOLD\` with block operands (examples in §6). \`FOLD\` requires an explicit initial value: \`${canonicalExampleCode('fold')}\`. The block leaves **exactly one** value — the mapped element, the truth, the next accumulator; leaving none or a surplus is a \`blockContractViolation\` (§7).
 - Budget: a block iteration costs one step per element for every Word the block runs (literals are free), so under the MCP profile's 100,000-step budget a one-Word block (\`[ ADD ] FOLD\`) walks 100,000 elements, a two-Word block (\`[ 3 MUL 1 ADD ] MAP\`) 50,000, a three-Word block 33,000 — tens of thousands of elements divided by the Words in the block, not more. Beyond that, write the operation on whole vectors — \`V 3 MUL 1 ADD\` over 100,000 lanes is two steps — and leave no large intermediate on the stack.
 - Irrationals cost more than their class says: an axis marked \`valueDependent: "algebraicTerms"\` in \`word_contract\` (MUL, ADD, EQ, SORT and others) also grows with the number of terms in an algebraic value, and a product of distinct square roots doubles its terms with each factor. Run a small case first and read \`resourceUsage.algebraicTerms\`, the largest term count a result reached.

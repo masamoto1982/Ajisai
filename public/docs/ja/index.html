@@ -1177,8 +1177,8 @@ FILTER</code></td>
 <p>すべてのワードの一覧は<a href="#word-index">組み込みワード</a>にあります。</p>
 <h3 id="dictionaries">辞書とワードの同一性</h3>
                     <h3>2つの階層: <code>Core</code>と<code>User</code></h3>
-                    <p>辞書には<strong>2つの階層</strong>があり、それがすべてです。<strong>Core</strong>は72個の正準なワードを保持し、封印されています。Coreの名前を再定義したり削除したりすることはできません。<strong>User</strong>は、<code>DEF</code>で定義したすべてを保持します。</p>
-                    <p>この77個のワードは、<strong>52語のSemantic Kernel</strong>と<strong>25語のStandardワード</strong>に分かれます。Kernelのワードは、ある種類の値を組み立てたり観察したりするものか、何かを行う唯一の明示的な方法であるものです。後者にはコードブロックの実行、NILからの回復、辞書の変更、出力が含まれます。Standardのワードは、<code>SUB</code>、<code>MIN</code>、<code>SORT</code>、<code>TRIM</code>のように、頻出する発想に1つの固定された名前と契約を与えます。この区分は、あるワードが設計の中のどこに位置するかを教えてくれるだけであり、それを使う方法には何も変えません。77個すべては同じ1つのフラットな辞書の中にある普通のCoreワードであり、平易な名前で参照でき、契約・例・エラー条件も同じです。各ワードの階層は<a href="#word-index">組み込みワード</a>の一覧と各頁の契約にあり、そのワードを調べたときにも表示されます。</p>
+                    <p>辞書には<strong>2つの階層</strong>があり、それがすべてです。<strong>Core</strong>は78個の正準なワードを保持し、封印されています。Coreの名前を再定義したり削除したりすることはできません。<strong>User</strong>は、<code>DEF</code>で定義したすべてを保持します。</p>
+                    <p>この78個のワードは、<strong>53語のSemantic Kernel</strong>と<strong>25語のStandardワード</strong>に分かれます。Kernelのワードは、ある種類の値を組み立てたり観察したりするものか、何かを行う唯一の明示的な方法であるものです。後者にはコードブロックの実行、NILからの回復、辞書の変更、出力が含まれます。Standardのワードは、<code>SUB</code>、<code>MIN</code>、<code>SORT</code>、<code>TRIM</code>のように、頻出する発想に1つの固定された名前と契約を与えます。この区分は、あるワードが設計の中のどこに位置するかを教えてくれるだけであり、それを使う方法には何も変えません。78個すべては同じ1つのフラットな辞書の中にある普通のCoreワードであり、平易な名前で参照でき、契約・例・エラー条件も同じです。各ワードの階層は<a href="#word-index">組み込みワード</a>の一覧と各頁の契約にあり、そのワードを調べたときにも表示されます。</p>
                     <h3 id="define"><code>DEF</code>で新しいワードを作る</h3>
                     <p>新しいワードは、コードブロックと名前から定義されます：<code>[ body ] 'NAME' DEF</code>。本体は、そのワードが呼ばれるたびに実行されます。</p>
                     <div class="sample">
@@ -1361,7 +1361,7 @@ FILTER</code></td>
                 
                 <h3 id="word-index">組み込みワード</h3>
 <!-- BEGIN generated word index (scripts/generate-word-reference.mjs; do not edit) -->
-<p>正準な語彙の全77語を族ごとにまとめたものです(<code>spec/words.json</code>から生成)。52語がSemantic Kernel、25語がStandardワードで、どれも平易な名前で参照できる普通のCoreワードです。階層は設計の中での位置を示すだけです(<a href="#dictionaries">辞書とワードの同一性</a>)。ワードを選ぶとその契約(構文・スタック効果・NIL方針・ERROR条件など)へ、頁名を選ぶとサンプル付きの解説へ移ります。</p>
+<p>正準な語彙の全78語を族ごとにまとめたものです(<code>spec/words.json</code>から生成)。53語がSemantic Kernel、25語がStandardワードで、どれも平易な名前で参照できる普通のCoreワードです。階層は設計の中での位置を示すだけです(<a href="#dictionaries">辞書とワードの同一性</a>)。ワードを選ぶとその契約(構文・スタック効果・NIL方針・ERROR条件など)へ、頁名を選ぶとサンプル付きの解説へ移ります。</p>
 <div class="ref-table-wrap word-jump">
 <table class="ref-table">
 <thead><tr><th>族</th><th>ワード</th><th>解説の頁</th></tr></thead>
@@ -1372,7 +1372,7 @@ FILTER</code></td>
 <tr><td class="notes">Record</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-ENTRIES"><code>ENTRIES</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 キーによる対応</a></td></tr>
 <tr><td class="notes">反復</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
 <tr><td class="notes">文字列</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a> <a href="#word-FORMAT"><code>FORMAT</code></a> <a href="#word-JSON-DECODE"><code>JSON-DECODE</code></a> <a href="#word-JSON-ENCODE"><code>JSON-ENCODE</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 文字列操作</a></td></tr>
-<tr><td class="notes">制御</td><td><a href="#word-DUP"><code>DUP</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-SWAP"><code>SWAP</code></a> <a href="#word-OVER"><code>OVER</code></a> <a href="#word-ROT"><code>ROT</code></a> <a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
+<tr><td class="notes">制御</td><td><a href="#word-DUP"><code>DUP</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-SWAP"><code>SWAP</code></a> <a href="#word-OVER"><code>OVER</code></a> <a href="#word-ROT"><code>ROT</code></a> <a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-IF"><code>IF</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
 <tr><td class="notes">辞書と名前</td><td><a href="#word-CONTRACT"><code>CONTRACT</code></a> <a href="#word-BIND"><code>BIND</code></a> <a href="#word-DEF"><code>DEF</code></a> <a href="#word-DEL"><code>DEL</code></a> <a href="#word-DIGEST"><code>DIGEST</code></a></td><td class="notes"><a href="#words">2.4.2 ワード</a></td></tr>
 <tr><td class="notes">不在(NIL)</td><td><a href="#word-NIL"><code>NIL</code></a> <a href="#word-NIL_3f"><code>NIL?</code></a> <a href="#word-NIL-REASON"><code>NIL-REASON</code></a> <a href="#word-ABSENT"><code>ABSENT</code></a></td><td class="notes"><a href="#absence">2.4.2.6 不在を扱う</a></td></tr>
 <tr><td class="notes">出力</td><td><a href="#word-PRINT"><code>PRINT</code></a></td><td class="notes"><a href="#output">2.4.2.7 出力</a></td></tr>
@@ -3555,7 +3555,7 @@ FILTER</code></td>
                 </section>
 
                 <section id="control" class="ref-page">
-                    <h2><span class="secnum">2.4.2.5</span> 選択と反復(<code>SELECT</code>, <code>MAP</code>)</h2>
+                    <h2><span class="secnum">2.4.2.5</span> 選択と反復(<code>SELECT</code>, <code>IF</code>, <code>MAP</code>)</h2>
 
 <h3 id="cond">条件分岐(<code>SELECT</code>)</h3>
                     <p><code>SELECT</code>は3つの引数を取ります。<strong>どちらを選ぶかを決める真偽値</strong>、<strong>trueのときの値</strong>、<strong>falseのときの値</strong>です。<code>[ mask ] [ whenTrue ] [ whenFalse ] SELECT</code>と並べます。真偽値を先に置くのは、ForthのIFやここでの<code>IF</code>と同じく、まず問いを立て、2つの答えをその後に続けるためです。</p>
@@ -3583,9 +3583,9 @@ SELECT</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
                         </div>
                     </div>
-                    <h3>値をまるごと選ぶ・選んだ方だけ実行する</h3>
+                    <h3 id="if">値をまるごと選ぶ・選んだ方だけ実行する(<code>IF</code>)</h3>
                     <p>真偽値が1つなら、<code>SELECT</code>は候補を<strong>形にかかわらずまるごと</strong>選びます。長さの違うベクトルでも、入れ子の深い値でも、ゲームの状態のようなRecordでも、選ばれた側がそのまま答えになります。要素ごとに持ち上がるのは真偽値の側だけです。</p>
-                    <p>ブロックも値なので、2つのブロックから1つを選んで<code>EXEC</code>すれば、<strong>選んだ方だけが実行されます</strong>。候補を両方とも計算したくないとき(重い計算、作用のある処理)はこの形にします。</p>
+                    <p><strong>選んだコードだけを走らせる</strong>には、2つの分岐をブロックとして書き<code>IF</code>を使います。<code>truth [ then ] [ else ] IF</code>は、Forthの<code>IF … ELSE … THEN</code>の両分岐をブロックにしたものです。選ばれなかったブロックは決して走らないので、<code>PRINT</code>のような作用や重い計算は分岐の中に書けます。選んだブロックは<code>EXEC</code>と同じくその場で走り、3つのオペランドの下のスタックを読み書きします。UNKNOWNの真偽値は、SQLの<code>CASE WHEN</code>がELSEに進むのと同じく2つ目のブロックを走らせます。真偽値は1つの値で、レーンごとに選ぶのは<code>SELECT</code>の役目です。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -3599,9 +3599,14 @@ SELECT</code></td>
                                     <td class="notes">真偽値が1つなら、長さの違う候補をまるごと選ぶ。</td>
                                 </tr>
                                 <tr>
-                                    <td><code>5 TRUE [ 10 ADD ] [ 10 SUB ] SELECT EXEC</code></td>
+                                    <td><code>5 TRUE [ 10 ADD ] [ 10 SUB ] IF</code></td>
                                     <td><code>15/1</code></td>
                                     <td class="notes">選んだブロックだけを実行する。<code>10 SUB</code>は走らない。</td>
+                                </tr>
+                                <tr>
+                                    <td><code>5 NIL [ 10 ADD ] [ 10 SUB ] IF</code></td>
+                                    <td><code>-5/1</code></td>
+                                    <td class="notes">UNKNOWNは2つ目のブロックを走らせる。</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -4057,6 +4062,23 @@ SELECT</code></td>
 <dt>条項</dt><dd><code>LANG.MACHINE.TRANSFORMERS</code>, <code>LANG.SOURCE.CODE</code></dd>
 </dl>
 </div>
+<div class="word-entry" id="word-IF">
+<h4><code>IF</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>先に書いた真偽値で2つのブロックのどちらかを走らせる。<code>5 TRUE [ 10 ADD ] [ 10 SUB ] IF</code>は<code>15</code>で、選ばれなかったブロックは決して走らないので、作用や重い計算は分岐の中に書ける。Forthの<code>cond IF … ELSE … THEN</code>の両方の分岐をブロックとして書いたもので、Factorの<code>if</code>と同じ書き方。選んだブロックは<code>EXEC</code>と同じくその場で走り(LANG.SOURCE.CODE)、3つのオペランドの下のスタックを読み書きする。UNKNOWNの真偽値(真偽の位置で読まれたNIL)は、SQLの<code>CASE WHEN</code>がELSEに進むのと同じく2つ目のブロックを走らせる(LANG.VALUES.TRUTH)。真偽値は1つの値で、真偽値のベクトルは<code>nonTruthValue</code>。レーンごとに選ぶのは<code>SELECT</code>の役目である。どちらの分岐もブロックでなければ、どちらが選ばれても<code>notExecutable</code>。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>5 TRUE [ 10 ADD ] [ 10 SUB ] IF</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ truth ] [ then ] [ else ] -&gt; [ result... ]</span></dd>
+<dt>スタック</dt><dd>入力 3 → 出力 variable</dd>
+<dt>オペランド</dt><dd><code>truth</code>, <code>control</code>, <code>control</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>kleeneAbsorbing</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>partial</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>conditional</code> / <code>stateRelative</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>ERROR条件</dt><dd><code>nonTruthValue</code>, <code>notExecutable</code>, <code>nestedDataBlock</code></dd>
+<dt>条項</dt><dd><code>LANG.VALUES.TRUTH</code>, <code>LANG.MACHINE.TRANSFORMERS</code>, <code>LANG.SOURCE.CODE</code></dd>
+</dl>
+</div>
 <div class="word-entry" id="word-FAIL">
 <h4><code>FAIL</code> <span class="word-tier">Semantic Kernel</span></h4>
 <p>プログラムが述べるERRORを起こす。<code>'width must be positive' FAIL</code>は分類<code>declaredFailure</code>、そのテキストをメッセージとして評価を止める。これはABSENTがユーザーワードに与えるものの残り半分で、三分法の3つ目の結末、つまりうまくいかなかったデータではなく誤った呼び出しのためのものである。他のERRORと同じく伝播し、捕まえられない。回復できる値が欲しい呼び出し側はABSENTを求める。テキストでないオペランドは<code>nonText</code>。</p>
@@ -4357,7 +4379,7 @@ SELECT</code></td>
                     <h2><span class="secnum">付録 A</span> よくあるパターン</h2>
 
 
-                    <p>Ajisaiの語彙は77個のワードで、意図的に小さく保たれています。ユーザー定義が<em>同じコストで</em>表現できるワードは、Coreには属しません。そのため、最小値の位置を求めるargminや緩和ループのような処理は、短いフレーズの組み合わせとして書きます。よく使うものを以下にまとめます。それぞれ検証済みであり、2回以上使うなら自分の<code>DEF</code>の本体として上出来です。名前を付けたほうが読みやすい句（剰余、論理和、平均、区切り文字を挟んだ連結など）は、検証済みの契約と例を添えたユーザー語の定義として<a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">句集</a>にまとめてあります。</p>
+                    <p>Ajisaiの語彙は78個のワードで、意図的に小さく保たれています。ユーザー定義が<em>同じコストで</em>表現できるワードは、Coreには属しません。そのため、最小値の位置を求めるargminや緩和ループのような処理は、短いフレーズの組み合わせとして書きます。よく使うものを以下にまとめます。それぞれ検証済みであり、2回以上使うなら自分の<code>DEF</code>の本体として上出来です。名前を付けたほうが読みやすい句（剰余、論理和、平均、区切り文字を挟んだ連結など）は、検証済みの契約と例を添えたユーザー語の定義として<a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">句集</a>にまとめてあります。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">

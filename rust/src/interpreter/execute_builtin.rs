@@ -246,7 +246,10 @@ impl Interpreter {
 
     fn in_block_frame(&mut self, op: fn(&mut Interpreter) -> Result<()>) -> Result<()> {
         self.check_call_depth()?;
-        let from_data = !self.block_is_written();
+        let from_data = !self
+            .stack
+            .last()
+            .is_none_or(|top| self.is_written_block(top));
         if from_data && self.data_block_running {
             return Err(AjisaiError::declared(
                 "nestedDataBlock",
@@ -258,6 +261,33 @@ impl Interpreter {
         self.data_block_running = outer || from_data;
         self.call_depth += 1;
         let result = op(self);
+        self.call_depth -= 1;
+        self.data_block_running = outer;
+        result
+    }
+
+    /// `IF` — `truth [ then ] [ else ] IF` runs the chosen block where it
+    /// stands, as `EXEC` would, and never the other. The chosen block is
+    /// held to `EXEC`'s rule (LANG.SOURCE.CODE): a block the running code
+    /// wrote nests freely, and one built from data may not run inside
+    /// another built from data. Every refusal leaves the three operands.
+    fn run_if(&mut self) -> Result<()> {
+        self.check_call_depth()?;
+        let (index, tokens) = control::if_branch(self)?;
+        let from_data = !self.is_written_block(&self.stack[index]);
+        if from_data && self.data_block_running {
+            return Err(AjisaiError::declared(
+                "nestedDataBlock",
+                "this block was built from data while another block built from data is running; \
+                 a block run inside one must be written there (LANG.DICTIONARY.ACYCLIC)",
+            ));
+        }
+        let len = self.stack.len();
+        self.stack.truncate(len - 3);
+        let outer = self.data_block_running;
+        self.data_block_running = outer || from_data;
+        self.call_depth += 1;
+        let result = self.execute_nested_block(&tokens);
         self.call_depth -= 1;
         self.data_block_running = outer;
         result
@@ -318,6 +348,7 @@ impl Interpreter {
             }
             WordId::Reconcile => logic::op_reconcile(self),
             WordId::Exec => self.in_block_frame(control::op_exec),
+            WordId::If => self.run_if(),
             WordId::Dup => stack_words::op_dup(self),
             WordId::Drop => stack_words::op_drop(self),
             WordId::Swap => stack_words::op_swap(self),

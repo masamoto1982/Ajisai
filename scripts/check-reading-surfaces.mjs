@@ -138,6 +138,9 @@ const UNALLOCATED_MENTIONS = new Set([
   // named once beside it for the same reason: `COND` was the branch `SELECT`
   // replaced.
   'COND',
+  // Forth's `cond IF … ELSE … THEN` and SQL's `CASE WHEN … ELSE`, named
+  // where IF and SELECT say whose order and whose UNKNOWN rule they take.
+  'ELSE', 'THEN', 'CASE', 'WHEN',
   // the brackets Ajisai gives no role to. They are ordinary name characters,
   // so the registry does not know them; the reference names them to say the
   // language allocates them nothing, and `{ }` also appears as the Record's

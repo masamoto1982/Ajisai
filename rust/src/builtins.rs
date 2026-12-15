@@ -165,10 +165,16 @@ fn derive_failure_text(word: &GeneratedWord) -> String {
     if has(OperandRole::Control) {
         lines.push("A NIL where a block, name or message belongs is an error.");
     }
-    if has(OperandRole::Leaf) || has(OperandRole::Truth) {
+    let lifts = word
+        .operand_roles
+        .iter()
+        .any(|role| crate::interpreter::lifts_role(word, role));
+    if lifts {
         lines.push("A Vector or Record where one value is read applies the word to each element.");
     }
-    if has(OperandRole::Truth) {
+    if has(OperandRole::Truth) && !lifts {
+        lines.push("A NIL truth is UNKNOWN and takes the second branch; the truth is one value, never lifted.");
+    } else if has(OperandRole::Truth) {
         lines.push(
             "A dominating definite operand (FALSE for AND) absorbs a NIL operand into that definite result; otherwise a NIL operand yields NIL as UNKNOWN.",
         );

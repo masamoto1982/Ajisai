@@ -1,8 +1,10 @@
 //! The type rules of the higher-order Words in a typed body
 //! (LANG.CONTRACT.TYPES): `MAP`, `FILTER`, `FOLD` and `SCAN` over a Vector,
-//! and over a Record as the Vector of its values.
+//! and over a Record as the Vector of its values, and `IF` through both of
+//! its branches.
 
-use super::{fits, join, widen, Outcome, Ty, Walk};
+use super::{data, fits, join, widen, Outcome, Ty, Walk};
+use crate::types::Token;
 
 impl Walk<'_> {
     pub(super) fn walk_rule(&mut self, w: &str, stack: &mut Vec<Ty>) -> Outcome<()> {
@@ -79,7 +81,48 @@ impl Walk<'_> {
                     acc
                 });
             }
-            _ => unreachable!("walk_rule is called for the four walking Words"),
+            "IF" => {
+                let otherwise = Self::pop_block(stack, w)?;
+                let then = Self::pop_block(stack, w)?;
+                let truth = Self::pop_data(stack, w)?;
+                if !matches!(truth, Ty::Bool | Ty::Empty) {
+                    return Err(format!("IF's truth is {}, not bool", truth.show()));
+                }
+                // Both branches run from the same stack and must leave it
+                // the same depth, each position the type both fit.
+                let mut branch = |tokens: &[Token]| {
+                    let saved = self.locals.clone();
+                    let left = self.run(tokens, stack.clone());
+                    self.locals = saved;
+                    left
+                };
+                let a = branch(&then)?;
+                let b = branch(&otherwise)?;
+                if a.len() != b.len() {
+                    return Err(format!(
+                        "IF's branches leave {} and {} value(s); a typed body's branches leave the same",
+                        a.len(),
+                        b.len()
+                    ));
+                }
+                let mut joined = Vec::with_capacity(a.len());
+                for (x, y) in a.iter().zip(&b) {
+                    if x == y {
+                        joined.push(x.clone());
+                        continue;
+                    }
+                    let (x, y) = (data(x)?, data(y)?);
+                    joined.push(join(&x, &y).ok_or_else(|| {
+                        format!(
+                            "IF's branches leave {} and {}, which do not join",
+                            x.show(),
+                            y.show()
+                        )
+                    })?);
+                }
+                *stack = joined;
+            }
+            _ => unreachable!("walk_rule is called for the four walking Words and IF"),
         }
         Ok(())
     }

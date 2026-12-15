@@ -3,7 +3,7 @@
 
 This reference is generated from [`spec/words.json`](../spec/words.json). Runtime catalogs are implementation-validation inputs, not documentation authorities.
 
-Canonical inventory: **77 Words**, of which **52** form the Semantic Kernel and **25** are Standard Words. Every entry below is an ordinary Core Word reached by its plain name; the tier is a design classification, and each Word carries the same contract detail regardless of it. Syntax surfaces are listed in [the generated manifest](word-manifest.json) and are not counted here.
+Canonical inventory: **78 Words**, of which **53** form the Semantic Kernel and **25** are Standard Words. Every entry below is an ordinary Core Word reached by its plain name; the tier is a design classification, and each Word carries the same contract detail regardless of it. Syntax surfaces are listed in [the generated manifest](word-manifest.json) and are not counted here.
 
 ## `TRUE`
 
@@ -978,6 +978,21 @@ A block run where it stands, its results left on the stack: `[ 1 2 ADD ] EXEC` i
 - **Clauses:** `LANG.MACHINE.TRANSFORMERS`, `LANG.SOURCE.CODE`
 - **Syntax:** `[ 1 2 ADD ] EXEC`
 - **ERROR conditions:** `notExecutable`, `nestedDataBlock`
+
+## `IF`
+
+Run one of two blocks by a truth written first: `5 TRUE [ 10 ADD ] [ 10 SUB ] IF` is `15`, and the block not chosen never runs, so an effect or a heavy computation belongs in a branch. Forth's `cond IF … ELSE … THEN` with both branches written as blocks, as Factor writes `if`. The chosen block runs where it stands, as `EXEC` runs one (LANG.SOURCE.CODE): it reads and writes the stack below the three operands. An UNKNOWN truth — a NIL read in truth position — runs the second block, as SQL's `CASE WHEN` takes ELSE (LANG.VALUES.TRUTH). The truth is one value: a Vector of truths is `nonTruthValue`, since choosing lane by lane is `SELECT`'s. A non-block in either branch is `notExecutable`, whichever is chosen.
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `control`
+- **Stack:** 3 input(s) → variable output(s)
+- **Operands:** `truth`, `control`, `control` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `kleeneAbsorbing`; projection: none
+- **Purity / determinism:** `conditional` / `stateRelative`
+- **Effects:** none
+- **Clauses:** `LANG.VALUES.TRUTH`, `LANG.MACHINE.TRANSFORMERS`, `LANG.SOURCE.CODE`
+- **Syntax:** `5 TRUE [ 10 ADD ] [ 10 SUB ] IF`
+- **ERROR conditions:** `nonTruthValue`, `notExecutable`, `nestedDataBlock`
 
 ## `CONTRACT`
 

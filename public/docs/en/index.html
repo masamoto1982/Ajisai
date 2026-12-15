@@ -1180,8 +1180,8 @@ FILTER</code></td>
 <p>Every Word is listed under <a href="#word-index">Built-in Words</a>.</p>
 <h3 id="dictionaries">Dictionaries and Word identity</h3>
                     <h3>Two tiers: <code>Core</code> and <code>User</code></h3>
-                    <p>The dictionary has <strong>two tiers</strong>, and that is all. <strong>Core</strong> holds the 77 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds everything you defined with <code>DEF</code>.</p>
-                    <p>These 77 Words divide into the <strong>52-Word Semantic Kernel</strong> and <strong>25 Standard Words</strong>. A Kernel Word either builds or observes some kind of value, or is the one explicit way to do something — running a code block, recovering from NIL, changing the dictionary, output. A Standard Word, such as <code>SUB</code>, <code>MIN</code>, <code>SORT</code> or <code>TRIM</code>, gives a frequent idea one fixed name and contract. The division only tells you where a Word sits in the design; it changes nothing about how you use it. All 77 are ordinary Core Words in the same single flat dictionary, reached by their plain names, with the same contracts, examples and error conditions. Each Word's tier is listed with the <a href="#word-index">built-in Words</a> and in each page's contracts, and it is also shown when you look the Word up.</p>
+                    <p>The dictionary has <strong>two tiers</strong>, and that is all. <strong>Core</strong> holds the 78 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds everything you defined with <code>DEF</code>.</p>
+                    <p>These 78 Words divide into the <strong>53-Word Semantic Kernel</strong> and <strong>25 Standard Words</strong>. A Kernel Word either builds or observes some kind of value, or is the one explicit way to do something — running a code block, recovering from NIL, changing the dictionary, output. A Standard Word, such as <code>SUB</code>, <code>MIN</code>, <code>SORT</code> or <code>TRIM</code>, gives a frequent idea one fixed name and contract. The division only tells you where a Word sits in the design; it changes nothing about how you use it. All 78 are ordinary Core Words in the same single flat dictionary, reached by their plain names, with the same contracts, examples and error conditions. Each Word's tier is listed with the <a href="#word-index">built-in Words</a> and in each page's contracts, and it is also shown when you look the Word up.</p>
                     <h3 id="define">Making a new Word with <code>DEF</code></h3>
                     <p>A new Word is defined from a code block and a name: <code>[ body ] 'NAME' DEF</code>. The body runs every time the Word is called.</p>
                     <div class="sample">
@@ -1364,7 +1364,7 @@ FILTER</code></td>
                 
                 <h3 id="word-index">Built-in Words</h3>
 <!-- BEGIN generated word index (scripts/generate-word-reference.mjs; do not edit) -->
-<p>The 77 Words of the canonical vocabulary, by family, generated from <code>spec/words.json</code>. 52 of them form the Semantic Kernel and 25 are Standard Words; every one is an ordinary Core Word reached by its plain name, and the tier only says where it sits in the design (<a href="#dictionaries">Dictionaries and Word identity</a>). Choose a Word for its contract — syntax, stack effect, NIL policy, ERROR conditions — or a page for the explanation with samples.</p>
+<p>The 78 Words of the canonical vocabulary, by family, generated from <code>spec/words.json</code>. 53 of them form the Semantic Kernel and 25 are Standard Words; every one is an ordinary Core Word reached by its plain name, and the tier only says where it sits in the design (<a href="#dictionaries">Dictionaries and Word identity</a>). Choose a Word for its contract — syntax, stack effect, NIL policy, ERROR conditions — or a page for the explanation with samples.</p>
 <div class="ref-table-wrap word-jump">
 <table class="ref-table">
 <thead><tr><th>Family</th><th>Words</th><th>Explained in</th></tr></thead>
@@ -1375,7 +1375,7 @@ FILTER</code></td>
 <tr><td class="notes">Records</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-ENTRIES"><code>ENTRIES</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 Keyed data</a></td></tr>
 <tr><td class="notes">Iteration</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
 <tr><td class="notes">Text</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a> <a href="#word-FORMAT"><code>FORMAT</code></a> <a href="#word-JSON-DECODE"><code>JSON-DECODE</code></a> <a href="#word-JSON-ENCODE"><code>JSON-ENCODE</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 String operations</a></td></tr>
-<tr><td class="notes">Control</td><td><a href="#word-DUP"><code>DUP</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-SWAP"><code>SWAP</code></a> <a href="#word-OVER"><code>OVER</code></a> <a href="#word-ROT"><code>ROT</code></a> <a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
+<tr><td class="notes">Control</td><td><a href="#word-DUP"><code>DUP</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-SWAP"><code>SWAP</code></a> <a href="#word-OVER"><code>OVER</code></a> <a href="#word-ROT"><code>ROT</code></a> <a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-IF"><code>IF</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
 <tr><td class="notes">Dictionary and names</td><td><a href="#word-CONTRACT"><code>CONTRACT</code></a> <a href="#word-BIND"><code>BIND</code></a> <a href="#word-DEF"><code>DEF</code></a> <a href="#word-DEL"><code>DEL</code></a> <a href="#word-DIGEST"><code>DIGEST</code></a></td><td class="notes"><a href="#words">2.4.2 Words</a></td></tr>
 <tr><td class="notes">Absence (NIL)</td><td><a href="#word-NIL"><code>NIL</code></a> <a href="#word-NIL_3f"><code>NIL?</code></a> <a href="#word-NIL-REASON"><code>NIL-REASON</code></a> <a href="#word-ABSENT"><code>ABSENT</code></a></td><td class="notes"><a href="#absence">2.4.2.6 Handling absence</a></td></tr>
 <tr><td class="notes">Output</td><td><a href="#word-PRINT"><code>PRINT</code></a></td><td class="notes"><a href="#output">2.4.2.7 Output</a></td></tr>
@@ -3558,7 +3558,7 @@ FILTER</code></td>
                 </section>
 
                 <section id="control" class="ref-page">
-                    <h2><span class="secnum">2.4.2.5</span> Choice and iteration (<code>SELECT</code>, <code>MAP</code>)</h2>
+                    <h2><span class="secnum">2.4.2.5</span> Choice and iteration (<code>SELECT</code>, <code>IF</code>, <code>MAP</code>)</h2>
 
 <h3 id="cond">Conditional choice (<code>SELECT</code>)</h3>
                     <p><code>SELECT</code> takes three arguments: <strong>the Boolean that decides which</strong>, <strong>the value when true</strong> and <strong>the value when false</strong>. Line them up as <code>[ mask ] [ whenTrue ] [ whenFalse ] SELECT</code>. The Boolean comes first, as the condition does in Forth's <code>IF</code> and in <code>IF</code> here: the question is asked, then the two answers follow.</p>
@@ -3586,9 +3586,9 @@ SELECT</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Open in Playground</a>
                         </div>
                     </div>
-                    <h3>Choosing a whole value, running only the chosen block</h3>
+                    <h3 id="if">Choosing a whole value, running only the chosen block (<code>IF</code>)</h3>
                     <p>Given one truth, <code>SELECT</code> chooses a candidate <strong>whole, whatever its shape</strong>: Vectors of different lengths, deeply nested values or a Record such as a game's state come back exactly as they are. Only the truth operand lifts element by element.</p>
-                    <p>A block is a value too, so choosing one of two blocks and passing it to <code>EXEC</code> <strong>runs only the chosen one</strong>. Write it this way when computing both candidates is not wanted (heavy work, or an effect).</p>
+                    <p>To <strong>run only the chosen code</strong>, write the two branches as blocks and use <code>IF</code>: <code>truth [ then ] [ else ] IF</code>, Forth's <code>IF … ELSE … THEN</code> with both branches as blocks. The block not chosen never runs, so an effect such as <code>PRINT</code> or a heavy computation belongs in a branch. The chosen block runs where it stands, like <code>EXEC</code>, reading and writing the stack below the three operands. An UNKNOWN truth runs the second block, as SQL's <code>CASE WHEN</code> takes ELSE; the truth is one value, and choosing lane by lane is <code>SELECT</code>'s.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
@@ -3602,9 +3602,14 @@ SELECT</code></td>
                                     <td class="notes">One truth chooses candidates of different lengths whole.</td>
                                 </tr>
                                 <tr>
-                                    <td><code>5 TRUE [ 10 ADD ] [ 10 SUB ] SELECT EXEC</code></td>
+                                    <td><code>5 TRUE [ 10 ADD ] [ 10 SUB ] IF</code></td>
                                     <td><code>15/1</code></td>
                                     <td class="notes">Only the chosen block runs; <code>10 SUB</code> does not.</td>
+                                </tr>
+                                <tr>
+                                    <td><code>5 NIL [ 10 ADD ] [ 10 SUB ] IF</code></td>
+                                    <td><code>-5/1</code></td>
+                                    <td class="notes">UNKNOWN runs the second block.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -4060,6 +4065,23 @@ SELECT</code></td>
 <dt>Clauses</dt><dd><code>LANG.MACHINE.TRANSFORMERS</code>, <code>LANG.SOURCE.CODE</code></dd>
 </dl>
 </div>
+<div class="word-entry" id="word-IF">
+<h4><code>IF</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>Run one of two blocks by a truth written first: <code>5 TRUE [ 10 ADD ] [ 10 SUB ] IF</code> is <code>15</code>, and the block not chosen never runs, so an effect or a heavy computation belongs in a branch. Forth's <code>cond IF … ELSE … THEN</code> with both branches written as blocks, as Factor writes <code>if</code>. The chosen block runs where it stands, as <code>EXEC</code> runs one (LANG.SOURCE.CODE): it reads and writes the stack below the three operands. An UNKNOWN truth — a NIL read in truth position — runs the second block, as SQL's <code>CASE WHEN</code> takes ELSE (LANG.VALUES.TRUTH). The truth is one value: a Vector of truths is <code>nonTruthValue</code>, since choosing lane by lane is <code>SELECT</code>'s. A non-block in either branch is <code>notExecutable</code>, whichever is chosen.</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>5 TRUE [ 10 ADD ] [ 10 SUB ] IF</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ truth ] [ then ] [ else ] -&gt; [ result... ]</span></dd>
+<dt>Stack</dt><dd>3 input(s) → variable output(s)</dd>
+<dt>Operands</dt><dd><code>truth</code>, <code>control</code>, <code>control</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>kleeneAbsorbing</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>partial</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>conditional</code> / <code>stateRelative</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>ERROR conditions</dt><dd><code>nonTruthValue</code>, <code>notExecutable</code>, <code>nestedDataBlock</code></dd>
+<dt>Clauses</dt><dd><code>LANG.VALUES.TRUTH</code>, <code>LANG.MACHINE.TRANSFORMERS</code>, <code>LANG.SOURCE.CODE</code></dd>
+</dl>
+</div>
 <div class="word-entry" id="word-FAIL">
 <h4><code>FAIL</code> <span class="word-tier">Semantic Kernel</span></h4>
 <p>Raise an ERROR the program states: <code>'width must be positive' FAIL</code> halts evaluation with category <code>declaredFailure</code> and that text as its message. This is the other half of what ABSENT gives a user Word — the trichotomy's third outcome, for a call that is wrong rather than data that did not work out. Like every ERROR it propagates and cannot be caught; a caller who wants a value to recover from asks for ABSENT instead. A non-text operand is <code>nonText</code>.</p>
@@ -4360,7 +4382,7 @@ SELECT</code></td>
                     <h2><span class="secnum">Appendix A</span> Common patterns</h2>
 
 
-                    <p>Ajisai's vocabulary is 77 Words, deliberately kept small. A Word that a user definition can express <em>at the same cost</em> does not belong in Core. So operations such as argmin — the position of the smallest value — or a relaxation loop are written as combinations of short phrases. The common ones are collected below. Each is verified, and if you use one more than once it makes a fine body for your own <code>DEF</code>. Phrases that read better under a name — a remainder, a disjunction, a mean, text joined with a separator — are collected as ready-made User Word definitions in the <a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">phrasebook</a>, each with a verified contract and examples.</p>
+                    <p>Ajisai's vocabulary is 78 Words, deliberately kept small. A Word that a user definition can express <em>at the same cost</em> does not belong in Core. So operations such as argmin — the position of the smallest value — or a relaxation loop are written as combinations of short phrases. The common ones are collected below. Each is verified, and if you use one more than once it makes a fine body for your own <code>DEF</code>. Phrases that read better under a name — a remainder, a disjunction, a mean, text joined with a separator — are collected as ready-made User Word definitions in the <a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">phrasebook</a>, each with a verified contract and examples.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">

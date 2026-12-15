@@ -1968,6 +1968,35 @@ W</pre>
 
 <!-- ===================== CORE: STACK WORDS (LANG.STACK.CONSUMPTION) ===================== -->
 
+<section class="ajisai-case" id="core-if-runs-only-the-chosen-block" data-category="control">
+  <h3>IF runs the block its truth chooses and never the other</h3>
+  <pre class="ajisai-source">5 TRUE [ 10 ADD ] [ 1 0 FAIL ] IF</pre>
+  <pre class="ajisai-expect-result">15/1</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-if-unknown-runs-the-second-block" data-category="truthOrder">
+  <h3>IF given UNKNOWN runs its second block, as CASE WHEN takes ELSE</h3>
+  <pre class="ajisai-source">5 -1 SQRT 0 LT [ 10 ADD ] [ 10 SUB ] IF</pre>
+  <pre class="ajisai-expect-result">-5/1</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-if-reads-one-truth" data-category="control">
+  <h3>IF reads one truth: a Vector of truths is an error</h3>
+  <pre class="ajisai-source">[ TRUE FALSE ] [ 1 ] [ 2 ] IF</pre>
+  <pre class="ajisai-expect-result"></pre>
+  <pre class="ajisai-expect-error">use SELECT</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-if-nests-inside-a-block-built-from-data" data-category="control">
+  <h3>IF's written branches run inside a block built from data</h3>
+  <pre class="ajisai-source">[ [ 'X' BIND X 2 GT [ 'big' ] [ 'small' ] IF ] ] 0 GET 'B' BIND [ 1 3 ] B MAP</pre>
+  <pre class="ajisai-expect-result">[ 'small' 'big' ]</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
 <section class="ajisai-case" id="core-stack-dup" data-category="control">
   <h3>DUP pushes the top value again</h3>
   <pre class="ajisai-source">3 DUP MUL</pre>

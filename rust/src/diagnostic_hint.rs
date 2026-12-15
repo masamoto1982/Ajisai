@@ -31,19 +31,14 @@ use crate::kernel::generated::{generated_word, GENERATED_WORDS};
 /// Word (`diagnostic_hint_tests` asserts it).
 pub(crate) const FOREIGN_IDIOMS: &[(&str, &str, &str)] = &[
     (
-        "IF",
-        "push both candidates, then the truth, then SELECT",
-        "1 2 LT 'yes' 'no' SELECT",
-    ),
-    (
         "ELSE",
-        "push both candidates, then the truth, then SELECT",
-        "1 2 LT 'yes' 'no' SELECT",
+        "write both branches as blocks after the truth, then IF",
+        "1 2 LT [ 'yes' ] [ 'no' ] IF",
     ),
     (
         "THEN",
-        "push both candidates, then the truth, then SELECT",
-        "1 2 LT 'yes' 'no' SELECT",
+        "write both branches as blocks after the truth, then IF",
+        "1 2 LT [ 'yes' ] [ 'no' ] IF",
     ),
     (
         "WHILE",

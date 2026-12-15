@@ -8,7 +8,7 @@
 //! so a new lifted operand without a law fails here.
 
 use ajisai_core::interpreter::Interpreter;
-use ajisai_core::kernel::generated::{OperandRole, GENERATED_WORDS};
+use ajisai_core::kernel::generated::{Arity, OperandRole, GENERATED_WORDS};
 
 const R: &str = "[ 'a' 'b' ] [ 1 2 ] RECORD";
 
@@ -68,7 +68,11 @@ async fn a_lifted_operand_applies_the_word_to_each_element() {
         let lifted: Vec<bool> = word
             .operand_roles
             .iter()
-            .map(|role| matches!(role, OperandRole::Leaf | OperandRole::Truth))
+            .map(|role| {
+                matches!(role, OperandRole::Leaf)
+                    || (matches!(role, OperandRole::Truth)
+                        && matches!(word.stack_outputs, Arity::Fixed(1)))
+            })
             .collect();
         if !lifted.contains(&true) {
             continue;

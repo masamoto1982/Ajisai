@@ -4163,6 +4163,61 @@
       "vocabularyTier": "kernel"
     },
     {
+      "name": "IF",
+      "family": "control",
+      "stack": {
+        "inputs": 3,
+        "outputs": "variable",
+        "operands": [
+          "truth",
+          "control",
+          "control"
+        ]
+      },
+      "nilPolicy": "kleeneAbsorbing",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [
+        "nonTruthValue",
+        "notExecutable",
+        "nestedDataBlock"
+      ],
+      "purity": "conditional",
+      "determinism": "stateRelative",
+      "cost": {
+        "steps": {
+          "class": "unbounded",
+          "exact": false
+        },
+        "numeric": {
+          "class": "unbounded",
+          "exact": false
+        },
+        "collection": {
+          "class": "unbounded",
+          "exact": false
+        }
+      },
+      "clauses": [
+        "LANG.VALUES.TRUTH",
+        "LANG.MACHINE.TRANSFORMERS",
+        "LANG.SOURCE.CODE"
+      ],
+      "documentation": {
+        "summary": "Run one of two blocks by a truth written first: `5 TRUE [ 10 ADD ] [ 10 SUB ] IF` is `15`, and the block not chosen never runs, so an effect or a heavy computation belongs in a branch. Forth's `cond IF … ELSE … THEN` with both branches written as blocks, as Factor writes `if`. The chosen block runs where it stands, as `EXEC` runs one (LANG.SOURCE.CODE): it reads and writes the stack below the three operands. An UNKNOWN truth — a NIL read in truth position — runs the second block, as SQL's `CASE WHEN` takes ELSE (LANG.VALUES.TRUTH). The truth is one value: a Vector of truths is `nonTruthValue`, since choosing lane by lane is `SELECT`'s. A non-block in either branch is `notExecutable`, whichever is chosen.",
+        "hover": "IF — run one of two blocks by truth",
+        "syntax": "5 TRUE [ 10 ADD ] [ 10 SUB ] IF",
+        "stackEffect": "[ truth ] [ then ] [ else ] -> [ result... ]"
+      },
+      "executorKey": "If",
+      "effects": [],
+      "partiality": "partial",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
       "name": "CONTRACT",
       "family": "dictionary",
       "stack": {

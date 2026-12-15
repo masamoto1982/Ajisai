@@ -90,13 +90,17 @@ for (const word of words.entries) {
   // Two lifted operands are aligned lane by lane (LANG.COLLECTIONS.LIFT), and
   // two containers that do not align are `shapeMismatch`; a Word with fewer
   // has nothing to align and does not declare it for lifting's sake.
-  const liftedCount = (word.stack.operands ?? []).filter((role) => role === 'leaf' || role === 'truth').length;
+  // A truth operand lifts only on a Word that answers one value: a Word that
+  // runs a block answers whatever the block leaves, so it reads its truth
+  // whole (IF), and choosing lane by lane is SELECT's.
+  const lifts = (role) => role === 'leaf' || (role === 'truth' && word.stack.outputs === 1);
+  const liftedCount = (word.stack.operands ?? []).filter(lifts).length;
   if (liftedCount >= 2 && !(word.errorWhen ?? []).includes('shapeMismatch')) {
     fail(`${word.name} lifts ${liftedCount} operands but does not declare shapeMismatch`);
   }
   // A lifted operand is only meaningful for a Word with one result: the
   // lift assembles one result per element.
-  if ((word.stack.operands ?? []).some((role) => role === 'leaf' || role === 'truth') && word.stack.outputs !== 1) {
+  if ((word.stack.operands ?? []).includes('leaf') && word.stack.outputs !== 1) {
     fail(`${word.name} lifts over an operand but does not answer exactly one value`);
   }
   const operands = word.stack.operands;
@@ -140,7 +144,7 @@ for (const word of words.entries) {
   // lifting law exactly when it has a lifted operand, and to the projection
   // law exactly when it declares a projection.
   const derivedClauses = [
-    ['LANG.COLLECTIONS.LIFT', (word.stack.operands ?? []).some((role) => role === 'leaf' || role === 'truth')],
+    ['LANG.COLLECTIONS.LIFT', (word.stack.operands ?? []).some(lifts)],
     ['LANG.FAILURE.PROJECT', word.projection.when !== 'never'],
   ];
   for (const [clause, applies] of derivedClauses) {

@@ -6,12 +6,12 @@
   ],
   "semanticMetadataFrom": "docs/formalization-coverage.json",
   "counts": {
-    "canonicalWords": 77,
-    "semanticKernelWords": 52,
+    "canonicalWords": 78,
+    "semanticKernelWords": 53,
     "standardWords": 25,
-    "corewords": 77,
+    "corewords": 78,
     "surface_forms": 4,
-    "manifestEntries": 81
+    "manifestEntries": 82
   },
   "entries": [
     {
@@ -1191,6 +1191,23 @@
       "source": "spec/words.json",
       "canonical": "EXEC",
       "coverage_entry_id": "core.exec",
+      "semantic_role": "Derived",
+      "algebraic_family": "state-transformer",
+      "core_tier": "flow",
+      "derived_from": [
+        "algebra.state-transformer.composition"
+      ],
+      "classification": "Core"
+    },
+    {
+      "id": "core.if",
+      "kind": "coreword",
+      "surface": "IF",
+      "family": "control",
+      "vocabularyTier": "kernel",
+      "source": "spec/words.json",
+      "canonical": "IF",
+      "coverage_entry_id": "core.if",
       "semantic_role": "Derived",
       "algebraic_family": "state-transformer",
       "core_tier": "flow",

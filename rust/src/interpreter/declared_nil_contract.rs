@@ -50,9 +50,13 @@ enum NilContract {
 fn nil_rejection_error(word_name: &str, offset: usize) -> AjisaiError {
     const CODE: &str = "expected a Vector ([ ... ]) as the code operand, got NIL";
     match (word_name, offset) {
-        ("EXEC", 0) | ("MAP", 1) | ("FILTER", 1) | ("FOLD", 2) | ("SCAN", 2) => {
-            AjisaiError::declared("notExecutable", CODE)
-        }
+        ("EXEC", 0)
+        | ("IF", 1)
+        | ("IF", 2)
+        | ("MAP", 1)
+        | ("FILTER", 1)
+        | ("FOLD", 2)
+        | ("SCAN", 2) => AjisaiError::declared("notExecutable", CODE),
         ("CONTRACT", 0) => {
             AjisaiError::declared("notASymbol", "expected a Symbol naming a Word, got NIL")
         }
@@ -207,6 +211,18 @@ fn lifts_natively(word: &GeneratedWord) -> bool {
     )
 }
 
+/// Whether an operand of this role lifts (LANG.COLLECTIONS.LIFT): every
+/// `leaf` operand, and a `truth` operand of a Word that answers one value. A
+/// Word that runs a block answers what the block leaves, so it reads its
+/// truth whole (`IF`); choosing lane by lane is `SELECT`'s.
+pub(crate) fn lifts_role(word: &GeneratedWord, role: &OperandRole) -> bool {
+    match role {
+        OperandRole::Leaf => true,
+        OperandRole::Truth => matches!(word.stack_outputs, Arity::Fixed(1)),
+        _ => false,
+    }
+}
+
 fn is_container(value: &Value) -> bool {
     value.is_vector() || value.as_record().is_some()
 }
@@ -229,7 +245,7 @@ impl Interpreter {
         if arity == 0 || self.stack.len() < arity {
             return None;
         }
-        let lifts = |role: &OperandRole| matches!(role, OperandRole::Leaf | OperandRole::Truth);
+        let lifts = |role: &OperandRole| lifts_role(word, role);
         let window = &self.stack.as_slice()[self.stack.len() - arity..];
         // Decided from the declared roles in place: the per-operand flags
         // are only built once there is something to lift.
