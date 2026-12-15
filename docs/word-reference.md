@@ -3,7 +3,7 @@
 
 This reference is generated from [`spec/words.json`](../spec/words.json). Runtime catalogs are implementation-validation inputs, not documentation authorities.
 
-Canonical inventory: **72 Words**, of which **47** form the Semantic Kernel and **25** are Standard Words. Every entry below is an ordinary Core Word reached by its plain name; the tier is a design classification, and each Word carries the same contract detail regardless of it. Syntax surfaces are listed in [the generated manifest](word-manifest.json) and are not counted here.
+Canonical inventory: **77 Words**, of which **52** form the Semantic Kernel and **25** are Standard Words. Every entry below is an ordinary Core Word reached by its plain name; the tier is a design classification, and each Word carries the same contract detail regardless of it. Syntax surfaces are listed in [the generated manifest](word-manifest.json) and are not counted here.
 
 ## `TRUE`
 
@@ -893,6 +893,76 @@ Write a value as JSON text, the inverse of `JSON-DECODE`: a Record with String k
 - **Effects:** none
 - **Clauses:** `LANG.VALUES.DISJOINT`, `LANG.RECORDS.STRUCTURE`, `LANG.VALUES.EXACT`, `LANG.FAILURE.PROJECT`
 - **Syntax:** `[ 'a' ] [ 1 ] RECORD JSON-ENCODE`
+
+## `DUP`
+
+The top value twice: `3 DUP` is `3 3`, so `3 DUP MUL` is `9`. A value is never changed in place (LANG.VALUES.DENOTATION), so the two are one value and nothing is copied that could later differ. A NIL is carried as it is, its reason kept. Forth's DUP; `x 'X' BIND X X` names the same value instead (LANG.STACK.CONSUMPTION).
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `control`
+- **Stack:** 1 input(s) → 2 output(s)
+- **Operands:** `element` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `consumeNil`; projection: none
+- **Purity / determinism:** `pure` / `deterministic`
+- **Effects:** none
+- **Clauses:** `LANG.STACK.CONSUMPTION`, `LANG.STACK.ORDER`
+- **Syntax:** `3 DUP`
+
+## `DROP`
+
+Discard the top value: `1 2 DROP` is `1`. It reads nothing of the value, so a NIL goes as any value does. Forth's DROP: a Shape name written only so that the formula reads it, `clk DROP`, makes the formula depend on it without using its value.
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `control`
+- **Stack:** 1 input(s) → 0 output(s)
+- **Operands:** `element` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `consumeNil`; projection: none
+- **Purity / determinism:** `pure` / `deterministic`
+- **Effects:** none
+- **Clauses:** `LANG.STACK.CONSUMPTION`, `LANG.STACK.ORDER`
+- **Syntax:** `1 2 DROP`
+
+## `SWAP`
+
+Exchange the top two values: `1 2 SWAP` is `2 1`, so `1 2 SWAP SUB` is `1`. Neither value is read, so a NIL is carried as it is. Forth's SWAP.
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `control`
+- **Stack:** 2 input(s) → 2 output(s)
+- **Operands:** `element`, `element` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `consumeNil`; projection: none
+- **Purity / determinism:** `pure` / `deterministic`
+- **Effects:** none
+- **Clauses:** `LANG.STACK.CONSUMPTION`, `LANG.STACK.ORDER`
+- **Syntax:** `1 2 SWAP`
+
+## `OVER`
+
+The second value pushed again on top: `1 2 OVER` is `1 2 1`. Neither value is read, so a NIL is carried as it is, and the two copies are one value (LANG.VALUES.DENOTATION). Forth's OVER.
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `control`
+- **Stack:** 2 input(s) → 3 output(s)
+- **Operands:** `element`, `element` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `consumeNil`; projection: none
+- **Purity / determinism:** `pure` / `deterministic`
+- **Effects:** none
+- **Clauses:** `LANG.STACK.CONSUMPTION`, `LANG.STACK.ORDER`
+- **Syntax:** `1 2 OVER`
+
+## `ROT`
+
+Rotate the top three values, the third coming to the top: `1 2 3 ROT` is `2 3 1`. No value is read, so a NIL is carried as it is. Forth's ROT; three ROTs leave the stack as it was.
+
+- **Vocabulary tier:** Semantic Kernel
+- **Family:** `control`
+- **Stack:** 3 input(s) → 3 output(s)
+- **Operands:** `element`, `element`, `element` (LANG.FAILURE.PASSTHROUGH)
+- **NIL policy:** `consumeNil`; projection: none
+- **Purity / determinism:** `pure` / `deterministic`
+- **Effects:** none
+- **Clauses:** `LANG.STACK.CONSUMPTION`, `LANG.STACK.ORDER`
+- **Syntax:** `1 2 3 ROT`
 
 ## `EXEC`
 

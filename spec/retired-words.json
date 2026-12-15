@@ -68,11 +68,10 @@
       }
     },
     {
-      "reason": "Folded into one Word each (2026-11, the Rust 10,000-line work): TAKE, DROP and REVERSE are SLICE with bounds — the first n `[ 0 n ]`, the last n `[ -n NIL ]`, all but the first n `[ n NIL ]`, reversed `[ NIL NIL -1 ]` — and KEYS and VALUES are the two Vectors ENTRIES answers. WITHOUT and HAS? went with the rule that a Record holds no NIL: removing a key is PUT of a NIL, and presence is GET then NIL?.",
-      "names": ["TAKE", "DROP", "REVERSE", "KEYS", "VALUES", "WITHOUT", "HAS?"],
+      "reason": "Folded into one Word each (2026-11, the Rust 10,000-line work): TAKE, DROP and REVERSE are SLICE with bounds — the first n `[ 0 n ]`, the last n `[ -n NIL ]`, all but the first n `[ n NIL ]`, reversed `[ NIL NIL -1 ]` (the name DROP came back in beta.31 as Forth's stack word, discarding the top value) — and KEYS and VALUES are the two Vectors ENTRIES answers. WITHOUT and HAS? went with the rule that a Record holds no NIL: removing a key is PUT of a NIL, and presence is GET then NIL?.",
+      "names": ["TAKE", "REVERSE", "KEYS", "VALUES", "WITHOUT", "HAS?"],
       "phrases": {
         "TAKE": "[ 1 2 3 4 5 ] [ 0 3 ] SLICE",
-        "DROP": "[ 1 2 3 4 5 ] [ 2 NIL ] SLICE",
         "REVERSE": "[ 1 2 3 ] [ NIL NIL -1 ] SLICE",
         "KEYS": "[ 'x' 'y' ] [ 1 2 ] RECORD ENTRIES 0 GET",
         "VALUES": "[ 'x' 'y' ] [ 1 2 ] RECORD ENTRIES 1 GET",

@@ -25,7 +25,7 @@ mod walks;
 mod words;
 use words::{
     arith, closing, decimal, fixed_arity_rule, gets, lift1, lift2, number, numeric, position_of,
-    product, reads_any, scale, show_token, widen, word_rule,
+    product, reads_any, scale, show_token, stack_rule, widen, word_rule,
 };
 
 /// Where the walk finds the body of an untyped User Word a typed body calls.
@@ -334,7 +334,7 @@ impl Walk<'_> {
             return Ok(());
         }
         let w = word.as_ref();
-        if reads_any(w, stack) {
+        if stack_rule(w, stack)? || reads_any(w, stack) {
             return Ok(());
         }
         match w {

@@ -10,7 +10,7 @@ use super::{
     arithmetic, bindings, cast, comparison, control, declared_nil_contract, execute_def,
     format_ops, higher_order, higher_order_fold, io, json_decode, json_encode, logic, math_ops,
     nil_diagnostics, ordering_ops, record_ops, reflection_ops, search_ops, shape_words, sort,
-    tensor_cmds, vector_ops, Interpreter,
+    stack_words, tensor_cmds, vector_ops, Interpreter,
 };
 
 impl Interpreter {
@@ -318,6 +318,11 @@ impl Interpreter {
             }
             WordId::Reconcile => logic::op_reconcile(self),
             WordId::Exec => self.in_block_frame(control::op_exec),
+            WordId::Dup => stack_words::op_dup(self),
+            WordId::Drop => stack_words::op_drop(self),
+            WordId::Swap => stack_words::op_swap(self),
+            WordId::Over => stack_words::op_over(self),
+            WordId::Rot => stack_words::op_rot(self),
             WordId::Contract => reflection_ops::op_contract(self),
             WordId::Digest => reflection_ops::op_digest(self),
             WordId::Bind => bindings::op_bind(self),

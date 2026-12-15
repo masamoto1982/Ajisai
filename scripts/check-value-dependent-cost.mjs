@@ -53,6 +53,7 @@ const PROBES = {
   ENTRIES: "[ 'a' ] X 1 COLLECT RECORD",
   MERGE: "[ 'a' ] X 1 COLLECT RECORD [ 'b' ] X 1 COLLECT RECORD",
   STR: 'X', FORMAT: 'X 3', 'JSON-ENCODE': 'X', DIGEST: 'X', BIND: "X 'Y'", 'NIL?': 'X', PRINT: 'X',
+  DUP: 'X', DROP: 'X', SWAP: 'X X', OVER: 'X X', ROT: 'X X X',
 };
 
 const EXEMPT = {

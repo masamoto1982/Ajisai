@@ -3820,6 +3820,298 @@
       "standardKind": "algorithm"
     },
     {
+      "name": "DUP",
+      "family": "control",
+      "stack": {
+        "inputs": 1,
+        "outputs": 2,
+        "operands": [
+          "element"
+        ],
+        "domains": {
+          "operands": [
+            "any"
+          ],
+          "results": [
+            "any",
+            "any"
+          ]
+        }
+      },
+      "nilPolicy": "consumeNil",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [],
+      "purity": "pure",
+      "determinism": "deterministic",
+      "cost": {
+        "steps": {
+          "class": "const",
+          "exact": true
+        },
+        "numeric": {
+          "class": "const",
+          "exact": true
+        },
+        "collection": {
+          "class": "const",
+          "exact": true
+        }
+      },
+      "clauses": [
+        "LANG.STACK.CONSUMPTION",
+        "LANG.STACK.ORDER"
+      ],
+      "documentation": {
+        "summary": "The top value twice: `3 DUP` is `3 3`, so `3 DUP MUL` is `9`. A value is never changed in place (LANG.VALUES.DENOTATION), so the two are one value and nothing is copied that could later differ. A NIL is carried as it is, its reason kept. Forth's DUP; `x 'X' BIND X X` names the same value instead (LANG.STACK.CONSUMPTION).",
+        "hover": "DUP — duplicate the top value",
+        "syntax": "3 DUP",
+        "stackEffect": "[ a ] -> [ a ] [ a ]"
+      },
+      "executorKey": "Dup",
+      "effects": [],
+      "partiality": "total",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
+      "name": "DROP",
+      "family": "control",
+      "stack": {
+        "inputs": 1,
+        "outputs": 0,
+        "operands": [
+          "element"
+        ],
+        "domains": {
+          "operands": [
+            "any"
+          ],
+          "results": []
+        }
+      },
+      "nilPolicy": "consumeNil",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [],
+      "purity": "pure",
+      "determinism": "deterministic",
+      "cost": {
+        "steps": {
+          "class": "const",
+          "exact": true
+        },
+        "numeric": {
+          "class": "const",
+          "exact": true
+        },
+        "collection": {
+          "class": "const",
+          "exact": true
+        }
+      },
+      "clauses": [
+        "LANG.STACK.CONSUMPTION",
+        "LANG.STACK.ORDER"
+      ],
+      "documentation": {
+        "summary": "Discard the top value: `1 2 DROP` is `1`. It reads nothing of the value, so a NIL goes as any value does. Forth's DROP: a Shape name written only so that the formula reads it, `clk DROP`, makes the formula depend on it without using its value.",
+        "hover": "DROP — discard the top value",
+        "syntax": "1 2 DROP",
+        "stackEffect": "[ a ] -> [ ]"
+      },
+      "executorKey": "Drop",
+      "effects": [],
+      "partiality": "total",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
+      "name": "SWAP",
+      "family": "control",
+      "stack": {
+        "inputs": 2,
+        "outputs": 2,
+        "operands": [
+          "element",
+          "element"
+        ],
+        "domains": {
+          "operands": [
+            "any",
+            "any"
+          ],
+          "results": [
+            "any",
+            "any"
+          ]
+        }
+      },
+      "nilPolicy": "consumeNil",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [],
+      "purity": "pure",
+      "determinism": "deterministic",
+      "cost": {
+        "steps": {
+          "class": "const",
+          "exact": true
+        },
+        "numeric": {
+          "class": "const",
+          "exact": true
+        },
+        "collection": {
+          "class": "const",
+          "exact": true
+        }
+      },
+      "clauses": [
+        "LANG.STACK.CONSUMPTION",
+        "LANG.STACK.ORDER"
+      ],
+      "documentation": {
+        "summary": "Exchange the top two values: `1 2 SWAP` is `2 1`, so `1 2 SWAP SUB` is `1`. Neither value is read, so a NIL is carried as it is. Forth's SWAP.",
+        "hover": "SWAP — exchange the top two values",
+        "syntax": "1 2 SWAP",
+        "stackEffect": "[ a ] [ b ] -> [ b ] [ a ]"
+      },
+      "executorKey": "Swap",
+      "effects": [],
+      "partiality": "total",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
+      "name": "OVER",
+      "family": "control",
+      "stack": {
+        "inputs": 2,
+        "outputs": 3,
+        "operands": [
+          "element",
+          "element"
+        ],
+        "domains": {
+          "operands": [
+            "any",
+            "any"
+          ],
+          "results": [
+            "any",
+            "any",
+            "any"
+          ]
+        }
+      },
+      "nilPolicy": "consumeNil",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [],
+      "purity": "pure",
+      "determinism": "deterministic",
+      "cost": {
+        "steps": {
+          "class": "const",
+          "exact": true
+        },
+        "numeric": {
+          "class": "const",
+          "exact": true
+        },
+        "collection": {
+          "class": "const",
+          "exact": true
+        }
+      },
+      "clauses": [
+        "LANG.STACK.CONSUMPTION",
+        "LANG.STACK.ORDER"
+      ],
+      "documentation": {
+        "summary": "The second value pushed again on top: `1 2 OVER` is `1 2 1`. Neither value is read, so a NIL is carried as it is, and the two copies are one value (LANG.VALUES.DENOTATION). Forth's OVER.",
+        "hover": "OVER — copy the second value to the top",
+        "syntax": "1 2 OVER",
+        "stackEffect": "[ a ] [ b ] -> [ a ] [ b ] [ a ]"
+      },
+      "executorKey": "Over",
+      "effects": [],
+      "partiality": "total",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
+      "name": "ROT",
+      "family": "control",
+      "stack": {
+        "inputs": 3,
+        "outputs": 3,
+        "operands": [
+          "element",
+          "element",
+          "element"
+        ],
+        "domains": {
+          "operands": [
+            "any",
+            "any",
+            "any"
+          ],
+          "results": [
+            "any",
+            "any",
+            "any"
+          ]
+        }
+      },
+      "nilPolicy": "consumeNil",
+      "projection": {
+        "when": "never",
+        "reason": null
+      },
+      "errorWhen": [],
+      "purity": "pure",
+      "determinism": "deterministic",
+      "cost": {
+        "steps": {
+          "class": "const",
+          "exact": true
+        },
+        "numeric": {
+          "class": "const",
+          "exact": true
+        },
+        "collection": {
+          "class": "const",
+          "exact": true
+        }
+      },
+      "clauses": [
+        "LANG.STACK.CONSUMPTION",
+        "LANG.STACK.ORDER"
+      ],
+      "documentation": {
+        "summary": "Rotate the top three values, the third coming to the top: `1 2 3 ROT` is `2 3 1`. No value is read, so a NIL is carried as it is. Forth's ROT; three ROTs leave the stack as it was.",
+        "hover": "ROT — bring the third value to the top",
+        "syntax": "1 2 3 ROT",
+        "stackEffect": "[ a ] [ b ] [ c ] -> [ b ] [ c ] [ a ]"
+      },
+      "executorKey": "Rot",
+      "effects": [],
+      "partiality": "total",
+      "field": "closed",
+      "vocabularyTier": "kernel"
+    },
+    {
       "name": "EXEC",
       "family": "control",
       "stack": {

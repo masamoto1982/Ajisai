@@ -199,7 +199,7 @@ const commonErrors = [
   {
     title: 'A Word from another language that Ajisai writes as a phrase',
     code: '10 3 MOD',
-    fix: 'The message carries one runnable line that does the same thing with Core Words — MOD, OR, ABS, DUP, SWAP, IF, SUM and the like each have one. Adapt it to your operands; DEF it as a User Word if you need it more than once.',
+    fix: 'The message carries one runnable line that does the same thing with Core Words — MOD, OR, ABS, IF, SUM and the like each have one. Adapt it to your operands; DEF it as a User Word if you need it more than once.',
   },
   {
     title: 'Stack underflow: operands must be pushed first',
@@ -263,11 +263,6 @@ const silentMistakes = [
 ];
 
 const forbiddenPatterns = [
-  {
-    pattern: 'DUP / SWAP / DROP / OVER / ROT',
-    code: 'DUP',
-    why: 'Forth-style stack shufflers do not exist. Every Word consumes the operands it reads; name a value with `BIND` to use it more than once.',
-  },
   {
     pattern: 'IF / ELSE / THEN / WHILE',
     code: '[ 1 ] IF',
@@ -480,8 +475,7 @@ Read the JSON in this order (contract: docs/dev/agent-cli-output-contract.md):
 - Define a user word with a body Vector, then a \`'NAME'\` string, then \`DEF\`, then call \`NAME\`: \`${canonicalExampleCode('def-basic')}\` (§6). Words are case-insensitive (canonicalized to upper case).
 - Declare a user word's contract on a \`#:contract\` comment line — \`#:contract DOUBLE any -> any field=closed\` — and \`check\` verifies it against the body before anything runs; \`compute\` runs the same check first and refuses a program whose declaration is violated (§2a).
 - Comments: \`#\` to end of line.
-- Every Word consumes the operands it reads. To use a value more than once, name it with \`BIND\` and read the name: \`5 'N' BIND N N 1 ADD\` leaves \`5/1  6/1\`.
-- One word does one thing to the stack; there are **no** DUP/SWAP-style shufflers (§8).
+- Every Word consumes the operands it reads. To use a value more than once, copy it with Forth's stack words — \`DUP\`, \`OVER\` — or name it with \`BIND\` and read the name: \`5 DUP 1 ADD\` and \`5 'N' BIND N N 1 ADD\` both leave \`5/1  6/1\`. \`DROP\`, \`SWAP\` and \`ROT\` discard and reorder, as in Forth.
 
 ## 2a. Declaring a contract (\`#:contract\`)
 

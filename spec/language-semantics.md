@@ -4,7 +4,7 @@
 <h1 id="ajisai-language-semantics">Ajisai Language Semantics</h1>
 
 <p>Status: <strong>Canonical</strong><br>
-Specification version: <strong>1.0.0-beta.30</strong><br>
+Specification version: <strong>1.0.0-beta.31</strong><br>
 Release stage: <strong>Beta</strong>. A breaking change to the vocabulary, to program meaning, or to the host protocol raises the specification version and is named in <code>spec/CHANGELOG.md</code> and in the release that ships it; a compatibility guarantee begins at 1.0.0.</p>
 
 <p>
@@ -75,10 +75,10 @@ Superseded designs, migration history, and the reasoning behind a change are rec
 Ajisai identity is the correspondence from normalized source to the ordered observation of stack, output, dictionary state, and structured diagnosis. Two implementations are semantically equivalent when that correspondence agrees for every conforming program.
 </p>
 
-<div class="ref-table-wrap"><table class="ref-table"><thead><tr><th>Count</th><th>What</th></tr></thead><tbody><tr><td>72</td><td>Canonical Words — the vocabulary (<code>docs/word-manifest.json</code> is the count of record)</td></tr><tr><td>47</td><td>Semantic Kernel Words, within the 72 — carry the language's semantic identity</td></tr><tr><td>25</td><td>Standard Words, within the 72 — carry its practical surface</td></tr></tbody></table></div>
+<div class="ref-table-wrap"><table class="ref-table"><thead><tr><th>Count</th><th>What</th></tr></thead><tbody><tr><td>77</td><td>Canonical Words — the vocabulary (<code>docs/word-manifest.json</code> is the count of record)</td></tr><tr><td>52</td><td>Semantic Kernel Words, within the 77 — carry the language's semantic identity</td></tr><tr><td>25</td><td>Standard Words, within the 77 — carry its practical surface</td></tr></tbody></table></div>
 
 <p>
-Kernel and Standard are both ordinary Core Words in one flat dictionary, reached by their plain names, with contracts, laws, and conformance held to the same standard. Growth is not the goal: a proposed Word that is expressible as a user definition over the existing vocabulary does not belong in Core — unless expressing it that way costs asymptotically more than the same work done in the kernel, in which case what the definition demonstrates is a gap in the vocabulary rather than the absence of one.
+Kernel and Standard are both ordinary Core Words in one flat dictionary, reached by their plain names, with contracts, laws, and conformance held to the same standard. Growth is not the goal: a proposed Word that is expressible as a user definition over the existing vocabulary does not belong in Core — unless expressing it that way costs asymptotically more than the same work done in the kernel, in which case what the definition demonstrates is a gap in the vocabulary rather than the absence of one. The stack words <code>DUP</code> <code>DROP</code> <code>SWAP</code> <code>OVER</code> <code>ROT</code> are Core although each can be written as a definition: they rearrange the frame rather than compute in it, and the definition of one through <code>BIND</code> binds a name, which then no User Word may take (LANG.SOURCE.FRAME), so writing them as definitions would cost every program a name rather than a step.
 </p>
 
 <h3 id="lang-authority-freedom">LANG.AUTHORITY.FREEDOM — Implementation freedom</h3>
@@ -264,7 +264,7 @@ Host-only caches, allocation arenas, compiled plans, and counters are not semant
 
 <h3 id="lang-stack-consumption">LANG.STACK.CONSUMPTION — Consumption</h3>
 
-<p>A Word consumes the operands it reads: they leave the stack, and its results take their place. Nothing modifies this, and a Word whose result is empty is no exception — <code>BIND</code>, <code>DEF</code> and <code>DEL</code> consume their operands too. A value used more than once is named with <code>BIND</code> and read by that name as often as it is needed: <code>5 'N' BIND N N 1 ADD</code> leaves <code>5 6</code>. Because every call consumes exactly what it reads, writing a User Word's body in place of the Word never changes which operands are consumed, which is what lets a program be expanded into Core Words alone.</p>
+<p>A Word consumes the operands it reads: they leave the stack, and its results take their place. Nothing modifies this, and a Word whose result is empty is no exception — <code>BIND</code>, <code>DEF</code> and <code>DEL</code> consume their operands too. A value used more than once is either copied on the stack by <code>DUP</code> or <code>OVER</code>, or named with <code>BIND</code> and read by that name as often as it is needed: <code>5 DUP 1 ADD</code> and <code>5 'N' BIND N N 1 ADD</code> both leave <code>5 6</code>. A copy is the same value, not a second one that could later differ, since no value is changed in place (LANG.VALUES.DENOTATION). The stack words <code>DUP</code> <code>DROP</code> <code>SWAP</code> <code>OVER</code> <code>ROT</code> read none of the values they move, so a NIL among them is carried with its reason (LANG.FAILURE.PASSTHROUGH), and they too consume what they take: <code>DUP</code> takes one value and leaves two. Because every call consumes exactly what it reads, writing a User Word's body in place of the Word never changes which operands are consumed, which is what lets a program be expanded into Core Words alone.</p>
 
 <p>A Word selects operands from the top of the stack, validates its registered contract, computes or projects the result, and then consumes its operands. ERROR does not masquerade as a successful NIL projection.</p>
 
@@ -328,7 +328,7 @@ Host-only caches, allocation arenas, compiled plans, and counters are not semant
 
 <h3 id="lang-dictionary-resolution">LANG.DICTIONARY.RESOLUTION — Deterministic lookup</h3>
 
-<p>The dictionary has two tiers, and those two are the whole of it. <strong>Core</strong> holds the 72 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds definitions made by <code>DEF</code>. Resolution is a deterministic function of the normalized name and the current dictionary, and User never shadows Core. The host's lookup, hover, the Reference, and execution must identify the same canonical entry.</p>
+<p>The dictionary has two tiers, and those two are the whole of it. <strong>Core</strong> holds the 77 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds definitions made by <code>DEF</code>. Resolution is a deterministic function of the normalized name and the current dictionary, and User never shadows Core. The host's lookup, hover, the Reference, and execution must identify the same canonical entry.</p>
 
 <h3 id="lang-dictionary-mutation">LANG.DICTIONARY.MUTATION — User Words</h3>
 

@@ -360,8 +360,7 @@ Read the JSON in this order (contract: docs/dev/agent-cli-output-contract.md):
 - Define a user word with a body Vector, then a `'NAME'` string, then `DEF`, then call `NAME`: `[ 1 2 ADD ] 'MY-SUM' DEF MY-SUM` (§6). Words are case-insensitive (canonicalized to upper case).
 - Declare a user word's contract on a `#:contract` comment line — `#:contract DOUBLE any -> any field=closed` — and `check` verifies it against the body before anything runs; `compute` runs the same check first and refuses a program whose declaration is violated (§2a).
 - Comments: `#` to end of line.
-- Every Word consumes the operands it reads. To use a value more than once, name it with `BIND` and read the name: `5 'N' BIND N N 1 ADD` leaves `5/1  6/1`.
-- One word does one thing to the stack; there are **no** DUP/SWAP-style shufflers (§8).
+- Every Word consumes the operands it reads. To use a value more than once, copy it with Forth's stack words — `DUP`, `OVER` — or name it with `BIND` and read the name: `5 DUP 1 ADD` and `5 'N' BIND N N 1 ADD` both leave `5/1  6/1`. `DROP`, `SWAP` and `ROT` discard and reorder, as in Forth.
 
 ## 2a. Declaring a contract (`#:contract`)
 
@@ -508,7 +507,7 @@ cannot produce a value produces NIL (§4); a malformed one raises an error.
   Fix: The message names the Core Words within a typo of what you wrote (here: `ADD`); otherwise grep §9. Word names are upper-cased automatically.
 - **A Word from another language that Ajisai writes as a phrase** — `10 3 MOD`
   → exit 1, `` message: "Unknown word: MOD — written as a phrase, for example `10 'X' BIND 3 'Y' BIND X X Y DIV FLOOR Y MUL SUB`" ``, `error: {"category":"unknownWord","column":6,"line":1,"word":"MOD"}`.
-  Fix: The message carries one runnable line that does the same thing with Core Words — MOD, OR, ABS, DUP, SWAP, IF, SUM and the like each have one. Adapt it to your operands; DEF it as a User Word if you need it more than once.
+  Fix: The message carries one runnable line that does the same thing with Core Words — MOD, OR, ABS, IF, SUM and the like each have one. Adapt it to your operands; DEF it as a User Word if you need it more than once.
 - **Stack underflow: operands must be pushed first** — `ADD`
   → exit 1, `` message: "ADD: stack underflow — for example `1 2 ADD`" ``, `error: {"category":"stackUnderflow","column":1,"line":1,"word":"ADD"}`.
   Fix: Push both operands before the operator: `1 2 ADD`. Ajisai is postfix; there is no infix form.
@@ -548,7 +547,6 @@ than it looks like it answers, which is the harder kind to notice:
 
 ## 8. Forbidden patterns (each verified to fail)
 
-- **DUP / SWAP / DROP / OVER / ROT** (`DUP` fails) — Forth-style stack shufflers do not exist. Every Word consumes the operands it reads; name a value with `BIND` to use it more than once.
 - **IF / ELSE / THEN / WHILE** (`[ 1 ] IF` fails) — No structured keywords, and no loops. Branch with SELECT over two values; iterate with MAP / FILTER / FOLD / SCAN.
 - **A word calling itself** (`[ REC ] 'REC' DEF` fails) — The User dictionary is acyclic: `DEF` refuses a body that names the word being defined, directly or through other user words, so this fails at definition time rather than the call. Repetition is expressed only through MAP / FILTER / FOLD / SCAN over an already-finite vector.
 - **Parentheses ( )** (`( 1 2 )` fails) — Reserved; not valid in source. `[ ]` is the sole bracket, for vectors and code alike.
@@ -558,8 +556,8 @@ than it looks like it answers, which is the harder kind to notice:
 ## 9. Word index
 
 Generated from `docs/word-manifest.json` — the complete inventory:
-72 canonical Words in one flat Core dictionary, of which
-47 form the Semantic Kernel and 25 are Standard Words. Both are
+77 canonical Words in one flat Core dictionary, of which
+52 form the Semantic Kernel and 25 are Standard Words. Both are
 ordinary Core Words called by their plain names; the split is a design
 classification, not a namespace. A word absent here does not exist. There is
 no module system and nothing to import. For a phrase you would otherwise
@@ -580,7 +578,7 @@ common ones at work.
 | record | `TALLY` `GROUP` `RECORD` `ENTRIES` `MERGE` |
 | higherOrder | `MAP` `FILTER` `FOLD` `SCAN` |
 | text | `CHARS` `JOIN` `TRIM` `UPPER` `LOWER` `TOKENIZE` `SEARCH` `REPLACE` `NUM` `STR` `FORMAT` `JSON-DECODE` `JSON-ENCODE` |
-| control | `EXEC` `FAIL` |
+| control | `DUP` `DROP` `SWAP` `OVER` `ROT` `EXEC` `FAIL` |
 | dictionary | `CONTRACT` `BIND` `DEF` `DEL` `DIGEST` |
 | absence | `NIL` `NIL?` `NIL-REASON` `ABSENT` |
 | output | `PRINT` |

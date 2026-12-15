@@ -115,6 +115,8 @@ async fn a_separator_inside_a_string_does_not_forge_a_token_boundary() {
 
 /// Escaping leaves a body that holds no separator byte with the identity it
 /// had before escaping existed, so saved and published identities still match.
+/// `IDB`'s second identity moved once, when `DUP` became a Core Word (beta.31):
+/// a body names a Core Word differently from a User Word.
 #[tokio::test]
 async fn identities_of_bodies_without_separators_are_unchanged() {
     assert_eq!(
@@ -124,6 +126,6 @@ async fn identities_of_bodies_without_separators_are_unchanged() {
         )
         .await,
         "'#d6c6055eadf9c03a8e8a22d1b849a8fb93977edd612ef5432ee79525fa0ab57f' \
-         '#d7ca84d7dfb057988481ebb28bd3f812a021ed7708ae2f1d1f57171edd7517ab'"
+         '#ca444f07e7a8da66c7ddcca719df88ab49ea06d06e3bbaee93d954862fbb7e2e'"
     );
 }

@@ -283,7 +283,7 @@
 
                     <p>An Ajisai Word takes its operands from the stack and pushes its results back. A value that is read is <strong>always consumed</strong> on the spot and removed from the stack. No modifier changes this. Words that push no result, such as <code>BIND</code>, <code>DEF</code> and <code>DEL</code>, are no exception: they consume their operands too.</p>
                     <h3>Using the same value twice: <code>BIND</code></h3>
-                    <p>To use one value more than once, name it with <code>BIND</code> and write the name as many times as you need. Each time the name is written, its value is pushed onto the stack. <code>5 'N' BIND N N 1 ADD</code> is <code>5/1 6/1</code>. Because values are read by name, you can see from the text alone which value is used where.</p>
+                    <p>To use one value more than once, name it with <code>BIND</code> and write the name as many times as you need. Each time the name is written, its value is pushed onto the stack. <code>5 'N' BIND N N 1 ADD</code> is <code>5/1 6/1</code>. Because values are read by name, you can see from the text alone which value is used where. To use a value again right away, copy it on the stack with <code>DUP</code>, as in Forth: <code>5 DUP 1 ADD</code> is <code>5/1 6/1</code> too. <code>SWAP</code> <code>OVER</code> <code>ROT</code> reorder and <code>DROP</code> discards.</p>
                     <h3>A Word can be replaced by its body</h3>
                     <p>Every call consumes exactly the operands it reads, so writing a Word you defined as its body instead does not change which operands are consumed. Given <code>[ 2 MUL ] 'DOUBLE' DEF</code>, both <code>5 DOUBLE</code> and <code>5 2 MUL</code> are <code>10/1</code>. This property is what lets you check a program that uses User Words by expanding it into Core Words alone.</p>
                     <div class="sample">
@@ -1048,7 +1048,7 @@ FILTER</code></td>
                 <section id="names" class="ref-page">
                     <h2><span class="secnum">2.4.1</span> Bindings (<code>BIND</code>)</h2>
 <h3 id="bindings">Giving names with <code>BIND</code></h3>
-                    <p>The stack hands you one value at a time, but most expressions worth writing use a value more than once. A residual is used in both the squared error and the gradient; a threshold in both the comparison and the report; a pair of coordinates in both their sum and their difference. An Ajisai Word always consumes the values it reads, so by its second use a value is already gone from the stack.</p>
+                    <p>The stack hands you one value at a time, but most expressions worth writing use a value more than once. A residual is used in both the squared error and the gradient; a threshold in both the comparison and the report; a pair of coordinates in both their sum and their difference. An Ajisai Word always consumes the values it reads, so by its second use a value is already gone from the stack. Two uses side by side need only <code>DUP</code> or <code>OVER</code>; a value used many times far apart reads better with a name.</p>
                     <p>So <code>BIND</code> gives a value a name. It takes a value and a name, consumes both, and from then on the name <em>is</em> that value. Use it as often as you like, in any order.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
@@ -1180,8 +1180,8 @@ FILTER</code></td>
 <p>Every Word is listed under <a href="#word-index">Built-in Words</a>.</p>
 <h3 id="dictionaries">Dictionaries and Word identity</h3>
                     <h3>Two tiers: <code>Core</code> and <code>User</code></h3>
-                    <p>The dictionary has <strong>two tiers</strong>, and that is all. <strong>Core</strong> holds the 72 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds everything you defined with <code>DEF</code>.</p>
-                    <p>These 72 Words divide into the <strong>47-Word Semantic Kernel</strong> and <strong>25 Standard Words</strong>. A Kernel Word either builds or observes some kind of value, or is the one explicit way to do something — running a code block, recovering from NIL, changing the dictionary, output. A Standard Word, such as <code>SUB</code>, <code>MIN</code>, <code>SORT</code> or <code>TRIM</code>, gives a frequent idea one fixed name and contract. The division only tells you where a Word sits in the design; it changes nothing about how you use it. All 72 are ordinary Core Words in the same single flat dictionary, reached by their plain names, with the same contracts, examples and error conditions. Each Word's tier is listed with the <a href="#word-index">built-in Words</a> and in each page's contracts, and it is also shown when you look the Word up.</p>
+                    <p>The dictionary has <strong>two tiers</strong>, and that is all. <strong>Core</strong> holds the 77 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds everything you defined with <code>DEF</code>.</p>
+                    <p>These 77 Words divide into the <strong>52-Word Semantic Kernel</strong> and <strong>25 Standard Words</strong>. A Kernel Word either builds or observes some kind of value, or is the one explicit way to do something — running a code block, recovering from NIL, changing the dictionary, output. A Standard Word, such as <code>SUB</code>, <code>MIN</code>, <code>SORT</code> or <code>TRIM</code>, gives a frequent idea one fixed name and contract. The division only tells you where a Word sits in the design; it changes nothing about how you use it. All 77 are ordinary Core Words in the same single flat dictionary, reached by their plain names, with the same contracts, examples and error conditions. Each Word's tier is listed with the <a href="#word-index">built-in Words</a> and in each page's contracts, and it is also shown when you look the Word up.</p>
                     <h3 id="define">Making a new Word with <code>DEF</code></h3>
                     <p>A new Word is defined from a code block and a name: <code>[ body ] 'NAME' DEF</code>. The body runs every time the Word is called.</p>
                     <div class="sample">
@@ -1364,7 +1364,7 @@ FILTER</code></td>
                 
                 <h3 id="word-index">Built-in Words</h3>
 <!-- BEGIN generated word index (scripts/generate-word-reference.mjs; do not edit) -->
-<p>The 72 Words of the canonical vocabulary, by family, generated from <code>spec/words.json</code>. 47 of them form the Semantic Kernel and 25 are Standard Words; every one is an ordinary Core Word reached by its plain name, and the tier only says where it sits in the design (<a href="#dictionaries">Dictionaries and Word identity</a>). Choose a Word for its contract — syntax, stack effect, NIL policy, ERROR conditions — or a page for the explanation with samples.</p>
+<p>The 77 Words of the canonical vocabulary, by family, generated from <code>spec/words.json</code>. 52 of them form the Semantic Kernel and 25 are Standard Words; every one is an ordinary Core Word reached by its plain name, and the tier only says where it sits in the design (<a href="#dictionaries">Dictionaries and Word identity</a>). Choose a Word for its contract — syntax, stack effect, NIL policy, ERROR conditions — or a page for the explanation with samples.</p>
 <div class="ref-table-wrap word-jump">
 <table class="ref-table">
 <thead><tr><th>Family</th><th>Words</th><th>Explained in</th></tr></thead>
@@ -1375,7 +1375,7 @@ FILTER</code></td>
 <tr><td class="notes">Records</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-ENTRIES"><code>ENTRIES</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 Keyed data</a></td></tr>
 <tr><td class="notes">Iteration</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
 <tr><td class="notes">Text</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a> <a href="#word-FORMAT"><code>FORMAT</code></a> <a href="#word-JSON-DECODE"><code>JSON-DECODE</code></a> <a href="#word-JSON-ENCODE"><code>JSON-ENCODE</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 String operations</a></td></tr>
-<tr><td class="notes">Control</td><td><a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
+<tr><td class="notes">Control</td><td><a href="#word-DUP"><code>DUP</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-SWAP"><code>SWAP</code></a> <a href="#word-OVER"><code>OVER</code></a> <a href="#word-ROT"><code>ROT</code></a> <a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
 <tr><td class="notes">Dictionary and names</td><td><a href="#word-CONTRACT"><code>CONTRACT</code></a> <a href="#word-BIND"><code>BIND</code></a> <a href="#word-DEF"><code>DEF</code></a> <a href="#word-DEL"><code>DEL</code></a> <a href="#word-DIGEST"><code>DIGEST</code></a></td><td class="notes"><a href="#words">2.4.2 Words</a></td></tr>
 <tr><td class="notes">Absence (NIL)</td><td><a href="#word-NIL"><code>NIL</code></a> <a href="#word-NIL_3f"><code>NIL?</code></a> <a href="#word-NIL-REASON"><code>NIL-REASON</code></a> <a href="#word-ABSENT"><code>ABSENT</code></a></td><td class="notes"><a href="#absence">2.4.2.6 Handling absence</a></td></tr>
 <tr><td class="notes">Output</td><td><a href="#word-PRINT"><code>PRINT</code></a></td><td class="notes"><a href="#output">2.4.2.7 Output</a></td></tr>
@@ -3963,6 +3963,86 @@ SELECT</code></td>
 </dl>
 </div>
 <h3 id="family-control">Contracts: Control</h3>
+<div class="word-entry" id="word-DUP">
+<h4><code>DUP</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>The top value twice: <code>3 DUP</code> is <code>3 3</code>, so <code>3 DUP MUL</code> is <code>9</code>. A value is never changed in place (LANG.VALUES.DENOTATION), so the two are one value and nothing is copied that could later differ. A NIL is carried as it is, its reason kept. Forth's DUP; <code>x 'X' BIND X X</code> names the same value instead (LANG.STACK.CONSUMPTION).</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>3 DUP</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ a ] -&gt; [ a ] [ a ]</span></dd>
+<dt>Stack</dt><dd>1 input(s) → 2 output(s)</dd>
+<dt>Operands</dt><dd><code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>consumeNil</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>total</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>Clauses</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-DROP">
+<h4><code>DROP</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>Discard the top value: <code>1 2 DROP</code> is <code>1</code>. It reads nothing of the value, so a NIL goes as any value does. Forth's DROP: a Shape name written only so that the formula reads it, <code>clk DROP</code>, makes the formula depend on it without using its value.</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>1 2 DROP</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ a ] -&gt; [ ]</span></dd>
+<dt>Stack</dt><dd>1 input(s) → 0 output(s)</dd>
+<dt>Operands</dt><dd><code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>consumeNil</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>total</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>Clauses</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-SWAP">
+<h4><code>SWAP</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>Exchange the top two values: <code>1 2 SWAP</code> is <code>2 1</code>, so <code>1 2 SWAP SUB</code> is <code>1</code>. Neither value is read, so a NIL is carried as it is. Forth's SWAP.</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>1 2 SWAP</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ a ] [ b ] -&gt; [ b ] [ a ]</span></dd>
+<dt>Stack</dt><dd>2 input(s) → 2 output(s)</dd>
+<dt>Operands</dt><dd><code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>consumeNil</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>total</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>Clauses</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-OVER">
+<h4><code>OVER</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>The second value pushed again on top: <code>1 2 OVER</code> is <code>1 2 1</code>. Neither value is read, so a NIL is carried as it is, and the two copies are one value (LANG.VALUES.DENOTATION). Forth's OVER.</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>1 2 OVER</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ a ] [ b ] -&gt; [ a ] [ b ] [ a ]</span></dd>
+<dt>Stack</dt><dd>2 input(s) → 3 output(s)</dd>
+<dt>Operands</dt><dd><code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>consumeNil</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>total</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>Clauses</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-ROT">
+<h4><code>ROT</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>Rotate the top three values, the third coming to the top: <code>1 2 3 ROT</code> is <code>2 3 1</code>. No value is read, so a NIL is carried as it is. Forth's ROT; three ROTs leave the stack as it was.</p>
+<dl class="word-contract">
+<dt>Syntax</dt><dd><code>1 2 3 ROT</code></dd>
+<dt>Stack effect</dt><dd><span class="notation">[ a ] [ b ] [ c ] -&gt; [ b ] [ c ] [ a ]</span></dd>
+<dt>Stack</dt><dd>3 input(s) → 3 output(s)</dd>
+<dt>Operands</dt><dd><code>element</code>, <code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL policy</dt><dd><code>consumeNil</code>; projection: none</dd>
+<dt>Partiality</dt><dd><code>total</code></dd>
+<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>Effects</dt><dd>none</dd>
+<dt>Clauses</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
 <div class="word-entry" id="word-EXEC">
 <h4><code>EXEC</code> <span class="word-tier">Semantic Kernel</span></h4>
 <p>A block run where it stands, its results left on the stack: <code>[ 1 2 ADD ] EXEC</code> is <code>3</code>. It reads and writes the stack like any other code, so <code>2 [ 3 MUL ] EXEC</code> is <code>6</code>. A non-block is <code>notExecutable</code>, and a block built from data while another built from data runs is <code>nestedDataBlock</code> (LANG.SOURCE.CODE): a block may run the blocks written inside it, but not a copy of itself.</p>
@@ -4280,7 +4360,7 @@ SELECT</code></td>
                     <h2><span class="secnum">Appendix A</span> Common patterns</h2>
 
 
-                    <p>Ajisai's vocabulary is 72 Words, deliberately kept small. A Word that a user definition can express <em>at the same cost</em> does not belong in Core. So operations such as argmin — the position of the smallest value — or a relaxation loop are written as combinations of short phrases. The common ones are collected below. Each is verified, and if you use one more than once it makes a fine body for your own <code>DEF</code>. Phrases that read better under a name — a remainder, a disjunction, a mean, text joined with a separator — are collected as ready-made User Word definitions in the <a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">phrasebook</a>, each with a verified contract and examples.</p>
+                    <p>Ajisai's vocabulary is 77 Words, deliberately kept small. A Word that a user definition can express <em>at the same cost</em> does not belong in Core. So operations such as argmin — the position of the smallest value — or a relaxation loop are written as combinations of short phrases. The common ones are collected below. Each is verified, and if you use one more than once it makes a fine body for your own <code>DEF</code>. Phrases that read better under a name — a remainder, a disjunction, a mean, text joined with a separator — are collected as ready-made User Word definitions in the <a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">phrasebook</a>, each with a verified contract and examples.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">

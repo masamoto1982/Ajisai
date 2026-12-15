@@ -6,12 +6,12 @@
   ],
   "semanticMetadataFrom": "docs/formalization-coverage.json",
   "counts": {
-    "canonicalWords": 72,
-    "semanticKernelWords": 47,
+    "canonicalWords": 77,
+    "semanticKernelWords": 52,
     "standardWords": 25,
-    "corewords": 72,
+    "corewords": 77,
     "surface_forms": 4,
-    "manifestEntries": 76
+    "manifestEntries": 81
   },
   "entries": [
     {
@@ -1094,6 +1094,91 @@
         "algebra.record.keyed-correspondence",
         "algebra.structure-lift.indexed-sequence",
         "algebra.exact-scalar.codepoint-sequence"
+      ],
+      "classification": "Core"
+    },
+    {
+      "id": "core.dup",
+      "kind": "coreword",
+      "surface": "DUP",
+      "family": "control",
+      "vocabularyTier": "kernel",
+      "source": "spec/words.json",
+      "canonical": "DUP",
+      "coverage_entry_id": "core.dup",
+      "semantic_role": "Derived",
+      "algebraic_family": "state-transformer",
+      "core_tier": "flow",
+      "derived_from": [
+        "algebra.state-transformer.composition"
+      ],
+      "classification": "Core"
+    },
+    {
+      "id": "core.drop",
+      "kind": "coreword",
+      "surface": "DROP",
+      "family": "control",
+      "vocabularyTier": "kernel",
+      "source": "spec/words.json",
+      "canonical": "DROP",
+      "coverage_entry_id": "core.drop",
+      "semantic_role": "Derived",
+      "algebraic_family": "state-transformer",
+      "core_tier": "flow",
+      "derived_from": [
+        "algebra.state-transformer.composition"
+      ],
+      "classification": "Core"
+    },
+    {
+      "id": "core.swap",
+      "kind": "coreword",
+      "surface": "SWAP",
+      "family": "control",
+      "vocabularyTier": "kernel",
+      "source": "spec/words.json",
+      "canonical": "SWAP",
+      "coverage_entry_id": "core.swap",
+      "semantic_role": "Derived",
+      "algebraic_family": "state-transformer",
+      "core_tier": "flow",
+      "derived_from": [
+        "algebra.state-transformer.composition"
+      ],
+      "classification": "Core"
+    },
+    {
+      "id": "core.over",
+      "kind": "coreword",
+      "surface": "OVER",
+      "family": "control",
+      "vocabularyTier": "kernel",
+      "source": "spec/words.json",
+      "canonical": "OVER",
+      "coverage_entry_id": "core.over",
+      "semantic_role": "Derived",
+      "algebraic_family": "state-transformer",
+      "core_tier": "flow",
+      "derived_from": [
+        "algebra.state-transformer.composition"
+      ],
+      "classification": "Core"
+    },
+    {
+      "id": "core.rot",
+      "kind": "coreword",
+      "surface": "ROT",
+      "family": "control",
+      "vocabularyTier": "kernel",
+      "source": "spec/words.json",
+      "canonical": "ROT",
+      "coverage_entry_id": "core.rot",
+      "semantic_role": "Derived",
+      "algebraic_family": "state-transformer",
+      "core_tier": "flow",
+      "derived_from": [
+        "algebra.state-transformer.composition"
       ],
       "classification": "Core"
     },

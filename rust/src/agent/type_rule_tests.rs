@@ -119,8 +119,8 @@ async fn a_word_may_not_take_a_name_another_word_binds() {
 
 #[test]
 fn a_truth_mask_keeps_rows_in_a_typed_word() {
-    let source = "#:contract OVER table{item:str price:int} -> table{item:str price:int}\n\
-                  [ 'T' BIND T 'price' GET 100 GT 'M' BIND T [ M GET ] MAP ] 'OVER' DEF";
+    let source = "#:contract PRICEY table{item:str price:int} -> table{item:str price:int}\n\
+                  [ 'T' BIND T 'price' GET 100 GT 'M' BIND T [ M GET ] MAP ] 'PRICEY' DEF";
     let decls = contract_decls(source);
     assert_eq!(decls["outcome"], "value", "{decls}");
 }
@@ -173,5 +173,29 @@ fn every_fixed_arity_word_has_a_type_rule() {
         let decls = contract_decls(source);
         let expected = if verified { "value" } else { "error" };
         assert_eq!(decls["outcome"], expected, "{source}: {decls}");
+    }
+}
+
+/// The stack words move types as they move values, so a typed body may
+/// shuffle its operands (LANG.STACK.CONSUMPTION) and the check follows them.
+#[test]
+fn the_stack_words_carry_their_types() {
+    for source in [
+        "#:contract SQ int -> int\n[ DUP MUL ] 'SQ' DEF",
+        "#:contract FLIP int str -> str int\n[ SWAP ] 'FLIP' DEF",
+        "#:contract ONE str -> int\n[ DROP 1 ] 'ONE' DEF",
+        "#:contract UNDER int str -> int str int\n[ OVER ] 'UNDER' DEF",
+        "#:contract SPIN int str bool -> str bool int\n[ ROT ] 'SPIN' DEF",
+        "#:contract SUMSQ [int] -> int\n[ [ DUP MUL ] MAP 0 [ ADD ] FOLD ] 'SUMSQ' DEF",
+    ] {
+        let decls = contract_decls(source);
+        assert_eq!(decls["outcome"], "value", "{source}: {decls}");
+    }
+    for source in [
+        "#:contract FLIP int str -> int str\n[ SWAP ] 'FLIP' DEF",
+        "#:contract EMPTY -> int\n[ DUP ] 'EMPTY' DEF",
+    ] {
+        let decls = contract_decls(source);
+        assert_ne!(decls["outcome"], "value", "{source}: {decls}");
     }
 }

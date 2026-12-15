@@ -1966,6 +1966,58 @@ W</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
+<!-- ===================== CORE: STACK WORDS (LANG.STACK.CONSUMPTION) ===================== -->
+
+<section class="ajisai-case" id="core-stack-dup" data-category="control">
+  <h3>DUP pushes the top value again</h3>
+  <pre class="ajisai-source">3 DUP MUL</pre>
+  <pre class="ajisai-expect-result">9/1</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-stack-drop" data-category="control">
+  <h3>DROP discards the top value</h3>
+  <pre class="ajisai-source">1 2 DROP</pre>
+  <pre class="ajisai-expect-result">1/1</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-stack-swap" data-category="control">
+  <h3>SWAP exchanges the top two values</h3>
+  <pre class="ajisai-source">1 2 SWAP SUB</pre>
+  <pre class="ajisai-expect-result">1/1</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-stack-over" data-category="control">
+  <h3>OVER copies the second value to the top</h3>
+  <pre class="ajisai-source">1 2 OVER</pre>
+  <pre class="ajisai-expect-result">1/1 2/1 1/1</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-stack-rot" data-category="control">
+  <h3>ROT brings the third value to the top</h3>
+  <pre class="ajisai-source">1 2 3 ROT</pre>
+  <pre class="ajisai-expect-result">2/1 3/1 1/1</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-stack-nil-carried" data-category="control">
+  <h3>A stack word carries a NIL with its reason</h3>
+  <pre class="ajisai-source">-1 SQRT 1 SWAP NIL-REASON</pre>
+  <pre class="ajisai-expect-result">1/1 'domainMiss'</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
+<section class="ajisai-case" id="core-stack-underflow" data-category="control">
+  <h3>A stack word with too few values is a stack underflow</h3>
+  <pre class="ajisai-source">1 SWAP</pre>
+  <pre class="ajisai-expect-result"></pre>
+  <pre class="ajisai-expect-error">stack underflow</pre>
+  <div class="ajisai-expect-effects"></div>
+</section>
+
 <!-- ===================== CORE: EXEC / EVAL / PRECOMPUTE / DICTIONARY (LANG.COLLECTIONS.HIGHER, LANG.DICTIONARY.MUTATION, §8) ===================== -->
 
 <section class="ajisai-case" id="core-exec-block" data-category="control">

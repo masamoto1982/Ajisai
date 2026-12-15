@@ -31,26 +31,6 @@ use crate::kernel::generated::{generated_word, GENERATED_WORDS};
 /// Word (`diagnostic_hint_tests` asserts it).
 pub(crate) const FOREIGN_IDIOMS: &[(&str, &str, &str)] = &[
     (
-        "DUP",
-        "name the value with BIND and read the name twice",
-        "5 'X' BIND X X",
-    ),
-    (
-        "SWAP",
-        "name both values with BIND and read them in the new order",
-        "1 2 'B' BIND 'A' BIND B A",
-    ),
-    (
-        "OVER",
-        "name both values with BIND and read them in the order you need",
-        "1 2 'B' BIND 'A' BIND A B A",
-    ),
-    (
-        "ROT",
-        "name the values with BIND and read them in the order you need",
-        "1 2 3 'C' BIND 'B' BIND 'A' BIND B C A",
-    ),
-    (
         "IF",
         "push both candidates, then the truth, then SELECT",
         "'yes' 'no' 1 2 LT SELECT",

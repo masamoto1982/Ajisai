@@ -31,7 +31,7 @@
       "flow"
     ],
     "entry_counts": {
-      "flow": 10,
+      "flow": 15,
       "identity": 18,
       "material": 51,
       "sugar": 4
@@ -1202,6 +1202,121 @@
       "conformance_cases": [],
       "status": "Formalized",
       "notes": "Executes a code value by reflecting it into state-transformer composition.",
+      "semantic_role": "Derived",
+      "primitive": false,
+      "derived_from": [
+        "algebra.state-transformer.composition"
+      ],
+      "algebraic_family": "state-transformer",
+      "core_tier": "flow"
+    },
+    {
+      "id": "core.dup",
+      "kind": "coreword",
+      "surface": "DUP",
+      "classification": "Core",
+      "spec_sections": [
+        "SPECIFICATION.html LANG.STACK.CONSUMPTION",
+        "SPECIFICATION.html LANG.STACK.ORDER"
+      ],
+      "law_tests": [
+        "rust/tests/stack_word_laws.rs"
+      ],
+      "conformance_cases": [],
+      "status": "Formalized",
+      "notes": "Pushes the top value again: a fixed rearrangement of the stack that reads no value, equal to naming it once with BIND and reading the name twice.",
+      "semantic_role": "Derived",
+      "primitive": false,
+      "derived_from": [
+        "algebra.state-transformer.composition"
+      ],
+      "algebraic_family": "state-transformer",
+      "core_tier": "flow"
+    },
+    {
+      "id": "core.drop",
+      "kind": "coreword",
+      "surface": "DROP",
+      "classification": "Core",
+      "spec_sections": [
+        "SPECIFICATION.html LANG.STACK.CONSUMPTION",
+        "SPECIFICATION.html LANG.STACK.ORDER"
+      ],
+      "law_tests": [
+        "rust/tests/stack_word_laws.rs"
+      ],
+      "conformance_cases": [],
+      "status": "Formalized",
+      "notes": "Discards the top value without reading it: the rearrangement that keeps everything below the top.",
+      "semantic_role": "Derived",
+      "primitive": false,
+      "derived_from": [
+        "algebra.state-transformer.composition"
+      ],
+      "algebraic_family": "state-transformer",
+      "core_tier": "flow"
+    },
+    {
+      "id": "core.swap",
+      "kind": "coreword",
+      "surface": "SWAP",
+      "classification": "Core",
+      "spec_sections": [
+        "SPECIFICATION.html LANG.STACK.CONSUMPTION",
+        "SPECIFICATION.html LANG.STACK.ORDER"
+      ],
+      "law_tests": [
+        "rust/tests/stack_word_laws.rs"
+      ],
+      "conformance_cases": [],
+      "status": "Formalized",
+      "notes": "Exchanges the top two values without reading them; its own inverse.",
+      "semantic_role": "Derived",
+      "primitive": false,
+      "derived_from": [
+        "algebra.state-transformer.composition"
+      ],
+      "algebraic_family": "state-transformer",
+      "core_tier": "flow"
+    },
+    {
+      "id": "core.over",
+      "kind": "coreword",
+      "surface": "OVER",
+      "classification": "Core",
+      "spec_sections": [
+        "SPECIFICATION.html LANG.STACK.CONSUMPTION",
+        "SPECIFICATION.html LANG.STACK.ORDER"
+      ],
+      "law_tests": [
+        "rust/tests/stack_word_laws.rs"
+      ],
+      "conformance_cases": [],
+      "status": "Formalized",
+      "notes": "Pushes the second value again on top without reading it; SWAP DUP ROT SWAP.",
+      "semantic_role": "Derived",
+      "primitive": false,
+      "derived_from": [
+        "algebra.state-transformer.composition"
+      ],
+      "algebraic_family": "state-transformer",
+      "core_tier": "flow"
+    },
+    {
+      "id": "core.rot",
+      "kind": "coreword",
+      "surface": "ROT",
+      "classification": "Core",
+      "spec_sections": [
+        "SPECIFICATION.html LANG.STACK.CONSUMPTION",
+        "SPECIFICATION.html LANG.STACK.ORDER"
+      ],
+      "law_tests": [
+        "rust/tests/stack_word_laws.rs"
+      ],
+      "conformance_cases": [],
+      "status": "Formalized",
+      "notes": "Brings the third value to the top without reading any value; three ROTs are the identity.",
       "semantic_role": "Derived",
       "primitive": false,
       "derived_from": [

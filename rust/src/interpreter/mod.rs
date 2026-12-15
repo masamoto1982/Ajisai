@@ -105,6 +105,9 @@ mod shape_words;
 #[cfg(test)]
 mod shape_words_tests;
 pub mod sort;
+mod stack_words;
+#[cfg(test)]
+mod stack_words_tests;
 pub mod tensor_cmds;
 pub(crate) mod tensor_lane_ops;
 pub mod tensor_ops;

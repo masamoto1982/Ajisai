@@ -280,7 +280,7 @@
 
                     <p>Ajisaiのワードは、スタックからオペランドを取り出し、結果をスタックへ積み戻します。読み込んだ値は、その場で<strong>必ず消費</strong>されてスタックから取り除かれます。この挙動を変える修飾子はありません。<code>BIND</code>、<code>DEF</code>、<code>DEL</code>のように結果を何も積まないワードも例外ではなく、オペランドを消費します。</p>
                     <h3>同じ値を2回使うには<code>BIND</code></h3>
-                    <p>1つの値を2回以上使いたいときは、<code>BIND</code>で名前を付け、その名前を必要な回数だけ書きます。名前を書くたびに、その値がスタックに積まれます。<code>5 'N' BIND N N 1 ADD</code>は<code>5/1 6/1</code>になります。値は名前で読まれるので、どの値がどこで使われるかが字面から分かります。</p>
+                    <p>1つの値を2回以上使いたいときは、<code>BIND</code>で名前を付け、その名前を必要な回数だけ書きます。名前を書くたびに、その値がスタックに積まれます。<code>5 'N' BIND N N 1 ADD</code>は<code>5/1 6/1</code>になります。値は名前で読まれるので、どの値がどこで使われるかが字面から分かります。すぐ次で使うだけなら、Forthと同じく<code>DUP</code>でスタックの上に写すこともできます。<code>5 DUP 1 ADD</code>も<code>5/1 6/1</code>です。並べ替えには<code>SWAP</code> <code>OVER</code> <code>ROT</code>、捨てるには<code>DROP</code>を使います。</p>
                     <h3>ワードは本体に置き換えられる</h3>
                     <p>どの呼び出しも読んだオペランドをちょうど消費するので、自分で定義したワードを、その本体で置き換えて書いても、消費されるオペランドは変わりません。<code>[ 2 MUL ] 'DOUBLE' DEF</code>があるとき、<code>5 DOUBLE</code>と<code>5 2 MUL</code>はどちらも<code>10/1</code>です。ユーザー語を使ったプログラムを、Core語だけの形に展開して確かめられるのは、この性質があるからです。</p>
                     <div class="sample">
@@ -1045,7 +1045,7 @@ FILTER</code></td>
                 <section id="names" class="ref-page">
                     <h2><span class="secnum">2.4.1</span> 束縛(<code>BIND</code>)</h2>
 <h3 id="bindings"><code>BIND</code>で名前を与える</h3>
-                    <p>スタックは一度に1つの値しか手渡してくれませんが、書く価値のあるたいていの式は、1つの値を2回以上使います。残差は二乗誤差と勾配の両方に使われ、閾値は比較と報告の両方に使われ、座標の組は和と差の両方に使われます。Ajisaiのワードは読んだ値を必ず消費するので、2回目に使う値はスタックには残っていません。</p>
+                    <p>スタックは一度に1つの値しか手渡してくれませんが、書く価値のあるたいていの式は、1つの値を2回以上使います。残差は二乗誤差と勾配の両方に使われ、閾値は比較と報告の両方に使われ、座標の組は和と差の両方に使われます。Ajisaiのワードは読んだ値を必ず消費するので、2回目に使う値はスタックには残っていません。すぐ隣で2回使うだけなら<code>DUP</code>や<code>OVER</code>で写せば足りますが、離れた場所で何度も使うなら名前を付けたほうが読みやすくなります。</p>
                     <p>そこで<code>BIND</code>は値に名前を与えます。値と名前を取って両方を消費し、それ以降その名前が<em>すなわち</em>その値になります。好きなだけ、好きな順序で使えます。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
@@ -1178,7 +1178,7 @@ FILTER</code></td>
 <h3 id="dictionaries">辞書とワードの同一性</h3>
                     <h3>2つの階層: <code>Core</code>と<code>User</code></h3>
                     <p>辞書には<strong>2つの階層</strong>があり、それがすべてです。<strong>Core</strong>は72個の正準なワードを保持し、封印されています。Coreの名前を再定義したり削除したりすることはできません。<strong>User</strong>は、<code>DEF</code>で定義したすべてを保持します。</p>
-                    <p>この72個のワードは、<strong>47語のSemantic Kernel</strong>と<strong>25語のStandardワード</strong>に分かれます。Kernelのワードは、ある種類の値を組み立てたり観察したりするものか、何かを行う唯一の明示的な方法であるものです。後者にはコードブロックの実行、NILからの回復、辞書の変更、出力が含まれます。Standardのワードは、<code>SUB</code>、<code>MIN</code>、<code>SORT</code>、<code>TRIM</code>のように、頻出する発想に1つの固定された名前と契約を与えます。この区分は、あるワードが設計の中のどこに位置するかを教えてくれるだけであり、それを使う方法には何も変えません。72個すべては同じ1つのフラットな辞書の中にある普通のCoreワードであり、平易な名前で参照でき、契約・例・エラー条件も同じです。各ワードの階層は<a href="#word-index">組み込みワード</a>の一覧と各頁の契約にあり、そのワードを調べたときにも表示されます。</p>
+                    <p>この77個のワードは、<strong>52語のSemantic Kernel</strong>と<strong>25語のStandardワード</strong>に分かれます。Kernelのワードは、ある種類の値を組み立てたり観察したりするものか、何かを行う唯一の明示的な方法であるものです。後者にはコードブロックの実行、NILからの回復、辞書の変更、出力が含まれます。Standardのワードは、<code>SUB</code>、<code>MIN</code>、<code>SORT</code>、<code>TRIM</code>のように、頻出する発想に1つの固定された名前と契約を与えます。この区分は、あるワードが設計の中のどこに位置するかを教えてくれるだけであり、それを使う方法には何も変えません。77個すべては同じ1つのフラットな辞書の中にある普通のCoreワードであり、平易な名前で参照でき、契約・例・エラー条件も同じです。各ワードの階層は<a href="#word-index">組み込みワード</a>の一覧と各頁の契約にあり、そのワードを調べたときにも表示されます。</p>
                     <h3 id="define"><code>DEF</code>で新しいワードを作る</h3>
                     <p>新しいワードは、コードブロックと名前から定義されます：<code>[ body ] 'NAME' DEF</code>。本体は、そのワードが呼ばれるたびに実行されます。</p>
                     <div class="sample">
@@ -1361,7 +1361,7 @@ FILTER</code></td>
                 
                 <h3 id="word-index">組み込みワード</h3>
 <!-- BEGIN generated word index (scripts/generate-word-reference.mjs; do not edit) -->
-<p>正準な語彙の全72語を族ごとにまとめたものです(<code>spec/words.json</code>から生成)。47語がSemantic Kernel、25語がStandardワードで、どれも平易な名前で参照できる普通のCoreワードです。階層は設計の中での位置を示すだけです(<a href="#dictionaries">辞書とワードの同一性</a>)。ワードを選ぶとその契約(構文・スタック効果・NIL方針・ERROR条件など)へ、頁名を選ぶとサンプル付きの解説へ移ります。</p>
+<p>正準な語彙の全77語を族ごとにまとめたものです(<code>spec/words.json</code>から生成)。52語がSemantic Kernel、25語がStandardワードで、どれも平易な名前で参照できる普通のCoreワードです。階層は設計の中での位置を示すだけです(<a href="#dictionaries">辞書とワードの同一性</a>)。ワードを選ぶとその契約(構文・スタック効果・NIL方針・ERROR条件など)へ、頁名を選ぶとサンプル付きの解説へ移ります。</p>
 <div class="ref-table-wrap word-jump">
 <table class="ref-table">
 <thead><tr><th>族</th><th>ワード</th><th>解説の頁</th></tr></thead>
@@ -1372,7 +1372,7 @@ FILTER</code></td>
 <tr><td class="notes">Record</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-ENTRIES"><code>ENTRIES</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 キーによる対応</a></td></tr>
 <tr><td class="notes">反復</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
 <tr><td class="notes">文字列</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a> <a href="#word-FORMAT"><code>FORMAT</code></a> <a href="#word-JSON-DECODE"><code>JSON-DECODE</code></a> <a href="#word-JSON-ENCODE"><code>JSON-ENCODE</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 文字列操作</a></td></tr>
-<tr><td class="notes">制御</td><td><a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
+<tr><td class="notes">制御</td><td><a href="#word-DUP"><code>DUP</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-SWAP"><code>SWAP</code></a> <a href="#word-OVER"><code>OVER</code></a> <a href="#word-ROT"><code>ROT</code></a> <a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
 <tr><td class="notes">辞書と名前</td><td><a href="#word-CONTRACT"><code>CONTRACT</code></a> <a href="#word-BIND"><code>BIND</code></a> <a href="#word-DEF"><code>DEF</code></a> <a href="#word-DEL"><code>DEL</code></a> <a href="#word-DIGEST"><code>DIGEST</code></a></td><td class="notes"><a href="#words">2.4.2 ワード</a></td></tr>
 <tr><td class="notes">不在(NIL)</td><td><a href="#word-NIL"><code>NIL</code></a> <a href="#word-NIL_3f"><code>NIL?</code></a> <a href="#word-NIL-REASON"><code>NIL-REASON</code></a> <a href="#word-ABSENT"><code>ABSENT</code></a></td><td class="notes"><a href="#absence">2.4.2.6 不在を扱う</a></td></tr>
 <tr><td class="notes">出力</td><td><a href="#word-PRINT"><code>PRINT</code></a></td><td class="notes"><a href="#output">2.4.2.7 出力</a></td></tr>
@@ -3960,6 +3960,86 @@ SELECT</code></td>
 </dl>
 </div>
 <h3 id="family-control">契約: 制御</h3>
+<div class="word-entry" id="word-DUP">
+<h4><code>DUP</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>いちばん上の値を2つにする。<code>3 DUP</code>は<code>3 3</code>なので、<code>3 DUP MUL</code>は<code>9</code>。値がその場で変わることはない(LANG.VALUES.DENOTATION)ので、2つは同じ一つの値で、あとで食い違うような複製は作られない。NILは理由を保ったまま運ばれる。ForthのDUPである。<code>x 'X' BIND X X</code>は同じ値に名前をつけて読む書き方(LANG.STACK.CONSUMPTION)。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>3 DUP</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ a ] -&gt; [ a ] [ a ]</span></dd>
+<dt>スタック</dt><dd>入力 1 → 出力 2</dd>
+<dt>オペランド</dt><dd><code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>consumeNil</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>total</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>条項</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-DROP">
+<h4><code>DROP</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>いちばん上の値を捨てる。<code>1 2 DROP</code>は<code>1</code>。値の中身を読まないので、NILもほかの値と同じように捨てられる。ForthのDROPである。式が読むためだけに書いたShape名は、<code>clk DROP</code>のようにすると、その値を使わずに式をそのShapeに依存させられる。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>1 2 DROP</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ a ] -&gt; [ ]</span></dd>
+<dt>スタック</dt><dd>入力 1 → 出力 0</dd>
+<dt>オペランド</dt><dd><code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>consumeNil</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>total</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>条項</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-SWAP">
+<h4><code>SWAP</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>上の2つの値を入れ替える。<code>1 2 SWAP</code>は<code>2 1</code>なので、<code>1 2 SWAP SUB</code>は<code>1</code>。どちらの値も読まないので、NILはそのまま運ばれる。ForthのSWAPである。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>1 2 SWAP</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ a ] [ b ] -&gt; [ b ] [ a ]</span></dd>
+<dt>スタック</dt><dd>入力 2 → 出力 2</dd>
+<dt>オペランド</dt><dd><code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>consumeNil</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>total</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>条項</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-OVER">
+<h4><code>OVER</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>上から2番目の値をもう一度いちばん上に積む。<code>1 2 OVER</code>は<code>1 2 1</code>。どちらの値も読まないので、NILはそのまま運ばれ、2つの写しは同じ一つの値である(LANG.VALUES.DENOTATION)。ForthのOVERである。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>1 2 OVER</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ a ] [ b ] -&gt; [ a ] [ b ] [ a ]</span></dd>
+<dt>スタック</dt><dd>入力 2 → 出力 3</dd>
+<dt>オペランド</dt><dd><code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>consumeNil</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>total</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>条項</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
+<div class="word-entry" id="word-ROT">
+<h4><code>ROT</code> <span class="word-tier">Semantic Kernel</span></h4>
+<p>上の3つの値を回し、3番目をいちばん上に持ってくる。<code>1 2 3 ROT</code>は<code>2 3 1</code>。どの値も読まないので、NILはそのまま運ばれる。ForthのROTで、ROTを3回行うとスタックは元に戻る。</p>
+<dl class="word-contract">
+<dt>構文</dt><dd><code>1 2 3 ROT</code></dd>
+<dt>スタック効果</dt><dd><span class="notation">[ a ] [ b ] [ c ] -&gt; [ b ] [ c ] [ a ]</span></dd>
+<dt>スタック</dt><dd>入力 3 → 出力 3</dd>
+<dt>オペランド</dt><dd><code>element</code>, <code>element</code>, <code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
+<dt>NIL方針</dt><dd><code>consumeNil</code>; 投影: なし</dd>
+<dt>部分性</dt><dd><code>total</code></dd>
+<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
+<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
+<dt>作用</dt><dd>なし</dd>
+<dt>条項</dt><dd><code>LANG.STACK.CONSUMPTION</code>, <code>LANG.STACK.ORDER</code></dd>
+</dl>
+</div>
 <div class="word-entry" id="word-EXEC">
 <h4><code>EXEC</code> <span class="word-tier">Semantic Kernel</span></h4>
 <p>ブロックをその場で実行し、結果をスタックに残す。<code>[ 1 2 ADD ] EXEC</code>は<code>3</code>。他のコードと同じくスタックを読み書きするので、<code>2 [ 3 MUL ] EXEC</code>は<code>6</code>。ブロックでないものは<code>notExecutable</code>、データから組み立てたブロックを、同じくデータから組み立てた別のブロックの実行中に走らせると<code>nestedDataBlock</code>(LANG.SOURCE.CODE)。ブロックは中に書かれたブロックを走らせられるが、自分の複製は走らせられない。</p>
@@ -4277,7 +4357,7 @@ SELECT</code></td>
                     <h2><span class="secnum">付録 A</span> よくあるパターン</h2>
 
 
-                    <p>Ajisaiの語彙は72個のワードで、意図的に小さく保たれています。ユーザー定義が<em>同じコストで</em>表現できるワードは、Coreには属しません。そのため、最小値の位置を求めるargminや緩和ループのような処理は、短いフレーズの組み合わせとして書きます。よく使うものを以下にまとめます。それぞれ検証済みであり、2回以上使うなら自分の<code>DEF</code>の本体として上出来です。名前を付けたほうが読みやすい句（剰余、論理和、平均、区切り文字を挟んだ連結など）は、検証済みの契約と例を添えたユーザー語の定義として<a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">句集</a>にまとめてあります。</p>
+                    <p>Ajisaiの語彙は77個のワードで、意図的に小さく保たれています。ユーザー定義が<em>同じコストで</em>表現できるワードは、Coreには属しません。そのため、最小値の位置を求めるargminや緩和ループのような処理は、短いフレーズの組み合わせとして書きます。よく使うものを以下にまとめます。それぞれ検証済みであり、2回以上使うなら自分の<code>DEF</code>の本体として上出来です。名前を付けたほうが読みやすい句（剰余、論理和、平均、区切り文字を挟んだ連結など）は、検証済みの契約と例を添えたユーザー語の定義として<a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">句集</a>にまとめてあります。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
