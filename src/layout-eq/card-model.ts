@@ -42,16 +42,21 @@ export const INPUT_KIND_NAMES: Readonly<Record<InputKind, string>> = {
 /** The name a state's Next value reads to learn which input moved it. */
 export const TRIGGER = 'TRIGGER';
 
-/** What the model asks of the language formulas are written in. */
+/**
+ * What the model asks of the languages formulas are written in. Each sheet
+ * has its own language, so each question names the sheet whose formula (or
+ * shape's name) it is about; a name asked of no sheet is a sheet's, which
+ * formulas on every sheet write, so it is asked of every language in use.
+ */
 export interface NameRules {
     /** The names `text` refers to, as written (`price`, `Sheet1.price`), or null when it cannot be read. */
-    references(text: string): readonly string[] | null;
+    references(text: string, sheet?: Sheet): readonly string[] | null;
     /** `text` with each reference `replacements` names (upper-cased, as `references` gives it) written as it says. */
-    rename(text: string, replacements: ReadonlyMap<string, string>): string;
-    /** Whether `name` already means something in the language. */
-    reserved(name: string): boolean;
+    rename(text: string, replacements: ReadonlyMap<string, string>, sheet?: Sheet): string;
+    /** Whether `name` already means something in the language of `sheet`, or, with none, in any language in use. */
+    reserved(name: string, sheet?: Sheet): boolean;
     /** Whether `text`, entered in a shape, is text rather than a formula, given the shapes' names (upper-cased). */
-    isPlainText(text: string, shapeNames: ReadonlySet<string>): boolean;
+    isPlainText(text: string, shapeNames: ReadonlySet<string>, sheet?: Sheet): boolean;
 }
 
 export interface CardCell {
@@ -744,11 +749,11 @@ export const nameProblem = (
     const odd = [...name].find((char) => !/[A-Za-z0-9_]/u.test(char));
     if (odd !== undefined) return `'${name}' cannot be a name: '${odd}' is not a letter A–Z, a digit or _`;
     if (/^[0-9]/u.test(name)) return `'${name}' cannot be a name: a name cannot start with a digit`;
-    if (rules.reserved(name)) return `'${name}' cannot be a name: ${language} already uses it`;
     const upper = name.toUpperCase();
     const isSheet = own !== null && sheets.includes(own as Sheet);
     // A shape's name is its own sheet's: another sheet may have a shape of the same name.
     const home = own === null || isSheet ? null : sheets.find((sheet) => sheet.cards.includes(own as Card)) ?? null;
+    if (rules.reserved(name, home ?? undefined)) return `'${name}' cannot be a name: ${language} already uses it`;
     for (const sheet of sheets) {
         if (sheet !== own && sheet.name.toUpperCase() === upper) {
             return `'${name}' cannot be a name: the sheet ${sheet.name} has it${sheet.name === name ? '' : ' (names ignore case)'}`;
@@ -773,7 +778,7 @@ export const nameProblem = (
  */
 export const renameCard = (sheets: readonly Sheet[], card: Card, name: string, rules: NameRules): boolean => {
     const home = sheets.find((sheet) => sheet.cards.includes(card));
-    if (!home || !isCardName(name) || rules.reserved(name)) return false;
+    if (!home || !isCardName(name) || rules.reserved(name, home)) return false;
     if (home.cards.some((other) => other !== card && other.name.toUpperCase() === name.toUpperCase())) return false;
     if (sheets.some((sheet) => sheet.name.toUpperCase() === name.toUpperCase())) return false;
     const from = card.name;
@@ -818,14 +823,14 @@ const sheetRename = (from: string, to: string): Rewrite => (written) => {
 const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Rewrite): void => {
     for (const sheet of sheets) {
         const renamed = (text: string): string => {
-            const names = rules.references(text);
+            const names = rules.references(text, sheet);
             if (!names) return text;
             const replacements = new Map<string, string>();
             for (const name of names) {
                 const to = rewrite(name, sheet);
                 if (to !== null && to !== name) replacements.set(name.toUpperCase(), to);
             }
-            return replacements.size === 0 ? text : rules.rename(text, replacements);
+            return replacements.size === 0 ? text : rules.rename(text, replacements, sheet);
         };
         for (const card of sheet.cards) {
             if (card.rules?.some((rule) => renamed(rule.when) !== rule.when)) {
@@ -1362,6 +1367,8 @@ export interface Sheet {
     /** Which way its page stands: wider than high, or higher than wide. */
     orientation: Orientation;
     cards: Card[];
+    /** The language its formulas are written in, by its name; without one, the first a workbook may have. */
+    language?: string;
 }
 
 // ── The page ────────────────────────────────────────────────────────────────
@@ -1503,49 +1510,68 @@ export const freshSheetName = (sheets: readonly Sheet[]): string => {
 /** Every card of the workbook, sheet by sheet. */
 export const bookCards = (sheets: readonly Sheet[]): Card[] => sheets.flatMap((sheet) => sheet.cards);
 
-/** A new sheet: an empty page, or, for a new workbook (`withShape`), one holding a first card. */
-export const newSheet = (sheets: readonly Sheet[], makeId: () => string, withShape = false): Sheet => ({
+/** A new sheet: an empty page, or, for a new workbook (`withShape`), one holding a first card; written in `language` if given. */
+export const newSheet = (sheets: readonly Sheet[], makeId: () => string, withShape = false, language?: string): Sheet => ({
     id: makeId(),
     name: freshSheetName(sheets),
     orientation: 'landscape',
-    cards: withShape ? [newCard([], makeId(), [], [...sheetNames(sheets), freshSheetName(sheets)])] : []
+    cards: withShape ? [newCard([], makeId(), [], [...sheetNames(sheets), freshSheetName(sheets)])] : [],
+    ...(language === undefined ? {} : { language })
 });
 
 /** The workbook as the session saves it: its sheets in tab order, and the one shown. */
 export interface SavedBook {
     /** The grid's pitch the cards' sizes are counted in, in pixels. */
     readonly grid: number;
-    /** The language its formulas are written in, by its name; without one, the first a workbook may have. */
-    readonly language?: string;
-    /** Its shared code, definitions every formula may use, for a language that keeps one with the workbook (Lua). */
-    readonly library?: string;
-    readonly sheets: readonly { readonly name: string; readonly orientation: Orientation; readonly cards: readonly SavedCard[] }[];
+    /** Its shared code for each language that keeps one with the workbook (Lua, Ajisai), by the language's name. */
+    readonly libraries?: Readonly<Record<string, string>>;
+    readonly sheets: readonly {
+        readonly name: string;
+        readonly orientation: Orientation;
+        /** The language the sheet's formulas are written in, by its name; without one, the first a workbook may have. */
+        readonly language?: string;
+        readonly cards: readonly SavedCard[];
+    }[];
     readonly active: number;
 }
 
-export const saveBook = (sheets: readonly Sheet[], active: number, language?: string, library = '', keep?: KeepHeld): SavedBook => {
+export const saveBook = (sheets: readonly Sheet[], active: number, libraries: Readonly<Record<string, string>> = {}, keep?: KeepHeld): SavedBook => {
     // An effect's shape is saved as its sheet's name and its own, `Sheet1.price`.
     const names = new Map(sheets.flatMap((sheet) => sheet.cards.map((card) => [card.id, `${sheet.name}.${card.name}`] as const)));
     const nameOf = (id: string): string | undefined => names.get(id);
+    const kept = Object.entries(libraries).filter(([, code]) => code.trim() !== '');
     return {
         grid: SQUARE,
-        ...(language === undefined ? {} : { language }),
-        ...(library.trim() === '' ? {} : { library }),
-        sheets: sheets.map((sheet) => ({ name: sheet.name, orientation: sheet.orientation, cards: saveCards(sheet.cards, keep, nameOf) })),
+        ...(kept.length === 0 ? {} : { libraries: Object.fromEntries(kept) }),
+        sheets: sheets.map((sheet) => ({
+            name: sheet.name,
+            orientation: sheet.orientation,
+            ...(sheet.language === undefined ? {} : { language: sheet.language }),
+            cards: saveCards(sheet.cards, keep, nameOf)
+        })),
         active
     };
 };
 
-/** A saved workbook's shared code, or none. */
-export const savedLibrary = (value: unknown): string => {
-    const library = value !== null && typeof value === 'object' ? (value as Record<string, unknown>).library : undefined;
-    return typeof library === 'string' ? library : '';
-};
-
-/** The language a saved workbook's formulas are written in, if it names one. */
-export const savedLanguage = (value: unknown): string | null => {
-    const language = value !== null && typeof value === 'object' ? (value as Record<string, unknown>).language : undefined;
-    return typeof language === 'string' ? language : null;
+/**
+ * A saved workbook's shared code, by language. A workbook saved when one
+ * language served every sheet kept one `library`: it is that language's,
+ * `language`, or else `fallback`'s.
+ */
+export const savedLibraries = (value: unknown, fallback: string): Record<string, string> => {
+    if (value === null || typeof value !== 'object') return {};
+    const saved = value as Record<string, unknown>;
+    const libraries: Record<string, string> = {};
+    if (saved.libraries !== null && typeof saved.libraries === 'object') {
+        for (const [name, code] of Object.entries(saved.libraries as Record<string, unknown>)) {
+            if (typeof code === 'string') libraries[name] = code;
+        }
+    }
+    if (typeof saved.library === 'string' && saved.library.trim() !== '') {
+        const owner = typeof saved.language === 'string' ? saved.language : fallback;
+        libraries[owner] ??= saved.library;
+    }
+    return libraries;
 };
 
 /**
@@ -1597,6 +1623,8 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
     } else if (value !== null && typeof value === 'object') {
         const saved = value as Record<string, unknown>;
         const pitch = saved.grid === SQUARE ? SQUARE : OLD_SQUARE;
+        // A workbook saved when one language served every sheet named it once, for all of them.
+        const bookLanguage = typeof saved.language === 'string' ? saved.language : undefined;
         for (const item of Array.isArray(saved.sheets) ? saved.sheets as unknown[] : []) {
             if (item === null || typeof item !== 'object') continue;
             const name = (item as Record<string, unknown>).name;
@@ -1604,7 +1632,9 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
             // A shape's name is its sheet's own: only the shapes before it on its sheet take one.
             const mended = new Map<string, string>();
             const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, [], mended, pitch, undecided, pendingEffects);
-            const sheet: Sheet = { id: makeId(), name, orientation: standing((item as Record<string, unknown>).orientation, cards), cards };
+            const written = (item as Record<string, unknown>).language;
+            const language = typeof written === 'string' ? written : bookLanguage;
+            const sheet: Sheet = { id: makeId(), name, orientation: standing((item as Record<string, unknown>).orientation, cards), cards, ...(language === undefined ? {} : { language }) };
             sheets.push(sheet);
             if (mended.size > 0) shapesMended.set(sheet, mended);
         }
@@ -1632,7 +1662,7 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
         for (const sheet of sheets) {
             const names = new Set(sheet.cards.map((card) => card.name.toUpperCase()));
             for (const card of sheet.cards) {
-                if (undecided.includes(card) && card.cell && rules.isPlainText(card.cell.text, names)) card.cell = { kind: 'text', text: card.cell.text };
+                if (undecided.includes(card) && card.cell && rules.isPlainText(card.cell.text, names, sheet)) card.cell = { kind: 'text', text: card.cell.text };
             }
         }
     }

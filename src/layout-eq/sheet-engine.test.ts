@@ -339,3 +339,29 @@ describe('extra formulas taken away', () => {
         expect(worked.extras.has('one')).toBe(false);
     });
 });
+
+describe('a language for each sheet', () => {
+    // A second toy, writing `PLUS` for ADD, so which language read a formula shows.
+    const other: GuestLanguage = {
+        ...toy,
+        name: 'Other',
+        read: (text) => toy.read(text.replace(/\bPLUS\b/gu, 'ADD')),
+        evaluate: (text, values) => toy.evaluate(text.replace(/\bPLUS\b/gu, 'ADD'), values)
+    };
+
+    it('works each sheet out in its own language, values crossing between them', () => {
+        const languageOf = new Map([['A', toy], ['B', other]]);
+        const engine = new SheetEngine((sheet) => languageOf.get(sheet)!);
+        const price = { id: 'price', name: 'price', sheet: 'A', cell: { kind: 'formula' as const, text: '2 3 ADD' } };
+        const total = { id: 'total', name: 'total', sheet: 'B', cell: { kind: 'formula' as const, text: 'A.price 1 PLUS' } };
+        const first = engine.update([price, total]);
+        expect(first.results.get('price')?.value).toEqual({ t: 'num', n: '5', d: '1' });
+        expect(first.results.get('total')?.value).toEqual({ t: 'num', n: '6', d: '1' });
+        // The same text in another language is worked out again: B in Toy cannot read PLUS.
+        languageOf.set('B', toy);
+        const again = engine.update([price, total]);
+        expect(again.changed.has('total')).toBe(true);
+        expect(again.changed.has('price')).toBe(false);
+        expect(again.results.get('total')?.error).toBeDefined();
+    });
+});

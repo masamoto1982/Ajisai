@@ -3199,3 +3199,9 @@ body:not([data-page="sheet"]) .app-tagline {
 .canvas-formula-holder.shows-kashin .canvas-formula:not(:focus) {
     color: transparent;
 }
+
+.kashin-parts {
+    color: oklch(0.44 0.13 262.2);
+    font-family: var(--font-stack-sans, sans-serif);
+    font-size: 0.75em;
+}

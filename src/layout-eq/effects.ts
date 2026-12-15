@@ -20,7 +20,7 @@
  * which crosses as a GuestValue.
  */
 
-import type { GuestValue } from './guest-language';
+import type { GuestValue, Notation } from './guest-language';
 import { DECAYS, TIMBRES, type Decay, type ToneSpec } from './rule-sounds';
 import {
     boardColour,
@@ -58,31 +58,61 @@ export const EFFECT_ITEM_NAMES: Readonly<Record<EffectItem, string>> = {
     front: 'In front', running: 'Clock running', startOver: 'Start over',
     play: 'Play sound', sound: 'Sound', pitch: 'Pitch', volume: 'Volume', length: 'Sound length', timbre: 'Timbre', decay: 'Decay'
 };
+/**
+ * What each part takes, as a noun phrase that reads after "takes" and
+ * "giving"; names are written bare, so the hint holds in any language
+ * (each writes a String its own way).
+ */
 export const EFFECT_ITEM_HINTS: Readonly<Record<EffectItem, string>> = {
-    position: '[column row] in squares from the page\'s top-left',
-    size: '[columns rows] in squares',
-    outline: '0 (ellipse), 3 to 12 corners, or a name such as "triangle"',
-    fill: 'a colour: "blue", "red-2", "#ff8800", "none"',
-    image: 'the name of a shape whose background image it shows ("" for none)',
-    line: 'a colour: "blue", "grey-4", "none"',
+    position: '[column row], in squares from the page\'s top-left',
+    size: '[columns rows], in squares',
+    outline: '0 (an ellipse), 3 to 12 corners, or an outline\'s name such as triangle',
+    fill: 'a colour\'s name such as red, blue-2, #ff8800 or none',
+    image: 'the name of a shape whose background image it shows (an empty String for none)',
+    line: 'a colour\'s name such as grey-4, blue or none',
     lineWidth: '0 to 4 pixels',
-    textColor: 'a colour: "blue", "red-4", "white"',
+    textColor: 'a colour\'s name such as red-4, blue or white',
     textSize: '1 (small) to 4 (extra large)',
     bold: 'TRUE or FALSE',
-    font: '"mono", "sans", "serif" or "rounded"',
-    textPosition: 'such as "top left", "middle", "bottom right"',
+    font: 'the name mono, sans, serif or rounded',
+    textPosition: 'a place such as top left, middle or bottom right',
     shown: 'TRUE or FALSE',
     opacity: '0 (unseen) to 1 (solid)',
     front: 'TRUE (in front of every shape) or FALSE (behind every shape)',
-    running: 'TRUE (runs) or FALSE (stopped); a clock only',
-    startOver: 'starts over when it turns from FALSE to TRUE; a state only',
-    play: 'plays the shape\'s sound when it turns from FALSE to TRUE',
-    sound: '"notice", "done", "alarm" or "attention"',
-    pitch: 'hertz (440) or a note ("A4", "C#5"); one note instead of the sound\'s',
+    running: 'TRUE (it runs) or FALSE (it stops), for a clock',
+    startOver: 'TRUE or a growing count, for a state: it starts over as the value rises (FALSE to TRUE, or a count going up, as a button\'s presses)',
+    play: 'TRUE or a growing count: the shape\'s sound plays as the value rises (FALSE to TRUE, or a count going up, as a button\'s presses)',
+    sound: 'the name notice, done, alarm or attention',
+    pitch: 'hertz (440) or a note\'s name such as A4 or C#5, played as one note in place of the sound',
     volume: '0 (silent) to 1 (as loud as the four sounds)',
     length: 'seconds, up to 10',
-    timbre: '"sine", "triangle", "square" or "sawtooth"',
-    decay: '"linear" or "exponential"'
+    timbre: 'the name sine, triangle, square or sawtooth',
+    decay: 'the name linear or exponential'
+};
+
+/** An example formula for each part, its Strings written by `quote`, the language's way. */
+export const effectExample = (item: EffectItem, notation: Notation): string => {
+    const quote = (text: string): string => notation.quote(text);
+    const list = (items: string[]): string => notation.list(items);
+    switch (item) {
+        case 'position': return list(['10', '4']);
+        case 'size': return list(['12', '4']);
+        case 'outline': return quote('triangle');
+        case 'fill': case 'line': case 'textColor': return quote('red');
+        case 'image': return quote('ship');
+        case 'lineWidth': return '2';
+        case 'textSize': return '3';
+        case 'font': return quote('serif');
+        case 'textPosition': return quote('top left');
+        case 'opacity': return '0.5';
+        case 'sound': return quote('alarm');
+        case 'pitch': return quote('A4');
+        case 'volume': return '0.5';
+        case 'length': return '0.3';
+        case 'timbre': return quote('square');
+        case 'decay': return quote('linear');
+        default: return notation.true;
+    }
 };
 
 /** Whether a part is edge-triggered: done once as its signal rises, not held. */
@@ -120,8 +150,9 @@ export interface Drive {
     readonly opacity?: number;
     readonly front?: boolean;
     readonly running?: boolean;
-    readonly startOver?: boolean;
-    readonly play?: boolean;
+    /** An edge-triggered part's level: FALSE is 0, TRUE 1, a count its own number; it fires as the level rises. */
+    readonly startOver?: number;
+    readonly play?: number;
     readonly sound?: RuleSound;
     readonly pitch?: number;
     readonly volume?: number;
@@ -285,12 +316,17 @@ export const readDrive = (item: EffectItem, value: GuestValue): Drive | { proble
             const name = value.t === 'str' ? value.v.trim().toLowerCase() : '';
             return (DECAYS as readonly string[]).includes(name) ? { decay: name as Decay } : wrong;
         }
+        case 'startOver':
+        case 'play': {
+            // A truth, or a count that grows (a button's presses, a clock's ticks): each rise fires.
+            if (value.t === 'bool') return { [item]: value.v ? 1 : 0 };
+            const n = numberOf(value);
+            return n === null || n < 0 ? wrong : { [item]: n };
+        }
         case 'bold':
         case 'shown':
         case 'front':
-        case 'running':
-        case 'startOver':
-        case 'play': {
+        case 'running': {
             const truth = truthOf(value);
             return truth === null ? wrong : { [item]: truth };
         }
@@ -388,15 +424,16 @@ export type EdgeItem = (typeof EDGE_ITEMS)[number];
 
 /**
  * The edge-triggered parts that rose: each shape's Start over or Play
- * sound whose signal turned from FALSE to TRUE since `before` (the levels
- * last worked out, by shape and part; none yet, at a workbook's first
- * working out, which fires nothing). NIL keeps the level it had, so TRUE,
- * NIL, TRUE fires once.
+ * sound whose signal went up since `before` (the levels last worked out,
+ * by shape and part; none yet, at a workbook's first working out, which
+ * fires nothing): FALSE to TRUE, or a count to a greater one, as a
+ * button's presses grow. NIL keeps the level it had, so TRUE, NIL, TRUE
+ * fires once.
  */
 export const risingEdges = (
     drives: ReadonlyMap<string, Drive>,
-    before: ReadonlyMap<string, boolean> | null
-): { fired: [id: string, item: EdgeItem][]; levels: Map<string, boolean> } => {
+    before: ReadonlyMap<string, number> | null
+): { fired: [id: string, item: EdgeItem][]; levels: Map<string, number> } => {
     const levels = new Map(before ?? []);
     const fired: [string, EdgeItem][] = [];
     for (const [id, drive] of drives) {
@@ -404,7 +441,8 @@ export const risingEdges = (
             const level = drive[item];
             if (level === undefined) continue;
             const key = `${id}\u0000${item}`;
-            if (before && level && before.get(key) === false) fired.push([id, item]);
+            const was = before?.get(key);
+            if (was !== undefined && level > was) fired.push([id, item]);
             levels.set(key, level);
         }
     }

@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.30
+
+- **compatible** Presentation Profile — Each sheet's formulas are written in its own language (Ajisai or Lua), chosen on its back, with shared code kept per language; a workbook saved with one language reads it as every sheet's. Edge effects fire on any rise of their level, so a button's presses each fire Start over or Play sound; a clock driven by an effect cannot be toggled by hand; hidden shapes draw no overlap outline; the 仮身 strip clears with no shape chosen and shows TRIGGER's inputs and the parts an effect drives. No program's answer changes. (2026-12-15)
+
 ## 1.0.0-beta.29
 
 - **compatible** Presentation Profile — 仮身 (kashin): the chosen shape's connections (Reads, Read by, Drives, Driven by) show at the desk's foot as small stand-ins with each shape's name and value now, and the formula bar at rest shows the names in a formula the same way; pressed, a stand-in goes to its shape, on any sheet. No program's answer changes. (2026-12-15)
