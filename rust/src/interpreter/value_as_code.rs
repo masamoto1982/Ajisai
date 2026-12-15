@@ -1,5 +1,5 @@
 //! Bridges a `Value::Vector`'s elements back into `Vec<Token>` so the
-//! existing token-based execution engine (`execute_nested_block`, the
+//! existing token-based execution engine (`run_block`, the
 //! contract inference walker, a user Word's stored body) keeps running
 //! unmodified now that code and data share one Vector domain: any Vector is
 //! executable.

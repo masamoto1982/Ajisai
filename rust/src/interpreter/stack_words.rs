@@ -65,3 +65,45 @@ pub(crate) fn op_rot(interp: &mut Interpreter) -> Result<()> {
     interp.stack.push(a);
     Ok(())
 }
+
+/// A stack word run where the engine meets it, without the dispatch: one
+/// step, the move, and the nesting check every Word ends with — what the
+/// dispatch charges and checks, for Words that carry their operands as
+/// elements and so have no NIL contract, lift or work to apply. `None`, having
+/// touched nothing, for any other Word and for a call the dispatch must refuse
+/// itself (too few values, or no step left). Which route ran is unobservable
+/// (LANG.AUTHORITY.FREEDOM); `forth_route_tests` holds the two equal.
+#[inline]
+pub(crate) fn shuffle_in_place(
+    interp: &mut Interpreter,
+    word: &'static crate::kernel::generated::GeneratedWord,
+) -> Option<Result<()>> {
+    use crate::kernel::generated::WordId;
+    let needed = match word.id {
+        WordId::Dup | WordId::Drop => 1,
+        WordId::Swap | WordId::Over => 2,
+        WordId::Rot => 3,
+        _ => return None,
+    };
+    if !interp.quickening_enabled
+        || interp.stack.len() < needed
+        || interp.execution_step_count >= interp.max_execution_steps
+    {
+        return None;
+    }
+    interp.execution_step_count += 1;
+    let moved = match word.id {
+        WordId::Dup => op_dup(interp),
+        WordId::Drop => op_drop(interp),
+        WordId::Swap => op_swap(interp),
+        WordId::Over => op_over(interp),
+        _ => op_rot(interp),
+    };
+    let checked = moved.and_then(|()| interp.check_fresh_nesting());
+    if let Err(err) = &checked {
+        interp.record_word_dispatch_failure(word.name, err);
+    }
+    #[cfg(test)]
+    super::quickened::note_quickened();
+    Some(checked)
+}

@@ -201,9 +201,11 @@ fn the_fused_route_is_taken_where_it_applies() {
     assert_eq!(fused_runs("1 1000 RANGE [ 2 MUL 1 ADD ] MAP"), 1);
     assert_eq!(fused_runs("1 1000 RANGE 0 [ ADD ] FOLD"), 1);
     assert_eq!(fused_runs("1 1000 RANGE 0 [ ADD ] SCAN"), 1);
-    assert_eq!(fused_runs("[ 1 0 2 ] [ 5 SWAP DIV ] MAP"), 0);
+    // `SWAP` is a register move, and a divisor of zero a number like any
+    // other (LANG.VALUES.EXACT).
+    assert_eq!(fused_runs("[ 1 0 2 ] [ 5 SWAP DIV ] MAP"), 1);
     assert_eq!(fused_runs("[ 1 0 2 ] [ 5 DIV ] MAP"), 1);
-    assert_eq!(fused_runs("[ 0 1 2 ] [ 5 SWAP DIV ] MAP"), 0);
+    assert_eq!(fused_runs("[ 0 1 2 ] [ 5 SWAP DIV ] MAP"), 1);
     assert_eq!(fused_runs("[ 1 NIL 2 ] [ 1 ADD ] MAP"), 0);
     assert_eq!(fused_runs("[ 9223372036854775807 ] [ 1 ADD ] MAP"), 1);
     assert_eq!(fused_runs("1 1000 RANGE [ 3 GT ] FILTER"), 1);

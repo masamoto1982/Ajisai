@@ -145,6 +145,8 @@ mod value_as_code;
 mod execute_builtin;
 
 mod failure_site;
+#[cfg(test)]
+mod forth_route_tests;
 pub(crate) mod fusion_contract;
 #[cfg(test)]
 mod fusion_contract_route_tests;

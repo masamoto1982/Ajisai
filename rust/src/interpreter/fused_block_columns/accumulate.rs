@@ -130,7 +130,7 @@ pub(crate) fn run_chain(
     seed: &Plain,
     scan: bool,
 ) -> Option<(Value, Charges)> {
-    if interp.runtime_limits.max_bigint_bits < 64 {
+    if interp.runtime_limits.max_bigint_bits < 64 || !map.fixed_cost() || !fold.fixed_cost() {
         return None;
     }
     let columns = Columns::of(target)?;

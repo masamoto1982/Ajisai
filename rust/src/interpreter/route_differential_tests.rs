@@ -77,6 +77,18 @@ const SHAPES: &[&str] = &[
     "V SORT",
     "V ORDER",
     "V V EQ",
+    "V [ DUP MUL ] MAP",
+    "V [ DUP 1/2 GT SWAP 0 SELECT ] MAP",
+    "V [ 2 OVER SUB MUL ] MAP",
+    "V [ 1 2 ROT ADD MUL ] MAP",
+    "V [ 7 DROP 1 ADD ] MAP",
+    "V [ DUP 0 GT [ 1 ADD ] [ 2 MUL ] IF ] MAP",
+    "V [ DUP 0 LT [ ] [ DROP 0 ] IF ] MAP",
+    "V [ 'X' BIND X 1 GT [ X 1 X DIV ADD ] [ 0 ] IF ] MAP",
+    "V [ 0 GT [ TRUE ] [ FALSE ] IF ] FILTER",
+    "0 V [ ADD ] EACH",
+    "1 V [ MUL ] EACH",
+    "0 V [ DUP MUL ADD ] EACH",
 ];
 
 proptest! {

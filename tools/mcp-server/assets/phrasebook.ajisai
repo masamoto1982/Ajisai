@@ -19,6 +19,38 @@
 # the engine. `#=` and `#:digest` lines are comments to the interpreter like
 # any other.
 
+# ── Stack (Forth's names) ───────────────────────────────────────────────
+
+# a b NIP — drop the value under the top: b.
+#:contract NIP any any -> any field=closed
+[ SWAP DROP ] 'NIP' DEF
+#:digest NIP #4b98297d6a2f483a3c2843f9dede664d3f645008e24372900fa2a90302a2f0dd
+#= 1 2 NIP → 2/1
+
+# a b TUCK — a copy of the top under the two: b a b.
+#:contract TUCK any any -> any any any field=closed
+[ SWAP OVER ] 'TUCK' DEF
+#:digest TUCK #a67349627333d6b896cd9bd8fe58e7c869811890559868a9ced7f81ae5ac1437
+#= 1 2 TUCK → 2/1 1/1 2/1
+
+# a b c -ROT — ROT the other way: c a b.
+#:contract -ROT any any any -> any any any field=closed
+[ ROT ROT ] '-ROT' DEF
+#:digest -ROT #2d0d7119096dae3c42f4423b1fba393256db01479871dd3dea1c911a801d55bf
+#= 1 2 3 -ROT → 3/1 1/1 2/1
+
+# a b 2DUP — a copy of the top two: a b a b.
+#:contract 2DUP any any -> any any any any field=closed
+[ OVER OVER ] '2DUP' DEF
+#:digest 2DUP #c707ead53e0f8eba6137c0c20667ec866ef8841ae06f17cbd2dff28809e34030
+#= 1 2 2DUP → 1/1 2/1 1/1 2/1
+
+# a b 2DROP — drop the top two.
+#:contract 2DROP any any -> field=closed
+[ DROP DROP ] '2DROP' DEF
+#:digest 2DROP #545209603f9fe62689e2f352dd049eb737525493bd25a501e0ace13fd7deefec
+#= 1 2 3 2DROP → 1/1
+
 # ── Arithmetic ───────────────────────────────────────────────────────────
 
 # a b MOD — the remainder with the divisor's sign: a - b·floor(a/b).

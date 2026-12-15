@@ -237,7 +237,7 @@ fn run_chunk(
 }
 
 pub(crate) fn prepare(block: &FusedBlock, inputs: &[Ty]) -> Option<Prepared> {
-    let (types, work_per_run) = block.types(inputs)?;
+    let (types, work_per_run, branch_work) = block.types(inputs)?;
     let consts: Vec<Pair> = block
         .consts
         .iter()
@@ -281,6 +281,7 @@ pub(crate) fn prepare(block: &FusedBlock, inputs: &[Ty]) -> Option<Prepared> {
     };
     Some(Prepared {
         work_per_run,
+        branch_work,
         out_ty,
         consts,
         reads_acc,
@@ -315,6 +316,9 @@ pub(crate) fn run(
     }
 
     let runs = columns.nums.len() as u64;
+    if !block.fixed_cost() {
+        return branching_walk(block, &prepared, interp, &columns, walk, seed.is_some());
+    }
     let steps = block.steps_within_ceiling(interp, runs)?;
     let work = runs.checked_mul(prepared.work_per_run)?;
     if interp.numeric_work_used.checked_add(work)? > interp.runtime_limits.max_numeric_work {
@@ -322,7 +326,7 @@ pub(crate) fn run(
     }
 
     let value = match seed {
-        None => element_walk(block, &prepared, &columns, walk)?,
+        None => element_walk(block, &prepared, &columns, walk, &mut [])?,
         Some((_, seed)) => accumulating_walk(block, &prepared, &columns, seed, walk)?,
     };
     #[cfg(test)]
@@ -330,12 +334,56 @@ pub(crate) fn run(
     Some((value, Charges { steps, work }))
 }
 
-/// `MAP` and `FILTER`, a chunk at a time.
+/// `MAP` or `FILTER` of a block that makes an `IF`: the walk, then what the
+/// interpreted walk charges for it, which depends on how many elements took
+/// each branch. A charge past a ceiling declines, for the ordinary walk to stop
+/// where it stops.
+fn branching_walk(
+    block: &FusedBlock,
+    prepared: &Prepared,
+    interp: &Interpreter,
+    columns: &Columns,
+    walk: FusedWalk,
+    accumulates: bool,
+) -> Option<(Value, Charges)> {
+    if accumulates {
+        return None;
+    }
+    let runs = columns.nums.len() as u64;
+    let mut taken = vec![0u64; block.branches.len()];
+    let value = element_walk(block, prepared, columns, walk, &mut taken)?;
+    let mut steps = runs.checked_mul(block.steps_per_run)?;
+    let mut work = runs.checked_mul(prepared.work_per_run)?;
+    for ((branch, work_of), &on_true) in
+        block.branches.iter().zip(&prepared.branch_work).zip(&taken)
+    {
+        let on_false = runs - on_true;
+        steps = steps
+            .checked_add(on_true.checked_mul(branch.steps[0])?)?
+            .checked_add(on_false.checked_mul(branch.steps[1])?)?;
+        work = work
+            .checked_add(on_true.checked_mul(work_of[0])?)?
+            .checked_add(on_false.checked_mul(work_of[1])?)?;
+    }
+    let steps = usize::try_from(steps).ok()?;
+    if interp.execution_step_count.checked_add(steps)? > interp.max_execution_steps
+        || interp.numeric_work_used.checked_add(work)? > interp.runtime_limits.max_numeric_work
+    {
+        return None;
+    }
+    #[cfg(test)]
+    COLUMN_RUNS.with(|c| c.set(c.get() + 1));
+    Some((value, Charges { steps, work }))
+}
+
+/// `MAP` and `FILTER`, a chunk at a time, counting in `taken` the elements
+/// each branch's truth sent to its TRUE side.
 fn element_walk(
     block: &FusedBlock,
     prepared: &Prepared,
     columns: &Columns,
     walk: FusedWalk,
+    taken: &mut [u64],
 ) -> Option<Value> {
     let (consts, out_ty) = (&prepared.consts[..], prepared.out_ty);
     let n = columns.nums.len();
@@ -345,6 +393,11 @@ fn element_walk(
         let len = end - start;
         let element = columns.chunk(start, end);
         run_chunk(block, consts, &[element], &mut regs, &[], len)?;
+        for (count, branch) in taken.iter_mut().zip(&block.branches) {
+            let mut buf = Vec::new();
+            let truths = lanes_of(branch.truth, &[element], &regs, consts).nums(len, &mut buf);
+            *count += truths.iter().filter(|&&t| t != 0).count() as u64;
+        }
         let answer = lanes_of(block.out, &[element], &regs, consts);
         match walk {
             FusedWalk::Map => gathered.extend(answer, len),

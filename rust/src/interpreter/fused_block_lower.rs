@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use crate::interpreter::arithmetic::ExactArithmeticSchema;
 use crate::interpreter::engine::{Code, Op as CodeOp};
-use crate::interpreter::fused_block::{one_lane_of, Compare, Instr, Op, Plain, Src};
+use crate::interpreter::fused_block::{one_lane_of, Branch, Compare, Instr, Op, Plain, Src};
 use crate::interpreter::interpreter_core::MAX_CALL_DEPTH;
 use crate::interpreter::Interpreter;
 use crate::kernel::generated::WordId;
@@ -35,6 +35,31 @@ pub(crate) fn word_op(id: WordId) -> Option<Op> {
     })
 }
 
+fn is_shuffle(id: WordId) -> bool {
+    matches!(
+        id,
+        WordId::Dup | WordId::Drop | WordId::Swap | WordId::Over | WordId::Rot
+    )
+}
+
+/// `DUP` `DROP` `SWAP` `OVER` `ROT` on the register stack, or `None`, having
+/// moved nothing, for any other Word or too few registers (the ordinary
+/// walk's to refuse).
+fn shuffle(stack: &mut Vec<Src>, id: WordId) -> Option<()> {
+    let n = stack.len();
+    match id {
+        WordId::Dup => stack.push(*stack.last()?),
+        WordId::Drop => {
+            stack.pop()?;
+        }
+        WordId::Swap if n >= 2 => stack.swap(n - 2, n - 1),
+        WordId::Over if n >= 2 => stack.push(stack[n - 2]),
+        WordId::Rot if n >= 3 => stack[n - 3..].rotate_left(1),
+        _ => return None,
+    }
+    Some(())
+}
+
 /// The one name a `BIND` of `value` would make, when it makes exactly one
 /// name it may make.
 fn bindable_name(interp: &Interpreter, value: &Value) -> Option<String> {
@@ -62,6 +87,10 @@ pub(crate) struct Lowering<'a> {
     inputs: usize,
     pub(crate) words: u64,
     pub(crate) reads_outer: bool,
+    pub(crate) branches: Vec<Branch>,
+    pub(crate) guards: Vec<Option<(usize, bool)>>,
+    /// The branch being lowered, if any: an `IF` inside one declines.
+    in_branch: Option<(usize, bool)>,
 }
 
 impl Lowering<'_> {
@@ -86,9 +115,76 @@ impl Lowering<'_> {
         } else {
             operands
         };
+        let out = self.instr(op, a, b, c);
+        self.stack.push(out);
+        Some(())
+    }
+
+    /// Append one instruction, belonging to the branch being lowered, and
+    /// answer its register.
+    fn instr(&mut self, op: Op, a: Src, b: Src, c: Src) -> Src {
         self.instrs.push(Instr { op, a, b, c });
-        self.stack
-            .push(Src::Reg(self.inputs + self.instrs.len() - 1));
+        self.guards.push(self.in_branch);
+        Src::Reg(self.inputs + self.instrs.len() - 1)
+    }
+
+    /// `truth [ then ] [ else ] IF`, the truth on top of the stack: both
+    /// branches lowered on the values below it, in frames of their own as
+    /// `IF` runs them, and a `SELECT` on the truth wherever they leave
+    /// different values. Each branch's steps are kept apart (`Branch`), so a
+    /// run is charged what the branch it took charges. A branch that leaves a
+    /// different number of values, or an `IF` inside a branch, declines.
+    fn branch(
+        &mut self,
+        blocks: [&Value; 2],
+        frame: &HashMap<String, Src>,
+        sees_outer: bool,
+        call_depth: usize,
+    ) -> Option<()> {
+        if self.in_branch.is_some() || call_depth + 1 > MAX_CALL_DEPTH {
+            return None;
+        }
+        let truth = self.stack.pop()?;
+        // The `IF` itself.
+        self.words += 1;
+        let index = self.branches.len();
+        let below = self.stack.clone();
+        let words = self.words;
+        let mut steps = [0u64; 2];
+        let mut ends: [Vec<Src>; 2] = Default::default();
+        for (side, block) in blocks.into_iter().enumerate() {
+            let elements = block.as_vector_view()?;
+            let tokens =
+                crate::interpreter::value_as_code::value_elements_to_tokens(&elements).ok()?;
+            let code = crate::interpreter::engine::compile(&tokens, self.interp);
+            self.stack = below.clone();
+            self.in_branch = Some((index, side == 0));
+            let lowered = self.line(&code.ops, &mut frame.clone(), sees_outer, call_depth + 1);
+            self.in_branch = None;
+            lowered?;
+            steps[side] = self.words - words;
+            self.words = words;
+            ends[side] = std::mem::take(&mut self.stack);
+        }
+        if ends[0].len() != ends[1].len() {
+            return None;
+        }
+        self.branches.push(Branch { truth, steps });
+        let mut chose = false;
+        for (&then, &otherwise) in ends[0].iter().zip(&ends[1]) {
+            let kept = if then == otherwise {
+                then
+            } else {
+                chose = true;
+                self.instr(Op::Select, then, otherwise, truth)
+            };
+            self.stack.push(kept);
+        }
+        // `IF` asks for a truth whichever branch it takes: when no value
+        // differs, a `NOT` asks for it in the walk (`FusedBlock::types`).
+        if !chose {
+            self.instr(Op::Not, truth, Src::Const(0), Src::Const(0));
+        }
         Some(())
     }
 
@@ -113,6 +209,17 @@ impl Lowering<'_> {
                     }
                     None => return None,
                 },
+                CodeOp::Bracket { value, .. } if matches!(source.get(i + 2), Some(CodeOp::Word(w)) if w.id == WordId::If) =>
+                {
+                    let Some(CodeOp::Bracket {
+                        value: otherwise, ..
+                    }) = source.get(i + 1)
+                    else {
+                        return None;
+                    };
+                    self.branch([value, otherwise], frame, sees_outer, call_depth)?;
+                    i += 2;
+                }
                 CodeOp::Bracket { value, .. } if next_is(WordId::Length) => {
                     if !value.is_vector() {
                         return None;
@@ -146,6 +253,12 @@ impl Lowering<'_> {
                         _ => Plain::Num(Fraction::from(0)),
                     };
                     self.constant(constant, false);
+                }
+                // A stack word moves registers and computes nothing: one
+                // step, as its dispatch charges.
+                CodeOp::Word(word) if is_shuffle(word.id) => {
+                    shuffle(&mut self.stack, word.id)?;
+                    self.words += 1;
                 }
                 CodeOp::Word(word) | CodeOp::Scalar(_, word) => {
                     let mut op = word_op(word.id)?;
@@ -211,6 +324,9 @@ pub(crate) fn lower<'a>(
         inputs,
         words: 0,
         reads_outer: false,
+        branches: Vec::new(),
+        guards: Vec::new(),
+        in_branch: None,
     };
     lowering.line(&code.ops, &mut HashMap::new(), true, interp.call_depth)?;
     Some(lowering)

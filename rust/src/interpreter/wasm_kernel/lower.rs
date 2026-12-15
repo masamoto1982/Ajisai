@@ -121,6 +121,9 @@ impl Lowering {
     }
 
     fn block(&mut self, block: &FusedBlock, prepared: &Prepared) -> Option<(Arg, u32)> {
+        if !block.fixed_cost() {
+            return None;
+        }
         for instr in &block.instrs {
             let a = self.operand(instr.a, prepared)?;
             let b = match instr.op.arity() {

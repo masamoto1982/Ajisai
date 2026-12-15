@@ -389,6 +389,11 @@ impl Interpreter {
                     return Ok(());
                 }
             }
+            Op::Word(word) => {
+                if let Some(done) = super::stack_words::shuffle_in_place(self, word) {
+                    return done;
+                }
+            }
             _ => {}
         }
         self.run_op_slow(op)
@@ -452,14 +457,8 @@ impl Interpreter {
         }
     }
 
-    /// Compile and run a block in a transparent frame: it reads the names of
+    /// Run a compiled block in a transparent frame: it reads the names of
     /// the frame it was written in, and the names it makes end with it.
-    pub(crate) fn execute_nested_block(&mut self, tokens: &[Token]) -> Result<()> {
-        let code = compile(tokens, self);
-        self.run_block(&code)
-    }
-
-    /// [`Self::execute_nested_block`] for code already compiled.
     pub(crate) fn run_block(&mut self, code: &Code) -> Result<()> {
         self.open_frame(false, &code.slots);
         let result = self.run_code(code);
