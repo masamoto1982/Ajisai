@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.32
+
+- **compatible** LANG.OBSERVATION.DIAGNOSIS — A name from Forth that resolves to nothing is answered with the Ajisai that does what it does: `1 2 NIP` says "the phrasebook's NIP is SWAP DROP: `1 2 SWAP DROP`", and so for TUCK -ROT 2DUP 2DROP 2SWAP PICK >R R> VARIABLE ! @ CONSTANT ; NEGATE INVERT <> <= >= 0= 0< 0> 1+ 1- /MOD */ BEGIN UNTIL REPEAT DO I RECURSE CR EMIT. A number where IF, AND or NOT reads a truth says a number is not a truth value and shows a comparison; IF reached with too few values shows the truth and both blocks written before it. The retired phrases of MOD, ABS and OR are the phrasebook's, over the stack words: `10 3 OVER OVER DIV FLOOR MUL SUB`. No program's answer changes.
+
 ## 1.0.0-beta.31
 
 - **breaking** LANG.STACK.CONSUMPTION — Forth's stack words are Core Words: `DUP` (`a -> a a`), `DROP` (`a -> `), `SWAP` (`a b -> b a`), `OVER` (`a b -> a b a`) and `ROT` (`a b c -> b c a`), reading none of the values they move, so a NIL keeps its reason; the vocabulary is 79 Words with IF and EACH below, 54 of them Kernel. `3 DUP MUL` was an unknown-Word ERROR, is `9`; a User Word named one of the five, `[ 1 ] 'DUP' DEF`, was defined, is refused like any Core name; `DROP`, retired in beta.14 for a SLICE phrase, now names the stack word. (2026-12-15)

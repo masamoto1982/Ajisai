@@ -186,7 +186,7 @@ cannot produce a value produces NIL (§4); a malformed one raises an error.
   → exit 1, `message: "Unknown word: ADDD — did you mean ADD or AND?"`, `error: {"category":"unknownWord","column":7,"line":1,"word":"ADDD"}`.
   Fix: The message names the Core Words within a typo of what you wrote (here: `ADD`); otherwise grep §9. Word names are upper-cased automatically.
 - **A Word from another language that Ajisai writes as a phrase** — `10 3 MOD`
-  → exit 1, `` message: "Unknown word: MOD — written as a phrase, for example `10 'X' BIND 3 'Y' BIND X X Y DIV FLOOR Y MUL SUB`" ``, `error: {"category":"unknownWord","column":6,"line":1,"word":"MOD"}`.
+  → exit 1, `` message: "Unknown word: MOD — written as a phrase, for example `10 3 OVER OVER DIV FLOOR MUL SUB`" ``, `error: {"category":"unknownWord","column":6,"line":1,"word":"MOD"}`.
   Fix: The message carries one runnable line that does the same thing with Core Words — MOD, OR, ABS, SUM and the like each have one. Adapt it to your operands; DEF it as a User Word if you need it more than once.
 - **Stack underflow: operands must be pushed first** — `ADD`
   → exit 1, `` message: "ADD: stack underflow — for example `1 2 ADD`" ``, `error: {"category":"stackUnderflow","column":1,"line":1,"word":"ADD"}`.

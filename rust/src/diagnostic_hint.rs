@@ -42,18 +42,18 @@ pub(crate) const FOREIGN_IDIOMS: &[(&str, &str, &str)] = &[
     ),
     (
         "WHILE",
-        "iterate over a finite Vector with MAP, FILTER, FOLD or SCAN",
-        "1 5 RANGE [ 2 MUL ] MAP",
+        "walk a finite Vector with EACH, or with MAP, FILTER, FOLD or SCAN",
+        "0 1 5 RANGE [ ADD ] EACH",
     ),
     (
         "LOOP",
-        "iterate over a finite Vector with MAP, FILTER, FOLD or SCAN",
-        "1 5 RANGE [ 2 MUL ] MAP",
+        "walk a finite Vector with EACH, or with MAP, FILTER, FOLD or SCAN",
+        "0 1 5 RANGE [ ADD ] EACH",
     ),
     (
         "FOR",
-        "iterate over a finite Vector with MAP, FILTER, FOLD or SCAN",
-        "1 5 RANGE [ 2 MUL ] MAP",
+        "walk a finite Vector with EACH, or with MAP, FILTER, FOLD or SCAN",
+        "0 1 5 RANGE [ ADD ] EACH",
     ),
     ("SUM", "fold with ADD from 0", "[ 1 2 3 ] 0 [ ADD ] FOLD"),
     (
@@ -91,6 +91,122 @@ pub(crate) const FOREIGN_IDIOMS: &[(&str, &str, &str)] = &[
         "define a Word with a body Vector, a name and DEF",
         "[ 2 MUL ] 'DOUBLE' DEF 21 DOUBLE",
     ),
+    // Forth's own names (the stack words DUP DROP SWAP OVER ROT, and IF, are
+    // Core): each with the Ajisai that does what it does.
+    ("NIP", "the phrasebook's NIP is SWAP DROP", "1 2 SWAP DROP"),
+    (
+        "TUCK",
+        "the phrasebook's TUCK is SWAP OVER",
+        "1 2 SWAP OVER",
+    ),
+    ("-ROT", "the phrasebook's -ROT is ROT ROT", "1 2 3 ROT ROT"),
+    (
+        "2DUP",
+        "the phrasebook's 2DUP is OVER OVER",
+        "1 2 OVER OVER",
+    ),
+    (
+        "2DROP",
+        "the phrasebook's 2DROP is DROP DROP",
+        "1 2 DROP DROP",
+    ),
+    (
+        "2SWAP",
+        "name the values with BIND, the top one first",
+        "1 2 3 4 'D' BIND 'C' BIND 'B' BIND 'A' BIND C D A B",
+    ),
+    (
+        "PICK",
+        "reach below the top with OVER, or name the values with BIND",
+        "1 2 3 'C' BIND 'B' BIND 'A' BIND A B C A",
+    ),
+    (
+        ">R",
+        "set a value aside by naming it with BIND",
+        "1 2 'X' BIND 3 ADD X",
+    ),
+    (
+        "R>",
+        "set a value aside by naming it with BIND",
+        "1 2 'X' BIND 3 ADD X",
+    ),
+    (
+        "VARIABLE",
+        "a value is never overwritten; name one with BIND, and a changed one anew",
+        "5 'X' BIND X 1 ADD 'Y' BIND Y",
+    ),
+    (
+        "!",
+        "a value is never overwritten; name one with BIND, and a changed one anew",
+        "5 'X' BIND X 1 ADD 'Y' BIND Y",
+    ),
+    (
+        "@",
+        "a name bound with BIND pushes its value",
+        "5 'X' BIND X",
+    ),
+    (
+        "CONSTANT",
+        "a Word that takes nothing is a constant",
+        "[ 42 ] 'ANSWER' DEF ANSWER",
+    ),
+    (
+        ";",
+        "define a Word with a body Vector, a name and DEF",
+        "[ 2 MUL ] 'DOUBLE' DEF 21 DOUBLE",
+    ),
+    ("NEGATE", "multiply by -1", "5 -1 MUL"),
+    ("INVERT", "NOT negates a truth value", "TRUE NOT"),
+    ("<>", "EQ, then NOT", "1 2 EQ NOT"),
+    ("<=", "GT, then NOT", "1 2 GT NOT"),
+    (">=", "LT, then NOT", "2 1 LT NOT"),
+    ("0=", "compare with 0", "5 0 EQ"),
+    ("0<", "compare with 0", "5 0 LT"),
+    ("0>", "compare with 0", "5 0 GT"),
+    ("1+", "add 1", "5 1 ADD"),
+    ("1-", "subtract 1", "5 1 SUB"),
+    (
+        "/MOD",
+        "DIV is exact; DIV FLOOR is the quotient, OVER OVER DIV FLOOR MUL SUB the remainder",
+        "7 2 DIV FLOOR",
+    ),
+    (
+        "*/",
+        "DIV is exact, so MUL then DIV loses nothing",
+        "7 2 MUL 3 DIV",
+    ),
+    (
+        "BEGIN",
+        "every loop walks a finite Vector, so every program ends; walk a RANGE with EACH",
+        "0 1 5 RANGE [ ADD ] EACH",
+    ),
+    (
+        "UNTIL",
+        "every loop walks a finite Vector, so every program ends; walk a RANGE with EACH",
+        "0 1 5 RANGE [ ADD ] EACH",
+    ),
+    (
+        "REPEAT",
+        "every loop walks a finite Vector, so every program ends; walk a RANGE with EACH",
+        "0 1 5 RANGE [ ADD ] EACH",
+    ),
+    (
+        "DO",
+        "walk a RANGE with EACH: each element is pushed, then the body runs",
+        "0 0 9 RANGE [ ADD ] EACH",
+    ),
+    (
+        "I",
+        "with EACH, the element is on top of the stack when the body runs",
+        "0 0 9 RANGE [ ADD ] EACH",
+    ),
+    (
+        "RECURSE",
+        "a Word never calls itself, so every program ends; walk a RANGE with EACH or FOLD",
+        "1 1 5 RANGE [ MUL ] EACH",
+    ),
+    ("CR", "PRINT writes a value to the output", "'hi' PRINT"),
+    ("EMIT", "PRINT writes a value to the output", "'hi' PRINT"),
 ];
 
 /// A Core Word given an operand of a domain it does not read, where what the
@@ -102,10 +218,15 @@ pub(crate) const MISTAKEN_DOMAIN: &[(&str, &str, &str, &str)] = &[
     ("JOIN", "nonVector", "String", "JOIN reads one Vector of Strings and takes no separator; put it between the parts first: `[ 'a' 'b' ] [ 'E' BIND ', ' E 2 COLLECT ] MAP FLATTEN [ 1 NIL ] SLICE JOIN`"),
     ("GET", "nonContainer", "String", "a String is not a Vector of characters; take them with CHARS first: `'abc' CHARS 1 GET`"),
     ("LENGTH", "nonVector", "String", "a String is not a Vector of characters; take them with CHARS first: `'abc' CHARS LENGTH`"),
+    // A number in truth position: Forth's flags are numbers, Ajisai's truth
+    // values are their own domain (LANG.VALUES.DISJOINT).
+    ("IF", "nonTruthValue", "Scalar", "a number is not a truth value; compare to make one: `5 0 GT [ 'positive' ] [ 'not positive' ] IF`"),
+    ("AND", "nonTruthValue", "Scalar", "a number is not a truth value; compare to make one: `5 0 GT 5 9 LT AND`"),
+    ("NOT", "nonTruthValue", "Scalar", "a number is not a truth value; compare to make one: `5 0 EQ NOT`"),
     ("SLICE", "nonVector", "String", "a String is not a Vector of characters; take them with CHARS first: `'abc' CHARS [ NIL NIL -1 ] SLICE JOIN`"),
 ];
 
-/// A Core Word refused for its operands' shapes, where the refusal usually
+/// A Core Word refused for its operands' shapes or count, where the refusal usually
 /// means the writer read the Word as doing something it does not:
 /// `(word, condition, pointer)`. The pointer is the whole repair, and its
 /// backticked line is run by `diagnostic_hint_tests`.
@@ -119,6 +240,12 @@ pub(crate) const MISTAKEN_SHAPE: &[(&str, &str, &str)] = &[
         "SELECT",
         "shapeMismatch",
         "a Vector of truths chooses lane by lane, so the candidates need its shape; one truth chooses a whole value, whatever its shape: `FALSE [ 1 2 3 ] [ 9 ] SELECT`",
+    ),
+    // Forth's `flag IF … ELSE … THEN` reaches IF with the truth alone.
+    (
+        "IF",
+        "stackUnderflow",
+        "IF comes after the truth and both branches, each a block: `1 2 LT [ 'yes' ] [ 'no' ] IF`",
     ),
     // RECORD takes every key, then every value: keys and values written in
     // turn in one Vector read a value below it as the keys (a Layout Eq game
