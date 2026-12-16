@@ -3162,9 +3162,11 @@ export const createCardCanvas = (
         onChanged();
     };
     /**
-     * A new shape, in front of the rest and chosen, whose outline joins the
-     * chosen shapes' as `how` says; it takes the style of the one furthest
-     * back, and the shapes it was made from stay as they were.
+     * Joins the chosen shapes into one, as an image editor joins paths: the
+     * one furthest back takes the joined outline, keeping its name, its
+     * contents, its style and its place in the order, and the others are
+     * deleted (a formula that read one says so, and a line on one lets go).
+     * A shape fixed to the canvas is not joined.
      */
     const join = (how: Join): void => {
         const cards = chosenCards().filter((card) => !card.line);
@@ -3172,30 +3174,24 @@ export const createCardCanvas = (
             say('Choose two or more shapes laid over one another to join them.');
             return;
         }
+        if (cards.some((card) => card.locked)) {
+            say('A shape fixed to the canvas is not joined: Let go of the canvas, in the shape menu, first.');
+            return;
+        }
         const joined = joinOutlines(cards, how);
         if (!joined) {
             say(how === 'intersect' ? 'The chosen shapes have no part where they all overlap.' : 'Joined that way, nothing is left.');
             return;
         }
-        const card: Card = {
-            id: makeId(),
-            name: freshCardName(sheet().cards, 'shape', sheetNames(sheets)),
-            x: joined.x,
-            y: joined.y,
-            rows: joined.rows,
-            columns: joined.columns,
-            corners: 4,
-            path: joined.rings,
-            align: DEFAULT_ALIGN,
-            style: cards[0]!.style,
-            cell: null
-        };
-        if (!rectHolds(page(), cardRect(card))) {
-            say('There is no room for the new shape: it would run past the page\'s edge.');
-            return;
-        }
-        placeNew(card);
-        say(`Made ${card.name} from ${cards.map((each) => each.name).join(', ')}, which stay as they were.`);
+        const [kept, ...gone] = cards as [Card, ...Card[]];
+        Object.assign(kept, { x: joined.x, y: joined.y, rows: joined.rows, columns: joined.columns, path: joined.rings });
+        sheet().cards = sheet().cards.filter((card) => !gone.includes(card));
+        for (const card of gone) deleted.set(card.name.toUpperCase(), 'shape');
+        selection = { cardId: kept.id };
+        picked = new Set();
+        say(`Joined into ${kept.name}; ${gone.map((card) => card.name).join(', ')} ${gone.length === 1 ? 'is' : 'are'} gone.`);
+        draw();
+        changed();
     };
     /** Gives the chosen lines arrowheads at the ends `arrows` names. */
     const setArrows = (arrows: Arrows): void => {
@@ -3228,7 +3224,7 @@ export const createCardCanvas = (
         if (shapes.length >= 2) {
             entries.push({
                 label: 'Join shapes',
-                title: 'A new shape from where the chosen shapes lie, the shapes themselves left as they are',
+                title: 'The shape furthest back takes the joined outline; the others are deleted',
                 side: JOINS.map((how): MenuEntry => ({ label: JOIN_NAMES[how], run: () => join(how) }))
             });
         }
