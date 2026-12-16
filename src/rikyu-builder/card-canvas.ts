@@ -37,7 +37,9 @@ import {
     type Orientation,
     CORNER_CHOICES,
     cssColor,
+    DEFAULT_ALIGN,
     DEFAULT_STYLE,
+    freshCardName,
     DENSITIES,
     distributeCards,
     duplicateCards,
@@ -47,6 +49,7 @@ import {
     LINE_STYLES,
     LINE_WIDTHS,
     lineDashes,
+    type BoxPart,
     newCardAt,
     outlineCorners,
     overlapPairs,
@@ -135,6 +138,11 @@ import { readWorkbookFile, toWorkbookFile } from './book-store';
 import { playSound, playTone } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
+import {
+    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, boxRings, drawnFigure, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
+    onRings, pixelRings, ringsClipPath, ringsPath, routeLines, simplifyStroke, toPixels, turnCards, ungroupCards, withGroups, CLOSE_REACH,
+    type Arrows, type Join, type Point, type Turn
+} from './drawing';
 
 /** The host's file dialogs, through which a workbook is saved to a file and opened from one. */
 export interface WorkbookFiles {
@@ -206,7 +214,9 @@ const ICONS = {
     lineWidth: '<path d="M4 5h16" stroke-width="1"/><path d="M4 10h16" stroke-width="2.2"/><path d="M4 16h16" stroke-width="3.6"/>',
     lineStyle: '<path d="M4 6h16"/><path d="M4 12h4M11 12h4M18 12h2"/><path d="M4 18h1M8 18h1M12 18h1M16 18h1M20 18h0"/>',
     textColor: '<path d="M6 18L12 4l6 14M8.5 13h7"/>',
-    textSize: '<path d="M3 19l5-12 5 12M4.7 15h6.6"/><path d="M14 19l3.5-8 3.5 8M15.2 16.5h4.6"/>'
+    textSize: '<path d="M3 19l5-12 5 12M4.7 15h6.6"/><path d="M14 19l3.5-8 3.5 8M15.2 16.5h4.6"/>',
+    pin: '<path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/>',
+    drawLine: '<path d="M4 20c3-8 6-2 9-9s5-5 7-7"/>'
 } as const;
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -325,6 +335,10 @@ export const createCardCanvas = (
     let linked: Map<string, Connections> | null = null;
     const onChanged = (moves = false): void => {
         linked = null;
+        // A line's ends follow the shapes they are on, wherever those went.
+        let rerouted = false;
+        for (const each of sheets) if (routeLines(each.cards) && each === sheet()) rerouted = true;
+        if (rerouted && !editor) draw();
         const state = snapshot();
         if (state !== unmarked(current)) {
             const marked = moves ? snapshot(true) : state;
@@ -951,16 +965,18 @@ export const createCardCanvas = (
     const drawnKey = (card: Card): string =>
         JSON.stringify([
             card.rows, card.columns, card.corners, card.align, card.style, selection?.cardId === card.id ? 2 : picked.has(card.id) ? 1 : 0,
+            card.path ?? null, card.line ?? null, card.locked === true,
             card.image ? [card.image.fit, card.image.src.length, card.image.src.slice(-24)] : null
         ]);
 
     const cardElement = (card: Card): HTMLElement => {
+        if (card.line) return lineElement(card);
         const element = el('div', 'card');
         element.dataset.card = card.id;
         placeElement(element, cardRect(card));
         // The card is its cell, cut to its outline; the shade under it draws
         // the outline's edge and shadow the same way for every outline.
-        const outline = cardOutline(card.corners);
+        const outline = card.path ? ringsClipPath(card.path) : cardOutline(card.corners);
         const { style } = card;
         // A shape with no fill casts no shadow: the desk shows through it.
         if (style.fill !== 'none') {
@@ -979,7 +995,7 @@ export const createCardCanvas = (
         cell.style.setProperty('--card-ink', cssColor(style.textColor));
         cell.style.fontSize = `${TEXT_SIZE_PX[style.textSize]}px`;
         // The value is set in the room its outline holds, by the card's alignment.
-        const place = textPlace(card.corners, card.align);
+        const place = placeOfText(card);
         const text = el('div', `card-text align-${card.align.across} align-${card.align.down}`);
         const percent = (at: number): string => `${Math.round(at * 10000) / 100}%`;
         Object.assign(text.style, { left: percent(place.left), top: percent(place.top), width: percent(place.width), height: percent(place.height) });
@@ -1008,12 +1024,144 @@ export const createCardCanvas = (
             if (outline) halo.style.clipPath = outline;
             glow.append(halo);
             element.append(glow);
-            for (const at of HANDLES) {
-                const handle = el('div', 'card-handle');
+            markChosen(element, card);
+        }
+        return element;
+    };
+
+    /**
+     * A chosen shape's marks beside its outline: handles that shape it, or,
+     * while it is fixed to the canvas, a pin in their place, as it cannot
+     * be shaped.
+     */
+    const markChosen = (element: HTMLElement, card: Card): void => {
+        if (card.locked) {
+            const pin = el('span', 'card-pin');
+            pin.title = 'Fixed to the canvas: Let go of the canvas, in the shape menu, to move it';
+            pin.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS.pin}</svg>`;
+            element.append(pin);
+            return;
+        }
+        if (card.line) {
+            // A line is shaped by its ends: each is taken and laid down
+            // anywhere, on a shape to start or end on it.
+            const rect = cardRect(card);
+            const ends = toPixels([card.line.points], { x: 0, y: 0, width: rect.width, height: rect.height })[0]!;
+            for (const [at, point] of [['start', ends[0]], ['end', ends[ends.length - 1]]] as const) {
+                if (!point) continue;
+                const handle = el('div', 'card-handle is-end');
                 handle.dataset.at = at;
                 handle.dataset.card = card.id;
+                Object.assign(handle.style, { left: `${point[0]}px`, top: `${point[1]}px` });
                 element.append(handle);
             }
+            return;
+        }
+        for (const at of HANDLES) {
+            const handle = el('div', 'card-handle');
+            handle.dataset.at = at;
+            handle.dataset.card = card.id;
+            element.append(handle);
+        }
+    };
+
+    /** Where a shape's value is set: in the room its stock outline holds, or, for one of its own form, the room found inside it. */
+    const placeOfText = (card: Card): BoxPart => {
+        if (!card.path) return textPlace(card.corners, card.align);
+        const { middle, ...room } = drawnTextRoom(card.path);
+        if (card.align.down !== 'middle') return room;
+        const centre = Math.min(Math.max(middle, room.top), room.top + room.height);
+        const reach = Math.min(centre - room.top, room.top + room.height - centre);
+        return reach <= 0 ? room : { left: room.left, top: centre - reach, width: room.width, height: 2 * reach };
+    };
+
+    /**
+     * A line: drawn in its box's pixels, its colour, width and dashes as its
+     * style's line, and an arrowhead at an end that has one; it is taken by
+     * its stroke (a band a few pixels wide), never by its box, so shapes
+     * under the box stay within reach. Its value, if it holds one, stands
+     * in the middle of its box.
+     */
+    const lineElement = (card: Card): HTMLElement => {
+        const own = card.line!;
+        const element = el('div', 'card is-line');
+        element.dataset.card = card.id;
+        const rect = cardRect(card);
+        placeElement(element, rect);
+        const { line, lineWidth, lineStyle } = card.style;
+        const width = Math.max(1, lineWidth);
+        const svg = document.createElementNS(SVG, 'svg');
+        svg.setAttribute('class', 'card-line');
+        svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+        svg.setAttribute('aria-hidden', 'true');
+        const points = toPixels([own.points], { x: 0, y: 0, width: rect.width, height: rect.height })[0]!;
+        // The stroke stops short of an arrowhead's tip, so a wide line's square end never shows past it.
+        const drawn = points.map((point) => [...point] as [number, number]);
+        const shorten = (at: number, from: number): void => {
+            const [tx, ty] = drawn[at]!;
+            const [fx, fy] = drawn[from]!;
+            const run = Math.hypot(tx - fx, ty - fy);
+            const back = Math.min(run, arrowLength(width) * 0.6);
+            if (run > 0) drawn[at] = [tx - ((tx - fx) / run) * back, ty - ((ty - fy) / run) * back];
+        };
+        const heads: Point[][] = [];
+        if (drawn.length >= 2 && (own.arrows === 'start' || own.arrows === 'both')) {
+            heads.push(arrowHead(points[1]!, points[0]!, width));
+            shorten(0, 1);
+        }
+        if (drawn.length >= 2 && (own.arrows === 'end' || own.arrows === 'both')) {
+            const last = points.length - 1;
+            heads.push(arrowHead(points[last - 1]!, points[last]!, width));
+            shorten(last, last - 1);
+        }
+        const d = `M${drawn.map(([x, y]) => `${x} ${y}`).join(' L')}`;
+        const chosen = selection?.cardId === card.id || picked.has(card.id);
+        if (chosen) {
+            // Chosen, it glows as a shape does: the desk's grey, wider than the line.
+            const glow = document.createElementNS(SVG, 'path');
+            glow.setAttribute('class', 'card-line-glow');
+            glow.setAttribute('d', d);
+            glow.setAttribute('stroke-width', String(width + 8));
+            svg.append(glow);
+        }
+        if (line !== 'none' && lineWidth > 0) {
+            const path = document.createElementNS(SVG, 'path');
+            path.setAttribute('d', d);
+            path.setAttribute('fill', 'none');
+            path.setAttribute('stroke', cssColor(line));
+            path.setAttribute('stroke-width', String(lineWidth));
+            path.setAttribute('stroke-linejoin', 'round');
+            const dashes = lineDashes(lineStyle, lineWidth);
+            if (dashes) path.setAttribute('stroke-dasharray', dashes);
+            svg.append(path);
+            for (const head of heads) {
+                const polygon = document.createElementNS(SVG, 'polygon');
+                polygon.setAttribute('points', head.map(([x, y]) => `${x},${y}`).join(' '));
+                polygon.setAttribute('fill', cssColor(line));
+                svg.append(polygon);
+            }
+        }
+        // What a press takes: the stroke, widened.
+        const hit = document.createElementNS(SVG, 'path');
+        hit.setAttribute('class', 'card-hit');
+        hit.dataset.card = card.id;
+        hit.setAttribute('d', `M${points.map(([x, y]) => `${x} ${y}`).join(' L')}`);
+        hit.setAttribute('stroke-width', String(width + 14));
+        svg.append(hit);
+        const paper = el('div', 'card-paper');
+        const cell = el('div', `card-cell font-${card.style.font}`);
+        cell.dataset.card = card.id;
+        cell.style.setProperty('--card-ink', cssColor(card.style.textColor));
+        cell.style.fontSize = `${TEXT_SIZE_PX[card.style.textSize]}px`;
+        const text = el('div', `card-text align-${card.align.across} align-${card.align.down}`);
+        Object.assign(text.style, { left: '0', top: '0', width: '100%', height: '100%' });
+        text.append(el('span', 'card-cell-value'));
+        cell.append(text);
+        paper.append(svg, cell);
+        element.append(paper);
+        if (chosen) {
+            element.classList.add('is-active');
+            markChosen(element, card);
         }
         return element;
     };
@@ -1031,10 +1179,15 @@ export const createCardCanvas = (
         svg.setAttribute('viewBox', '0 0 100 100');
         svg.setAttribute('preserveAspectRatio', 'none');
         svg.setAttribute('aria-hidden', 'true');
-        const path = card.corners === 0
-            ? document.createElementNS(SVG, 'ellipse')
-            : document.createElementNS(SVG, 'polygon');
-        if (card.corners === 0) {
+        const path = card.path
+            ? document.createElementNS(SVG, 'path')
+            : card.corners === 0
+                ? document.createElementNS(SVG, 'ellipse')
+                : document.createElementNS(SVG, 'polygon');
+        if (card.path) {
+            path.setAttribute('d', ringsPath(card.path));
+            path.setAttribute('fill-rule', 'evenodd');
+        } else if (card.corners === 0) {
             for (const [name, value] of [['cx', '50'], ['cy', '50'], ['rx', '50'], ['ry', '50']] as const) path.setAttribute(name, value);
         } else {
             path.setAttribute('points', outlineCorners(card.corners).map(([x, y]) => `${x * 100},${y * 100}`).join(' '));
@@ -1074,6 +1227,14 @@ export const createCardCanvas = (
         // A shape's outline where it lies on the canvas.
         const outlineOf = (card: Card): SVGElement => {
             const { x, y, width: w, height: h } = cardRect(card);
+            if (card.path) {
+                const drawnPath = document.createElementNS(SVG, 'path');
+                drawnPath.setAttribute('d', ringsPath(card.path, w, h));
+                drawnPath.setAttribute('transform', `translate(${x} ${y})`);
+                drawnPath.setAttribute('fill-rule', 'evenodd');
+                drawnPath.setAttribute('clip-rule', 'evenodd');
+                return drawnPath;
+            }
             const shape = document.createElementNS(SVG, card.corners === 0 ? 'ellipse' : 'polygon');
             if (card.corners === 0) {
                 for (const [name, value] of [['cx', x + w / 2], ['cy', y + h / 2], ['rx', w / 2], ['ry', h / 2]] as const) shape.setAttribute(name, String(value));
@@ -1391,14 +1552,16 @@ export const createCardCanvas = (
         onChanged();
     };
     const deleteCard = (): void => {
-        const gone = chosenCards();
+        const chosen = chosenCards();
+        const gone = chosen.filter((card) => !card.locked);
+        if (gone.length < chosen.length) say('A shape fixed to the canvas is not deleted: Let go of the canvas, in the shape menu, first.');
         if (gone.length === 0) return;
         sheet().cards = sheet().cards.filter((other) => !gone.includes(other));
         for (const card of gone) deleted.set(card.name.toUpperCase(), 'shape');
         selection = null;
         picked = new Set();
         const names = gone.map((card) => card.name).join(', ');
-        say(`Deleted ${names}; a formula that read ${gone.length === 1 ? 'it' : 'them'} now says so.`);
+        if (gone.length === chosen.length) say(`Deleted ${names}; a formula that read ${gone.length === 1 ? 'it' : 'them'} now says so.`);
         draw();
         changed();
     };
@@ -2194,8 +2357,11 @@ export const createCardCanvas = (
 
     /** Moves the chosen cards one square, as a drawing program nudges shapes, unless one would leave the page. */
     const nudge = (columns: number, rows: number): void => {
-        const cards = chosenCards();
-        if (cards.length === 0) return;
+        const cards = chosenCards().filter((card) => !card.locked);
+        if (cards.length === 0) {
+            if (chosenCards().length > 0) say('A shape fixed to the canvas does not move: Let go of the canvas, in the shape menu, first.');
+            return;
+        }
         const outcome = arrangeOnPage(sheet().cards, () => {
             let moved = false;
             for (const card of cards) {
@@ -2217,6 +2383,19 @@ export const createCardCanvas = (
     scroller.addEventListener('keydown', (event) => {
         if (flipped) {
             if (event.key === 'Escape') flip(false);
+            return;
+        }
+        if (drawMode) {
+            // Enter ends the line, Escape stops drawing, Backspace takes back its last point.
+            if (event.key === 'Enter') finishDrawing();
+            else if (event.key === 'Escape') {
+                stopDrawing();
+                say('');
+            } else if (event.key === 'Backspace' && drawing && drawing.points.length > 1) {
+                drawing.points.pop();
+                paintStroke(null);
+            } else return;
+            event.preventDefault();
             return;
         }
         if (editor || event.target !== scroller) return;
@@ -2262,7 +2441,7 @@ export const createCardCanvas = (
     });
 
     const cellUnder = (x: number, y: number): { card: Card } | null => {
-        const target = document.elementFromPoint(x, y)?.closest<HTMLElement>('.card-cell');
+        const target = document.elementFromPoint(x, y)?.closest<HTMLElement>('.card-cell, .card-hit');
         const card = findCard(target?.dataset.card);
         return card ? { card } : null;
     };
@@ -2375,6 +2554,10 @@ export const createCardCanvas = (
         if (event.button !== 0 && event.button !== 2) return;
         // A sheet's back holds its own controls, and no shapes to take.
         if (flipped) return;
+        if (drawMode) {
+            drawPress(event);
+            return;
+        }
         // The desk's scroll bars scroll it.
         const frame = scroller.getBoundingClientRect();
         if (event.clientX - frame.left >= scroller.clientWidth || event.clientY - frame.top >= scroller.clientHeight) return;
@@ -2392,7 +2575,8 @@ export const createCardCanvas = (
         if (handle && shaped && !right) {
             event.preventDefault();
             scroller.focus({ preventScroll: true });
-            startResize(event, shaped, handle.dataset.at as Handle);
+            if (shaped.line && (handle.dataset.at === 'start' || handle.dataset.at === 'end')) moveLineEnd(event, shaped, handle.dataset.at);
+            else startResize(event, shaped, handle.dataset.at as Handle);
             return;
         }
         const hit = cellUnder(event.clientX, event.clientY);
@@ -2418,27 +2602,43 @@ export const createCardCanvas = (
             return;
         }
         if (event.ctrlKey || event.metaKey || event.shiftKey) {
-            // Ctrl+click or Shift+click adds a card to the chosen, or takes it out.
+            // Ctrl+click or Shift+click adds a card to the chosen, or takes it
+            // out: a grouped one with its group.
             const next = new Set(picked);
             if (selection && next.size === 0) next.add(selection.cardId);
-            if (next.has(card.id)) next.delete(card.id);
-            else next.add(card.id);
+            const members = withGroups(sheet().cards, [card]);
+            if (next.has(card.id)) for (const each of members) next.delete(each.id);
+            else for (const each of members) next.add(each.id);
             pick(sheet().cards.filter((each) => next.has(each.id)));
             return;
         }
         const startX = event.clientX;
         const startY = event.clientY;
+        // A grouped shape not yet chosen is taken with its group, as a
+        // drawing program takes a group whole; a click on it once the group
+        // is chosen selects it alone, to write in it or style it.
+        let tookGroup = false;
+        if (outerGroup(card) && !picked.has(card.id) && selection?.cardId !== card.id) {
+            const members = withGroups(sheet().cards, [card]);
+            if (members.length > 1) {
+                pick(members);
+                tookGroup = true;
+            }
+        }
         if (picked.has(card.id) && picked.size > 1) {
-            // A press on one of several chosen cards moves them all; let go
-            // without moving, it selects that card alone.
+            // A press on one of several chosen cards moves them all (but those
+            // fixed to the canvas); let go without moving, it selects that card alone.
+            const movable = chosenCards().filter((each) => !each.locked);
+            const lead = card.locked ? movable[0] : card;
             let moving: ((move: PointerEvent | null) => void) | null = null;
             follow(event, (move) => {
                 if ((pressMenuShown || longPressHeld) && !moving) return;
-                moving ??= startMove(chosenCards(), card, startX, startY);
+                if (!lead) return;
+                moving ??= startMove(movable, lead, startX, startY);
                 moving(move);
             }, (travelled) => {
                 if (moving) moving(null);
-                if (!travelled && !pressMenuShown && !longPressHeld) select({ cardId: card.id });
+                if (!travelled && !tookGroup && !pressMenuShown && !longPressHeld) select({ cardId: card.id });
             });
             return;
         }
@@ -2449,12 +2649,20 @@ export const createCardCanvas = (
         const control = (event.target as HTMLElement).closest('.card-check, .card-button, .card-clock-toggle') !== null || square !== null ||
             card.cell?.kind === 'dropdown';
         if (selection?.cardId !== card.id) select({ cardId: card.id });
+        if (card.locked && !control && event.pointerType !== 'touch') {
+            // A shape fixed to the canvas stays put: a drag from it draws a
+            // box that chooses shapes, as over the empty canvas, so shapes
+            // laid over a fixed background are chosen as easily.
+            startBand(event, () => {});
+            return;
+        }
         // A card is taken anywhere, as a shape is in a drawing program: a
         // press selects it, and moving on from it moves it.
         let moving: ((move: PointerEvent | null) => void) | null = null;
         follow(event, (move) => {
             // A long press opened the menu: the press moves nothing after it.
             if ((pressMenuShown || longPressHeld) && !moving) return;
+            if (card.locked) return;
             moving ??= startMove([card], card, startX, startY);
             moving(move);
         }, (travelled) => {
@@ -2474,7 +2682,7 @@ export const createCardCanvas = (
      * program resizes a selection. A shape may grow over another.
      */
     const startResize = (event: PointerEvent, card: Card, at: Handle): void => {
-        const cards = picked.has(card.id) && picked.size > 1 ? chosenCards() : [card];
+        const cards = (picked.has(card.id) && picked.size > 1 ? chosenCards() : [card]).filter((each) => !each.locked);
         const shapes = cards.flatMap((each) => {
             const element = surface.querySelector<HTMLElement>(`.card[data-card="${each.id}"]`);
             return element ? [{ card: each, element, before: cardRect(each), shaped: cardRect(each) }] : [];
@@ -2544,7 +2752,9 @@ export const createCardCanvas = (
                 still();
             } else if (travelled) {
                 const box = boxTo(surfacePoint(last));
-                pick(sheet().cards.filter((card) => rectHolds(box, cardRect(card))));
+                // A group is chosen when all of it is inside.
+                const inside = sheet().cards.filter((card) => rectHolds(box, cardRect(card)));
+                pick(inside.filter((card) => withGroups(sheet().cards, [card]).every((member) => inside.includes(member))));
             } else if (event.button === 2) {
                 openPressMenu(last.clientX, last.clientY);
             } else {
@@ -2554,10 +2764,188 @@ export const createCardCanvas = (
     };
 
     surface.addEventListener('dblclick', (event) => {
+        if (drawMode) {
+            // A double-click ends the line being drawn, and turns no sheet over.
+            event.stopImmediatePropagation();
+            finishDrawing();
+            return;
+        }
         // A double-click on an input's own control has used it twice already.
         if ((event.target as HTMLElement).closest('.card-check, .card-drop, .card-button, .card-square') || cellUnder(event.clientX, event.clientY)?.card.cell?.kind === 'dropdown') return;
         if (cellUnder(event.clientX, event.clientY)) startEdit();
     });
+
+    // ── Drawing lines ────────────────────────────────────────────────────────
+    // A line is drawn as a drawing program's line tool draws one: a drag
+    // draws it freehand, in one stroke, ending where the press is let go;
+    // clicks lay it point by point (each on the grid), a double-click,
+    // Enter or a right-click ending it. A line that ends where it started,
+    // round an area, becomes a shape of that outline; any other is a line,
+    // which starts or ends on a shape where it was drawn from or to one.
+    let drawMode = false;
+    let drawing: { points: Point[]; readonly preview: SVGSVGElement } | null = null;
+    /** Where the pointer is while a line is drawn point by point, for the run still to be laid. */
+    let drawPointer: Point | null = null;
+    const startDrawing = (): void => {
+        editor?.blur();
+        if (picked.size > 0 || selection) select(null);
+        drawMode = true;
+        root.classList.add('is-drawing');
+        say('Drag to draw a line in one stroke, or click point by point and double-click (or press Enter) to end it. End it on its start to make a shape. Escape stops.');
+        scroller.focus({ preventScroll: true });
+    };
+    const stopDrawing = (): void => {
+        drawMode = false;
+        root.classList.remove('is-drawing');
+        drawing?.preview.remove();
+        drawing = null;
+        drawPointer = null;
+    };
+    /** A point on the page: a point beside it is taken to its edge. */
+    const onPagePoint = ({ x, y }: { x: number; y: number }): Point => {
+        const { width, height } = page();
+        return [Math.min(Math.max(0, x), width), Math.min(Math.max(0, y), height)];
+    };
+    /** Shows the line drawn so far, and the run from its last point to the pointer. */
+    const paintStroke = (pointer: Point | null): void => {
+        if (!drawing) return;
+        const { width, height } = page();
+        drawing.preview.setAttribute('width', String(width));
+        drawing.preview.setAttribute('height', String(height));
+        const points = pointer ? [...drawing.points, pointer] : drawing.points;
+        const near = drawing.points.length >= 3 && pointer !== null &&
+            Math.hypot(pointer[0] - drawing.points[0]![0], pointer[1] - drawing.points[0]![1]) <= CLOSE_REACH;
+        drawing.preview.classList.toggle('is-closing', near);
+        drawing.preview.innerHTML = `<polyline points="${points.map(([x, y]) => `${x},${y}`).join(' ')}"/>` +
+            (drawing.points[0] ? `<circle cx="${drawing.points[0][0]}" cy="${drawing.points[0][1]}" r="${CLOSE_REACH / 2}"/>` : '');
+        if (!drawing.preview.isConnected) surface.append(drawing.preview);
+    };
+    const newStroke = (): NonNullable<typeof drawing> => {
+        const preview = document.createElementNS(SVG, 'svg');
+        preview.setAttribute('class', 'canvas-stroke');
+        preview.setAttribute('aria-hidden', 'true');
+        return { points: [], preview };
+    };
+    const drawPress = (event: PointerEvent): void => {
+        event.preventDefault();
+        scroller.focus({ preventScroll: true });
+        if (event.button === 2) {
+            follow(event, () => {}, () => finishDrawing());
+            return;
+        }
+        const at = onPagePoint(surfacePoint(event));
+        drawing ??= newStroke();
+        const stroke = drawing;
+        let freehand = false;
+        follow(event, (move) => {
+            if (drawing !== stroke) return;
+            if (!freehand) {
+                freehand = true;
+                if (stroke.points.length === 0) stroke.points.push(at);
+            }
+            stroke.points.push(onPagePoint(surfacePoint(move)));
+            paintStroke(null);
+        }, (travelled) => {
+            if (drawing !== stroke) return;
+            if (travelled) {
+                // A stroke ends where it is let go.
+                finishDrawing();
+                return;
+            }
+            const point: Point = [snapToGrid(at[0]), snapToGrid(at[1])];
+            const start = stroke.points[0];
+            if (start && stroke.points.length >= 3 && Math.hypot(point[0] - start[0], point[1] - start[1]) <= CLOSE_REACH) {
+                stroke.points.push(start);
+                finishDrawing();
+                return;
+            }
+            const last = stroke.points[stroke.points.length - 1];
+            if (!last || last[0] !== point[0] || last[1] !== point[1]) stroke.points.push(point);
+            paintStroke(drawPointer);
+        });
+    };
+    scroller.addEventListener('pointermove', (event) => {
+        if (!drawMode || !drawing || drawing.points.length === 0 || event.buttons !== 0) return;
+        drawPointer = onPagePoint(surfacePoint(event));
+        paintStroke(drawPointer);
+    });
+    /**
+     * Moves an end of `line` with the pointer; laid down on a shape, the
+     * line starts (or ends) on it, and anywhere else it lets go of the one
+     * it was on.
+     */
+    const moveLineEnd = (event: PointerEvent, line: Card, at: 'start' | 'end'): void => {
+        const before = JSON.stringify([line.x, line.y, line.rows, line.columns, line.line]);
+        const lay = (point: Point, glue: boolean): void => {
+            const own = line.line!;
+            const points = toPixels([own.points], cardRect(line))[0]!;
+            points[at === 'start' ? 0 : points.length - 1] = point;
+            const placed = boxRings([points]);
+            const shape = glue ? shapeAt(point) : undefined;
+            const other = at === 'start' ? own.to : own.from;
+            const end = shape && shape.id !== other ? shape.id : undefined;
+            const from = at === 'start' ? end : own.from;
+            const to = at === 'end' ? end : own.to;
+            Object.assign(line, { x: placed.x, y: placed.y, rows: placed.rows, columns: placed.columns });
+            line.line = { points: placed.rings[0]!, arrows: own.arrows, ...(from ? { from } : {}), ...(to ? { to } : {}) };
+        };
+        follow(event, (move) => {
+            lay(onPagePoint(surfacePoint(move)), false);
+            draw();
+        }, (travelled, last) => {
+            if (!travelled) return;
+            lay(onPagePoint(surfacePoint(last)), true);
+            draw();
+            if (JSON.stringify([line.x, line.y, line.rows, line.columns, line.line]) !== before) onChanged();
+        });
+    };
+    /** The shape in front at `point` on the canvas, lines aside, its edge taken a few pixels wide. */
+    const shapeAt = (point: Point): Card | undefined =>
+        [...shownCards()].reverse().find((card) => !card.line && onRings(point, pixelRings(card), 6));
+    /** Ends the line being drawn: a new line or, closed round an area, a new shape, chosen. */
+    const finishDrawing = (): void => {
+        const stroke = drawing;
+        stopDrawing();
+        if (!stroke) {
+            say('');
+            return;
+        }
+        const distinct = stroke.points.filter((point, index, all) =>
+            index === 0 || Math.hypot(point[0] - all[index - 1]![0], point[1] - all[index - 1]![1]) > 0.5);
+        const points = simplifyStroke(distinct, 1.5);
+        const span = Math.max(...points.map(([x, y]) => Math.hypot(x - points[0]![0], y - points[0]![1])));
+        if (points.length < 2 || span < SQUARE) {
+            say('A line needs two points at least a square apart.');
+            return;
+        }
+        const figure = drawnFigure(points);
+        const base = {
+            id: makeId(),
+            x: figure.x,
+            y: figure.y,
+            rows: figure.rows,
+            columns: figure.columns,
+            corners: 4,
+            align: DEFAULT_ALIGN,
+            cell: null
+        };
+        let card: Card;
+        if (figure.closed) {
+            card = { ...base, name: freshCardName(sheet().cards, 'shape', sheetNames(sheets)), path: figure.rings, style: DEFAULT_STYLE };
+        } else {
+            const from = shapeAt(points[0]!);
+            const to = shapeAt(points[points.length - 1]!);
+            card = {
+                ...base,
+                name: freshCardName(sheet().cards, 'line', sheetNames(sheets)),
+                style: { ...DEFAULT_STYLE, fill: 'none', line: 'grey-4', lineWidth: 2 },
+                line: { points: figure.rings[0]!, arrows: 'none', ...(from ? { from: from.id } : {}), ...(to && to !== from ? { to: to.id } : {}) }
+            };
+        }
+        placeNew(card);
+        say(figure.closed ? `Made ${card.name}, a shape drawn round and closed.`
+            : `Drew ${card.name}${card.line?.from || card.line?.to ? ', its ends on the shapes they were drawn on: they stay there as the shapes move' : ''}. Its colour, width, style and arrowheads are in its menu.`);
+    };
 
     // ── Moving cards ─────────────────────────────────────────────────────────
     /**
@@ -2600,6 +2988,13 @@ export const createCardCanvas = (
                 card.x = origins[index]!.x + shift.x;
                 card.y = origins[index]!.y + shift.y;
             });
+            // A line moved without the shape an end is on lets go of it.
+            const moved = new Set(cards.map((card) => card.id));
+            for (const card of cards) {
+                if (!card.line) continue;
+                const { points, arrows, from, to } = card.line;
+                card.line = { points, arrows, ...(from && moved.has(from) ? { from } : {}), ...(to && moved.has(to) ? { to } : {}) };
+            }
             sizeSurface();
             paintOverlaps();
             onChanged();
@@ -2614,22 +3009,53 @@ export const createCardCanvas = (
         draw();
         onChanged();
     };
-    const align = (how: Alignment): void => {
-        const cards = chosenCards();
-        if (cards.length < 2) {
-            say('Choose two or more shapes to align: drag a box around them on the empty canvas, or Ctrl+click each.');
+    /**
+     * The chosen shapes as an arrangement moves them: a group as one, by the
+     * box that holds it, and each shape not grouped alone; a shape fixed to
+     * the canvas, or a group holding one, stays where it is.
+     */
+    const movingUnits = (): { unit: Card; members: Card[] }[] => {
+        const units = new Map<string, Card[]>();
+        for (const card of chosenCards()) {
+            const key = outerGroup(card) ?? card.id;
+            units.set(key, [...(units.get(key) ?? []), card]);
+        }
+        return [...units.values()].filter((members) => members.every((card) => !card.locked)).map((members) => {
+            const rects = members.map(cardRect);
+            const x = Math.min(...rects.map((r) => r.x));
+            const y = Math.min(...rects.map((r) => r.y));
+            const columns = Math.round((Math.max(...rects.map((r) => r.x + r.width)) - x) / SQUARE);
+            const rows = Math.round((Math.max(...rects.map((r) => r.y + r.height)) - y) / SQUARE);
+            return { unit: { ...members[0]!, x, y, rows, columns }, members };
+        });
+    };
+    /** Runs `arrange` over the chosen shapes as units, moving each unit's shapes together. */
+    const arrangeUnits = (least: number, arrange: (units: Card[]) => boolean, refusal: string): void => {
+        const units = movingUnits();
+        if (units.length < least) {
+            say(refusal);
             return;
         }
-        arranged(() => alignCards(cards, how));
+        arranged(() => {
+            const before = units.map(({ unit }) => ({ x: unit.x, y: unit.y }));
+            if (!arrange(units.map(({ unit }) => unit))) return false;
+            units.forEach(({ unit, members }, index) => {
+                const dx = unit.x - before[index]!.x;
+                const dy = unit.y - before[index]!.y;
+                for (const card of members) {
+                    card.x += dx;
+                    card.y += dy;
+                }
+            });
+            return true;
+        });
     };
-    const distribute = (axis: 'horizontal' | 'vertical'): void => {
-        const cards = chosenCards();
-        if (cards.length < 3) {
-            say('Choose three or more shapes to space evenly: drag a box around them on the empty canvas, or Ctrl+click each.');
-            return;
-        }
-        arranged(() => distributeCards(cards, axis));
-    };
+    const align = (how: Alignment): void =>
+        arrangeUnits(2, (units) => alignCards(units, how),
+            'Choose two or more shapes or groups, not fixed to the canvas, to align: drag a box around them on the empty canvas, or Ctrl+click each.');
+    const distribute = (axis: 'horizontal' | 'vertical'): void =>
+        arrangeUnits(3, (units) => distributeCards(units, axis),
+            'Choose three or more shapes or groups, not fixed to the canvas, to space evenly: drag a box around them on the empty canvas, or Ctrl+click each.');
     /** Moves the chosen shapes in front of or behind others, as a drawing program does; one undo puts them back. */
     const restack = (how: Restack): void => {
         if (!restackCards(sheet().cards, chosenCards(), how)) {
@@ -2642,6 +3068,189 @@ export const createCardCanvas = (
         draw();
         onChanged();
     };
+    // ── Turning, grouping, fixing and joining ───────────────────────────────
+    /**
+     * Turns or flips the chosen shapes together, as a drawing program does;
+     * refused, every shape staying as it was, where one would then run past
+     * the page's edge. A shape fixed to the canvas is not turned.
+     */
+    const turn = (how: Turn): void => {
+        const chosen = chosenCards();
+        const cards = chosen.filter((card) => !card.locked);
+        if (cards.length < chosen.length) say('A shape fixed to the canvas is not turned: Let go of the canvas, in the shape menu, first.');
+        if (cards.length === 0) return;
+        const before = cards.map((card) => ({ x: card.x, y: card.y, rows: card.rows, columns: card.columns, path: card.path, line: card.line }));
+        if (!turnCards(cards, how)) return;
+        if (!cards.every((card) => rectHolds(page(), cardRect(card)))) {
+            cards.forEach((card, index) => {
+                const was = before[index]!;
+                Object.assign(card, { x: was.x, y: was.y, rows: was.rows, columns: was.columns });
+                if (was.path) card.path = was.path;
+                else delete card.path;
+                if (was.line) card.line = was.line;
+            });
+            say('Shapes stay on the page: turned, one would run past its edge.');
+            return;
+        }
+        if (cards.length === chosen.length) say('');
+        draw();
+        onChanged();
+    };
+    /** A panel for turning the chosen shapes by any angle, in degrees clockwise. */
+    const anglePanel = (): SideMenu => (close) => {
+        const panel = el('div', 'canvas-choices is-rules');
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Turn by an angle');
+        const status = el('div', 'canvas-rule-status');
+        const input = el('input', 'canvas-rule-when');
+        input.type = 'text';
+        input.inputMode = 'decimal';
+        input.spellcheck = false;
+        input.autocomplete = 'off';
+        input.value = '15';
+        input.setAttribute('aria-label', 'Degrees clockwise');
+        const apply = (): void => {
+            const degrees = Number(input.value.trim());
+            if (input.value.trim() === '' || !Number.isFinite(degrees) || Math.abs(degrees) > 3600) {
+                status.textContent = 'An angle is a number of degrees, clockwise; a negative one turns the other way';
+                status.classList.add('is-error');
+                return;
+            }
+            close();
+            turn({ degrees });
+        };
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                apply();
+            }
+            if (event.key !== 'Escape') event.stopPropagation();
+        });
+        const button = el('button', 'canvas-rule-add', 'Turn');
+        button.type = 'button';
+        button.addEventListener('click', apply);
+        const fields = el('div', 'canvas-check-fields');
+        fields.append(input, button, status);
+        panel.append(el('p', 'canvas-rules-note', 'Degrees, clockwise. The outline turns and its box stays upright, so its handles still stretch it; its value is always read upright'), fields);
+        window.setTimeout(() => input.select(), 0);
+        return panel;
+    };
+    /** Makes the chosen shapes one group, or takes them out of their outermost group. */
+    const group = (together: boolean): void => {
+        const cards = chosenCards();
+        if (together) {
+            const id = `g${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+            if (!groupCards(cards, id)) {
+                say(cards.length < 2 ? 'Choose two or more shapes to group: drag a box around them, or Ctrl+click each.' : 'They are one group already.');
+                return;
+            }
+            say(`Grouped ${cards.length} shapes: a click takes them together, a second click one alone.`);
+        } else if (!ungroupCards(cards)) {
+            say('No chosen shape is in a group.');
+            return;
+        } else {
+            say('');
+        }
+        draw();
+        onChanged();
+    };
+    /** Fixes the chosen shapes to the canvas, or lets them go. */
+    const lock = (fixed: boolean): void => {
+        if (!lockCards(chosenCards(), fixed)) return;
+        say(fixed ? 'Fixed to the canvas: it is not moved, resized, turned or deleted, and a drag from it chooses shapes. Its value and style still change.' : '');
+        draw();
+        onChanged();
+    };
+    /**
+     * A new shape, in front of the rest and chosen, whose outline joins the
+     * chosen shapes' as `how` says; it takes the style of the one furthest
+     * back, and the shapes it was made from stay as they were.
+     */
+    const join = (how: Join): void => {
+        const cards = chosenCards().filter((card) => !card.line);
+        if (cards.length < 2) {
+            say('Choose two or more shapes laid over one another to join them.');
+            return;
+        }
+        const joined = joinOutlines(cards, how);
+        if (!joined) {
+            say(how === 'intersect' ? 'The chosen shapes have no part where they all overlap.' : 'Joined that way, nothing is left.');
+            return;
+        }
+        const card: Card = {
+            id: makeId(),
+            name: freshCardName(sheet().cards, 'shape', sheetNames(sheets)),
+            x: joined.x,
+            y: joined.y,
+            rows: joined.rows,
+            columns: joined.columns,
+            corners: 4,
+            path: joined.rings,
+            align: DEFAULT_ALIGN,
+            style: cards[0]!.style,
+            cell: null
+        };
+        if (!rectHolds(page(), cardRect(card))) {
+            say('There is no room for the new shape: it would run past the page\'s edge.');
+            return;
+        }
+        placeNew(card);
+        say(`Made ${card.name} from ${cards.map((each) => each.name).join(', ')}, which stay as they were.`);
+    };
+    /** Gives the chosen lines arrowheads at the ends `arrows` names. */
+    const setArrows = (arrows: Arrows): void => {
+        let changedAny = false;
+        for (const card of chosenCards()) {
+            if (!card.line || card.line.arrows === arrows) continue;
+            card.line = { ...card.line, arrows };
+            changedAny = true;
+        }
+        if (!changedAny) return;
+        draw();
+        onChanged();
+    };
+    /** The shape menu's entries for turning, grouping, fixing, joining and arrowheads. */
+    const drawingEntries = (): MenuEntry[] => {
+        const cards = chosenCards();
+        const entries: MenuEntry[] = [{
+            label: 'Turn',
+            side: [
+                { label: 'Turn right 90°', run: () => turn({ degrees: 90 }) },
+                { label: 'Turn left 90°', run: () => turn({ degrees: -90 }) },
+                { label: 'Turn 180°', run: () => turn({ degrees: 180 }) },
+                { label: 'By an angle…', side: anglePanel() },
+                'separator',
+                { label: 'Flip left to right', run: () => turn({ flip: 'horizontal' }) },
+                { label: 'Flip top to bottom', run: () => turn({ flip: 'vertical' }) }
+            ]
+        }];
+        const shapes = cards.filter((card) => !card.line);
+        if (shapes.length >= 2) {
+            entries.push({
+                label: 'Join shapes',
+                title: 'A new shape from where the chosen shapes lie, the shapes themselves left as they are',
+                side: JOINS.map((how): MenuEntry => ({ label: JOIN_NAMES[how], run: () => join(how) }))
+            });
+        }
+        const lines = cards.filter((card) => card.line);
+        if (lines.length > 0) {
+            const own = new Set(lines.map((card) => card.line!.arrows));
+            entries.push({
+                label: 'Arrowheads',
+                detail: el('span', undefined, own.size === 1 ? ARROW_NAMES[[...own][0]!] : ''),
+                side: ARROWS.map((arrows): MenuEntry => ({ label: own.size === 1 && own.has(arrows) ? `${ARROW_NAMES[arrows]} ✓` : ARROW_NAMES[arrows], run: () => setArrows(arrows) }))
+            });
+        }
+        const grouped = cards.some((card) => outerGroup(card));
+        if (cards.length >= 2) entries.push({ label: 'Group', shortcut: 'Ctrl+G', run: () => group(true) });
+        if (grouped) entries.push({ label: 'Ungroup', shortcut: 'Ctrl+Shift+G', run: () => group(false) });
+        const fixed = cards.every((card) => card.locked);
+        entries.push(fixed
+            ? { label: 'Let go of the canvas', run: () => lock(false) }
+            : { label: 'Fix to canvas', title: 'Not moved, resized, turned or deleted until let go; a drag from it chooses shapes', run: () => lock(true) });
+        return entries;
+    };
+
     /**
      * The shape menu, opened by a right-click on a shape (a long press on a
      * touch screen): the chosen shapes' style, then aligning and spacing as
@@ -3325,6 +3934,7 @@ export const createCardCanvas = (
                 { label: 'Send to back', shortcut: 'Ctrl+Shift+[', run: () => restack('back') }
             ]
         });
+        entries.push(...drawingEntries());
         entries.push(
             {
                 label: 'Outline',
@@ -3363,6 +3973,7 @@ export const createCardCanvas = (
         const onPage = rectHolds(page(), { ...point, width: 0, height: 0 });
         showPopupMenu(at, 'New shape', [
             ...(onPage ? newShapeEntries(make) : []),
+            ...(onPage ? [{ label: 'Draw a line', icon: menuIcon(ICONS.drawLine), title: 'Drag to draw in one stroke, or click point by point; ended on its start, it is a shape', run: startDrawing }, 'separator' as const] : []),
             { label: `Turn ${sheet().name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true) },
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry] : []),
             'separator',
@@ -3497,6 +4108,12 @@ export const createCardCanvas = (
             // Duplicate, as a drawing program's Ctrl+D (Cmd+D) is, never the browser's bookmark.
             event.preventDefault();
             if (!flipped) duplicate();
+            return;
+        }
+        if (key === 'g') {
+            // Group, and with Shift ungroup, as a drawing program's Ctrl+G is.
+            event.preventDefault();
+            if (!flipped && chosenCards().length > 0) group(!event.shiftKey);
             return;
         }
         if (event.code === 'BracketRight' || event.code === 'BracketLeft') {
@@ -4197,7 +4814,7 @@ export const createCardCanvas = (
         const { width, height } = page();
         pageStyle.textContent = `@page { size: ${sheet().orientation}; margin: 0; }`;
         const copy = surface.cloneNode(true) as HTMLElement;
-        copy.querySelectorAll('.card-glow, .card-handle, .canvas-band').forEach((each) => each.remove());
+        copy.querySelectorAll('.card-glow, .card-handle, .canvas-band, .card-pin, .card-line-glow, .canvas-stroke').forEach((each) => each.remove());
         copy.querySelectorAll('.is-active').forEach((each) => each.classList.remove('is-active'));
         const svg = document.createElementNS(SVG, 'svg');
         svg.setAttribute('viewBox', `0 0 ${width} ${height}`);

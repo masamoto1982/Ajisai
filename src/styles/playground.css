@@ -2738,6 +2738,90 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     pointer-events: none;
 }
 
+/* A line (lineElement): no paper, no shadow; it is taken by its stroke
+   alone, widened, so the shapes under its box stay within reach. Chosen,
+   it glows in the desk's grey, as a shape does. */
+.card.is-line {
+    pointer-events: none;
+
+    .card-cell {
+        pointer-events: none;
+    }
+}
+
+.card-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: stroke;
+    cursor: default;
+}
+
+.card-line-glow {
+    fill: none;
+    stroke: var(--color-desk);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+
+    @media print {
+        display: none;
+    }
+}
+
+/* A chosen shape fixed to the canvas wears a pin, in place of the handles
+   it cannot be shaped by. */
+.card-pin {
+    position: absolute;
+    top: -9px;
+    left: -9px;
+    z-index: 4;
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--color-primary);
+    border-radius: 50%;
+    background: var(--color-white);
+    color: var(--color-primary);
+    pointer-events: none;
+}
+
+/* While a line is drawn: a cross for the pointer, a drag on a touch screen
+   draws rather than scrolls, and the line so far shows, its start marked
+   where ending it would close it into a shape. */
+.is-drawing .canvas-scroll {
+    cursor: crosshair;
+    touch-action: none;
+
+    .card-cell, .card-hit {
+        cursor: crosshair;
+    }
+}
+
+.canvas-stroke {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 6;
+    overflow: visible;
+    pointer-events: none;
+    fill: none;
+    stroke: var(--color-primary);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+
+    & circle {
+        fill: var(--color-white);
+        stroke-width: 1;
+    }
+
+    &.is-closing circle {
+        fill: var(--color-primary);
+    }
+}
+
 .card-handle {
     position: absolute;
     top: 0;
@@ -3210,4 +3294,21 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     color: oklch(0.44 0.13 262.2);
     font-family: var(--font-stack-sans, sans-serif);
     font-size: 0.75em;
+}
+
+/* A chosen line's handles stand on its two ends, round, taken a little
+   beyond what is seen each way. */
+.card-handle.is-end {
+    border-radius: 50%;
+    cursor: move;
+
+    &::after {
+        inset: -8px;
+    }
+
+    @media (pointer: coarse) {
+        &::after {
+            inset: -14px;
+        }
+    }
 }

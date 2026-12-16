@@ -82,6 +82,29 @@ a workbook's formulas are written in Lua. Lua.org asks for exactly this: its
 copyright notice somewhere in the product or its documentation
 (<https://www.lua.org/license.html>).
 
+### Joining shapes: polygon-clipping 0.15.7 and splaytree 3.2.4 — MIT License; robust-predicates 3.0.3 — Unlicense
+
+Rikyu Builder joins shapes laid over one another (union, overlap, cut,
+leave out the overlaps) with [polygon-clipping](https://github.com/mfogel/polygon-clipping)
+(`src/rikyu-builder/drawing.ts`), bundled into the web build with the two
+libraries it uses: [splaytree](https://github.com/w8r/splay-tree) (MIT) and
+[robust-predicates](https://github.com/mourner/robust-predicates)
+(Unlicense, public domain; a port of Jonathan Shewchuk's public-domain
+predicates). The MIT License's text is the same as KaTeX's above but for the
+copyright lines:
+
+| Component | Copyright |
+| --- | --- |
+| polygon-clipping | Copyright (c) 2018 Mike Fogel; portions from martinez, Copyright (c) 2016 Alexander Milevski |
+| splaytree | Copyright (c) Alexander Milevski |
+| robust-predicates | Released into the public domain (Unlicense) by Vladimir Agafonkin |
+
+The three notices in full ship with the app at
+[`public/vendor/polygon-clipping/LICENSE.txt`](public/vendor/polygon-clipping/LICENSE.txt).
+splaytree's package states the MIT License and its author but carries no
+license file of its own, so its notice there is the MIT License's text with
+that author's name.
+
 ---
 
 ## Desktop application (shipped in the Tauri binary)
