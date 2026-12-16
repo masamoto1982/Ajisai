@@ -3,10 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Ajisai - AI-first, vector-oriented, fractional-dataflow language">
+    <meta name="description" content="Rikyu Builder is an app of formulas you can place, written in Ajisai, an AI-first, vector-oriented, fractional-dataflow language, or in Lua">
     <meta name="theme-color" content="#6b5b95">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
-    <title>Layout Eq</title>
+    <!-- The app's mark, ∞ in a frame; browsers that take an SVG icon use it. -->
+    <link rel="icon" type="image/svg+xml" href="/images/rikyu-builder.svg">
+    <title>Rikyu Builder</title>
     <link rel="stylesheet" href="/src/styles/playground.css">
 </head>
 <body data-active-area="input" data-page="sheet">
@@ -16,16 +18,18 @@
          the header badge's tooltip.
          Click, tap, or any key skips it; see initSplashScreen() in
          src/entry/entry-common.ts. -->
-    <div id="splash-screen" class="splash-screen utsuroi" role="dialog" aria-modal="true" aria-label="Layout Eq" tabindex="-1" hidden>
+    <div id="splash-screen" class="splash-screen utsuroi" role="dialog" aria-modal="true" aria-label="Rikyu Builder" tabindex="-1" hidden>
         <div class="splash-content">
-            <img src="./images/QR_341216.png" alt="" class="splash-logo">
+            <img src="./images/rikyu-builder.svg" alt="" class="splash-logo">
             <div class="splash-heading">
-                <p class="splash-title">Layout Eq</p>
+                <p class="splash-title">Rikyu Builder</p>
                 <span class="version">Playground</span>
             </div>
-            <!-- The app's tagline, in the reader's language (Japanese or
-                 English): the script at the foot of the page sets both copies. -->
-            <p class="splash-tagline app-tagline-text">Formulas you can place</p>
+            <!-- What the app is, in the reader's language (Japanese or
+                 English): the script at the foot of the page sets every copy.
+                 A description, not a tagline: it stands under the name, small,
+                 and the header carries the name alone. -->
+            <p class="splash-description app-description-text">Rikyu Builder is an app of formulas you can place.</p>
             <p class="splash-version-line" id="splash-version-line" hidden></p>
             <p class="splash-note" id="splash-host-profile" hidden></p>
             <p class="splash-hint">Click, tap, or press any key to continue</p>
@@ -37,11 +41,12 @@
             <div class="app-header-top">
                 <div class="app-brand-meta">
                     <a href="https://masamoto1982.github.io/Ajisai/" class="app-brand-block" aria-label="Ajisai">
-                        <img src="./images/QR_341216.png" alt="" class="logo">
-                        <h1>Layout Eq</h1>
+                        <!-- Each page shows its own mark: Rikyu Builder's ∞ in
+                             a frame on the Sheet, Ajisai's in the editor. -->
+                        <img src="./images/rikyu-builder.svg" alt="" class="logo logo-rikyu-builder">
+                        <img src="./images/QR_341216.png" alt="" class="logo logo-ajisai">
+                        <h1>Rikyu Builder</h1>
                     </a>
-                    <!-- Shown beside the app's name on the Sheet only. -->
-                    <span class="app-tagline app-tagline-text">Formulas you can place</span>
                     <!-- Carries the full build and resource-limit detail in its
                          tooltip (the splash shows only a curated summary). -->
                     <span class="version">Playground</span>
@@ -56,11 +61,11 @@
                     </svg>
                     Ajisai editor
                 </button>
-                <button id="sheet-btn" class="btn" type="button" title="Back to Layout Eq: the Canvas, whose shapes hold values and formulas">
+                <button id="sheet-btn" class="btn" type="button" title="Back to Rikyu Builder: the Canvas, whose shapes hold values and formulas">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M19 12H5M12 19l-7-7 7-7"/>
                     </svg>
-                    Back to Layout Eq
+                    Back to Rikyu Builder
                 </button>
                 <!-- The MCP setup instructions live in one place (the server's
                      README); this links there rather than repeating them. -->
@@ -186,9 +191,9 @@
         <script>
             if ((navigator.language || '').toLowerCase().startsWith('ja')) {
                 document.getElementById('reference-link').href = 'docs/ja/index.html';
-                // The app's tagline, in Japanese for a Japanese reader.
-                for (const el of document.querySelectorAll('.app-tagline-text')) {
-                    el.textContent = '配置可能な計算式アプリ';
+                // What the app is, in Japanese for a Japanese reader.
+                for (const el of document.querySelectorAll('.app-description-text')) {
+                    el.textContent = 'Rikyu Builder は配置可能な計算式アプリです。';
                 }
             }
         </script>

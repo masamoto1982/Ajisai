@@ -1,8 +1,8 @@
 import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 import { createDisplay, type Display } from './output-display-renderer';
 import { createVocabularyManager, type VocabularyManager } from './vocabulary-state-controller';
-import { createCardCanvas, type CardCanvas } from '../layout-eq/card-canvas';
-import type { GuestCatalog, GuestLanguage } from '../layout-eq/guest-language';
+import { createCardCanvas, type CardCanvas } from '../rikyu-builder/card-canvas';
+import type { GuestCatalog, GuestLanguage } from '../rikyu-builder/guest-language';
 import { ajisaiGuest } from './ajisai-guest';
 import { createEditor, createEditorHistory, type Editor } from './code-input-editor';
 import { createPersistence, type Persistence } from './interpreter-state-persistence';
@@ -508,15 +508,15 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         // The Sheet is the page the Playground opens on (spec/gui-semantics.md,
         // Sheet). The Ajisai editor — Input, Output, Stack and Dictionary,
         // where the Words its formulas call are written — is opened by the
-        // header's Ajisai editor button and left by Back to Layout Eq.
-        // The Sheet is the app Layout Eq, for which Ajisai is the language:
-        // its title bar says Layout Eq, the editor's says Ajisai.
+        // header's Ajisai editor button and left by Back to Rikyu Builder.
+        // The Sheet is the app Rikyu Builder, for which Ajisai is the language:
+        // its title bar says Rikyu Builder, the editor's says Ajisai.
         const appTitle = requireElement('.app-brand-block h1', HTMLElement);
         const showSheet = (open: boolean): void => {
             elements.sheetPage.hidden = !open;
             if (open) document.body.dataset.page = 'sheet';
             else delete document.body.dataset.page;
-            const name = open ? 'Layout Eq' : 'Ajisai';
+            const name = open ? 'Rikyu Builder' : 'Ajisai';
             appTitle.textContent = name;
             document.title = name;
         };
@@ -541,7 +541,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         });
         elements.sheetBtn.addEventListener('click', () => showSheet(true));
         // The header's Ajisai editor button opens the editor over the Sheet,
-        // and its Back to Layout Eq button returns.
+        // and its Back to Rikyu Builder button returns.
         requireElement('#editor-btn', HTMLButtonElement).addEventListener('click', () => showSheet(false));
 
         // Shown only once a run has taken long enough to be noticed, so the

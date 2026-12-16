@@ -1,5 +1,5 @@
-// Lua as Layout Eq's guest language (spec/gui-semantics.md, Sheet): the
-// four calls `src/layout-eq/guest-language.ts` asks of any language,
+// Lua as Rikyu Builder's guest language (spec/gui-semantics.md, Sheet): the
+// four calls `src/rikyu-builder/guest-language.ts` asks of any language,
 // answered by Lua 5.4 itself, compiled to WebAssembly by wasmoon. A formula
 // is a Lua expression (`price * qty`) or a chunk that returns its value.
 //
@@ -7,11 +7,11 @@
 // ship in `public/vendor/wasmoon/LICENSE` and THIRD-PARTY-LICENSES.md.
 
 import type { LuaEngine } from 'wasmoon';
-import type { GuestLanguage, GuestValue, Notation } from '../../layout-eq/guest-language';
+import type { GuestLanguage, GuestValue, Notation } from '../../rikyu-builder/guest-language';
 import { KEYWORDS, luaReferences, luaTokens } from './lua-lexer';
 import { COMMON_FUNCTIONS, RUNTIME, SAFE_GLOBALS, SAFE_LIBRARIES } from './lua-runtime';
 
-/** Every name a formula may not give a shape, upper-cased: Lua's keywords and what a formula's environment holds, Layout Eq's common functions among it. */
+/** Every name a formula may not give a shape, upper-cased: Lua's keywords and what a formula's environment holds, Rikyu Builder's common functions among it. */
 const RESERVED = new Set([...KEYWORDS, ...SAFE_GLOBALS, ...SAFE_LIBRARIES, ...COMMON_FUNCTIONS, '_ENV', '_G'].map((name) => name.toUpperCase()));
 
 const INT64_MIN = -(2n ** 63n);
@@ -89,7 +89,7 @@ export const luaMessage = (message: string, text: string): string => {
     const missing = /attempt to (?:index|call) a nil value \((global|field|method) '([A-Za-z_][A-Za-z0-9_]*)'\)/u.exec(message);
     if (missing && ((missing[1] === 'global' && OUTSIDE.has(missing[2]!)) || (missing[1] !== 'global' && OUTSIDE_FIELDS.has(missing[2]!)))) {
         const name = missing[1] === 'global' ? missing[2]! : `math.${missing[2]!}`;
-        return `${name} is not available in Layout Eq: ${OUTSIDE_WHY}`;
+        return `${name} is not available in Rikyu Builder: ${OUTSIDE_WHY}`;
     }
     return message
         .replace(/^formula:([0-9]+): /u, (_whole, line: string) => (text.includes('\n') ? `Line ${line}: ` : ''))
@@ -123,9 +123,9 @@ const LUA_NOTATION: Notation = {
 
 /** The guest, over an engine the runtime is already loaded into. */
 export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']): GuestLanguage => {
-    const check = engine.global.get('layout_eq_check') as (code: string) => string;
-    const run = engine.global.get('layout_eq_run') as (code: string, values: string) => string;
-    const setLibrary = engine.global.get('layout_eq_set_library') as (code: string) => string;
+    const check = engine.global.get('rikyu_builder_check') as (code: string) => string;
+    const run = engine.global.get('rikyu_builder_run') as (code: string, values: string) => string;
+    const setLibrary = engine.global.get('rikyu_builder_set_library') as (code: string) => string;
     return {
         name: 'Lua',
         notation: LUA_NOTATION,
@@ -150,12 +150,12 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
         },
         evaluate: (text, values, random) => {
             const source = `{${Object.entries(values).map(([name, value]) => `[${stringLiteral(name)}] = ${luaLiteral(value)}`).join(', ')}}`;
-            if (random) engine.global.set('layout_eq_random', random);
+            if (random) engine.global.set('rikyu_builder_random', random);
             let written: string;
             try {
                 written = run(text, source);
             } finally {
-                if (random) engine.global.set('layout_eq_random', undefined);
+                if (random) engine.global.set('rikyu_builder_random', undefined);
             }
             if (written.startsWith('!')) return { error: luaMessage(written.slice(1), text) };
             return fromWritten(JSON.parse(written));

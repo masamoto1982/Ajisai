@@ -1,4 +1,4 @@
-// How Layout Eq writes a shape's value (spec/gui-semantics.md, Sheet), the
+// How Rikyu Builder writes a shape's value (spec/gui-semantics.md, Sheet), the
 // same whatever language worked it out. The text is either exactly the
 // value or starts with `≈`: a number whose denominator has no prime factor
 // but 2 and 5 is written as its decimal in full while that takes at most
@@ -107,7 +107,7 @@ const gcd = (a: bigint, b: bigint): bigint => {
     return x;
 };
 
-/** A number `n / d` as Layout Eq writes it, an approximation to `significant` digits. */
+/** A number `n / d` as Rikyu Builder writes it, an approximation to `significant` digits. */
 export const showRational = (numerator: bigint, denominator: bigint, significant = SIGNIFICANT): string => {
     if (denominator === 0n) return `${numerator === 0n ? 0 : 1}/0`;
     const divisor = gcd(numerator, denominator);
@@ -136,7 +136,7 @@ const rationalOfDecimal = (text: string): [bigint, bigint] => {
 const FLOAT_DIGITS = 15;
 
 /**
- * A finite float as Layout Eq writes it: the shortest decimal that reads
+ * A finite float as Rikyu Builder writes it: the shortest decimal that reads
  * back as it, while that has at most fifteen significant digits; any other
  * float is rounded as a number that is no decimal is, and marked.
  */
@@ -198,7 +198,7 @@ const showNumber = (value: GuestValue, scale: number | undefined, significant: n
 };
 
 /**
- * Layout Eq's own notation, in which every shape shows its value whatever
+ * Rikyu Builder's own notation, in which every shape shows its value whatever
  * language its formulas are in: `[ 1 2 ]`, `{ key: value }`, NIL, TRUE.
  * It is also how Ajisai writes a value, so what a shape shows can be
  * written back into an Ajisai formula as it stands.
@@ -214,7 +214,7 @@ export const LAYOUT_EQ_NOTATION: Notation = {
     bareKey: (text) => /^[^\s'[\]{}:.#][^\s'[\]{}:#]*$/u.test(text)
 };
 
-/** Ajisai's notation for writing a value into a formula: Layout Eq's own. */
+/** Ajisai's notation for writing a value into a formula: Rikyu Builder's own. */
 export const AJISAI_NOTATION: Notation = LAYOUT_EQ_NOTATION;
 
 /** How a value is written: its notation, and the most significant digits an approximation may have. */
@@ -230,7 +230,7 @@ const showInside = (value: GuestValue, scale: number | undefined, options: ShowO
 /**
  * `value` as a shape shows it: a String as its text, a number by the rule
  * above (or with its declared type's digits), a List, a Record, NIL and a
- * truth value in Layout Eq's notation (`[ … ]`, `{ key: value … }`,
+ * truth value in Rikyu Builder's notation (`[ … ]`, `{ key: value … }`,
  * NIL, TRUE), whatever the formulas' language, a date, a time or a time
  * zone as ISO 8601 writes it (`time-values.ts`); `options.notation` is
  * for writing a value into a formula in that language instead.

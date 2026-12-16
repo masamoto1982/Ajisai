@@ -9,7 +9,7 @@ impl Interpreter {
     }
 
     /// [`Self::execute`], with `rewrite` given the program's tokens once
-    /// they are read and before any of them runs: Layout Eq puts the value a
+    /// they are read and before any of them runs: Rikyu Builder puts the value a
     /// shape's name refers to in place of the name (`guest`). A
     /// rewrite keeps the tokens index-aligned with their spans.
     pub(crate) fn execute_rewritten(

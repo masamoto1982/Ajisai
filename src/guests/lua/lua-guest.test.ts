@@ -2,13 +2,13 @@
 // and a workbook of Lua formulas worked out by the same engine Ajisai's are.
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { GuestLanguage, GuestValue } from '../../layout-eq/guest-language';
-import { evaluateShapes, isPlainText, SheetEngine, type EngineShape } from '../../layout-eq/sheet-engine';
-import { showValue } from '../../layout-eq/value-display';
-import { zoneValue } from '../../layout-eq/time-values';
+import type { GuestLanguage, GuestValue } from '../../rikyu-builder/guest-language';
+import { evaluateShapes, isPlainText, SheetEngine, type EngineShape } from '../../rikyu-builder/sheet-engine';
+import { showValue } from '../../rikyu-builder/value-display';
+import { zoneValue } from '../../rikyu-builder/time-values';
 import { loadLuaGuest, luaLiteral } from './lua-guest';
 import { luaReferences, luaTokens } from './lua-lexer';
-import { stateMovers, type Card, type Sheet } from '../../layout-eq/card-model';
+import { stateMovers, type Card, type Sheet } from '../../rikyu-builder/card-model';
 
 let lua: GuestLanguage;
 beforeAll(async () => {
@@ -85,9 +85,9 @@ describe('working a Lua formula out', () => {
         expect(shown('function() end')).toBe('error: a shape holds a value, not a function');
         expect(shown('while true do end')).toBe('error: This formula ran too long (more than 10000000 steps)');
         expect(shown('("x"):rep(1 << 30)')).toMatch(/longer than 16 MiB/u);
-        expect(shown('os.time()')).toMatch(/^error: os is not available in Layout Eq: /u);
+        expect(shown('os.time()')).toMatch(/^error: os is not available in Rikyu Builder: /u);
         expect(shown('io')).toBe('nil');
-        expect(shown('math.random()')).toMatch(/^error: math\.random is not available in Layout Eq: /u);
+        expect(shown('math.random()')).toMatch(/^error: math\.random is not available in Rikyu Builder: /u);
         // A state's Next value is given random numbers: math.random draws from them, the same each time.
         const draws = (): (() => number) => {
             const queue = [0.5, 0.0, 0.999];
@@ -214,7 +214,7 @@ describe('what moves a Lua state on', () => {
     });
 });
 
-describe("Layout Eq's common functions in Lua", () => {
+describe("Rikyu Builder's common functions in Lua", () => {
     it('reads a board cell, nil outside it, counting from 1', () => {
         const board = { b: value('{{1, 2}, {3, 4}}') as GuestValue };
         expect(shown('cell(b, 2, 1)', board)).toBe('3');
@@ -230,7 +230,7 @@ describe("Layout Eq's common functions in Lua", () => {
     });
 });
 
-describe("Layout Eq's dates and times in Lua", () => {
+describe("Rikyu Builder's dates and times in Lua", () => {
     const tokyo = zoneValue('Asia/Tokyo')!;
     const newYork = zoneValue('America/New_York')!;
     const at = (text: string): string => {

@@ -60,7 +60,7 @@ file's header comment.
 
 ### Lua guest: wasmoon 1.16.0, Lua 5.4, Emscripten runtime, musl — MIT License
 
-Layout Eq runs formulas written in Lua with [wasmoon](https://github.com/ceifa/wasmoon)
+Rikyu Builder runs formulas written in Lua with [wasmoon](https://github.com/ceifa/wasmoon)
 (`src/guests/lua/`), fetched only when a workbook's formulas are written in
 Lua: its JavaScript is bundled into a chunk of the web build and its
 `glue.wasm` is emitted beside it. `glue.wasm` is the official Lua

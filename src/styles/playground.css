@@ -302,7 +302,7 @@ a {
 }
 
 /* The moving gradient marks where Ajisai is. In the Ajisai editor it is the
-   header and footer; in Layout Eq, the sandplay tray (箱庭), the header and
+   header and footer; in Rikyu Builder, the sandplay tray (箱庭), the header and
    footer are the tray's grey frame and the gradient is the water at its
    floor, where Ajisai flows: the formula bar, and a shape while it is
    written in. So the two pages, one a level below the other, are told apart
@@ -476,9 +476,11 @@ header {
     font-weight: var(--weight-medium);
 }
 
-.splash-tagline {
-    font-size: var(--text-sm);
-    color: var(--color-text);
+/* What the app is: a description under the name, not a tagline beside it,
+   so it is set small and light, as the notes below it are. */
+.splash-description {
+    font-size: var(--text-xs);
+    color: var(--color-text-light);
     opacity: 0;
     animation: splash-fade-in 0.5s ease 0.15s forwards;
 }
@@ -523,7 +525,7 @@ header {
 @media (prefers-reduced-motion: reduce) {
     .splash-logo,
     .splash-heading,
-    .splash-tagline {
+    .splash-description {
         animation: none;
         opacity: 1;
         transform: none;
@@ -1468,9 +1470,9 @@ footer {
 
 /* ── The Sheet (spec/gui-semantics.md, Sheet) ─────────────────────────────
    Shapes on a canvas, as on a drawing program's page, under a style
-   toolbar: the app Layout Eq. It is the page the Playground opens on; the Ajisai
+   toolbar: the app Rikyu Builder. It is the page the Playground opens on; the Ajisai
    editor (the four surfaces) is opened by the header's Ajisai editor button
-   and left by Back to Layout Eq. */
+   and left by Back to Rikyu Builder. */
 
 body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) {
     display: none;
@@ -1495,22 +1497,15 @@ body[data-page="sheet"] .container {
     min-height: 0;
 }
 
-/* The header's buttons: the Ajisai editor on the Sheet, Back to Layout Eq
-   and the MCP link in the editor (MCP is Ajisai's, not Layout Eq's), and on
+/* The header's buttons: the Ajisai editor on the Sheet, Back to Rikyu Builder
+   and the MCP link in the editor (MCP is Ajisai's, not Rikyu Builder's), and on
    both the Reference link. */
 body[data-page="sheet"] #sheet-btn,
 body[data-page="sheet"] #mcp-link,
 body:not([data-page="sheet"]) #editor-btn,
-body:not([data-page="sheet"]) .app-tagline {
+body[data-page="sheet"] .logo-ajisai,
+body:not([data-page="sheet"]) .logo-rikyu-builder {
     display: none;
-}
-
-/* Layout Eq's tagline, beside its name on the Sheet (the editor is Ajisai's
-   and has none). */
-.app-tagline {
-    font-size: var(--text-xs);
-    color: var(--color-text-light);
-    white-space: nowrap;
 }
 
 /* A phone's header, on both pages: a slim bar with the title and the
@@ -1523,12 +1518,6 @@ body:not([data-page="sheet"]) .app-tagline {
         & h1 {
             font-size: 1.15rem;
             white-space: nowrap;
-        }
-
-        /* No room for the tagline beside the name on a phone; the
-           splash still shows it. */
-        & .app-tagline {
-            display: none;
         }
 
         & .logo {

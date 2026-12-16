@@ -1,10 +1,10 @@
-// The Lua side of Layout Eq's Lua guest, loaded once into the engine. It
+// The Lua side of Rikyu Builder's Lua guest, loaded once into the engine. It
 // works a formula out in an environment of its own, built afresh for each
 // formula from a fixed list of safe globals and copies of the standard
 // tables, so no formula reaches another's state, the file system, the
 // clock or a random number; it stops a formula after LIMIT steps; and it
 // writes the value as JSON in the form every guest shares
-// (`src/layout-eq/guest-language.ts`).
+// (`src/rikyu-builder/guest-language.ts`).
 
 /** The globals a formula may use, besides the libraries below. */
 export const SAFE_GLOBALS = [
@@ -15,7 +15,7 @@ export const SAFE_GLOBALS = [
 /** The standard libraries a formula may use, each a copy of its own. */
 export const SAFE_LIBRARIES = ['math', 'string', 'table', 'utf8'] as const;
 
-/** Layout Eq's common functions, which every guest language is given under the same names. */
+/** Rikyu Builder's common functions, which every guest language is given under the same names. */
 export const COMMON_FUNCTIONS = [
     'cell', 'coalesce', 'pressed', 'choose',
     'as_date', 'as_time', 'as_datetime', 'to_datetime', 'to_timestamp', 'time_parts',
@@ -55,7 +55,7 @@ local function copy(t)
   return c
 end
 
--- Layout Eq's common functions: the same names and meanings every guest
+-- Rikyu Builder's common functions: the same names and meanings every guest
 -- language is given, each counting as Lua counts, from 1.
 local COMMON = {}
 function COMMON.cell(grid, r, c)
@@ -82,7 +82,7 @@ function COMMON.choose(t, a, b)
   error("choose takes a truth (true, false or nil) first, not a " .. type(t), 2)
 end
 
--- Layout Eq's dates and times (src/layout-eq/time-values.ts): { timestamp = s },
+-- Rikyu Builder's dates and times (src/rikyu-builder/time-values.ts): { timestamp = s },
 -- { datetime = s }, { date = n } and { time = s }, none holding a time zone;
 -- a time zone is a value of its own, read from a shape, given to each
 -- conversion between an instant and a calendar's name for it. The same
@@ -337,7 +337,7 @@ local function compile(code, env)
   return nil, problem
 end
 
-function layout_eq_check(code)
+function rikyu_builder_check(code)
   local chunk, problem = compile(code, {})
   if chunk then return "" end
   return problem
@@ -349,7 +349,7 @@ end
 -- what another finds; what it defines is copied into the formula's.
 local library = nil
 
-function layout_eq_set_library(code)
+function rikyu_builder_set_library(code)
   if code:match("^%s*$") then library = nil return "" end
   local chunk, problem = load(code, "=shared", "t", {})
   if not chunk then library = nil return problem end
@@ -357,11 +357,11 @@ function layout_eq_set_library(code)
   return ""
 end
 
-function layout_eq_run(code, values_source)
+function rikyu_builder_run(code, values_source)
   local values = load("return " .. values_source, "=values", "t", {})()
   local env = environment()
-  -- A state's Next value draws random numbers from its seed, through Layout Eq.
-  local draw = layout_eq_random
+  -- A state's Next value draws random numbers from its seed, through Rikyu Builder.
+  local draw = rikyu_builder_random
   if draw then
     env.math.random = function(m, n)
       local r = draw()

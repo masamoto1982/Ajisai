@@ -1,4 +1,4 @@
-//! Ajisai as Layout Eq's guest language (spec/gui-semantics.md, Sheet): the
+//! Ajisai as Rikyu Builder's guest language (spec/gui-semantics.md, Sheet): the
 //! four calls every guest answers, over JSON. See `interpreter::guest`.
 
 use std::collections::HashMap;

@@ -1,4 +1,4 @@
-//! Ajisai as Layout Eq's guest language: reading, evaluating and renaming
+//! Ajisai as Rikyu Builder's guest language: reading, evaluating and renaming
 //! formulas, and the values that cross.
 
 use std::collections::HashMap;
@@ -306,7 +306,7 @@ fn a_failure_inside_a_shared_word_names_where_it_is_defined() {
 }
 
 #[test]
-fn every_workbook_has_layout_eqs_common_functions() {
+fn every_workbook_has_rikyu_builders_common_functions() {
     let library = Library::empty();
     let shown = |text: &str| library_evaluate(&library, text).unwrap().to_string();
     let board = "[ [ 1 2 ] [ 3 4 ] ]";

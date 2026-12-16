@@ -1,14 +1,14 @@
-//! Values as they cross into and out of Layout Eq (spec/gui-semantics.md,
+//! Values as they cross into and out of Rikyu Builder (spec/gui-semantics.md,
 //! Sheet), in the form every guest language shares: JSON tagged by `t`.
 //!
 //! A number Ajisai holds exactly crosses as its numerator and denominator
 //! (`num`); an exact irrational as its sign, decimal exponent and leading
-//! digits, truncated toward zero (`real`), which is all Layout Eq needs to
+//! digits, truncated toward zero (`real`), which is all Rikyu Builder needs to
 //! write it by its `≈` rule, rounding exactly; a number another language
 //! holds as a binary float crosses as `float` and comes into Ajisai as the
 //! exact rational the float is. The rest — Strings, Booleans, NIL, Symbols,
 //! Vectors and Records — cross as themselves. Alongside a value Ajisai made,
-//! Layout Eq keeps the value's lossless form (`own`, `value_persist`), so a
+//! Rikyu Builder keeps the value's lossless form (`own`, `value_persist`), so a
 //! shape that reads it reads the very value, an irrational or a NIL's reason
 //! included.
 
@@ -22,12 +22,12 @@ use crate::types::exact::ExactReal;
 use crate::types::fraction::Fraction;
 use crate::types::{Value, ValueData};
 
-/// How many leading digits an irrational crosses with: enough for Layout Eq
+/// How many leading digits an irrational crosses with: enough for Rikyu Builder
 /// to round it to ten significant digits wherever its point stands (fifteen
 /// before the point at most) and see the digit after.
 pub const REAL_DIGITS: u32 = 17;
 
-/// How far below one Layout Eq looks for a number's first digit before it
+/// How far below one Rikyu Builder looks for a number's first digit before it
 /// writes it as `≈0`; an irrational that small crosses with no digits.
 const SMALLEST_EXPONENT: i64 = -400;
 
@@ -235,7 +235,7 @@ pub fn references_from(json: &str) -> Result<Vec<(String, Value)>, String> {
         .collect()
 }
 
-/// `value` in the shared form, with what Layout Eq shows beside it: its
+/// `value` in the shared form, with what Rikyu Builder shows beside it: its
 /// lossless form, how Ajisai writes it exactly, and the digits a typed
 /// Word's type writes its numbers with.
 pub fn result_of(value: &Value, scale: Option<u8>) -> Json {

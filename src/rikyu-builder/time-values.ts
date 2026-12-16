@@ -1,4 +1,4 @@
-// Layout Eq's dates and times (spec/gui-semantics.md, Sheet), the same
+// Rikyu Builder's dates and times (spec/gui-semantics.md, Sheet), the same
 // whatever language the formulas are in. There are four kinds, and none of
 // them holds a time zone:
 //
