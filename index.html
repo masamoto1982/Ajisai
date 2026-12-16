@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Rikyu Builder is an app of formulas you can place, written in Ajisai, an AI-first, vector-oriented, fractional-dataflow language, or in Lua">
+    <meta name="description" content="Rikyu Builder: an application of placeable formulas, written in Ajisai or Lua">
     <meta name="theme-color" content="#6b5b95">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
     <!-- The app's mark, ∞ in a frame; browsers that take an SVG icon use it. -->
@@ -25,11 +25,10 @@
                 <p class="splash-title">Rikyu Builder</p>
                 <span class="version">Playground</span>
             </div>
-            <!-- What the app is, in the reader's language (Japanese or
-                 English): the script at the foot of the page sets every copy.
-                 A description, not a tagline: it stands under the name, small,
-                 and the header carries the name alone. -->
-            <p class="splash-description app-description-text">Rikyu Builder is an app of formulas you can place.</p>
+            <!-- What the app is, in English for every reader: a description,
+                 not a tagline, so it stands under the name, small, and the
+                 header carries the name alone. -->
+            <p class="splash-description">An application of placeable formulas</p>
             <p class="splash-version-line" id="splash-version-line" hidden></p>
             <p class="splash-note" id="splash-host-profile" hidden></p>
             <p class="splash-hint">Click, tap, or press any key to continue</p>
@@ -191,10 +190,6 @@
         <script>
             if ((navigator.language || '').toLowerCase().startsWith('ja')) {
                 document.getElementById('reference-link').href = 'docs/ja/index.html';
-                // What the app is, in Japanese for a Japanese reader.
-                for (const el of document.querySelectorAll('.app-description-text')) {
-                    el.textContent = 'Rikyu Builder は配置可能な計算式アプリです。';
-                }
             }
         </script>
     </div>
