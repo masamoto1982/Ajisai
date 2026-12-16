@@ -16,7 +16,11 @@ export const SAFE_GLOBALS = [
 export const SAFE_LIBRARIES = ['math', 'string', 'table', 'utf8'] as const;
 
 /** Layout Eq's common functions, which every guest language is given under the same names. */
-export const COMMON_FUNCTIONS = ['cell', 'coalesce', 'pressed', 'choose'] as const;
+export const COMMON_FUNCTIONS = [
+    'cell', 'coalesce', 'pressed', 'choose',
+    'as_date', 'as_time', 'as_datetime', 'to_datetime', 'to_timestamp', 'time_parts',
+    'add_seconds', 'add_days', 'add_months', 'seconds_between', 'days_between', 'day_of_week'
+] as const;
 
 /** How many Lua steps (VM instructions) a formula may take. */
 export const LIMIT = 10_000_000;
@@ -76,6 +80,198 @@ function COMMON.choose(t, a, b)
   if t == false then return b end
   if t == nil then return nil end
   error("choose takes a truth (true, false or nil) first, not a " .. type(t), 2)
+end
+
+-- Layout Eq's dates and times (src/layout-eq/time-values.ts): { timestamp = s },
+-- { datetime = s }, { date = n } and { time = s }, none holding a time zone;
+-- a time zone is a value of its own, read from a shape, given to each
+-- conversion between an instant and a calendar's name for it. The same
+-- arithmetic as the Ajisai Words (rust/src/interpreter/guest_time.ajisai).
+local KINDS = { timestamp = true, datetime = true, date = true, time = true }
+local DAY = 86400
+local NO_CIVIL = "a timestamp is an instant and has no date or hour until a time zone names it: turn it into a datetime first with to_datetime and a time zone"
+local function kind(v)
+  if type(v) ~= "table" then return nil end
+  local k, x = next(v)
+  if k == nil or next(v, k) ~= nil or not KINDS[k] or type(x) ~= "number" then return nil end
+  return k, x
+end
+local function is_zone(z)
+  return type(z) == "table" and type(z.zone) == "string" and type(z.from) == "table" and type(z.offset) == "table"
+end
+local function need_zone(name, z)
+  if not is_zone(z) then error(name .. " needs a time zone: a shape where one is typed, such as Asia/Tokyo, UTC or +09:00", 3) end
+end
+local function whole(x) return type(x) == "number" and x == math.floor(x) end
+local function days_from_civil(y, m, d)
+  y = y - (m <= 2 and 1 or 0)
+  local era = y // 400
+  local yoe = y - era * 400
+  local mp = m > 2 and m - 3 or m + 9
+  local doy = (153 * mp + 2) // 5 + d - 1
+  local doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+  return era * 146097 + doe - 719468
+end
+local function civil_from_days(z)
+  z = z + 719468
+  local era = z // 146097
+  local doe = z - era * 146097
+  local yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
+  local doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
+  local mp = (5 * doy + 2) // 153
+  local d = doy - (153 * mp + 2) // 5 + 1
+  local m = mp < 10 and mp + 3 or mp - 9
+  return yoe + era * 400 + (m <= 2 and 1 or 0), m, d
+end
+local function days_in_month(y, m)
+  if m == 12 then return days_from_civil(y + 1, 1, 1) - days_from_civil(y, 12, 1) end
+  return days_from_civil(y, m + 1, 1) - days_from_civil(y, m, 1)
+end
+local function ymd(f)
+  if type(f) ~= "table" or #f ~= 3 then error("a date is written { year, month, day }", 3) end
+  local y, m, d = f[1], f[2], f[3]
+  if not (whole(y) and whole(m) and whole(d)) then error("a year, a month and a day are whole numbers", 3) end
+  if m < 1 or m > 12 then error("a month is from 1 to 12", 3) end
+  if d < 1 or d > days_in_month(y, m) then error("that month has no such day", 3) end
+  return days_from_civil(y, m, d)
+end
+local function hms(f)
+  if type(f) ~= "table" or (#f ~= 2 and #f ~= 3) then error("a time of day is written { hour, minute } or { hour, minute, second }", 3) end
+  local h, mi, s = f[1], f[2], f[3] or 0
+  if not (whole(h) and whole(mi)) then error("an hour and a minute are whole numbers", 3) end
+  if h < 0 or h > 23 then error("an hour is from 0 to 23", 3) end
+  if mi < 0 or mi > 59 then error("a minute is from 0 to 59", 3) end
+  if type(s) ~= "number" or s < 0 or s >= 60 then error("a second is from 0 up to 60", 3) end
+  return h * 3600 + mi * 60 + s
+end
+local function offset_at(z, t)
+  local i = 1
+  for j = 1, #z.from do
+    if z.from[j] <= t then i = j else break end
+  end
+  return z.offset[i]
+end
+function COMMON.as_date(v)
+  if v == nil then return nil end
+  local k, x = kind(v)
+  if k == "date" then return v end
+  if k == "datetime" then return { date = x // DAY } end
+  if k == "timestamp" then error(NO_CIVIL, 2) end
+  if k == nil and type(v) == "table" then return { date = ymd(v) } end
+  error("as_date takes { year, month, day } or a datetime", 2)
+end
+function COMMON.as_time(v)
+  if v == nil then return nil end
+  local k, x = kind(v)
+  if k == "time" then return v end
+  if k == "datetime" then return { time = x % DAY } end
+  if k == "timestamp" then error(NO_CIVIL, 2) end
+  if k == nil and type(v) == "table" then return { time = hms(v) } end
+  error("as_time takes { hour, minute, second } or a datetime", 2)
+end
+function COMMON.as_datetime(v)
+  if v == nil then return nil end
+  local k, x = kind(v)
+  if k == "datetime" then return v end
+  if k == "date" then return { datetime = x * DAY } end
+  if k == "timestamp" then error(NO_CIVIL, 2) end
+  if k ~= nil or type(v) ~= "table" then error("as_datetime takes { year, month, day, hour, minute, second }, { date, time } or a date", 2) end
+  if #v == 2 then
+    local dk, d = kind(v[1])
+    local tk, t = kind(v[2])
+    if dk ~= "date" or tk ~= "time" then error("as_datetime joins { date, time }: a date and then a time", 2) end
+    return { datetime = d * DAY + t }
+  end
+  if #v < 5 then error("a datetime is written { year, month, day, hour, minute, second }", 2) end
+  return { datetime = ymd({ v[1], v[2], v[3] }) * DAY + hms({ v[4], v[5], v[6] }) }
+end
+function COMMON.to_datetime(t, z)
+  if t == nil or z == nil then return nil end
+  need_zone("to_datetime", z)
+  local k, s = kind(t)
+  if k ~= "timestamp" then error("to_datetime names a timestamp as a datetime in a time zone; to_timestamp goes the other way", 2) end
+  return { datetime = s + offset_at(z, s) }
+end
+function COMMON.to_timestamp(c, z)
+  if c == nil or z == nil then return nil end
+  need_zone("to_timestamp", z)
+  local k, x = kind(c)
+  if k ~= "datetime" and k ~= "date" then error("to_timestamp finds the instant a datetime (or a date, at its midnight) names in a time zone; to_datetime goes the other way", 2) end
+  local l = k == "date" and x * DAY or x
+  local p, q = offset_at(z, l - DAY), offset_at(z, l + DAY)
+  if offset_at(z, l - q) == q and offset_at(z, l - p) ~= p then return { timestamp = l - q } end
+  return { timestamp = l - p }
+end
+local function clock(s) return { s // 3600, (s // 60) % 60, s % 60 } end
+function COMMON.time_parts(v)
+  if v == nil then return nil end
+  local k, x = kind(v)
+  if k == "date" then return { civil_from_days(x) } end
+  if k == "time" then return clock(x) end
+  if k == "datetime" then
+    local y, m, d = civil_from_days(x // DAY)
+    local c = clock(x % DAY)
+    return { y, m, d, c[1], c[2], c[3] }
+  end
+  if k == "timestamp" then error(NO_CIVIL, 2) end
+  error("time_parts takes a date, a time or a datetime", 2)
+end
+function COMMON.add_seconds(v, n)
+  if v == nil or n == nil then return nil end
+  local k, x = kind(v)
+  if k == "timestamp" then return { timestamp = x + n } end
+  if k == "datetime" then return { datetime = x + n } end
+  if k == "time" then return { time = (x + n) % DAY } end
+  if k == "date" then error("a date counts days: use add_days", 2) end
+  error("add_seconds takes a timestamp, a datetime or a time", 2)
+end
+function COMMON.add_days(v, n)
+  if v == nil or n == nil then return nil end
+  if not whole(n) then error("add_days adds a whole number of days", 2) end
+  local k, x = kind(v)
+  if k == "date" then return { date = x + n } end
+  if k == "datetime" then return { datetime = x + n * DAY } end
+  if k == "timestamp" then error("a day is not always 86400 seconds where clocks change: turn the timestamp into a datetime with to_datetime and a time zone, or add seconds with add_seconds", 2) end
+  error("add_days takes a date or a datetime", 2)
+end
+function COMMON.add_months(v, n)
+  if v == nil or n == nil then return nil end
+  if not whole(n) then error("add_months adds a whole number of months", 2) end
+  local k, x = kind(v)
+  if k == "timestamp" then error(NO_CIVIL, 2) end
+  if k ~= "date" and k ~= "datetime" then error("add_months takes a date or a datetime", 2) end
+  local s = k == "date" and x * DAY or x
+  local y, m, d = civil_from_days(s // DAY)
+  local a = y * 12 + (m - 1) + n
+  local y2, m2 = a // 12, a % 12 + 1
+  local e = days_from_civil(y2, m2, math.min(d, days_in_month(y2, m2)))
+  if k == "date" then return { date = e } end
+  return { datetime = e * DAY + s % DAY }
+end
+function COMMON.seconds_between(a, b)
+  if a == nil or b == nil then return nil end
+  local k, x = kind(a)
+  if k == "date" then error("dates are apart by days: use days_between", 2) end
+  if k ~= "timestamp" and k ~= "datetime" and k ~= "time" then error("seconds_between takes two timestamps, two datetimes or two times", 2) end
+  local k2, y = kind(b)
+  if k2 ~= k then error("a timestamp and a datetime (or a time) are different kinds and cannot be compared: turn one into the other with to_datetime or to_timestamp and a time zone", 2) end
+  return y - x
+end
+function COMMON.days_between(a, b)
+  if a == nil or b == nil then return nil end
+  local k, x = kind(a)
+  local k2, y = kind(b)
+  if k == "timestamp" or k2 == "timestamp" then error(NO_CIVIL, 2) end
+  if k ~= "date" or k2 ~= "date" then error("days_between counts the days between two dates: take a datetime date with as_date first", 2) end
+  return y - x
+end
+function COMMON.day_of_week(v)
+  if v == nil then return nil end
+  local k, x = kind(v)
+  if k == "timestamp" then error(NO_CIVIL, 2) end
+  if k ~= "date" and k ~= "datetime" then error("day_of_week takes a date or a datetime", 2) end
+  local days = k == "date" and x or x // DAY
+  return (days + 3) % 7 + 1
 end
 
 local function environment()

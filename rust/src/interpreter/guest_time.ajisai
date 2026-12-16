@@ -1,0 +1,146 @@
+[ SHAPE JSON-ENCODE '_LE_S' BIND
+  _LE_S '{"timestamp":[]}' EQ 'timestamp'
+  _LE_S '{"datetime":[]}' EQ 'datetime'
+  _LE_S '{"date":[]}' EQ 'date'
+  _LE_S '{"time":[]}' EQ 'time'
+  NIL SELECT SELECT SELECT SELECT ] '_LE_KIND' DEF
+[ SHAPE JSON-ENCODE '{"zone":[],"from":[' SEARCH 0 EQ ] '_LE_ZONE?' DEF
+[ SHAPE JSON-ENCODE '_LE_S' BIND _LE_S '[' SEARCH 0 EQ _LE_S '[]' EQ NOT AND ] '_LE_LIST?' DEF
+[ DUP FLOOR EQ ] '_LE_WHOLE?' DEF
+[ NOT SWAP NOT AND NOT ] '_LE_OR' DEF
+[ 2 COLLECT [ '_LE_A' '_LE_B' ] BIND _LE_A _LE_A _LE_B DIV FLOOR _LE_B MUL SUB ] '_LE_MOD' DEF
+[ 3 COLLECT [ '_LE_Y' '_LE_M' '_LE_D' ] BIND
+  _LE_Y _LE_M 3 LT 1 0 SELECT SUB '_LE_YY' BIND
+  _LE_YY 400 DIV FLOOR '_LE_ERA' BIND
+  _LE_YY _LE_ERA 400 MUL SUB '_LE_YOE' BIND
+  _LE_M 2 GT _LE_M 3 SUB _LE_M 9 ADD SELECT '_LE_MP' BIND
+  _LE_MP 153 MUL 2 ADD 5 DIV FLOOR _LE_D ADD 1 SUB '_LE_DOY' BIND
+  _LE_YOE 365 MUL _LE_YOE 4 DIV FLOOR ADD _LE_YOE 100 DIV FLOOR SUB _LE_DOY ADD '_LE_DOE' BIND
+  _LE_ERA 146097 MUL _LE_DOE ADD 719468 SUB ] '_LE_DAYS' DEF
+[ 719468 ADD '_LE_Z' BIND
+  _LE_Z 146097 DIV FLOOR '_LE_ERA' BIND
+  _LE_Z _LE_ERA 146097 MUL SUB '_LE_DOE' BIND
+  _LE_DOE _LE_DOE 1460 DIV FLOOR SUB _LE_DOE 36524 DIV FLOOR ADD _LE_DOE 146096 DIV FLOOR SUB 365 DIV FLOOR '_LE_YOE' BIND
+  _LE_DOE _LE_YOE 365 MUL _LE_YOE 4 DIV FLOOR ADD _LE_YOE 100 DIV FLOOR SUB SUB '_LE_DOY' BIND
+  _LE_DOY 5 MUL 2 ADD 153 DIV FLOOR '_LE_MP' BIND
+  _LE_DOY _LE_MP 153 MUL 2 ADD 5 DIV FLOOR SUB 1 ADD '_LE_D' BIND
+  _LE_MP 10 LT _LE_MP 3 ADD _LE_MP 9 SUB SELECT '_LE_M' BIND
+  _LE_YOE _LE_ERA 400 MUL ADD _LE_M 3 LT 1 0 SELECT ADD _LE_M _LE_D 3 COLLECT ] '_LE_CIVIL' DEF
+[ 2 COLLECT [ '_LE_Y' '_LE_M' ] BIND
+  _LE_M 12 EQ _LE_Y 1 ADD _LE_Y SELECT _LE_M 12 EQ 1 _LE_M 1 ADD SELECT 1 _LE_DAYS
+  _LE_Y _LE_M 1 _LE_DAYS SUB ] '_LE_DIM' DEF
+[ '_LE_F' BIND
+  _LE_F LENGTH 3 EQ [ ] [ 'a date is written [ year month day ]' FAIL ] IF
+  _LE_F [ '_LE_Y' '_LE_M' '_LE_D' ] BIND
+  _LE_Y _LE_WHOLE? _LE_M _LE_WHOLE? AND _LE_D _LE_WHOLE? AND [ ] [ 'a year, a month and a day are whole numbers' FAIL ] IF
+  _LE_M 1 LT NOT _LE_M 12 GT NOT AND [ ] [ 'a month is from 1 to 12' FAIL ] IF
+  _LE_D 1 LT NOT _LE_D _LE_Y _LE_M _LE_DIM GT NOT AND [ ] [ 'that month has no such day' FAIL ] IF
+  _LE_Y _LE_M _LE_D _LE_DAYS ] '_LE_YMD' DEF
+[ '_LE_F' BIND
+  _LE_F LENGTH 2 EQ _LE_F LENGTH 3 EQ _LE_OR [ ] [ 'a time of day is written [ hour minute ] or [ hour minute second ]' FAIL ] IF
+  _LE_F LENGTH 2 EQ _LE_F [ 0 ] CONCAT _LE_F SELECT [ '_LE_H' '_LE_M' '_LE_S' ] BIND
+  _LE_H _LE_WHOLE? _LE_M _LE_WHOLE? AND [ ] [ 'an hour and a minute are whole numbers' FAIL ] IF
+  _LE_H 0 LT NOT _LE_H 23 GT NOT AND [ ] [ 'an hour is from 0 to 23' FAIL ] IF
+  _LE_M 0 LT NOT _LE_M 59 GT NOT AND [ ] [ 'a minute is from 0 to 59' FAIL ] IF
+  _LE_S 0 LT NOT _LE_S 60 LT AND [ ] [ 'a second is from 0 up to 60' FAIL ] IF
+  _LE_H 3600 MUL _LE_M 60 MUL ADD _LE_S ADD ] '_LE_HMS' DEF
+[ '_LE_S' BIND _LE_S 3600 DIV FLOOR _LE_S 60 DIV FLOOR 60 _LE_MOD _LE_S 60 _LE_MOD 3 COLLECT ] '_LE_CLOCK' DEF
+[ 2 COLLECT [ '_LE_T' '_LE_Z' ] BIND
+  _LE_Z 'from' GET [ _LE_T GT NOT ] FILTER LENGTH 1 SUB 0 MAX '_LE_I' BIND
+  _LE_Z 'offset' GET _LE_I GET ] '_LE_OFFSET' DEF
+[ 'a timestamp is an instant and has no date or hour until a time zone names it: turn it into a datetime first with TO-DATETIME and a time zone' FAIL ] '_LE_NO-CIVIL' DEF
+[ ' needs a time zone: a shape where one is typed, such as Asia/Tokyo, UTC or +09:00' 2 COLLECT JOIN FAIL ] '_LE_NO-ZONE' DEF
+[ '_LE_V' BIND _LE_V _LE_KIND '_LE_K' BIND
+  _LE_V NIL? [ NIL ] [
+  _LE_K 'date' EQ [ _LE_V ] [
+  _LE_K 'datetime' EQ [ { date: _LE_V 'datetime' GET 86400 DIV FLOOR } ] [
+  _LE_K 'timestamp' EQ [ _LE_NO-CIVIL ] [
+  _LE_V _LE_LIST? [ { date: _LE_V _LE_YMD } ] [ 'AS-DATE takes [ year month day ] or a datetime' FAIL ] IF
+  ] IF ] IF ] IF ] IF ] 'AS-DATE' DEF
+[ '_LE_V' BIND _LE_V _LE_KIND '_LE_K' BIND
+  _LE_V NIL? [ NIL ] [
+  _LE_K 'time' EQ [ _LE_V ] [
+  _LE_K 'datetime' EQ [ { time: _LE_V 'datetime' GET 86400 _LE_MOD } ] [
+  _LE_K 'timestamp' EQ [ _LE_NO-CIVIL ] [
+  _LE_V _LE_LIST? [ { time: _LE_V _LE_HMS } ] [ 'AS-TIME takes [ hour minute second ] or a datetime' FAIL ] IF
+  ] IF ] IF ] IF ] IF ] 'AS-TIME' DEF
+[ '_LE_V' BIND _LE_V _LE_KIND '_LE_K' BIND
+  _LE_V NIL? [ NIL ] [
+  _LE_K 'datetime' EQ [ _LE_V ] [
+  _LE_K 'date' EQ [ { datetime: _LE_V 'date' GET 86400 MUL } ] [
+  _LE_K 'timestamp' EQ [ _LE_NO-CIVIL ] [
+  _LE_V _LE_LIST? NOT [ 'AS-DATETIME takes [ year month day hour minute second ], [ date time ] or a date' FAIL ] [
+  _LE_V LENGTH 2 EQ [
+    _LE_V [ '_LE_D' '_LE_T' ] BIND
+    _LE_D _LE_KIND 'date' EQ _LE_T _LE_KIND 'time' EQ AND [ ] [ 'AS-DATETIME joins [ date time ]: a date and then a time' FAIL ] IF
+    { datetime: _LE_D 'date' GET 86400 MUL _LE_T 'time' GET ADD } ] [
+    _LE_V LENGTH 5 LT [ 'a datetime is written [ year month day hour minute second ]' FAIL ] [ ] IF
+    { datetime: _LE_V [ 0 3 ] SLICE _LE_YMD 86400 MUL _LE_V [ 3 NIL ] SLICE _LE_HMS ADD } ] IF
+  ] IF ] IF ] IF ] IF ] IF ] 'AS-DATETIME' DEF
+[ 2 COLLECT [ '_LE_T' '_LE_Z' ] BIND
+  _LE_T NIL? _LE_Z NIL? _LE_OR [ NIL ] [
+  _LE_Z _LE_ZONE? [ ] [ 'TO-DATETIME' _LE_NO-ZONE ] IF
+  _LE_T _LE_KIND 'timestamp' EQ [ ] [ 'TO-DATETIME names a timestamp as a datetime in a time zone; TO-TIMESTAMP goes the other way' FAIL ] IF
+  _LE_T 'timestamp' GET '_LE_S' BIND
+  { datetime: _LE_S _LE_S _LE_Z _LE_OFFSET ADD } ] IF ] 'TO-DATETIME' DEF
+[ 2 COLLECT [ '_LE_C' '_LE_Z' ] BIND
+  _LE_C NIL? _LE_Z NIL? _LE_OR [ NIL ] [
+  _LE_Z _LE_ZONE? [ ] [ 'TO-TIMESTAMP' _LE_NO-ZONE ] IF
+  _LE_C _LE_KIND '_LE_K' BIND
+  _LE_K 'datetime' EQ _LE_K 'date' EQ _LE_OR [ ] [ 'TO-TIMESTAMP finds the instant a datetime (or a date, at its midnight) names in a time zone; TO-DATETIME goes the other way' FAIL ] IF
+  _LE_K 'date' EQ _LE_C 'date' GET 86400 MUL _LE_C 'datetime' GET SELECT '_LE_L' BIND
+  _LE_L 86400 SUB _LE_Z _LE_OFFSET '_LE_P' BIND
+  _LE_L 86400 ADD _LE_Z _LE_OFFSET '_LE_Q' BIND
+  _LE_L _LE_Q SUB _LE_Z _LE_OFFSET _LE_Q EQ _LE_L _LE_P SUB _LE_Z _LE_OFFSET _LE_P EQ NOT AND
+  _LE_L _LE_Q SUB _LE_L _LE_P SUB SELECT '_LE_S' BIND
+  { timestamp: _LE_S } ] IF ] 'TO-TIMESTAMP' DEF
+[ '_LE_V' BIND _LE_V _LE_KIND '_LE_K' BIND
+  _LE_V NIL? [ NIL ] [
+  _LE_K 'date' EQ [ _LE_V 'date' GET _LE_CIVIL ] [
+  _LE_K 'time' EQ [ _LE_V 'time' GET _LE_CLOCK ] [
+  _LE_K 'datetime' EQ [ _LE_V 'datetime' GET 86400 DIV FLOOR _LE_CIVIL _LE_V 'datetime' GET 86400 _LE_MOD _LE_CLOCK CONCAT ] [
+  _LE_K 'timestamp' EQ [ _LE_NO-CIVIL ] [ 'TIME-PARTS takes a date, a time or a datetime' FAIL ] IF
+  ] IF ] IF ] IF ] IF ] 'TIME-PARTS' DEF
+[ 2 COLLECT [ '_LE_V' '_LE_N' ] BIND _LE_V _LE_KIND '_LE_K' BIND
+  _LE_V NIL? _LE_N NIL? _LE_OR [ NIL ] [
+  _LE_K 'timestamp' EQ [ { timestamp: _LE_V 'timestamp' GET _LE_N ADD } ] [
+  _LE_K 'datetime' EQ [ { datetime: _LE_V 'datetime' GET _LE_N ADD } ] [
+  _LE_K 'time' EQ [ { time: _LE_V 'time' GET _LE_N ADD 86400 _LE_MOD } ] [
+  _LE_K 'date' EQ [ 'a date counts days: use ADD-DAYS' FAIL ] [ 'ADD-SECONDS takes a timestamp, a datetime or a time' FAIL ] IF
+  ] IF ] IF ] IF ] IF ] 'ADD-SECONDS' DEF
+[ 2 COLLECT [ '_LE_V' '_LE_N' ] BIND _LE_V _LE_KIND '_LE_K' BIND
+  _LE_V NIL? _LE_N NIL? _LE_OR [ NIL ] [
+  _LE_N _LE_WHOLE? [ ] [ 'ADD-DAYS adds a whole number of days' FAIL ] IF
+  _LE_K 'date' EQ [ { date: _LE_V 'date' GET _LE_N ADD } ] [
+  _LE_K 'datetime' EQ [ { datetime: _LE_V 'datetime' GET _LE_N 86400 MUL ADD } ] [
+  _LE_K 'timestamp' EQ [ 'a day is not always 86400 seconds where clocks change: turn the timestamp into a datetime with TO-DATETIME and a time zone, or add seconds with ADD-SECONDS' FAIL ] [
+  'ADD-DAYS takes a date or a datetime' FAIL ] IF
+  ] IF ] IF ] IF ] 'ADD-DAYS' DEF
+[ 2 COLLECT [ '_LE_V' '_LE_N' ] BIND _LE_V _LE_KIND '_LE_K' BIND
+  _LE_V NIL? _LE_N NIL? _LE_OR [ NIL ] [
+  _LE_N _LE_WHOLE? [ ] [ 'ADD-MONTHS adds a whole number of months' FAIL ] IF
+  _LE_K 'timestamp' EQ [ _LE_NO-CIVIL ] [ ] IF
+  _LE_K 'date' EQ _LE_K 'datetime' EQ _LE_OR [ ] [ 'ADD-MONTHS takes a date or a datetime' FAIL ] IF
+  _LE_K 'date' EQ _LE_V 'date' GET 86400 MUL _LE_V 'datetime' GET SELECT '_LE_S' BIND
+  _LE_S 86400 DIV FLOOR _LE_CIVIL [ '_LE_Y' '_LE_M' '_LE_D' ] BIND
+  _LE_Y 12 MUL _LE_M 1 SUB ADD _LE_N ADD '_LE_A' BIND
+  _LE_A 12 DIV FLOOR '_LE_Y2' BIND
+  _LE_A 12 _LE_MOD 1 ADD '_LE_M2' BIND
+  _LE_Y2 _LE_M2 _LE_D _LE_Y2 _LE_M2 _LE_DIM MIN _LE_DAYS '_LE_E' BIND
+  _LE_K 'date' EQ { date: _LE_E } { datetime: _LE_E 86400 MUL _LE_S 86400 _LE_MOD ADD } SELECT ] IF ] 'ADD-MONTHS' DEF
+[ 2 COLLECT [ '_LE_A' '_LE_B' ] BIND _LE_A _LE_KIND '_LE_K' BIND
+  _LE_A NIL? _LE_B NIL? _LE_OR [ NIL ] [
+  _LE_K 'date' EQ [ 'dates are apart by days: use DAYS-BETWEEN' FAIL ] [ ] IF
+  _LE_K 'timestamp' EQ _LE_K 'datetime' EQ _LE_OR _LE_K 'time' EQ _LE_OR [ ] [ 'SECONDS-BETWEEN takes two timestamps, two datetimes or two times' FAIL ] IF
+  _LE_B _LE_KIND _LE_K EQ [ ] [ 'a timestamp and a datetime (or a time) are different kinds and cannot be compared: turn one into the other with TO-DATETIME or TO-TIMESTAMP and a time zone' FAIL ] IF
+  _LE_B _LE_K GET _LE_A _LE_K GET SUB ] IF ] 'SECONDS-BETWEEN' DEF
+[ 2 COLLECT [ '_LE_A' '_LE_B' ] BIND
+  _LE_A NIL? _LE_B NIL? _LE_OR [ NIL ] [
+  _LE_A _LE_KIND 'timestamp' EQ _LE_B _LE_KIND 'timestamp' EQ _LE_OR [ _LE_NO-CIVIL ] [ ] IF
+  _LE_A _LE_KIND 'date' EQ _LE_B _LE_KIND 'date' EQ AND [ ] [ 'DAYS-BETWEEN counts the days between two dates: take a datetime date with AS-DATE first' FAIL ] IF
+  _LE_B 'date' GET _LE_A 'date' GET SUB ] IF ] 'DAYS-BETWEEN' DEF
+[ '_LE_V' BIND _LE_V _LE_KIND '_LE_K' BIND
+  _LE_V NIL? [ NIL ] [
+  _LE_K 'timestamp' EQ [ _LE_NO-CIVIL ] [ ] IF
+  _LE_K 'date' EQ _LE_K 'datetime' EQ _LE_OR [ ] [ 'DAY-OF-WEEK takes a date or a datetime' FAIL ] IF
+  _LE_K 'date' EQ _LE_V 'date' GET _LE_V 'datetime' GET 86400 DIV FLOOR SELECT 3 ADD 7 _LE_MOD 1 ADD ] IF ] 'DAY-OF-WEEK' DEF

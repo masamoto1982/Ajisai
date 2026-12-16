@@ -12,6 +12,7 @@
 // here is part of the value: what a formula reads is the value itself.
 
 import type { GuestValue, Notation } from './guest-language';
+import { timeText } from './time-values';
 
 const SIGNIFICANT = 10;
 const EXACT_DIGITS = 15;
@@ -230,11 +231,16 @@ const showInside = (value: GuestValue, scale: number | undefined, options: ShowO
  * `value` as a shape shows it: a String as its text, a number by the rule
  * above (or with its declared type's digits), a List, a Record, NIL and a
  * truth value in Layout Eq's notation (`[ … ]`, `{ key: value … }`,
- * NIL, TRUE), whatever the formulas' language; `options.notation` is
+ * NIL, TRUE), whatever the formulas' language, a date, a time or a time
+ * zone as ISO 8601 writes it (`time-values.ts`); `options.notation` is
  * for writing a value into a formula in that language instead.
  */
 export const showValue = (value: GuestValue, scale: number | undefined = value.scale, options: ShowOptions = {}): string => {
     const notation = options.notation ?? LAYOUT_EQ_NOTATION;
+    if (value.t === 'record' && options.notation === undefined) {
+        const time = timeText(value);
+        if (time !== null) return time;
+    }
     const number = showNumber(value, scale, options.significant ?? SIGNIFICANT);
     if (number !== null) return number;
     switch (value.t) {
