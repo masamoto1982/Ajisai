@@ -56,17 +56,13 @@ const STATE_FORMAT_VERSION = 5;
 export const checkHasSavedDictionary = (state: Pick<InterpreterStateSnapshot, 'userWords'>): boolean =>
     Array.isArray(state.userWords);
 
-/**
- * The Sheet, saved with the session: its workbook, the sheets of cards, as
- * `src/rikyu-builder/card-model.ts` saves it (read back as untrusted by `readSavedBook`).
- */
-export interface SheetView {
-    readonly book: unknown;
-}
-
 interface RestoredSelection {
     readonly activeDictionarySheet?: string;
-    readonly sheetView?: SheetView;
+    /**
+     * Rikyu Builder's workbook as the session saved it before Rikyu Builder
+     * kept its own (`src/rikyu-builder/book-store.ts`), for it to carry over.
+     */
+    readonly earlierBook?: unknown;
 }
 
 export interface PersistenceCallbacks {
@@ -75,8 +71,6 @@ export interface PersistenceCallbacks {
     readonly showInfo?: (text: string, append: boolean) => void;
     /** The dictionary sheet currently selected, saved with the session. */
     readonly readActiveDictionarySheet?: () => string;
-    /** The Sheet, saved with the session. */
-    readonly readSheetView?: () => SheetView;
     // Takes an import in turn with runs, so a run in flight cannot undo it.
     readonly runExclusive?: <T>(task: () => Promise<T>) => Promise<T>;
 }
@@ -85,6 +79,11 @@ export interface Persistence {
     readonly init: () => Promise<void>;
     readonly saveCurrentState: () => Promise<void>;
     readonly loadDatabaseData: () => Promise<RestoredSelection>;
+    /**
+     * Rikyu Builder keeps the earlier workbook now: the session stops
+     * writing it back, and its next save leaves it out.
+     */
+    readonly releaseEarlierBook: () => void;
     readonly fullReset: () => Promise<void>;
     readonly exportUserWords: () => void;
     readonly importUserWords: () => void;
@@ -93,7 +92,7 @@ export interface Persistence {
 const collectCurrentState = (
     interpreter: AjisaiInterpreter,
     activeDictionarySheet: string | undefined,
-    sheetView: SheetView | undefined
+    earlierBook: unknown
 ): InterpreterStateSnapshot => ({
     stateVersion: STATE_FORMAT_VERSION,
     // The lossless snapshot is what restore reads. The observation-format
@@ -102,7 +101,7 @@ const collectCurrentState = (
     stackSnapshot: interpreter.snapshot_stack(),
     userWords: collectUserWords(interpreter),
     activeDictionarySheet,
-    ...sheetView
+    ...(earlierBook === undefined ? {} : { book: earlierBook })
 });
 
 // Identity-keyed export/import (LANG.AUTHORITY.FREEDOM). The export document
@@ -285,7 +284,11 @@ export const createPersistence = (
     interpreter: AjisaiInterpreter,
     callbacks: PersistenceCallbacks = {}
 ): Persistence => {
-    const { showError, updateDisplays, showInfo, readActiveDictionarySheet, readSheetView } = callbacks;
+    const { showError, updateDisplays, showInfo, readActiveDictionarySheet } = callbacks;
+    // The workbook a session saved before Rikyu Builder kept its own, written
+    // back with every save until Rikyu Builder says it keeps it: a save in
+    // between (the Example Words a load seeds) must not drop it on the way.
+    let earlierBook: unknown = undefined;
     const runExclusive = callbacks.runExclusive ?? (<T>(task: () => Promise<T>) => task());
     let dbInitialized = false;
     const MAX_RETRY_COUNT = 3;
@@ -325,7 +328,7 @@ export const createPersistence = (
         if (!dbInitialized) return;
 
         try {
-            const state = collectCurrentState(interpreter, readActiveDictionarySheet?.(), readSheetView?.());
+            const state = collectCurrentState(interpreter, readActiveDictionarySheet?.(), earlierBook);
             await getPlatform().persistence.saveInterpreterState(state);
         } catch (error) {
             console.error('Failed to auto-save state:', error);
@@ -392,6 +395,10 @@ export const createPersistence = (
             const state = await getPlatform().persistence.loadInterpreterState();
 
             if (state) {
+                // The workbook is Rikyu Builder's, whatever format the
+                // session is in, so it is carried even from a session that is
+                // not restored.
+                if (state.book !== null && state.book !== undefined) earlierBook = state.book;
                 // One accepted format: a document of the current version whose
                 // stack is the lossless snapshot. Anything else — an alpha
                 // document, a hand-edited one — starts a fresh session with the
@@ -401,7 +408,7 @@ export const createPersistence = (
                         `Saved state is format ${String(state.stateVersion)}, not ${STATE_FORMAT_VERSION}; loading Example Words.`
                     );
                     await loadExampleWords();
-                    return {};
+                    return { earlierBook };
                 }
                 // The dictionary first, and on its own: a saved stack that
                 // does not decode is a lost stack, not a lost dictionary. The
@@ -435,7 +442,7 @@ export const createPersistence = (
 
                 return {
                     activeDictionarySheet: state.activeDictionarySheet,
-                    sheetView: { book: state.book }
+                    earlierBook
                 };
             } else {
                 await loadExampleWords();
@@ -547,6 +554,9 @@ export const createPersistence = (
         init,
         saveCurrentState,
         loadDatabaseData,
+        releaseEarlierBook: () => {
+            earlierBook = undefined;
+        },
         fullReset,
         exportUserWords,
         importUserWords

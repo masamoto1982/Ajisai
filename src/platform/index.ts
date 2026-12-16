@@ -8,7 +8,8 @@
 // execution config — is built once here rather than copied per host.
 
 import type { UserWord } from '../wasm-interpreter-types';
-import { TauriFileIO, TauriPersistence } from './tauri';
+import { createIndexedDbBookStore, type BookStore } from '../rikyu-builder/book-store';
+import { TauriFileIO, TauriPersistence, createTauriBookStore } from './tauri';
 import { WEB_PERSISTENCE, WebFileIO } from './web';
 
 // The persisted session document. `stateVersion` and the version rule are
@@ -20,8 +21,9 @@ export interface InterpreterStateSnapshot {
     readonly stackSnapshot: string;
     readonly userWords: UserWord[];
     readonly activeDictionarySheet?: string;
-    // The Sheet's workbook, its sheets of cards, as `src/rikyu-builder/card-model.ts` saves it
-    // (spec/gui-semantics.md, Sheet).
+    // Rikyu Builder's workbook as sessions saved it before Rikyu Builder kept
+    // its own (`src/rikyu-builder/book-store.ts`): read once to be carried
+    // there, and written back only until it is, so it is never lost on the way.
     readonly book?: unknown;
 }
 
@@ -89,6 +91,8 @@ export interface ExecutionConfig {
 export interface PlatformAdapter {
     readonly persistence: Persistence;
     readonly fileIO: FileIO;
+    /** Where Rikyu Builder keeps its workbook, apart from the Ajisai session. */
+    readonly bookStore: BookStore;
     readonly runtime: Runtime;
     /**
      * Where a platform surfaces host execution settings (LANG.MACHINE.LIMITS water levels).
@@ -114,10 +118,12 @@ export function detectRuntimeKind(): RuntimeKind {
 
 const createPlatformAdapter = (
     persistence: Persistence,
-    fileIO: FileIO
+    fileIO: FileIO,
+    bookStore: BookStore
 ): PlatformAdapter => ({
     persistence,
     fileIO,
+    bookStore,
     // Host execution settings seam (LANG.MACHINE.LIMITS water levels). Empty = all
     // interpreter defaults; an embedding host (or a future Tauri settings
     // store) fills in e.g. stepLimit here.
@@ -141,8 +147,8 @@ export function getPlatform(): PlatformAdapter {
     }
 
     cachedPlatform = detectRuntimeKind() === 'tauri'
-        ? createPlatformAdapter(new TauriPersistence(), new TauriFileIO())
-        : createPlatformAdapter(WEB_PERSISTENCE, new WebFileIO());
+        ? createPlatformAdapter(new TauriPersistence(), new TauriFileIO(), createTauriBookStore())
+        : createPlatformAdapter(WEB_PERSISTENCE, new WebFileIO(), createIndexedDbBookStore());
 
     return cachedPlatform;
 }

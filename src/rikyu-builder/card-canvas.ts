@@ -131,13 +131,24 @@ import {
     type Sheet
 } from './card-model';
 import { createHistory } from './card-history';
+import { readWorkbookFile, toWorkbookFile } from './book-store';
 import { playSound, playTone } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
 
+/** The host's file dialogs, through which a workbook is saved to a file and opened from one. */
+export interface WorkbookFiles {
+    /** Saves `data` as JSON under a name the person may change; answers the name it was saved as. */
+    readonly save: (name: string, data: unknown) => Promise<{ readonly filename: string }>;
+    /** A JSON file the person chose, or null when they chose none. */
+    readonly open: () => Promise<{ readonly filename: string; readonly text: string } | null>;
+}
+
 export interface CardCanvasCallbacks {
-    /** The cards changed: they are saved with the session. */
+    /** The workbook changed: it is saved in Rikyu Builder's own store. */
     readonly onChanged: () => void;
+    /** Where a sheet's back saves the workbook to a file and opens one; without it, it offers neither. */
+    readonly files?: WorkbookFiles;
     // Every call into the guest language takes its turn with runs.
     readonly runExclusive: <T>(task: () => Promise<T>) => Promise<T>;
     /** The languages a workbook may be written in; without it, only the guest the canvas is made with. */
@@ -148,7 +159,7 @@ export interface CardCanvas {
     /** Work every card out again: the dictionary its formulas call changed. */
     readonly refresh: () => void;
     readonly save: () => SavedBook;
-    /** The workbook saved with the session; none saved (a first visit) starts with one sheet of one blank card. */
+    /** The workbook kept from before; none kept (a first visit) starts with one sheet of one blank card. */
     readonly restore: (saved: unknown) => void;
 }
 
@@ -3924,6 +3935,7 @@ export const createCardCanvas = (
         print.type = 'button';
         print.addEventListener('click', () => window.print());
         actions.append(print);
+        if (callbacks.files) actions.append(...workbookFileButtons(callbacks.files));
         // Turn back over at the top-left corner, Delete sheet at the
         // top-right, apart from the rest and from each other.
         const over = el('button', 'btn sheet-back-btn sheet-back-over', 'Turn back over');
@@ -3939,6 +3951,41 @@ export const createCardCanvas = (
         back.append(panel, over);
         if (sheets.length > 1) back.append(holdToDelete());
         return back;
+    }
+
+    /**
+     * Save workbook… writes the whole workbook, every sheet, to a JSON file;
+     * Open workbook… reads one back in its place, after asking, as the
+     * workbook is opened when the app starts: nothing before it to undo.
+     */
+    function workbookFileButtons(files: WorkbookFiles): HTMLButtonElement[] {
+        const save = el('button', 'btn sheet-back-btn', 'Save workbook…');
+        save.type = 'button';
+        save.addEventListener('click', () => {
+            files.save('workbook.json', toWorkbookFile(saveWorkbook()))
+                .then((saved) => say(`Workbook saved as ${saved.filename}.`))
+                .catch((error: unknown) => say(`The workbook could not be saved: ${error instanceof Error ? error.message : String(error)}`));
+        });
+        const open = el('button', 'btn sheet-back-btn', 'Open workbook…');
+        open.type = 'button';
+        open.addEventListener('click', () => {
+            files.open()
+                .then((opened) => {
+                    if (opened === null) return;
+                    const read = readWorkbookFile(opened.text);
+                    if ('error' in read) {
+                        say(`${opened.filename} cannot be opened. ${read.error}`);
+                        return;
+                    }
+                    if (!window.confirm(`Open ${opened.filename} in place of this workbook? Every sheet is replaced, and this cannot be undone. Save workbook… keeps this one in a file first.`)) return;
+                    load(read.book, () => {
+                        saveSession();
+                        say(`Opened ${opened.filename}.`);
+                    });
+                })
+                .catch((error: unknown) => say(`The file could not be opened: ${error instanceof Error ? error.message : String(error)}`));
+        });
+        return [save, open];
     }
 
     /** How long Delete sheet must be held before it asks, in milliseconds. */
@@ -4169,26 +4216,34 @@ export const createCardCanvas = (
         printed = null;
     });
 
+    // A state a clock or keys move is saved at its start, unless set to be saved as it is.
+    function saveWorkbook(): SavedBook {
+        return saveBook(sheets, active, Object.fromEntries(libraries), (card) => card.keepValue === true || !isLive(card));
+    }
+
+    /** Puts `saved` in place of the workbook, with nothing to undo; `then` once its languages have started and it shows. */
+    function load(saved: unknown, then?: () => void): void {
+        stopAll(false);
+        libraries = new Map(Object.entries(savedLibraries(saved, firstLanguage)));
+        for (const name of guests.keys()) applyLibrary(name);
+        const book = readSavedBook(saved, makeId);
+        startLanguages(book.sheets.map(languageOf), () => {
+            ({ sheets, active } = readSavedBook(saved, makeId, rules));
+            ruleTruth = null;
+            startLevels = null;
+            linked = null;
+            flipped = false;
+            history.reset((current = snapshot()));
+            selection = null;
+            draw();
+            recomputeAll();
+            then?.();
+        });
+    }
+
     return {
         refresh: () => recomputeAll(),
-        // A state a clock or keys move is saved at its start, unless set to be saved as it is.
-        save: () => saveBook(sheets, active, Object.fromEntries(libraries), (card) => card.keepValue === true || !isLive(card)),
-        restore: (saved) => {
-            stopAll(false);
-            libraries = new Map(Object.entries(savedLibraries(saved, firstLanguage)));
-            for (const name of guests.keys()) applyLibrary(name);
-            const book = readSavedBook(saved, makeId);
-            startLanguages(book.sheets.map(languageOf), () => {
-                ({ sheets, active } = readSavedBook(saved, makeId, rules));
-                ruleTruth = null;
-                startLevels = null;
-                linked = null;
-                flipped = false;
-                history.reset((current = snapshot()));
-                selection = null;
-                draw();
-                recomputeAll();
-            });
-        }
+        save: saveWorkbook,
+        restore: (saved) => load(saved)
     };
 };

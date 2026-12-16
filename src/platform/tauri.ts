@@ -10,6 +10,7 @@ import type {
     StoredInterpreterState
 } from './index';
 import { WEB_PERSISTENCE, formatJsonDocument, readInterpreterStateSnapshot } from './web';
+import { createFileBookStore, type BookStore } from '../rikyu-builder/book-store';
 
 // Resolved only at runtime inside the Tauri WebView; `@vite-ignore` keeps the
 // web build from trying to bundle the Tauri SDK.
@@ -165,3 +166,19 @@ export class TauriFileIO implements FileIO {
         return { filename, text };
     }
 }
+
+/** Rikyu Builder's workbook, in its own file in the app's data folder. */
+export const createTauriBookStore = (): BookStore => createFileBookStore({
+    exists: async (name) => {
+        const { exists, BaseDirectory } = await dynamicImport('@tauri-apps/plugin-fs');
+        return exists(name, { baseDir: BaseDirectory.AppData });
+    },
+    read: async (name) => {
+        const { readTextFile, BaseDirectory } = await dynamicImport('@tauri-apps/plugin-fs');
+        return readTextFile(name, { baseDir: BaseDirectory.AppData });
+    },
+    write: async (name, text) => {
+        const { writeTextFile, BaseDirectory } = await dynamicImport('@tauri-apps/plugin-fs');
+        await writeTextFile(name, text, { baseDir: BaseDirectory.AppData });
+    }
+});
