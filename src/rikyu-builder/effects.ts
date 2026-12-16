@@ -473,6 +473,8 @@ export const drivenCard = (card: Card, drive: Drive | undefined, imageOf: (name:
         align: drive.across !== undefined ? { across: drive.across, down: drive.down ?? 'middle' } : card.align,
         style
     };
+    // An outline driven is a stock one, in place of a form of the shape's own.
+    if (drive.corners !== undefined) delete shown.path;
     if (drive.image !== undefined) {
         const image = drive.image === '' ? null : imageOf(drive.image);
         if (image) shown.image = { ...image, fit: card.image?.fit ?? image.fit };

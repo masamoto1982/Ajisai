@@ -13,6 +13,7 @@
 import type { GuestValue, Notation } from './guest-language';
 import type { EngineShape } from './sheet-engine';
 import { effectExtra, readEffects, saveEffects, type Effect, type SavedEffect } from './effects';
+import type { CardLine, Ring } from './drawing';
 
 /**
  * What a cell is: a formula (`120`, `'tea'`, `price qty MUL`), worked out by
@@ -130,6 +131,18 @@ export interface Card {
     image?: CardImage;
     /** Its effects: parts of other shapes (or its own) that its formulas drive. */
     effects?: readonly Effect[];
+    /**
+     * An outline of its own form, which `corners` then does not give: rings
+     * of points as fractions of its box, filled even-odd (see `drawing.ts`),
+     * as a shape turned, joined from others, or drawn round and closed is.
+     */
+    path?: readonly Ring[];
+    /** Set when the shape is a line: its points and arrowheads, and the shapes it runs between. */
+    line?: CardLine;
+    /** The groups it is in, outermost first: a click takes the outermost whole. */
+    groups?: readonly string[];
+    /** Whether it is fixed to the canvas: not moved, resized, turned or deleted until let go. */
+    locked?: boolean;
 }
 
 /**
@@ -886,8 +899,9 @@ export const cardsOverlap = (cards: readonly Card[]): boolean =>
 export const overlapPairs = (cards: readonly Card[]): [back: Card, front: Card][] => {
     const pairs: [Card, Card][] = [];
     cards.forEach((back, index) => {
+        if (back.line) return;
         for (const front of cards.slice(index + 1)) {
-            if (rectsOverlap(cardRect(back), cardRect(front))) pairs.push([back, front]);
+            if (!front.line && rectsOverlap(cardRect(back), cardRect(front))) pairs.push([back, front]);
         }
     });
     return pairs;
@@ -1115,8 +1129,9 @@ export const outlineName = (corners: number): string =>
 
 /** Gives `card` the outline of `corners` corners (0, an ellipse); answers whether it changed. */
 export const setCorners = (card: Card, corners: number): boolean => {
-    if (!isCorners(corners) || corners === card.corners) return false;
+    if (card.line || !isCorners(corners) || (corners === card.corners && !card.path)) return false;
     card.corners = corners;
+    delete card.path;
     return true;
 };
 
@@ -1142,6 +1157,11 @@ export interface SavedCard {
     readonly keepValue?: boolean;
     readonly image?: CardImage;
     readonly effects?: readonly SavedEffect[];
+    readonly path?: readonly Ring[];
+    /** A line's, its ends' shapes by name on its own sheet. */
+    readonly line?: { readonly points: Ring; readonly arrows: CardLine['arrows']; readonly from?: string; readonly to?: string };
+    readonly groups?: readonly string[];
+    readonly locked?: boolean;
 }
 
 /**
@@ -1181,9 +1201,40 @@ export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true, n
         ...(card.undoAll ? { undoAll: true } : {}),
         ...(card.keepValue ? { keepValue: true } : {}),
         ...(card.image ? { image: card.image } : {}),
-        ...(effects ? { effects } : {})
+        ...(effects ? { effects } : {}),
+        ...(card.path ? { path: card.path } : {}),
+        ...(card.line ? { line: savedLine(card.line, cards) } : {}),
+        ...(card.groups && card.groups.length > 0 ? { groups: card.groups } : {}),
+        ...(card.locked ? { locked: true } : {})
         };
     });
+
+/** A line as saved: the shapes it runs between by name, as ids are the session's own. */
+const savedLine = (line: CardLine, cards: readonly Card[]): SavedCard['line'] => {
+    const name = (id: string | undefined): string | undefined => cards.find((card) => card.id === id && !card.line)?.name;
+    const from = name(line.from);
+    const to = name(line.to);
+    return { points: line.points, arrows: line.arrows, ...(from ? { from } : {}), ...(to ? { to } : {}) };
+};
+
+/** Saved rings read back as untrusted: each ring of three or more finite points (two or more for a line), kept within its box. */
+export const readRings = (value: unknown, least = 3): Ring[] => {
+    if (!Array.isArray(value)) return [];
+    const clamp = (at: number): number => Math.min(1, Math.max(0, at));
+    return value.flatMap((ring: unknown) => {
+        if (!Array.isArray(ring) || ring.length > 10000) return [];
+        const points = ring.flatMap((point: unknown) =>
+            Array.isArray(point) && point.length === 2 && point.every((at) => typeof at === 'number' && Number.isFinite(at))
+                ? [[clamp(point[0] as number), clamp(point[1] as number)] as const]
+                : []);
+        return points.length >= least ? [points] : [];
+    }).slice(0, 1000);
+};
+
+const ARROW_ENDS: readonly CardLine['arrows'][] = ['none', 'start', 'end', 'both'];
+
+/** Whether `value` is a group's mark as saved. */
+const isGroupMark = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,40}$/u.test(value);
 
 const finite = (value: unknown, fallback: number): number =>
     typeof value === 'number' && Number.isFinite(value) ? value : fallback;
@@ -1292,6 +1343,7 @@ export const readSavedCards = (
 ): Card[] => {
     if (!Array.isArray(value)) return [];
     const cards: Card[] = [];
+    const lineEnds: [Card, unknown, unknown][] = [];
     const nameFree = (name: string): boolean =>
         ![...cards, ...taken].some((card) => card.name.toUpperCase() === name.toUpperCase());
     for (const item of value as unknown[]) {
@@ -1328,12 +1380,37 @@ export const readSavedCards = (
         }
         const image = readImage(saved.image);
         if (image) card.image = image;
+        const path = readRings(saved.path);
+        if (path.length > 0) card.path = path;
+        const line = saved.line !== null && typeof saved.line === 'object' ? saved.line as Record<string, unknown> : null;
+        const points = line ? readRings([line.points], 2)[0] : undefined;
+        if (line && points) {
+            card.line = { points, arrows: ARROW_ENDS.includes(line.arrows as CardLine['arrows']) ? line.arrows as CardLine['arrows'] : 'none' };
+            delete card.path;
+            // Its ends' shapes are found by name once the sheet is read.
+            if (typeof line.from === 'string' || typeof line.to === 'string') lineEnds.push([card, line.from, line.to]);
+        }
+        if (Array.isArray(saved.groups)) {
+            const groups = saved.groups.filter(isGroupMark).slice(0, 32);
+            if (groups.length > 0) card.groups = groups;
+        }
+        if (saved.locked === true) card.locked = true;
         // An effect names the shape it drives, found once every sheet is read.
         if (saved.effects !== undefined) pendingEffects.push([card, saved.effects]);
         if (card.cell && kind === undefined) undecided.push(card);
         resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         regrid(card, pitch);
         cards.push(card);
+    }
+    const named = (name: unknown): string | undefined => {
+        if (typeof name !== 'string') return undefined;
+        const own = renamed.get(name) ?? name;
+        return cards.find((card) => !card.line && card.name.toUpperCase() === own.toUpperCase())?.id;
+    };
+    for (const [card, from, to] of lineEnds) {
+        const start = named(from);
+        const end = named(to);
+        card.line = { ...card.line!, ...(start ? { from: start } : {}), ...(end ? { to: end } : {}) };
     }
     return cards;
 };
@@ -1430,6 +1507,10 @@ export const duplicateCards = (
     if (!place) return null;
     const [dx, dy] = place;
     const copies: Card[] = [];
+    // The copies of a group are a group of their own; a line's end stays on
+    // a shape copied with it, and lets go of one that was not.
+    const groupCopies = new Map<string, string>();
+    const copyOf = new Map<string, string>();
     for (const card of chosen) {
         const stem = card.name.replace(/[0-9]+$/u, '').slice(0, MAX_NAME - 4) || 'shape';
         const refused = [...reserved];
@@ -1438,7 +1519,22 @@ export const duplicateCards = (
             refused.push(name);
             name = freshCardName([...named, ...copies], stem, refused);
         }
-        copies.push({ ...card, id: makeId(), name, x: card.x + dx, y: card.y + dy, cell: card.cell && { ...card.cell } });
+        const copy: Card = { ...card, id: makeId(), name, x: card.x + dx, y: card.y + dy, cell: card.cell && { ...card.cell } };
+        copyOf.set(card.id, copy.id);
+        if (card.groups) {
+            copy.groups = card.groups.map((group) => {
+                if (!groupCopies.has(group)) groupCopies.set(group, `${group}c${makeId().replace(/[^A-Za-z0-9]/gu, '')}`.slice(-40));
+                return groupCopies.get(group)!;
+            });
+        }
+        delete copy.locked;
+        copies.push(copy);
+    }
+    for (const copy of copies) {
+        if (!copy.line) continue;
+        const from = copy.line.from && copyOf.get(copy.line.from);
+        const to = copy.line.to && copyOf.get(copy.line.to);
+        copy.line = { points: copy.line.points, arrows: copy.line.arrows, ...(from ? { from } : {}), ...(to ? { to } : {}) };
     }
     return copies;
 };
