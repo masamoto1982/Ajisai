@@ -2,6 +2,8 @@ import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 import { createDisplay, type Display } from './output-display-renderer';
 import { createVocabularyManager, type VocabularyManager } from './vocabulary-state-controller';
 import { createCardCanvas, type CardCanvas } from '../rikyu-builder/card-canvas';
+import { createBookSaver, openBook } from '../rikyu-builder/book-store';
+import { getPlatform } from '../platform';
 import type { GuestCatalog, GuestLanguage } from '../rikyu-builder/guest-language';
 import { ajisaiGuest } from './ajisai-guest';
 import { createEditor, createEditorHistory, type Editor } from './code-input-editor';
@@ -482,7 +484,6 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             updateDisplays: updateAllDisplays,
             showInfo,
             readActiveDictionarySheet: () => sheetSelect.value,
-            readSheetView: () => ({ book: canvas?.save() ?? null }),
             runExclusive: (task) => executionController.runExclusive(task)
         });
         await persistence.init();
@@ -534,9 +535,23 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                 });
             }
         };
+        // Rikyu Builder keeps its workbook in a store of its own, apart from
+        // the Ajisai session (src/rikyu-builder/book-store.ts).
+        const { bookStore, fileIO } = getPlatform();
+        const bookSaver = createBookSaver(bookStore, () => canvas?.save() ?? null, () => {
+            showError(new Error('Failed to save the workbook; changes since the last save will not survive a reload.'));
+        });
+        // Nothing is saved until the kept workbook has been read: a blank
+        // workbook shown because the store could not be read must not be
+        // saved over the one it keeps.
+        let bookOpened = false;
         canvas = createCardCanvas(ajisai, requireElement('#sheet-canvas', HTMLElement), {
             languages,
-            onChanged: () => { void persistence.saveCurrentState(); },
+            onChanged: () => { if (bookOpened) bookSaver.request(); },
+            files: {
+                save: (name, data) => fileIO.saveJson(name, data),
+                open: () => fileIO.openJsonFile()
+            },
             runExclusive: (task) => executionController.runExclusive(task)
         });
         elements.sheetBtn.addEventListener('click', () => showSheet(true));
@@ -629,7 +644,21 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         }
         // The Sheet is the page the Playground opens on, every time: a first
         // visit opens it on one blank card.
-        canvas.restore(restored.sheetView?.book);
+        // A workbook the session saved before Rikyu Builder kept its own is
+        // carried into Rikyu Builder's store once; until that is done the
+        // session keeps writing it back, so it is never lost on the way.
+        let opened: unknown = restored.earlierBook ?? null;
+        try {
+            const { book, carried } = await openBook(bookStore, restored.earlierBook);
+            opened = book;
+            bookOpened = true;
+            persistence.releaseEarlierBook();
+            if (carried) void persistence.saveCurrentState();
+        } catch (error) {
+            console.error('[GUI] Failed to open the saved workbook:', error);
+            showError(new Error('The saved workbook could not be read from its store, so changes to the Sheet are not saved until the page is loaded again.'));
+        }
+        canvas.restore(opened);
         showSheet(true);
 
         // Appended, not written over: restoring the session above may already
