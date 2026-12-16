@@ -311,6 +311,7 @@ a {
 header,
 footer,
 .utsuroi,
+.logo-rikyu-builder,
 .canvas-formula-bar,
 .card.is-editing .card-cell,
 .canvas-surface.is-back {
@@ -389,6 +390,15 @@ header {
     object-fit: contain;
 }
 
+/* Rikyu Builder's mark: the image is exactly its frame (1 : √2), and the
+   frame holds the moving gradient. The gradient is fixed to the window, as
+   the formula bar's runs across it, so the mark shows the same water as the
+   bar straight below it (one water under the Sheet). */
+.logo-rikyu-builder {
+    height: calc(40px / sqrt(2));
+    background-attachment: fixed;
+}
+
 .version {
     display: inline-block;
     font-size: var(--text-2xs);
@@ -453,6 +463,13 @@ header {
 .splash-logo {
     width: 96px;
     height: 96px;
+
+    /* Rikyu Builder's mark is a frame in the silver ratio, its inside open
+       to the splash's moving gradient. */
+    &[src$="rikyu-builder.svg"] {
+        height: calc(96px / sqrt(2));
+    }
+
     object-fit: contain;
     opacity: 0;
     transform: scale(0.9);
@@ -1523,6 +1540,10 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         & .logo {
             width: 28px;
             height: 28px;
+        }
+
+        & .logo-rikyu-builder {
+            height: calc(28px / sqrt(2));
         }
     }
 
