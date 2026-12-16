@@ -311,7 +311,6 @@ a {
 header,
 footer,
 .utsuroi,
-.logo-rikyu-builder,
 .canvas-formula-bar,
 .card.is-editing .card-cell,
 .canvas-surface.is-back {
@@ -390,13 +389,10 @@ header {
     object-fit: contain;
 }
 
-/* Rikyu Builder's mark: the image is exactly its frame (1 : √2), and the
-   frame holds the moving gradient. The gradient is fixed to the window, as
-   the formula bar's runs across it, so the mark shows the same water as the
-   bar straight below it (one water under the Sheet). */
+/* Rikyu Builder's mark: the image is exactly its frame (1 : √2), open
+   inside, so in the header it holds the header's own grey. */
 .logo-rikyu-builder {
     height: calc(40px / sqrt(2));
-    background-attachment: fixed;
 }
 
 .version {
