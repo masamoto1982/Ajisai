@@ -40,11 +40,11 @@ pub fn init_panic_hook() {
 #[wasm_bindgen]
 pub struct AjisaiInterpreter {
     interpreter: Interpreter,
-    /// Where Layout Eq's formulas are worked out apart from the session,
+    /// Where Rikyu Builder's formulas are worked out apart from the session,
     /// with the dictionary generation it was made from (`wasm_guest`).
     scratch: Option<(u64, Interpreter)>,
     /// The workbook's shared code, the only Words besides the Core that
-    /// Layout Eq's formulas call (`wasm_guest`).
+    /// Rikyu Builder's formulas call (`wasm_guest`).
     library: crate::interpreter::guest::Library,
     /// How many times the shared code was set, so a scratch made before is
     /// known to be stale.

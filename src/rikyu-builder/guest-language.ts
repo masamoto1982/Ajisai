@@ -1,11 +1,11 @@
-// What Layout Eq asks of the language its formulas are written in
-// (spec/gui-semantics.md, Sheet). Layout Eq keeps everything a sheet is —
+// What Rikyu Builder asks of the language its formulas are written in
+// (spec/gui-semantics.md, Sheet). Rikyu Builder keeps everything a sheet is —
 // its shapes' names, the order they are worked out in, circular references,
 // labels, and how a value is written — the same whatever the language; a
 // guest language answers the four things only it can, and its values cross
 // in one form every language shares.
 //
-// Nothing here knows any one language. A guest is handed to Layout Eq from
+// Nothing here knows any one language. A guest is handed to Rikyu Builder from
 // outside (`src/gui/ajisai-guest.ts` for Ajisai).
 
 /**
@@ -67,7 +67,7 @@ export interface GuestLanguage {
      * `text` with each reference `replacements` names written as it says:
      * a key is a reference as `read` reports it (`price`, `Sheet1.price`),
      * upper-cased, and its value the whole reference to write instead
-     * (`cost`, `Sheet1.cost`); quoted text left alone. Layout Eq decides
+     * (`cost`, `Sheet1.cost`); quoted text left alone. Rikyu Builder decides
      * which references a rename reaches (a shape's name is its sheet's
      * own), the language only finds them.
      */
@@ -76,8 +76,8 @@ export interface GuestLanguage {
     reserved(name: string): boolean;
     /**
      * How the language writes a List, a Record, NIL and the truth values,
-     * for writing a value into a formula (Layout Eq's own when not given).
-     * A shape shows its value in Layout Eq's notation whatever the language.
+     * for writing a value into a formula (Rikyu Builder's own when not given).
+     * A shape shows its value in Rikyu Builder's notation whatever the language.
      */
     readonly notation?: Notation;
     /** The notice owed to the language's makers, shown where the language is chosen, and where to read their licenses. */
@@ -91,7 +91,7 @@ export interface GuestLanguage {
     setLibrary?(code: string): string | null;
 }
 
-/** How a notation writes what is not a number or text: Layout Eq's, in which shapes show values, or a language's, in which formulas write them. */
+/** How a notation writes what is not a number or text: Rikyu Builder's, in which shapes show values, or a language's, in which formulas write them. */
 export interface Notation {
     readonly nil: string;
     readonly true: string;

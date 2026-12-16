@@ -1,4 +1,4 @@
-// How Layout Eq works a workbook out, whatever the language: references
+// How Rikyu Builder works a workbook out, whatever the language: references
 // by name, in the order they need, circular references and errors passed
 // on, labels decided once. The guest here is a toy postfix language that
 // knows `ADD` and `MUL` and integers, so nothing below depends on Ajisai.

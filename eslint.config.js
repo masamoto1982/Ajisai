@@ -40,10 +40,10 @@ export default [
     },
   },
   {
-    // Layout Eq knows no one language: it reaches its formulas' language
-    // only through the guest it is handed (src/layout-eq/guest-language.ts),
+    // Rikyu Builder knows no one language: it reaches its formulas' language
+    // only through the guest it is handed (src/rikyu-builder/guest-language.ts),
     // so that it can later stand apart from Ajisai and host others.
-    files: ['src/layout-eq/**/*.ts'],
+    files: ['src/rikyu-builder/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -51,7 +51,7 @@ export default [
           patterns: [
             {
               group: ['**/wasm-interpreter-types', '**/wasm/**', '**/workers/**', '**/ajisai-guest', '**/guests/**', 'wasmoon', '**/gui/gui-application'],
-              message: 'Layout Eq reaches a formula language only through the GuestLanguage it is handed.',
+              message: 'Rikyu Builder reaches a formula language only through the GuestLanguage it is handed.',
             },
           ],
         },

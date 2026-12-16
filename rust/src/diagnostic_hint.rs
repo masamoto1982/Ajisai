@@ -248,7 +248,7 @@ pub(crate) const MISTAKEN_SHAPE: &[(&str, &str, &str)] = &[
         "IF comes after the truth and both branches, each a block: `1 2 LT [ 'yes' ] [ 'no' ] IF`",
     ),
     // RECORD takes every key, then every value: keys and values written in
-    // turn in one Vector read a value below it as the keys (a Layout Eq game
+    // turn in one Vector read a value below it as the keys (a Rikyu Builder game
     // trial, 2026-12-13).
     (
         "RECORD",

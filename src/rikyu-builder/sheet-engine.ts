@@ -1,4 +1,4 @@
-// How Layout Eq works a workbook out (spec/gui-semantics.md, Sheet), the
+// How Rikyu Builder works a workbook out (spec/gui-semantics.md, Sheet), the
 // same whatever language its formulas are written in: each formula is read
 // by its guest language for the names it refers to; a name that is a
 // shape's (or `Sheet1.price`, a shape through its sheet) is a reference;

@@ -1,11 +1,11 @@
-// Ajisai as Layout Eq's guest language (spec/gui-semantics.md, Sheet): the
-// four calls `src/layout-eq/guest-language.ts` asks of any language, and
+// Ajisai as Rikyu Builder's guest language (spec/gui-semantics.md, Sheet): the
+// four calls `src/rikyu-builder/guest-language.ts` asks of any language, and
 // the workbook's shared code,
 // answered by the interpreter (`rust/src/interpreter/guest.rs`). This is
-// the one place Layout Eq and Ajisai meet; Layout Eq imports nothing of
+// the one place Rikyu Builder and Ajisai meet; Rikyu Builder imports nothing of
 // Ajisai's.
 
-import type { GuestLanguage, GuestValue } from '../layout-eq/guest-language';
+import type { GuestLanguage, GuestValue } from '../rikyu-builder/guest-language';
 import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 
 export const ajisaiGuest = (interpreter: AjisaiInterpreter): GuestLanguage => ({

@@ -1,6 +1,6 @@
-//! Layout Eq's dates and times as Ajisai Words (`guest_time.ajisai`): the
+//! Rikyu Builder's dates and times as Ajisai Words (`guest_time.ajisai`): the
 //! same cases `src/guests/lua/lua-guest.test.ts` and
-//! `src/layout-eq/time-values.test.ts` check, so every guest agrees.
+//! `src/rikyu-builder/time-values.test.ts` check, so every guest agrees.
 
 use std::collections::HashMap;
 

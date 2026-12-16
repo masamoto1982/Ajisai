@@ -2,10 +2,10 @@
 // app's own files, and the notices its makers are owed (wasmoon, Lua,
 // Emscripten's runtime and musl, all MIT) beside it.
 
-/*! Layout Eq's Lua guest bundles wasmoon (c) 2023 Gabriel Francisco and runs Lua (c) 1994-2026 Lua.org, PUC-Rio, with the Emscripten runtime and musl, all under the MIT License: see vendor/wasmoon/LICENSE.txt */
+/*! Rikyu Builder's Lua guest bundles wasmoon (c) 2023 Gabriel Francisco and runs Lua (c) 1994-2026 Lua.org, PUC-Rio, with the Emscripten runtime and musl, all under the MIT License: see vendor/wasmoon/LICENSE.txt */
 
 import wasmUrl from 'wasmoon/dist/glue.wasm?url';
-import type { GuestLanguage } from '../../layout-eq/guest-language';
+import type { GuestLanguage } from '../../rikyu-builder/guest-language';
 import { loadLuaGuest } from './lua-guest';
 
 export const LUA_CREDIT = {

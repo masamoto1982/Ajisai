@@ -1,6 +1,6 @@
-Notices for the Lua guest of Layout Eq
+Notices for the Lua guest of Rikyu Builder
 
-Layout Eq runs formulas written in Lua with wasmoon, which compiles the
+Rikyu Builder runs formulas written in Lua with wasmoon, which compiles the
 official Lua interpreter to WebAssembly. The files served for it
 (wasmoon's JavaScript, bundled into the app, and its glue.wasm) contain the
 software below, each under the MIT License.

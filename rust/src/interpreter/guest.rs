@@ -1,6 +1,6 @@
-//! Ajisai as a guest language of Layout Eq (spec/gui-semantics.md, Sheet).
+//! Ajisai as a guest language of Rikyu Builder (spec/gui-semantics.md, Sheet).
 //!
-//! Layout Eq keeps everything a sheet is — its shapes' names, the order
+//! Rikyu Builder keeps everything a sheet is — its shapes' names, the order
 //! they are worked out in, circular references, labels and how a value is
 //! written — the same whatever language its formulas are written in. What
 //! only the language can do is asked of it through four calls, which every
@@ -10,7 +10,7 @@
 //!   itself define, and whether the text is plain words rather than code;
 //! - `evaluate`: the formula's one value, given the value of each name it
 //!   refers to, worked out apart from the session;
-//! - `rename`: the formula with the references Layout Eq names rewritten,
+//! - `rename`: the formula with the references Rikyu Builder names rewritten,
 //!   quoted text left alone;
 //! - `reserved`: whether a name already means something in the language,
 //!   so no shape may take it.
@@ -150,7 +150,7 @@ impl Interpreter {
 /// A workbook's shared code (spec/gui-semantics.md, Sheet): the Words every
 /// formula may call, kept with the workbook rather than with the session,
 /// so a workbook works out the same wherever it is opened. Formulas see the
-/// Core, Layout Eq's common functions and these Words, and nothing else.
+/// Core, Rikyu Builder's common functions and these Words, and nothing else.
 pub struct Library {
     /// The Core and the shared code's Words, nothing run besides.
     words: Interpreter,
@@ -158,7 +158,7 @@ pub struct Library {
     lines: HashMap<String, u32>,
 }
 
-/// Layout Eq's common functions (spec/gui-semantics.md, Sheet), as Ajisai
+/// Rikyu Builder's common functions (spec/gui-semantics.md, Sheet), as Ajisai
 /// Words: the same names and meanings every guest language is given, so a
 /// workbook reads alike whatever its language. Each counts as Ajisai counts,
 /// from 0.
@@ -169,8 +169,8 @@ const COMMON: &str = "\
 [ SELECT ] 'CHOOSE' DEF
 ";
 
-/// Layout Eq's dates and times (spec/gui-semantics.md, Sheet;
-/// `src/layout-eq/time-values.ts`), common functions as the four above
+/// Rikyu Builder's dates and times (spec/gui-semantics.md, Sheet;
+/// `src/rikyu-builder/time-values.ts`), common functions as the four above
 /// are: `{ timestamp: s }`, `{ datetime: s }`, `{ date: n }` and
 /// `{ time: s }`, none holding a time zone, and a time zone a value of its
 /// own, read from a shape, which every conversion between an instant and
@@ -312,7 +312,7 @@ fn as_written(text: &str, message: String) -> String {
 /// `text` with each reference that `replacements` names written as it
 /// says: a key is a reference as `read` reports it (`price`,
 /// `Sheet1.price`), compared ignoring case, and its value the whole
-/// reference to write instead (`cost`, `Sheet1.cost`). Layout Eq decides
+/// reference to write instead (`cost`, `Sheet1.cost`). Rikyu Builder decides
 /// which references a rename reaches, as only it knows which sheet a
 /// formula stands on; the language only finds them. Quoted text and
 /// comments are left as they are. Text that cannot be read is returned
