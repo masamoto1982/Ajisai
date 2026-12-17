@@ -32,7 +32,6 @@ import {
     isCorners,
     MAX_COLUMNS,
     MAX_ROWS,
-    OUTLINE_NAMES,
     RULE_SOUNDS,
     type RuleSound,
     SQUARE,
@@ -66,7 +65,7 @@ export const EFFECT_ITEM_NAMES: Readonly<Record<EffectItem, string>> = {
 export const EFFECT_ITEM_HINTS: Readonly<Record<EffectItem, string>> = {
     position: '[column row], in squares from the page\'s top-left',
     size: '[columns rows], in squares',
-    outline: '0 (an ellipse), 3 to 12 corners, or an outline\'s name such as triangle',
+    outline: 'a count of corners, 1 (an ellipse) or 2 (a lens) to 12',
     fill: 'a colour\'s name such as red, blue-2, #ff8800 or none',
     image: 'the name of a shape whose background image it shows (an empty String for none)',
     line: 'a colour\'s name such as grey-4, blue or none',
@@ -97,7 +96,7 @@ export const effectExample = (item: EffectItem, notation: Notation): string => {
     switch (item) {
         case 'position': return list(['10', '4']);
         case 'size': return list(['12', '4']);
-        case 'outline': return quote('triangle');
+        case 'outline': return '3';
         case 'fill': case 'line': case 'textColor': return quote('red');
         case 'image': return quote('ship');
         case 'lineWidth': return '2';
@@ -243,12 +242,6 @@ export const readDrive = (item: EffectItem, value: GuestValue): Drive | { proble
             return { columns: pair[0], rows: pair[1] };
         }
         case 'outline': {
-            if (value.t === 'str') {
-                const name = value.v.trim().toLowerCase();
-                const named = OUTLINE_NAMES.find(([, each]) => each.toLowerCase() === name)?.[0]
-                    ?? (name === 'circle' ? 0 : name === 'square' ? 4 : undefined);
-                return named === undefined ? wrong : { corners: named };
-            }
             const n = numberOf(value);
             return n !== null && isCorners(n) ? { corners: n } : wrong;
         }

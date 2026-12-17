@@ -363,8 +363,18 @@ export const MAX_ROWS = 9999;
 /** A new card's shape: 32 by 96 pixels, as a spreadsheet's cell is wider than it is high. */
 export const DEFAULT_CARD = { rows: 4, columns: 12, corners: 4 } as const;
 
-/** The outlines a card may take: a polygon of 3 to 12 corners, or 0, an ellipse. */
-export const CORNER_CHOICES: readonly number[] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0];
+/**
+ * The outlines a card may take, each named by its count of corners alone, 1
+ * to 12, as spherical geometry counts them: one corner is the ellipse (a
+ * hemisphere's rim, a great circle with one corner on it), two the lens (a
+ * lune between two great circles meeting at two corners), three and more
+ * the regular polygons.
+ */
+export const CORNER_CHOICES: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+/** The count of corners that makes the ellipse. */
+export const ELLIPSE = 1;
+/** The count of corners that makes the lens. */
+export const LENS = 2;
 
 export const isCorners = (value: unknown): value is number =>
     typeof value === 'number' && CORNER_CHOICES.includes(value);
@@ -376,6 +386,7 @@ export const isCorners = (value: unknown): value is number =>
  * it touches all four sides of the box. Four corners make the box itself.
  */
 export const outlineCorners = (corners: number): [number, number][] => {
+    if (corners === LENS) return lensCorners();
     const start = -Math.PI / 2 + (corners % 2 === 0 ? Math.PI / corners : 0);
     const points = Array.from({ length: corners }, (_, i) => {
         const angle = start + (2 * Math.PI * i) / corners;
@@ -388,10 +399,29 @@ export const outlineCorners = (corners: number): [number, number][] => {
     return points.map(([x, y]) => [round((x - left) / (right - left)), round((y - top) / (bottom - top))]);
 };
 
-/** A card's outline as a CSS `clip-path` over its box, or `null` for a rectangle; 0 corners is an ellipse filling the box. */
+/**
+ * The lens as points of its outline within its box: a vesica, two arcs of
+ * 120 degrees meeting at a corner at the top and one at the bottom, stretched
+ * to touch all four sides of the box.
+ */
+const lensCorners = (): [number, number][] => {
+    const steps = 24;
+    const arc = (cx: number, from: number, to: number): (readonly [number, number])[] =>
+        Array.from({ length: steps }, (_, i) => {
+            const angle = from + ((to - from) * i) / steps;
+            return [cx + Math.cos(angle), Math.sin(angle)] as const;
+        });
+    const third = Math.PI / 3;
+    const points = [...arc(-0.5, -third, third), ...arc(0.5, 2 * third, 4 * third)];
+    const half = Math.sqrt(3) / 2;
+    const round = (at: number): number => Math.round(at * 10000) / 10000;
+    return points.map(([x, y]) => [round(x + 0.5), round((y + half) / (2 * half))]);
+};
+
+/** A card's outline as a CSS `clip-path` over its box, or `null` for a rectangle; one corner is an ellipse filling the box. */
 export const cardOutline = (corners: number): string | null => {
     if (corners === 4) return null;
-    if (corners === 0) return 'ellipse(50% 50% at 50% 50%)';
+    if (corners === ELLIPSE) return 'ellipse(50% 50% at 50% 50%)';
     const percent = (at: number): string => `${Math.round(at * 10000) / 100}%`;
     return `polygon(${outlineCorners(corners).map(([x, y]) => `${percent(x)} ${percent(y)}`).join(', ')})`;
 };
@@ -457,7 +487,7 @@ export const outlineTextRoom = (corners: number): { room: BoxPart; middle: numbe
     let found: { room: BoxPart; middle: number };
     if (corners === 4) {
         found = { room: { left: 0, top: 0, width: 1, height: 1 }, middle: 0.5 };
-    } else if (corners === 0) {
+    } else if (corners === ELLIPSE) {
         // An ellipse holds a rectangle whose corners lie on it at 45 degrees.
         const inset = (1 - Math.SQRT1_2) / 2;
         found = { room: { left: inset, top: inset, width: Math.SQRT1_2, height: Math.SQRT1_2 }, middle: 0.5 };
@@ -1103,13 +1133,15 @@ export const newCardAt = (
 ): Card | null => {
     if (!isCorners(corners)) return null;
     const rows = corners === 4 ? DEFAULT_CARD.rows : DEFAULT_CARD.columns;
+    // A lens is made in its own proportions, about 1 : √3, so its two corners show sharp.
+    const columns = corners === LENS ? 7 : DEFAULT_CARD.columns;
     const card: Card = {
         id,
         name: freshCardName(named, 'shape', reserved),
         x: snapToGrid(at.x),
         y: snapToGrid(at.y),
         rows,
-        columns: DEFAULT_CARD.columns,
+        columns,
         corners,
         align: DEFAULT_ALIGN,
         style: DEFAULT_STYLE,
@@ -1118,23 +1150,10 @@ export const newCardAt = (
     return card;
 };
 
-/** The outlines a new shape is offered in, by name, as a drawing program's tools offer them. */
-export const OUTLINE_NAMES: readonly (readonly [number, string])[] = [
-    [4, 'Rectangle'], [0, 'Ellipse'], [3, 'Triangle'], [5, 'Pentagon'], [6, 'Hexagon'], [8, 'Octagon']
-];
+/** An outline's name, its count of corners: `1 corner`, `5 corners`. */
+export const outlineName = (corners: number): string => `${corners} ${corners === 1 ? 'corner' : 'corners'}`;
 
-/**
- * The outlines with no name of their own (7, 9, 10, 11 and 12 corners): the
- * side menu of more outlines offers only these, so each outline is offered
- * once, by one way, never both by name and again by its count of corners.
- */
-export const OTHER_CORNERS: readonly number[] = CORNER_CHOICES.filter((corners) => !OUTLINE_NAMES.some(([named]) => named === corners));
-
-/** An outline's name: a rectangle, an ellipse, a hexagon, or so many corners. */
-export const outlineName = (corners: number): string =>
-    OUTLINE_NAMES.find(([count]) => count === corners)?.[1] ?? `${corners} corners`;
-
-/** Gives `card` the outline of `corners` corners (0, an ellipse); answers whether it changed. */
+/** Gives `card` the outline of `corners` corners (1, an ellipse; 2, a lens); answers whether it changed. */
 export const setCorners = (card: Card, corners: number): boolean => {
     if (card.line || !isCorners(corners) || (corners === card.corners && !card.path)) return false;
     card.corners = corners;
@@ -1366,7 +1385,8 @@ export const readSavedCards = (
         }
         const x = pitch === SQUARE ? snapToGrid(finite(saved.x, 0)) : Math.max(0, finite(saved.x, 0));
         const y = pitch === SQUARE ? snapToGrid(finite(saved.y, 0)) : Math.max(0, finite(saved.y, 0));
-        const corners = isCorners(saved.corners) ? saved.corners : DEFAULT_CARD.corners;
+        // A book saved before outlines were counted from one kept the ellipse as 0 corners.
+        const corners = saved.corners === 0 ? ELLIPSE : isCorners(saved.corners) ? saved.corners : DEFAULT_CARD.corners;
         const align = isAlign(saved.align) ? { across: saved.align.across, down: saved.align.down } : DEFAULT_ALIGN;
         const style = readStyle(saved.style);
         const kind = kindOf(saved.cell);

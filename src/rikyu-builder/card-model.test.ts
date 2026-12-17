@@ -5,8 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import {
     CORNER_CHOICES,
-    OTHER_CORNERS,
-    OUTLINE_NAMES,
+    outlineCorners,
+    outlineName,
     alignCards,
     arrangeOnPage,
     bookCards,
@@ -126,9 +126,9 @@ describe('a card is one cell', () => {
             .toEqual([32, 96, 4, { across: 'center', down: 'middle' }, null]);
     });
 
-    it('takes an outline of 3 to 12 corners, or an ellipse, filling its box', () => {
+    it('takes an outline of 1 to 12 corners, one an ellipse and two a lens, filling its box', () => {
         expect(cardOutline(4)).toBeNull();
-        expect(cardOutline(0)).toBe('ellipse(50% 50% at 50% 50%)');
+        expect(cardOutline(1)).toBe('ellipse(50% 50% at 50% 50%)');
         expect(cardOutline(3)).toBe('polygon(50% 0%, 100% 100%, 0% 100%)');
         // An even count has a flat top: six corners make a hexagon on its side.
         expect(cardOutline(6)).toBe('polygon(75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%, 25% 0%)');
@@ -302,7 +302,7 @@ describe('saving cards', () => {
             { name: 'B3' },
             null
         ], makeId).map((c) => [c.name, c.corners, c.align.across, c.cell]))
-            .toEqual([['ok', 0, 'right', { kind: 'formula', text: 'x' }], ['odd', 4, 'center', null], ['B3', 4, 'center', null]]);
+            .toEqual([['ok', 1, 'right', { kind: 'formula', text: 'x' }], ['odd', 4, 'center', null], ['B3', 4, 'center', null]]);
         for (const value of [null, {}, 'x', undefined]) expect(readSavedCards(value, makeId)).toEqual([]);
         // A place comes back on the grid, and a card saved over another stays there, in front.
         expect(readSavedCards([
@@ -507,8 +507,10 @@ describe('a new shape made where it is wanted', () => {
     it('rests on the grid where it was asked for, a rectangle 32 by 96 pixels and any other outline round', () => {
         const rect = newCardAt([], makeId(), { x: 61, y: 30 }, 4)!;
         expect([rect.x, rect.y, rect.columns, rect.rows, rect.corners]).toEqual([64, 32, 12, 4, 4]);
-        const circle = newCardAt([rect], makeId(), { x: 200, y: 0 }, 0)!;
-        expect([circle.columns, circle.rows, circle.corners, circle.name]).toEqual([12, 12, 0, 'shape2']);
+        const circle = newCardAt([rect], makeId(), { x: 200, y: 0 }, 1)!;
+        expect([circle.columns, circle.rows, circle.corners, circle.name]).toEqual([12, 12, 1, 'shape2']);
+        const lens = newCardAt([rect, circle], makeId(), { x: 400, y: 0 }, 2)!;
+        expect([lens.columns, lens.rows]).toEqual([7, 12]);
     });
 
     it('may be made over another shape, but not with an outline no shape has', () => {
@@ -1050,11 +1052,16 @@ describe('what moves a state on', () => {
     });
 });
 
-describe('outlines offered in the menus', () => {
-    it('offers each outline once: by name, or else by its count of corners', () => {
-        expect(OTHER_CORNERS).toEqual([7, 9, 10, 11, 12]);
-        const offered = [...OUTLINE_NAMES.map(([corners]) => corners), ...OTHER_CORNERS];
-        expect(new Set(offered).size).toBe(offered.length);
-        expect([...offered].sort((a, b) => a - b)).toEqual([...CORNER_CHOICES].sort((a, b) => a - b));
+describe('outlines counted by their corners', () => {
+    it('offers every outline once, by its count of corners from 1 to 12', () => {
+        expect(CORNER_CHOICES).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        expect([1, 2, 5].map(outlineName)).toEqual(['1 corner', '2 corners', '5 corners']);
+    });
+    it('makes two corners a lens, its corners at the top and bottom, touching all four sides', () => {
+        const lens = outlineCorners(2);
+        expect(lens[0]).toEqual([0.5, 0]);
+        expect(lens).toContainEqual([0.5, 1]);
+        expect(Math.min(...lens.map(([x]) => x))).toBe(0);
+        expect(Math.max(...lens.map(([x]) => x))).toBe(1);
     });
 });

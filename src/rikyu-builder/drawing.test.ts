@@ -85,7 +85,7 @@ describe('joining shapes', () => {
 
     it('cuts a hole that stays a hole', () => {
         const big = card('big', 0, 0, 20, 20);
-        const small = card('small', 40, 40, 5, 5, 0);
+        const small = card('small', 40, 40, 5, 5, 1);
         const ring = joinOutlines([big, small], 'subtract')!;
         expect(ring.rings).toHaveLength(2);
         expect(insideRings([60 / 160, 60 / 160], ring.rings)).toBe(false);
