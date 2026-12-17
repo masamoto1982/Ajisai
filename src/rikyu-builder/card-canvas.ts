@@ -31,11 +31,12 @@ import {
     arrangeOnPage,
     bookCards,
     cardOutline,
+    CORNER_CHOICES,
+    ELLIPSE,
     cardRect,
     cardsFitPage,
     pageRect,
     type Orientation,
-    CORNER_CHOICES,
     cssColor,
     DEFAULT_ALIGN,
     DEFAULT_STYLE,
@@ -54,7 +55,6 @@ import {
     outlineCorners,
     overlapPairs,
     outlineName,
-    OUTLINE_NAMES,
     styleCards,
     TEXT_SIZE_NAMES,
     TEXT_SIZE_PX,
@@ -1181,13 +1181,13 @@ export const createCardCanvas = (
         svg.setAttribute('aria-hidden', 'true');
         const path = card.path
             ? document.createElementNS(SVG, 'path')
-            : card.corners === 0
+            : card.corners === ELLIPSE
                 ? document.createElementNS(SVG, 'ellipse')
                 : document.createElementNS(SVG, 'polygon');
         if (card.path) {
             path.setAttribute('d', ringsPath(card.path));
             path.setAttribute('fill-rule', 'evenodd');
-        } else if (card.corners === 0) {
+        } else if (card.corners === ELLIPSE) {
             for (const [name, value] of [['cx', '50'], ['cy', '50'], ['rx', '50'], ['ry', '50']] as const) path.setAttribute(name, value);
         } else {
             path.setAttribute('points', outlineCorners(card.corners).map(([x, y]) => `${x * 100},${y * 100}`).join(' '));
@@ -1235,8 +1235,8 @@ export const createCardCanvas = (
                 drawnPath.setAttribute('clip-rule', 'evenodd');
                 return drawnPath;
             }
-            const shape = document.createElementNS(SVG, card.corners === 0 ? 'ellipse' : 'polygon');
-            if (card.corners === 0) {
+            const shape = document.createElementNS(SVG, card.corners === ELLIPSE ? 'ellipse' : 'polygon');
+            if (card.corners === ELLIPSE) {
                 for (const [name, value] of [['cx', x + w / 2], ['cy', y + h / 2], ['rx', w / 2], ['ry', h / 2]] as const) shape.setAttribute(name, String(value));
             } else {
                 shape.setAttribute('points', outlineCorners(card.corners).map(([px, py]) => `${x + px * w},${y + py * h}`).join(' '));
@@ -1452,6 +1452,16 @@ export const createCardCanvas = (
         }
         svg.innerHTML = paths;
         return svg;
+    };
+
+    /** A small picture of the outline of `corners` corners, for the menus that offer it. */
+    const outlineIcon = (corners: number): SVGSVGElement => {
+        const [width, height] = corners === 4 ? [18, 8] : corners === 2 ? [10, 18] : [16, 16];
+        const [left, top] = [(24 - width) / 2, (24 - height) / 2];
+        const shape = corners === ELLIPSE
+            ? `<ellipse cx="12" cy="12" rx="${width / 2}" ry="${height / 2}"/>`
+            : `<polygon points="${outlineCorners(corners).map(([x, y]) => `${left + x * width},${top + y * height}`).join(' ')}"/>`;
+        return menuIcon(shape);
     };
 
     /** The style items of the shape menu, each showing what the chosen shapes have. */
@@ -3935,11 +3945,7 @@ export const createCardCanvas = (
             {
                 label: 'Outline',
                 detail: el('span', undefined, own.size === 1 ? outlineName([...own][0]!) : ''),
-                side: [
-                    ...OUTLINE_NAMES.map(([corners, name]): MenuEntry => ({ label: mark(corners, name), run: () => reshape(corners) })),
-                    'separator',
-                    { label: 'More outlines', side: CORNER_CHOICES.map((corners) => ({ label: mark(corners, outlineName(corners)), run: () => reshape(corners) })) }
-                ]
+                side: CORNER_CHOICES.map((corners): MenuEntry => ({ label: mark(corners, outlineName(corners)), icon: outlineIcon(corners), run: () => reshape(corners) }))
             },
             'separator',
             { label: count === 1 ? 'Duplicate shape' : `Duplicate ${count} shapes`, shortcut: 'Ctrl+D', run: duplicate },
@@ -3977,9 +3983,9 @@ export const createCardCanvas = (
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
         ], scroller);
     };
+    /** The one way a shape is made: New shape, then its count of corners. */
     const newShapeEntries = (make: (corners: number) => void): MenuEntry[] => [
-        ...OUTLINE_NAMES.map(([corners, name]): MenuEntry => ({ label: `New ${name.toLowerCase()}`, run: () => make(corners) })),
-        { label: 'New shape with more corners', side: CORNER_CHOICES.map((corners) => ({ label: outlineName(corners), run: () => make(corners) })) },
+        { label: 'New shape', side: CORNER_CHOICES.map((corners): MenuEntry => ({ label: outlineName(corners), icon: outlineIcon(corners), run: () => make(corners) })) },
         'separator'
     ];
 

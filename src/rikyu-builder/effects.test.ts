@@ -31,8 +31,10 @@ describe('reading a signal', () => {
     it('takes the values each part can take, NIL driving nothing', () => {
         expect(readDrive('position', list(num(3), num(4)))).toEqual({ x: 3 * SQUARE, y: 4 * SQUARE });
         expect(readDrive('size', list(num(12), num(4)))).toEqual({ columns: 12, rows: 4 });
-        expect(readDrive('outline', num(0))).toEqual({ corners: 0 });
-        expect(readDrive('outline', str('Triangle'))).toEqual({ corners: 3 });
+        expect(readDrive('outline', num(1))).toEqual({ corners: 1 });
+        expect(readDrive('outline', num(3))).toEqual({ corners: 3 });
+        expect(readDrive('outline', num(0))).toHaveProperty('problem');
+        expect(readDrive('outline', str('Triangle'))).toHaveProperty('problem');
         expect(readDrive('fill', str('red'))).toEqual({ fill: 'red-3' });
         expect(readDrive('fill', str('blue-2'))).toEqual({ fill: 'blue-2' });
         expect(readDrive('fill', num(2))).toEqual({ fill: 'green-3' });
@@ -143,8 +145,8 @@ describe('sound effects', () => {
 describe('a shape as driven', () => {
     it('takes the driven parts over its own, its own card left as it is', () => {
         const b = shape('b');
-        const shown = drivenCard(b, { x: 80, fill: 'red-3', corners: 0, across: 'left', down: 'top' }, () => null);
-        expect([shown.x, shown.y, shown.corners, shown.style.fill, shown.align]).toEqual([80, b.y, 0, 'red-3', { across: 'left', down: 'top' }]);
+        const shown = drivenCard(b, { x: 80, fill: 'red-3', corners: 1, across: 'left', down: 'top' }, () => null);
+        expect([shown.x, shown.y, shown.corners, shown.style.fill, shown.align]).toEqual([80, b.y, 1, 'red-3', { across: 'left', down: 'top' }]);
         expect(b.style.fill).toBe('white');
         expect(drivenCard(b, undefined, () => null)).toBe(b);
     });

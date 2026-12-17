@@ -14,7 +14,7 @@
 /*! Rikyu Builder joins shapes with polygon-clipping (c) 2018 Mike Fogel, portions (c) 2016 Alexander Milevski, and splaytree (c) Alexander Milevski, under the MIT License, and robust-predicates (Unlicense): see vendor/polygon-clipping/LICENSE.txt */
 import polygonClipping from 'polygon-clipping';
 import type { Card, Rect } from './card-model';
-import { SQUARE, outlineCorners } from './card-model';
+import { ELLIPSE, SQUARE, outlineCorners } from './card-model';
 
 export type Point = readonly [number, number];
 export type Ring = readonly Point[];
@@ -34,7 +34,7 @@ const RECTANGLE: Ring = [[0, 0], [1, 0], [1, 1], [0, 1]];
 /** A shape's outline as rings within its box: its own drawn form, or its stock outline's. */
 export const outlineRings = (card: Pick<Card, 'corners' | 'path'>): Ring[] => {
     if (card.path && card.path.length > 0) return card.path.map((ring) => [...ring]);
-    if (card.corners === 0) return [ellipseRing()];
+    if (card.corners === ELLIPSE) return [ellipseRing()];
     if (card.corners === 4) return [RECTANGLE];
     return [outlineCorners(card.corners)];
 };
@@ -143,7 +143,7 @@ export const turnCards = (cards: readonly Card[], turn: Turn): boolean => {
         } else {
             const placed = boxRings(toPixels(outlineRings(card), box).map((ring) => ring.map(move)));
             Object.assign(card, { x: placed.x, y: placed.y, rows: placed.rows, columns: placed.columns });
-            const stock = !card.path && (card.corners === 4 || card.corners === 0) && axial;
+            const stock = !card.path && (card.corners === 4 || card.corners === ELLIPSE) && axial;
             if (stock || sameRings(placed.rings, outlineRings({ corners: card.corners }))) delete card.path;
             else card.path = placed.rings;
         }

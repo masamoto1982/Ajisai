@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.34
+
+- **breaking** Presentation Profile — Rikyu Builder names every outline by its count of corners alone, 1 to 12, as spherical geometry counts them: 1 corner is the ellipse (it was 0), 2 corners a new lens (two arcs of 120 degrees, a corner at the top and one at the bottom), 3 and more the polygons as before. A shape is made one way, from the empty canvas's New shape and its count of corners, where the menu offered named outlines and the same ones again under more corners; Outline in the shape menu lists the same counts. An effect driving Outline takes a count, 1 to 12: `0` drove the ellipse and is refused, and a name such as `'triangle'` is refused (write `3`). A workbook saved with an ellipse as 0 corners reads it as 1. (2026-12-18)
+
 ## 1.0.0-beta.33
 
 - **compatible** Presentation Profile — Rikyu Builder's shapes can be grouped (Ctrl+G, Ctrl+Shift+G; a click takes the outermost group whole, a second click one shape), fixed to the canvas (not moved, resized, turned or deleted; a drag from one chooses shapes), turned (90° either way, 180°, any angle) and flipped, and joined into one shape, the one furthest back taking the joined outline and the others deleted (Union, Overlap only, Cut from the back one, Leave out the overlaps; with polygon-clipping, MIT); an outline may be of a shape's own form, with holes. The empty canvas's menu draws a line, freehand or point by point: closed on its start it is a shape of that outline, else a line with arrowheads at none, either or both ends, whose ends stay on the shapes they were drawn to. A workbook saved before reads as it did.
