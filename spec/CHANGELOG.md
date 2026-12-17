@@ -17,6 +17,7 @@ specification to each other (scripts/lib/spec-version.mjs states the rule).
 
 ## 1.0.0-beta.34
 
+- **compatible** Presentation Profile — In Rikyu Builder a line starts or ends on a shape only at the midpoint of one of its sides: the one nearest the line's next point, or, for a straight line between two shapes, the two midpoints nearest each other (a lens's two arcs meet it at the middle of its left and right; an outline of its own form at the middle of a run of its outer edge). An ellipse, having no sides, is still met anywhere on its outline, where the line aimed from its middle leaves it. A workbook saved before reads as it did, its lines' ends moving to those midpoints. No program's answer changes. (2026-12-18)
 - **breaking** Presentation Profile — Rikyu Builder names every outline by its count of corners alone, 1 to 12, as spherical geometry counts them: 1 corner is the ellipse (it was 0), 2 corners a new lens (two arcs of 120 degrees, a corner at the top and one at the bottom), 3 and more the polygons as before. A shape is made one way, from the empty canvas's New shape and its count of corners, where the menu offered named outlines and the same ones again under more corners; Outline in the shape menu lists the same counts. An effect driving Outline takes a count, 1 to 12: `0` drove the ellipse and is refused, and a name such as `'triangle'` is refused (write `3`). A workbook saved with an ellipse as 0 corners reads it as 1. (2026-12-18)
 
 ## 1.0.0-beta.33

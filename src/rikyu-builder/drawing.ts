@@ -14,7 +14,7 @@
 /*! Rikyu Builder joins shapes with polygon-clipping (c) 2018 Mike Fogel, portions (c) 2016 Alexander Milevski, and splaytree (c) Alexander Milevski, under the MIT License, and robust-predicates (Unlicense): see vendor/polygon-clipping/LICENSE.txt */
 import polygonClipping from 'polygon-clipping';
 import type { Card, Rect } from './card-model';
-import { ELLIPSE, SQUARE, outlineCorners } from './card-model';
+import { ELLIPSE, LENS, SQUARE, outlineCorners } from './card-model';
 
 export type Point = readonly [number, number];
 export type Ring = readonly Point[];
@@ -292,11 +292,70 @@ const centreOf = (card: Card): Point => {
 };
 
 /**
+ * The midpoints of the sides of `card`'s outline on the canvas (pixels),
+ * the only points a line may start or end on: each side's of a stock
+ * polygon, each arc's of a lens (the middle of its left and right sides),
+ * and each run's of an outer ring of an outline of its own form; `null` for
+ * an ellipse, which has no sides and is met anywhere on its outline.
+ */
+export const sideMidpoints = (card: Card): Point[] | null => {
+    if (!card.path && card.corners === ELLIPSE) return null;
+    const box = boxOf(card);
+    const at = ([x, y]: Point): Point => [box.x + x * box.width, box.y + y * box.height];
+    if (!card.path && card.corners === LENS) return [at([0, 0.5]), at([1, 0.5])];
+    const rings = pixelRings(card);
+    // A hole's sides are inside the shape, out of a line's reach.
+    const outer = rings.filter((ring, index) => ring.length > 0 && !insideRings(ring[0]!, rings.filter((_, other) => other !== index)));
+    const middles: Point[] = [];
+    for (const ring of outer.length > 0 ? outer : rings) {
+        ring.forEach(([x0, y0], i) => {
+            const [x1, y1] = ring[(i + 1) % ring.length]!;
+            if (x0 !== x1 || y0 !== y1) middles.push([(x0 + x1) / 2, (y0 + y1) / 2]);
+        });
+    }
+    return middles;
+};
+
+const distance = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** Where a line's end on `shape` lies, the line running on to `aim`: the side's midpoint nearest it, or, on an ellipse, where a ray from its middle to it leaves the outline. */
+const endOn = (shape: Card, aim: Point): Point => {
+    const middles = sideMidpoints(shape);
+    if (!middles || middles.length === 0) return edgeToward(pixelRings(shape), centreOf(shape), aim);
+    return middles.reduce((best, point) => (distance(point, aim) < distance(best, aim) ? point : best));
+};
+
+/**
+ * The two ends of a straight line between `from` and `to`: the pair of
+ * side midpoints nearest each other (an ellipse's end lying where a ray
+ * from its middle to the other end leaves it), so the line is as short as
+ * the sides allow.
+ */
+const endsBetween = (from: Card, to: Card): [Point, Point] => {
+    const fromMiddles = sideMidpoints(from);
+    const toMiddles = sideMidpoints(to);
+    if (!fromMiddles?.length && !toMiddles?.length) {
+        return [edgeToward(pixelRings(from), centreOf(from), centreOf(to)), edgeToward(pixelRings(to), centreOf(to), centreOf(from))];
+    }
+    let best: [Point, Point] | null = null;
+    for (const start of fromMiddles?.length ? fromMiddles : [null]) {
+        for (const end of toMiddles?.length ? toMiddles : [null]) {
+            const a = start ?? endOn(from, end!);
+            const b = end ?? endOn(to, a);
+            if (!best || distance(a, b) < distance(best[0], best[1])) best = [a, b];
+        }
+    }
+    return best!;
+};
+
+/**
  * Lays the ends of `line` (a line card of `cards`, its sheet's) on the
- * shapes it starts or ends on, each where the line, aimed from the shape's
- * middle at the line's next point (or, for a line of two points between two
- * shapes, at the other shape's middle), leaves its outline; an end whose
- * shape is gone lets go of it. Answers whether the line changed.
+ * shapes it starts or ends on, each at the midpoint of one of the shape's
+ * sides, the one nearest the line's next point (for a line of two points
+ * between two shapes, the pair nearest each other), or, on an ellipse,
+ * where the line, aimed from its middle at that point (or the other end),
+ * leaves its outline; an end whose shape is gone lets go of it. Answers
+ * whether the line changed.
  */
 export const routeLine = (line: Card, cards: readonly Card[]): boolean => {
     const own = line.line;
@@ -308,13 +367,11 @@ export const routeLine = (line: Card, cards: readonly Card[]): boolean => {
     const points = toPixels([own.points], boxOf(line))[0]!;
     if (points.length < 2) return false;
     const last = points.length - 1;
-    if (from) {
-        const aim = points.length === 2 && to ? centreOf(to) : points[1]!;
-        points[0] = edgeToward(pixelRings(from), centreOf(from), aim);
-    }
-    if (to) {
-        const aim = points.length === 2 && from ? centreOf(from) : points[last - 1]!;
-        points[last] = edgeToward(pixelRings(to), centreOf(to), aim);
+    if (from && to && points.length === 2) {
+        [points[0], points[1]] = endsBetween(from, to);
+    } else {
+        if (from) points[0] = endOn(from, points[1]!);
+        if (to) points[last] = endOn(to, points[last - 1]!);
     }
     const placed = boxRings([points]);
     const next: CardLine = {

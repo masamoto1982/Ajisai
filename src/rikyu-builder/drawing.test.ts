@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_ALIGN, DEFAULT_STYLE, SQUARE, duplicateCards, readSavedCards, saveCards, setCorners, type Card } from './card-model';
 import {
     boxRings, closesRound, drawnFigure, drawnTextRoom, edgeToward, groupCards, insideRings, joinOutlines, lockCards, outlineRings,
-    pixelRings, ringArea, ringsClipPath, routeLine, simplifyStroke, turnCards, ungroupCards, withGroups
+    pixelRings, ringArea, ringsClipPath, routeLine, sideMidpoints, simplifyStroke, turnCards, ungroupCards, withGroups
 } from './drawing';
 
 const card = (id: string, x: number, y: number, columns: number, rows: number, corners = 4, extra: Partial<Card> = {}): Card => ({
@@ -106,9 +106,40 @@ describe('lines', () => {
         b.y = 80;
         routeLine(line, [a, b, line]);
         const moved = pixelRings({ ...line, path: [line.line!.points] })[0]!;
-        // Aimed from middle to middle, it meets b's left edge below its top.
-        expect(moved[1]![0]).toBeCloseTo(160, 3);
-        expect(moved[1]![1]).toBeCloseTo(88, 3);
+        // It stays on the sides' midpoints: a's right side to b's left side, the nearest pair.
+        expect(moved[0]).toEqual([32, 16]);
+        expect(moved[1]).toEqual([160, 96]);
+        // b below a: a's bottom side to b's top side.
+        b.x = 0;
+        b.y = 160;
+        routeLine(line, [a, b, line]);
+        const below = pixelRings({ ...line, path: [line.line!.points] })[0]!;
+        expect(below[0]).toEqual([16, 32]);
+        expect(below[1]).toEqual([16, 160]);
+    });
+
+    it('ends only on the midpoints of a shape\'s sides, and anywhere on an ellipse', () => {
+        const rect = card('r', 0, 0, 12, 4);
+        expect(sideMidpoints(rect)).toEqual([[48, 0], [96, 16], [48, 32], [0, 16]]);
+        expect(sideMidpoints(card('c', 0, 0, 4, 4, 1))).toBeNull();
+        expect(sideMidpoints(card('l', 0, 0, 7, 12, 2))).toEqual([[0, 48], [56, 48]]);
+        expect(sideMidpoints(card('t', 0, 0, 4, 4, 3))).toHaveLength(3);
+        // A line of three points from a rectangle ends at the midpoint nearest its next point.
+        const line = card('l', 40, 8, 20, 10, 4, { line: { points: [[0, 0], [0.1, 1], [1, 1]], arrows: 'none', from: 'r' } });
+        routeLine(line, [rect, line]);
+        const ends = pixelRings({ ...line, path: [line.line!.points] })[0]!;
+        expect(ends[0]).toEqual([48, 32]);
+        // To a circle, the end lies where the line aimed from its middle leaves it, wherever that is.
+        const circle = card('c', 160, 80, 4, 4, 1);
+        const toCircle = card('k', 48, 32, 14, 8, 4, { line: { points: [[0, 0], [1, 1]], arrows: 'end', from: 'r', to: 'c' } });
+        routeLine(toCircle, [rect, circle, toCircle]);
+        const [start, end] = pixelRings({ ...toCircle, path: [toCircle.line!.points] })[0]!;
+        expect(start).toEqual([96, 16]);
+        const [cx, cy] = [176, 96];
+        expect(Math.hypot(end![0] - cx, end![1] - cy)).toBeCloseTo(16, 0);
+        // Aimed back at the rectangle's side midpoint, up and to the left: not a side's midpoint of the circle's box.
+        expect(end![0]).toBeLessThan(cx);
+        expect(end![1]).toBeLessThan(cy);
     });
 
     it('lets go of a shape that is gone', () => {
