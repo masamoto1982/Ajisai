@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ALIGN, DEFAULT_STYLE, SQUARE, duplicateCards, readSavedCards, saveCards, setCorners, type Card } from './card-model';
 import {
-    boxRings, centroidOf, closesRound, drawnFigure, drawnTextRoom, groupCards, lastCrossing, insideRings, joinOutlines, lockCards, outlineRings,
-    pixelRings, ringArea, ringsClipPath, routeLine, shownEnds, simplifyStroke, turnCards, ungroupCards, withGroups
+    boxRings, closesRound, drawnFigure, drawnTextRoom, edgeToward, groupCards, insideRings, joinOutlines, lockCards, outlineRings,
+    pixelRings, ringArea, ringsClipPath, routeLine, sideMidpoints, simplifyStroke, turnCards, ungroupCards, withGroups
 } from './drawing';
 
 const card = (id: string, x: number, y: number, columns: number, rows: number, corners = 4, extra: Partial<Card> = {}): Card => ({
@@ -95,55 +95,73 @@ describe('joining shapes', () => {
 });
 
 describe('lines', () => {
-    it('joins the centres of the shapes it runs between, and shows from where it leaves them', () => {
+    it('lays its ends on the edges of the shapes it runs between', () => {
         const a = card('a', 0, 0, 4, 4);
         const b = card('b', 160, 0, 4, 4);
         const line = card('l', 16, 8, 20, 1, 4, { line: { points: [[0, 0.5], [1, 0.5]], arrows: 'end', from: 'a', to: 'b' } });
         routeLine(line, [a, b, line]);
         const points = pixelRings({ ...line, path: [line.line!.points] })[0]!;
-        expect(points[0]).toEqual([16, 16]);
-        expect(points[1]).toEqual([176, 16]);
-        const shown = shownEnds(line, [a, b, line])!;
-        expect(shown.start).toEqual([32, 16]);
-        expect(shown.end).toEqual([160, 16]);
-        expect(shown.on).toEqual([a, b]);
+        expect(points[0]).toEqual([32, 16]);
+        expect(points[1]).toEqual([160, 16]);
         b.y = 80;
         routeLine(line, [a, b, line]);
         const moved = pixelRings({ ...line, path: [line.line!.points] })[0]!;
-        expect(moved[1]![0]).toBeCloseTo(176, 3);
-        expect(moved[1]![1]).toBeCloseTo(96, 3);
-        // Centre to centre, it leaves b by its left side, below its top.
-        const end = shownEnds(line, [a, b, line])!.end;
-        expect(end[0]).toBeCloseTo(160, 3);
-        expect(end[1]).toBeCloseTo(88, 3);
+        // It stays on the sides' midpoints: a's right side to b's left side, the nearest pair.
+        expect(moved[0]).toEqual([32, 16]);
+        expect(moved[1]).toEqual([160, 96]);
+        // b below a: a's bottom side to b's top side.
+        b.x = 0;
+        b.y = 160;
+        routeLine(line, [a, b, line]);
+        const below = pixelRings({ ...line, path: [line.line!.points] })[0]!;
+        expect(below[0]).toEqual([16, 32]);
+        expect(below[1]).toEqual([16, 160]);
     });
 
-    it('aims at a shape\'s centre of area, which an asymmetric outline has off its box\'s middle', () => {
-        // A right triangle in a 96-pixel box: its centre of area a third of the way in from its right angle.
-        const tri = card('t', 0, 0, 12, 12, 4, { path: [[[0, 0], [1, 1], [0, 1]]] });
-        const [x, y] = centroidOf(tri);
-        expect(x).toBeCloseTo(32, 6);
-        expect(y).toBeCloseTo(64, 6);
-        // A hole takes its area away: a square with its right half hollow leans left.
-        const holed = card('h', 0, 0, 12, 12, 4, { path: [[[0, 0], [1, 0], [1, 1], [0, 1]], [[0.5, 0.01], [0.99, 0.01], [0.99, 0.99], [0.5, 0.99]]] });
-        expect(centroidOf(holed)[0]).toBeLessThan(40);
-        const [cx, cy] = centroidOf(card('c', 0, 0, 4, 4, 1));
-        expect(cx).toBeCloseTo(16, 9);
-        expect(cy).toBeCloseTo(16, 9);
+    it('ends only on the midpoints of a shape\'s sides, and anywhere on an ellipse', () => {
+        const rect = card('r', 0, 0, 12, 4);
+        expect(sideMidpoints(rect)).toEqual([[48, 0], [96, 16], [48, 32], [0, 16]]);
+        expect(sideMidpoints(card('c', 0, 0, 4, 4, 1))).toBeNull();
+        const near = (points: readonly (readonly [number, number])[] | null, expected: [number, number][]): void => {
+            expect(points).toHaveLength(expected.length);
+            points!.forEach(([x, y], i) => {
+                expect(x).toBeCloseTo(expected[i]![0], 3);
+                expect(y).toBeCloseTo(expected[i]![1], 3);
+            });
+        };
+        // A lens: its corners at the top and bottom, its arcs' middles left and right.
+        near(sideMidpoints(card('l', 0, 0, 7, 12, 2)), [[28, 0], [56, 48], [28, 96], [0, 48]]);
+        // A triangle: its corner at the top, its base, and its slopes halfway down.
+        near(sideMidpoints(card('t', 0, 0, 4, 4, 3)), [[16, 0], [24, 16], [16, 32], [8, 16]]);
+        // An asymmetric outline of its own form (an L): each box midpoint taken straight in to the outline.
+        const ell = card('e', 0, 0, 8, 8, 4, { path: [[[0, 0], [0.25, 0], [0.25, 0.75], [1, 0.75], [1, 1], [0, 1]]] });
+        near(sideMidpoints(ell), [[32, 48], [16, 32], [32, 64], [0, 32]]);
+        // A line of three points from a rectangle ends at the midpoint nearest its next point.
+        const line = card('l', 40, 8, 20, 10, 4, { line: { points: [[0, 0], [0.1, 1], [1, 1]], arrows: 'none', from: 'r' } });
+        routeLine(line, [rect, line]);
+        const ends = pixelRings({ ...line, path: [line.line!.points] })[0]!;
+        expect(ends[0]).toEqual([48, 32]);
+        // To a circle, the end lies where the line aimed from its middle leaves it, wherever that is.
+        const circle = card('c', 160, 80, 4, 4, 1);
+        const toCircle = card('k', 48, 32, 14, 8, 4, { line: { points: [[0, 0], [1, 1]], arrows: 'end', from: 'r', to: 'c' } });
+        routeLine(toCircle, [rect, circle, toCircle]);
+        const [start, end] = pixelRings({ ...toCircle, path: [toCircle.line!.points] })[0]!;
+        expect(start).toEqual([96, 16]);
+        const [cx, cy] = [176, 96];
+        expect(Math.hypot(end![0] - cx, end![1] - cy)).toBeCloseTo(16, 0);
+        // Aimed back at the rectangle's side midpoint, up and to the left: not a side's midpoint of the circle's box.
+        expect(end![0]).toBeLessThan(cx);
+        expect(end![1]).toBeLessThan(cy);
     });
+
     it('lets go of a shape that is gone', () => {
         const line = card('l', 0, 0, 4, 1, 4, { line: { points: [[0, 0.5], [1, 0.5]], arrows: 'none', from: 'gone' } });
         routeLine(line, [line]);
         expect(line.line!.from).toBeUndefined();
     });
 
-    it('finds where a run leaves an outline for the last time', () => {
-        expect(lastCrossing([[[0, 0], [10, 0], [10, 10], [0, 10]]], [5, 5], [50, 5])).toEqual([10, 5]);
-        // A run that leaves, comes back in and leaves again shows from its last way out.
-        const comb: [number, number][] = [[0, 0], [30, 0], [30, 10], [20, 10], [20, 5], [10, 5], [10, 10], [0, 10]];
-        expect(lastCrossing([comb], [5, 7], [40, 7])).toEqual([30, 7]);
-        // One that never crosses starts where it is.
-        expect(lastCrossing([comb], [50, 50], [60, 60])).toEqual([50, 50]);
+    it('finds where a ray leaves an outline', () => {
+        expect(edgeToward([[[0, 0], [10, 0], [10, 10], [0, 10]]], [5, 5], [50, 5])).toEqual([10, 5]);
     });
 
     it('closes a stroke ended on its start into a shape, and keeps any other a line', () => {
