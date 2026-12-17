@@ -4,6 +4,9 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+    CORNER_CHOICES,
+    OTHER_CORNERS,
+    OUTLINE_NAMES,
     alignCards,
     arrangeOnPage,
     bookCards,
@@ -1044,5 +1047,14 @@ describe('what moves a state on', () => {
         // A shape named TRIGGER is read as that shape.
         sheets[0]!.cards.push(shape('trigger', { kind: 'formula', text: '1' }));
         expect(stateMovers(['TRIGGER'], sheets[0]!, sheets)).toEqual({ any: false, inputs: [] });
+    });
+});
+
+describe('outlines offered in the menus', () => {
+    it('offers each outline once: by name, or else by its count of corners', () => {
+        expect(OTHER_CORNERS).toEqual([7, 9, 10, 11, 12]);
+        const offered = [...OUTLINE_NAMES.map(([corners]) => corners), ...OTHER_CORNERS];
+        expect(new Set(offered).size).toBe(offered.length);
+        expect([...offered].sort((a, b) => a - b)).toEqual([...CORNER_CHOICES].sort((a, b) => a - b));
     });
 });

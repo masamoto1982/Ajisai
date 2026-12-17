@@ -1123,6 +1123,13 @@ export const OUTLINE_NAMES: readonly (readonly [number, string])[] = [
     [4, 'Rectangle'], [0, 'Ellipse'], [3, 'Triangle'], [5, 'Pentagon'], [6, 'Hexagon'], [8, 'Octagon']
 ];
 
+/**
+ * The outlines with no name of their own (7, 9, 10, 11 and 12 corners): the
+ * side menu of more outlines offers only these, so each outline is offered
+ * once, by one way, never both by name and again by its count of corners.
+ */
+export const OTHER_CORNERS: readonly number[] = CORNER_CHOICES.filter((corners) => !OUTLINE_NAMES.some(([named]) => named === corners));
+
 /** An outline's name: a rectangle, an ellipse, a hexagon, or so many corners. */
 export const outlineName = (corners: number): string =>
     OUTLINE_NAMES.find(([count]) => count === corners)?.[1] ?? `${corners} corners`;

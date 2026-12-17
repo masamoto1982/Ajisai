@@ -35,7 +35,7 @@ import {
     cardsFitPage,
     pageRect,
     type Orientation,
-    CORNER_CHOICES,
+    OTHER_CORNERS,
     cssColor,
     DEFAULT_ALIGN,
     DEFAULT_STYLE,
@@ -3938,7 +3938,7 @@ export const createCardCanvas = (
                 side: [
                     ...OUTLINE_NAMES.map(([corners, name]): MenuEntry => ({ label: mark(corners, name), run: () => reshape(corners) })),
                     'separator',
-                    { label: 'More outlines', side: CORNER_CHOICES.map((corners) => ({ label: mark(corners, outlineName(corners)), run: () => reshape(corners) })) }
+                    { label: 'More outlines', side: OTHER_CORNERS.map((corners) => ({ label: mark(corners, outlineName(corners)), run: () => reshape(corners) })) }
                 ]
             },
             'separator',
@@ -3979,7 +3979,7 @@ export const createCardCanvas = (
     };
     const newShapeEntries = (make: (corners: number) => void): MenuEntry[] => [
         ...OUTLINE_NAMES.map(([corners, name]): MenuEntry => ({ label: `New ${name.toLowerCase()}`, run: () => make(corners) })),
-        { label: 'New shape with more corners', side: CORNER_CHOICES.map((corners) => ({ label: outlineName(corners), run: () => make(corners) })) },
+        { label: 'New shape with more corners', side: OTHER_CORNERS.map((corners) => ({ label: outlineName(corners), run: () => make(corners) })) },
         'separator'
     ];
 
