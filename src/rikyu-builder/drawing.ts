@@ -292,11 +292,93 @@ const centreOf = (card: Card): Point => {
 };
 
 /**
+ * The first point of `rings` (pixels) on the run from `from` to `to`, or
+ * `null` when the run crosses none.
+ */
+const firstCrossing = (rings: readonly Ring[], from: Point, to: Point): Point | null => {
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    let best = Infinity;
+    for (const ring of rings) {
+        ring.forEach(([x0, y0], i) => {
+            const [x1, y1] = ring[(i + 1) % ring.length]!;
+            const ex = x1 - x0;
+            const ey = y1 - y0;
+            const denominator = dx * ey - dy * ex;
+            if (Math.abs(denominator) < 1e-12) return;
+            const t = ((x0 - from[0]) * ey - (y0 - from[1]) * ex) / denominator;
+            const u = ((x0 - from[0]) * dy - (y0 - from[1]) * dx) / denominator;
+            if (t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 && t < best) best = t;
+        });
+    }
+    return best === Infinity ? null : [from[0] + dx * best, from[1] + dy * best];
+};
+
+/**
+ * The four points a line may start or end on, on `card`'s outline on the
+ * canvas (pixels): the midpoints of its box's top, right, bottom and left
+ * edges, where its handles stand when it is selected, each taken straight
+ * in across the box to where it first meets the outline (a rectangle's,
+ * a lens's or an ellipse's lie on it already; a triangle's left and right
+ * meet its slopes halfway down); so a shape of any form, an asymmetric one
+ * joined from others among them, is met at four tidy places. `null` for an
+ * ellipse, which is met anywhere on its outline.
+ */
+export const sideMidpoints = (card: Card): Point[] | null => {
+    if (!card.path && card.corners === ELLIPSE) return null;
+    const { x, y, width, height } = boxOf(card);
+    const rings = pixelRings(card);
+    const middle: Point = [x + width / 2, y + height / 2];
+    const edges: [Point, Point][] = [
+        [[middle[0], y], [middle[0], y + height]],
+        [[x + width, middle[1]], [x, middle[1]]],
+        [[middle[0], y + height], [middle[0], y]],
+        [[x, middle[1]], [x + width, middle[1]]]
+    ];
+    return edges.map(([edge, across]) => firstCrossing(rings, edge, across) ?? edge);
+};
+
+const distance = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** Where a line's end on `shape` lies, the line running on to `aim`: the side's midpoint nearest it, or, on an ellipse, where a ray from its middle to it leaves the outline. */
+const endOn = (shape: Card, aim: Point): Point => {
+    const middles = sideMidpoints(shape);
+    if (!middles || middles.length === 0) return edgeToward(pixelRings(shape), centreOf(shape), aim);
+    return middles.reduce((best, point) => (distance(point, aim) < distance(best, aim) ? point : best));
+};
+
+/**
+ * The two ends of a straight line between `from` and `to`: the pair of
+ * side midpoints nearest each other (an ellipse's end lying where a ray
+ * from its middle to the other end leaves it), so the line is as short as
+ * the sides allow.
+ */
+const endsBetween = (from: Card, to: Card): [Point, Point] => {
+    const fromMiddles = sideMidpoints(from);
+    const toMiddles = sideMidpoints(to);
+    if (!fromMiddles?.length && !toMiddles?.length) {
+        return [edgeToward(pixelRings(from), centreOf(from), centreOf(to)), edgeToward(pixelRings(to), centreOf(to), centreOf(from))];
+    }
+    let best: [Point, Point] | null = null;
+    for (const start of fromMiddles?.length ? fromMiddles : [null]) {
+        for (const end of toMiddles?.length ? toMiddles : [null]) {
+            const a = start ?? endOn(from, end!);
+            const b = end ?? endOn(to, a);
+            if (!best || distance(a, b) < distance(best[0], best[1])) best = [a, b];
+        }
+    }
+    return best!;
+};
+
+/**
  * Lays the ends of `line` (a line card of `cards`, its sheet's) on the
- * shapes it starts or ends on, each where the line, aimed from the shape's
- * middle at the line's next point (or, for a line of two points between two
- * shapes, at the other shape's middle), leaves its outline; an end whose
- * shape is gone lets go of it. Answers whether the line changed.
+ * shapes it starts or ends on, each at one of the four midpoints of the
+ * shape's sides (sideMidpoints), the one nearest the line's next point
+ * (for a line of two points between two shapes, the pair nearest each
+ * other), or, on an ellipse,
+ * where the line, aimed from its middle at that point (or the other end),
+ * leaves its outline; an end whose shape is gone lets go of it. Answers
+ * whether the line changed.
  */
 export const routeLine = (line: Card, cards: readonly Card[]): boolean => {
     const own = line.line;
@@ -308,13 +390,11 @@ export const routeLine = (line: Card, cards: readonly Card[]): boolean => {
     const points = toPixels([own.points], boxOf(line))[0]!;
     if (points.length < 2) return false;
     const last = points.length - 1;
-    if (from) {
-        const aim = points.length === 2 && to ? centreOf(to) : points[1]!;
-        points[0] = edgeToward(pixelRings(from), centreOf(from), aim);
-    }
-    if (to) {
-        const aim = points.length === 2 && from ? centreOf(from) : points[last - 1]!;
-        points[last] = edgeToward(pixelRings(to), centreOf(to), aim);
+    if (from && to && points.length === 2) {
+        [points[0], points[1]] = endsBetween(from, to);
+    } else {
+        if (from) points[0] = endOn(from, points[1]!);
+        if (to) points[last] = endOn(to, points[last - 1]!);
     }
     const placed = boxRings([points]);
     const next: CardLine = {
