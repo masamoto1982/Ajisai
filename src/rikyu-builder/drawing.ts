@@ -14,7 +14,7 @@
 /*! Rikyu Builder joins shapes with polygon-clipping (c) 2018 Mike Fogel, portions (c) 2016 Alexander Milevski, and splaytree (c) Alexander Milevski, under the MIT License, and robust-predicates (Unlicense): see vendor/polygon-clipping/LICENSE.txt */
 import polygonClipping from 'polygon-clipping';
 import type { Card, Rect } from './card-model';
-import { ELLIPSE, LENS, SQUARE, outlineCorners } from './card-model';
+import { ELLIPSE, SQUARE, outlineCorners } from './card-model';
 
 export type Point = readonly [number, number];
 export type Ring = readonly Point[];
@@ -261,15 +261,54 @@ export const arrowHead = (from: Point, tip: Point, width: number): Point[] => {
     return [tip, [bx - uy * half, by + ux * half], [bx + uy * half, by - ux * half]];
 };
 
+const centreOf = (card: Card): Point => {
+    const box = boxOf(card);
+    return [box.x + box.width / 2, box.y + box.height / 2];
+};
+
 /**
- * Where a ray from `centre` towards `toward` leaves `rings` (pixels): the
- * furthest crossing along it, so a line meets the outer edge of a shape
- * with a hollow; the centre itself when it crosses none.
+ * The centre of area of `card`'s outline on the canvas (pixels), filled
+ * even-odd, so a hole takes its area away: where a line to or from the shape
+ * is aimed, whatever its form; the middle of its box when it has no area.
+ * An outline curved round on itself may have it outside.
  */
-export const edgeToward = (rings: readonly Ring[], centre: Point, toward: Point): Point => {
-    const dx = toward[0] - centre[0];
-    const dy = toward[1] - centre[1];
-    if (dx === 0 && dy === 0) return centre;
+export const centroidOf = (card: Card): Point => {
+    const rings = pixelRings(card).filter((ring) => ring.length >= 3);
+    let area = 0;
+    let sx = 0;
+    let sy = 0;
+    rings.forEach((ring, index) => {
+        // A ring inside an odd count of the others is a hole.
+        const depth = rings.filter((other, at) => at !== index && insideRings(ring[0]!, [other])).length;
+        const sign = depth % 2 === 0 ? 1 : -1;
+        let ringArea2 = 0;
+        let cx = 0;
+        let cy = 0;
+        ring.forEach(([x0, y0], i) => {
+            const [x1, y1] = ring[(i + 1) % ring.length]!;
+            const cross = x0 * y1 - x1 * y0;
+            ringArea2 += cross;
+            cx += (x0 + x1) * cross;
+            cy += (y0 + y1) * cross;
+        });
+        if (ringArea2 === 0) return;
+        // Taken by its own orientation, so the way a ring runs does not matter.
+        const own = Math.abs(ringArea2) / 2;
+        area += sign * own;
+        sx += sign * own * (cx / (3 * ringArea2));
+        sy += sign * own * (cy / (3 * ringArea2));
+    });
+    return Math.abs(area) < 1e-9 ? centreOf(card) : [sx / area, sy / area];
+};
+
+/**
+ * Where the run from `from` to `to` (pixels) last crosses `rings`: where a
+ * line aimed out of a shape's centre leaves it for good, so its visible part
+ * starts there; `from` itself when it crosses none.
+ */
+export const lastCrossing = (rings: readonly Ring[], from: Point, to: Point): Point => {
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
     let best = -1;
     for (const ring of rings) {
         ring.forEach(([x0, y0], i) => {
@@ -278,101 +317,55 @@ export const edgeToward = (rings: readonly Ring[], centre: Point, toward: Point)
             const ey = y1 - y0;
             const denominator = dx * ey - dy * ex;
             if (Math.abs(denominator) < 1e-12) return;
-            const t = ((x0 - centre[0]) * ey - (y0 - centre[1]) * ex) / denominator;
-            const u = ((x0 - centre[0]) * dy - (y0 - centre[1]) * dx) / denominator;
-            if (t >= 0 && u >= -1e-9 && u <= 1 + 1e-9 && t > best) best = t;
+            const t = ((x0 - from[0]) * ey - (y0 - from[1]) * ex) / denominator;
+            const u = ((x0 - from[0]) * dy - (y0 - from[1]) * dx) / denominator;
+            if (t >= 0 && t <= 1 && u >= -1e-9 && u <= 1 + 1e-9 && t > best) best = t;
         });
     }
-    return best < 0 ? centre : [centre[0] + dx * best, centre[1] + dy * best];
+    return best < 0 ? from : [from[0] + dx * best, from[1] + dy * best];
 };
 
-const centreOf = (card: Card): Point => {
-    const box = boxOf(card);
-    return [box.x + box.width / 2, box.y + box.height / 2];
-};
+/** The shape an end of `line` is on, among `cards`, if it is still there. */
+const endShape = (line: Card, id: string | undefined, cards: readonly Card[]): Card | undefined =>
+    id === undefined ? undefined : cards.find((card) => card.id === id && card !== line && !card.line);
 
 /**
- * The midpoints of the sides of `card`'s outline on the canvas (pixels),
- * the only points a line may start or end on: each side's of a stock
- * polygon, each arc's of a lens (the middle of its left and right sides),
- * and each run's of an outer ring of an outline of its own form; `null` for
- * an ellipse, which has no sides and is met anywhere on its outline.
+ * The ends of `line` as they show (pixels on the canvas): an end on a shape
+ * where the line leaves the shape's outline for the last time on its way out
+ * of the shape's centre, there the arrowhead and the handle stand; an end on
+ * no shape where it lies. With the shapes it is on, whose insides hide it.
  */
-export const sideMidpoints = (card: Card): Point[] | null => {
-    if (!card.path && card.corners === ELLIPSE) return null;
-    const box = boxOf(card);
-    const at = ([x, y]: Point): Point => [box.x + x * box.width, box.y + y * box.height];
-    if (!card.path && card.corners === LENS) return [at([0, 0.5]), at([1, 0.5])];
-    const rings = pixelRings(card);
-    // A hole's sides are inside the shape, out of a line's reach.
-    const outer = rings.filter((ring, index) => ring.length > 0 && !insideRings(ring[0]!, rings.filter((_, other) => other !== index)));
-    const middles: Point[] = [];
-    for (const ring of outer.length > 0 ? outer : rings) {
-        ring.forEach(([x0, y0], i) => {
-            const [x1, y1] = ring[(i + 1) % ring.length]!;
-            if (x0 !== x1 || y0 !== y1) middles.push([(x0 + x1) / 2, (y0 + y1) / 2]);
-        });
-    }
-    return middles;
-};
-
-const distance = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
-
-/** Where a line's end on `shape` lies, the line running on to `aim`: the side's midpoint nearest it, or, on an ellipse, where a ray from its middle to it leaves the outline. */
-const endOn = (shape: Card, aim: Point): Point => {
-    const middles = sideMidpoints(shape);
-    if (!middles || middles.length === 0) return edgeToward(pixelRings(shape), centreOf(shape), aim);
-    return middles.reduce((best, point) => (distance(point, aim) < distance(best, aim) ? point : best));
-};
-
-/**
- * The two ends of a straight line between `from` and `to`: the pair of
- * side midpoints nearest each other (an ellipse's end lying where a ray
- * from its middle to the other end leaves it), so the line is as short as
- * the sides allow.
- */
-const endsBetween = (from: Card, to: Card): [Point, Point] => {
-    const fromMiddles = sideMidpoints(from);
-    const toMiddles = sideMidpoints(to);
-    if (!fromMiddles?.length && !toMiddles?.length) {
-        return [edgeToward(pixelRings(from), centreOf(from), centreOf(to)), edgeToward(pixelRings(to), centreOf(to), centreOf(from))];
-    }
-    let best: [Point, Point] | null = null;
-    for (const start of fromMiddles?.length ? fromMiddles : [null]) {
-        for (const end of toMiddles?.length ? toMiddles : [null]) {
-            const a = start ?? endOn(from, end!);
-            const b = end ?? endOn(to, a);
-            if (!best || distance(a, b) < distance(best[0], best[1])) best = [a, b];
-        }
-    }
-    return best!;
+export const shownEnds = (line: Card, cards: readonly Card[]): { start: Point; end: Point; on: Card[] } | null => {
+    const own = line.line;
+    if (!own) return null;
+    const points = toPixels([own.points], boxOf(line))[0]!;
+    if (points.length < 2) return null;
+    const last = points.length - 1;
+    const from = endShape(line, own.from, cards);
+    const to = endShape(line, own.to, cards);
+    return {
+        start: from ? lastCrossing(pixelRings(from), points[0]!, points[1]!) : points[0]!,
+        end: to ? lastCrossing(pixelRings(to), points[last]!, points[last - 1]!) : points[last]!,
+        on: [from, to].filter((card): card is Card => card !== undefined)
+    };
 };
 
 /**
  * Lays the ends of `line` (a line card of `cards`, its sheet's) on the
- * shapes it starts or ends on, each at the midpoint of one of the shape's
- * sides, the one nearest the line's next point (for a line of two points
- * between two shapes, the pair nearest each other), or, on an ellipse,
- * where the line, aimed from its middle at that point (or the other end),
- * leaves its outline; an end whose shape is gone lets go of it. Answers
+ * centres of area of the shapes it starts or ends on, so a line between two
+ * shapes joins their centres whatever their form, the part inside a shape
+ * hidden as it is drawn; an end whose shape is gone lets go of it. Answers
  * whether the line changed.
  */
 export const routeLine = (line: Card, cards: readonly Card[]): boolean => {
     const own = line.line;
     if (!own || (!own.from && !own.to)) return false;
-    const find = (id: string | undefined): Card | undefined =>
-        id === undefined ? undefined : cards.find((card) => card.id === id && card !== line && !card.line);
-    const from = find(own.from);
-    const to = find(own.to);
+    const from = endShape(line, own.from, cards);
+    const to = endShape(line, own.to, cards);
     const points = toPixels([own.points], boxOf(line))[0]!;
     if (points.length < 2) return false;
-    const last = points.length - 1;
-    if (from && to && points.length === 2) {
-        [points[0], points[1]] = endsBetween(from, to);
-    } else {
-        if (from) points[0] = endOn(from, points[1]!);
-        if (to) points[last] = endOn(to, points[last - 1]!);
-    }
+    if (from) points[0] = centroidOf(from);
+    if (to) points[points.length - 1] = centroidOf(to);
     const placed = boxRings([points]);
     const next: CardLine = {
         points: placed.rings[0]!,

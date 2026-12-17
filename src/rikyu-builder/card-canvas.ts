@@ -140,7 +140,7 @@ import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
 import {
     ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, boxRings, drawnFigure, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
-    onRings, pixelRings, ringsClipPath, ringsPath, routeLines, simplifyStroke, toPixels, turnCards, ungroupCards, withGroups, CLOSE_REACH,
+    onRings, pixelRings, ringsClipPath, ringsPath, routeLines, shownEnds, simplifyStroke, toPixels, turnCards, ungroupCards, withGroups, CLOSE_REACH,
     type Arrows, type Join, type Point, type Turn
 } from './drawing';
 
@@ -1045,14 +1045,14 @@ export const createCardCanvas = (
         if (card.line) {
             // A line is shaped by its ends: each is taken and laid down
             // anywhere, on a shape to start or end on it.
-            const rect = cardRect(card);
-            const ends = toPixels([card.line.points], { x: 0, y: 0, width: rect.width, height: rect.height })[0]!;
-            for (const [at, point] of [['start', ends[0]], ['end', ends[ends.length - 1]]] as const) {
-                if (!point) continue;
+            // An end on a shape is taken where it shows, at the shape's edge.
+            const ends = shownEnds(card, sheet().cards);
+            if (!ends) return;
+            for (const [at, point] of [['start', ends.start], ['end', ends.end]] as const) {
                 const handle = el('div', 'card-handle is-end');
                 handle.dataset.at = at;
                 handle.dataset.card = card.id;
-                Object.assign(handle.style, { left: `${point[0]}px`, top: `${point[1]}px` });
+                Object.assign(handle.style, { left: `${point[0] - card.x}px`, top: `${point[1] - card.y}px` });
                 element.append(handle);
             }
             return;
@@ -1095,6 +1095,14 @@ export const createCardCanvas = (
         svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
         svg.setAttribute('aria-hidden', 'true');
         const points = toPixels([own.points], { x: 0, y: 0, width: rect.width, height: rect.height })[0]!;
+        // An end on a shape runs to its centre, hidden inside it; it shows, and wears its arrowhead, where it leaves the shape.
+        const shown = shownEnds(card, sheet().cards);
+        const local = ([x, y]: Point): Point => [x - rect.x, y - rect.y];
+        const tips = points.map((point) => [...point] as [number, number]);
+        if (shown && tips.length >= 2) {
+            tips[0] = [...local(shown.start)];
+            tips[tips.length - 1] = [...local(shown.end)];
+        }
         // The stroke stops short of an arrowhead's tip, so a wide line's square end never shows past it.
         const drawn = points.map((point) => [...point] as [number, number]);
         const shorten = (at: number, from: number): void => {
@@ -1106,15 +1114,37 @@ export const createCardCanvas = (
         };
         const heads: Point[][] = [];
         if (drawn.length >= 2 && (own.arrows === 'start' || own.arrows === 'both')) {
-            heads.push(arrowHead(points[1]!, points[0]!, width));
+            heads.push(arrowHead(points[1]!, tips[0]!, width));
+            drawn[0] = tips[0]!;
             shorten(0, 1);
         }
         if (drawn.length >= 2 && (own.arrows === 'end' || own.arrows === 'both')) {
             const last = points.length - 1;
-            heads.push(arrowHead(points[last - 1]!, points[last]!, width));
+            heads.push(arrowHead(points[last - 1]!, tips[last]!, width));
+            drawn[last] = tips[last]!;
             shorten(last, last - 1);
         }
         const d = `M${drawn.map(([x, y]) => `${x} ${y}`).join(' L')}`;
+        // Inside a shape it is on, the line is hidden and takes no press: each such shape cuts its outline out of the line.
+        let inner: SVGElement = svg;
+        if (shown && shown.on.length > 0) {
+            const defs = document.createElementNS(SVG, 'defs');
+            svg.append(defs);
+            shown.on.forEach((shape, index) => {
+                const clip = document.createElementNS(SVG, 'clipPath');
+                clip.id = `line-clip-${card.id}-${index}`;
+                const cut = document.createElementNS(SVG, 'path');
+                const rings = pixelRings(shape).map((ring) => ring.map(local));
+                cut.setAttribute('d', `M-100000 -100000 H100000 V100000 H-100000 Z ${rings.map((ring) => `M${ring.map(([x, y]) => `${x} ${y}`).join(' L')} Z`).join(' ')}`);
+                cut.setAttribute('clip-rule', 'evenodd');
+                clip.append(cut);
+                defs.append(clip);
+                const group = document.createElementNS(SVG, 'g');
+                group.setAttribute('clip-path', `url(#${clip.id})`);
+                inner.append(group);
+                inner = group;
+            });
+        }
         const chosen = selection?.cardId === card.id || picked.has(card.id);
         if (chosen) {
             // Chosen, it glows as a shape does: the desk's grey, wider than the line.
@@ -1122,7 +1152,7 @@ export const createCardCanvas = (
             glow.setAttribute('class', 'card-line-glow');
             glow.setAttribute('d', d);
             glow.setAttribute('stroke-width', String(width + 8));
-            svg.append(glow);
+            inner.append(glow);
         }
         if (line !== 'none' && lineWidth > 0) {
             const path = document.createElementNS(SVG, 'path');
@@ -1133,7 +1163,7 @@ export const createCardCanvas = (
             path.setAttribute('stroke-linejoin', 'round');
             const dashes = lineDashes(lineStyle, lineWidth);
             if (dashes) path.setAttribute('stroke-dasharray', dashes);
-            svg.append(path);
+            inner.append(path);
             for (const head of heads) {
                 const polygon = document.createElementNS(SVG, 'polygon');
                 polygon.setAttribute('points', head.map(([x, y]) => `${x},${y}`).join(' '));
@@ -1147,7 +1177,7 @@ export const createCardCanvas = (
         hit.dataset.card = card.id;
         hit.setAttribute('d', `M${points.map(([x, y]) => `${x} ${y}`).join(' L')}`);
         hit.setAttribute('stroke-width', String(width + 14));
-        svg.append(hit);
+        inner.append(hit);
         const paper = el('div', 'card-paper');
         const cell = el('div', `card-cell font-${card.style.font}`);
         cell.dataset.card = card.id;
