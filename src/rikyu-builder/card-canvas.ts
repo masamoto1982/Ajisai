@@ -2937,7 +2937,7 @@ export const createCardCanvas = (
             card = {
                 ...base,
                 name: freshCardName(sheet().cards, 'line', sheetNames(sheets)),
-                style: { ...DEFAULT_STYLE, fill: 'none', line: 'grey-2', lineWidth: 1 },
+                style: { ...DEFAULT_STYLE, fill: 'none', line: 'grey-1', lineWidth: 1 },
                 line: { points: figure.rings[0]!, arrows: 'none', ...(from ? { from: from.id } : {}), ...(to && to !== from ? { to: to.id } : {}) }
             };
         }
