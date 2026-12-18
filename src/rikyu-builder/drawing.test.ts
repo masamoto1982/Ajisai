@@ -114,6 +114,31 @@ describe('lines', () => {
         for (const [, y] of points) expect(y).toBeCloseTo(16, 3);
     });
 
+    it('never comes into a shape by its far side, through the shape', () => {
+        // b up and to the right of a, with a long way across: into b's bottom, not round to its top.
+        const a = card('a', 0, 400, 12, 4);
+        const b = card('b', 600, 0, 12, 4);
+        const line = card('l', 0, 0, 4, 1, 4, { line: { points: [[0, 0.5], [1, 0.5]], arrows: 'end', from: 'a', to: 'b' } });
+        routeLine(line, [a, b, line]);
+        const points = linePoints(line);
+        close(points[0], [96, 416]);
+        close(points[points.length - 1], [648, 32]);
+    });
+
+    it('bends once, never in an S, between edges that face each other off one line', () => {
+        const a = card('a', 0, 0, 4, 4);
+        const b = card('b', 160, 24, 4, 4);
+        const line = card('l', 0, 0, 4, 1, 4, { line: { points: [[0, 0.5], [1, 0.5]], arrows: 'none', from: 'a', to: 'b' } });
+        routeLine(line, [a, b, line]);
+        const points = linePoints(line);
+        close(points[0], [32, 16]);
+        close(points[points.length - 1], [160, 40]);
+        // Out square to a's right edge, then falling all the way, ever more steeply: one bend.
+        expect(Math.abs(points[1]![1] - points[0]![1])).toBeLessThan(0.1);
+        const slopes = points.slice(1).map((point, i) => (point[1] - points[i]![1]) / (point[0] - points[i]![0]));
+        slopes.slice(1).forEach((slope, i) => expect(slope).toBeGreaterThanOrEqual(slopes[i]! - 1e-9));
+    });
+
     it('leaves and comes in square to the edges, in an arc between (an L, as a shape up and to the right)', () => {
         // a at the left, b up and to its right, further across than down.
         const a = card('a', 0, 160, 12, 6);
