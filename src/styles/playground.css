@@ -2644,8 +2644,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
        hole shows the very stretch of the gradient straight above it in the
        formula bar (startEdit lays it there, --water-width and --water-x, and
        sets its animations to the bar's time), its own fill and line unseen
-       until it is let go; no glow. */
-    &.is-editing .card-glow,
+       until it is let go. */
     &.is-editing .card-line {
         display: none;
     }
@@ -2677,28 +2676,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     @media print {
         display: none;
     }
-}
-
-/* The selected card is marked outside it, never inside, so the colours it
-   will be given stay as they are: a faint grey glow around it, and handles
-   at its corners and edge midpoints that shape it, as a drawing program
-   marks a chosen shape. */
-.card-glow {
-    position: absolute;
-    inset: -8px;
-    z-index: -1;
-    pointer-events: none;
-    filter: blur(3px);
-}
-
-/* The glow's colour, the desk's around the page, cut to the card's outline
-   before it is blurred: reaching 8px past the edge and blurred by 3px, it is
-   the desk's grey at its darkest, beside the shape, and fades from there. */
-.card-glow-shape {
-    position: absolute;
-    inset: 0;
-    border-radius: 6px;
-    background: var(--color-desk);
 }
 
 .card-paper {
@@ -2740,7 +2717,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 /* A line (lineElement): no paper, no shadow; it is taken by its stroke
    alone, widened, so the shapes under its box stay within reach. Chosen,
-   it glows in the desk's grey, as a shape does. */
+   it wears its end handles, and no glow, as a shape does. */
 .card.is-line {
     pointer-events: none;
 
@@ -2756,17 +2733,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     stroke-linejoin: round;
     pointer-events: stroke;
     cursor: default;
-}
-
-.card-line-glow {
-    fill: none;
-    stroke: var(--color-desk);
-    stroke-linecap: round;
-    stroke-linejoin: round;
-
-    @media print {
-        display: none;
-    }
 }
 
 /* A chosen shape fixed to the canvas wears a pin, in place of the handles

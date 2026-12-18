@@ -1013,17 +1013,12 @@ export const createCardCanvas = (
         const line = outlineLine(card);
         if (line) paper.append(line);
         element.append(paper);
-        // A selected card is marked outside its edge, never inside: a faint
-        // glow, at its darkest the desk's grey, and handles at its
-        // corners and edge midpoints that shape it. Several chosen together
-        // each wear handles, and any of them shapes them all at once.
+        // A selected card is marked outside its edge, never inside, and
+        // casts nothing: handles at its corners and edge midpoints that
+        // shape it. Several chosen together each wear handles, and any of
+        // them shapes them all at once.
         if (selection?.cardId === card.id || picked.has(card.id)) {
             element.classList.add('is-active');
-            const glow = el('div', 'card-glow');
-            const halo = el('div', 'card-glow-shape');
-            if (outline) halo.style.clipPath = outline;
-            glow.append(halo);
-            element.append(glow);
             markChosen(element, card);
         }
         return element;
@@ -1116,14 +1111,6 @@ export const createCardCanvas = (
         }
         const d = `M${drawn.map(([x, y]) => `${x} ${y}`).join(' L')}`;
         const chosen = selection?.cardId === card.id || picked.has(card.id);
-        if (chosen) {
-            // Chosen, it glows as a shape does: the desk's grey, wider than the line.
-            const glow = document.createElementNS(SVG, 'path');
-            glow.setAttribute('class', 'card-line-glow');
-            glow.setAttribute('d', d);
-            glow.setAttribute('stroke-width', String(width + 8));
-            svg.append(glow);
-        }
         if (line !== 'none' && lineWidth > 0) {
             const path = document.createElementNS(SVG, 'path');
             path.setAttribute('d', d);
@@ -2950,7 +2937,7 @@ export const createCardCanvas = (
             card = {
                 ...base,
                 name: freshCardName(sheet().cards, 'line', sheetNames(sheets)),
-                style: { ...DEFAULT_STYLE, fill: 'none', line: 'grey-4', lineWidth: 2 },
+                style: { ...DEFAULT_STYLE, fill: 'none', line: 'grey-2', lineWidth: 1 },
                 line: { points: figure.rings[0]!, arrows: 'none', ...(from ? { from: from.id } : {}), ...(to && to !== from ? { to: to.id } : {}) }
             };
         }
@@ -4839,7 +4826,7 @@ export const createCardCanvas = (
         const { width, height } = page();
         pageStyle.textContent = `@page { size: ${sheet().orientation}; margin: 0; }`;
         const copy = surface.cloneNode(true) as HTMLElement;
-        copy.querySelectorAll('.card-glow, .card-handle, .canvas-band, .card-pin, .card-line-glow, .canvas-stroke').forEach((each) => each.remove());
+        copy.querySelectorAll('.card-handle, .canvas-band, .card-pin, .canvas-stroke').forEach((each) => each.remove());
         copy.querySelectorAll('.is-active').forEach((each) => each.classList.remove('is-active'));
         const svg = document.createElementNS(SVG, 'svg');
         svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
