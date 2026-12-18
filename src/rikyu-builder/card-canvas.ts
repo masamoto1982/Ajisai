@@ -2354,9 +2354,10 @@ export const createCardCanvas = (
 
     /** Moves the chosen cards one square, as a drawing program nudges shapes, unless one would leave the page. */
     const nudge = (columns: number, rows: number): void => {
-        const cards = chosenCards().filter((card) => !card.locked);
+        const cards = chosenCards().filter((card) => !card.locked && !card.line);
         if (cards.length === 0) {
-            if (chosenCards().length > 0) say('A shape fixed to the canvas does not move: Let go of the canvas, in the shape menu, first.');
+            if (chosenCards().some((card) => card.locked)) say('A shape fixed to the canvas does not move: Let go of the canvas, in the shape menu, first.');
+            else if (chosenCards().length > 0) say(LINE_STAYS);
             return;
         }
         const outcome = arrangeOnPage(sheet().cards, () => {
@@ -2625,8 +2626,8 @@ export const createCardCanvas = (
         if (picked.has(card.id) && picked.size > 1) {
             // A press on one of several chosen cards moves them all (but those
             // fixed to the canvas); let go without moving, it selects that card alone.
-            const movable = chosenCards().filter((each) => !each.locked);
-            const lead = card.locked ? movable[0] : card;
+            const movable = chosenCards().filter((each) => !each.locked && !each.line);
+            const lead = card.locked || card.line ? movable[0] : card;
             let moving: ((move: PointerEvent | null) => void) | null = null;
             follow(event, (move) => {
                 if ((pressMenuShown || longPressHeld) && !moving) return;
@@ -2659,7 +2660,8 @@ export const createCardCanvas = (
         follow(event, (move) => {
             // A long press opened the menu: the press moves nothing after it.
             if ((pressMenuShown || longPressHeld) && !moving) return;
-            if (card.locked) return;
+            // A line is not moved: it is drawn between its shapes, and its ends are moved by their handles.
+            if (card.locked || card.line) return;
             moving ??= startMove([card], card, startX, startY);
             moving(move);
         }, (travelled) => {
@@ -2947,6 +2949,8 @@ export const createCardCanvas = (
     };
 
     // ── Moving cards ─────────────────────────────────────────────────────────
+    /** Why a line is not moved, turned or arranged as a shape is. */
+    const LINE_STAYS = 'A line is not moved: it is drawn between the shapes it joins, and follows them. Drag a handle at its end to lay that end elsewhere.';
     /**
      * Lays again, and draws again, every line on a shape of `standIns` (each
      * a shape as it is while being moved or stretched), so a line follows
@@ -3037,6 +3041,8 @@ export const createCardCanvas = (
     const movingUnits = (): { unit: Card; members: Card[] }[] => {
         const units = new Map<string, Card[]>();
         for (const card of chosenCards()) {
+            // A line is not arranged: it is drawn between its shapes.
+            if (card.line) continue;
             const key = outerGroup(card) ?? card.id;
             units.set(key, [...(units.get(key) ?? []), card]);
         }
@@ -3095,9 +3101,11 @@ export const createCardCanvas = (
      * the page's edge. A shape fixed to the canvas is not turned.
      */
     const turn = (how: Turn): void => {
-        const chosen = chosenCards();
+        // A line is not turned: it is drawn between its shapes.
+        const chosen = chosenCards().filter((card) => !card.line);
         const cards = chosen.filter((card) => !card.locked);
         if (cards.length < chosen.length) say('A shape fixed to the canvas is not turned: Let go of the canvas, in the shape menu, first.');
+        if (chosen.length === 0 && chosenCards().length > 0) say(LINE_STAYS);
         if (cards.length === 0) return;
         const before = cards.map((card) => ({ x: card.x, y: card.y, rows: card.rows, columns: card.columns, path: card.path, line: card.line }));
         if (!turnCards(cards, how)) return;
