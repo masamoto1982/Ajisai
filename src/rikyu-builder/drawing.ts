@@ -451,30 +451,41 @@ const connectorCurve = (from: Card | Point, to: Card | Point): Point[] => {
 };
 
 /**
- * Lays `line` (a line card of `cards`, its sheet's) between the shapes it
- * starts or ends on, as they lie now: from a port of one to a port of the
- * other, or to its own free end, in a curve that leaves and comes in square
- * to the shapes' edges (connectorCurve), whatever points it was drawn
- * through; an end whose shape is gone lets go of it, and a line on no shape
- * keeps its points. Answers whether the line changed.
+ * The shape of `cards` a line's end is on, by its id: never a line, nor
+ * the line itself.
+ */
+const endShape = (line: Card, cards: readonly Card[], id: string | undefined): Card | undefined =>
+    id === undefined ? undefined : cards.find((card) => card.id === id && card !== line && !card.line);
+
+/**
+ * Whether `line` (a line card of `cards`, its sheet's) joins two shapes of
+ * them. A line shows how one shape stands to another, so it is only ever
+ * between two: one that does not is dropped (dropLooseLines).
+ */
+export const joinsTwo = (line: Card, cards: readonly Card[]): boolean => {
+    const own = line.line;
+    if (!own || own.from === own.to) return false;
+    return endShape(line, cards, own.from) !== undefined && endShape(line, cards, own.to) !== undefined;
+};
+
+/** `cards` (one sheet's) without the lines that do not join two of its shapes, as their shape is deleted. */
+export const dropLooseLines = (cards: readonly Card[]): Card[] =>
+    cards.filter((card) => !card.line || joinsTwo(card, cards));
+
+/**
+ * Lays `line` (a line card of `cards`, its sheet's) between the two shapes
+ * it joins, as they lie now: from a port of one to a port of the other, in
+ * a curve that leaves and comes in square to the shapes' edges
+ * (connectorCurve). A line that does not join two shapes is left as it is,
+ * to be dropped. Answers whether the line changed.
  */
 export const routeLine = (line: Card, cards: readonly Card[]): boolean => {
     const own = line.line;
-    if (!own || (!own.from && !own.to)) return false;
-    const find = (id: string | undefined): Card | undefined =>
-        id === undefined ? undefined : cards.find((card) => card.id === id && card !== line && !card.line);
-    const from = find(own.from);
-    const to = find(own.to);
-    const drawn = toPixels([own.points], boxOf(line))[0]!;
-    if (drawn.length < 2) return false;
-    const points = from || to ? connectorCurve(from ?? drawn[0]!, to ?? drawn[drawn.length - 1]!) : drawn;
-    const placed = boxRings([points]);
-    const next: CardLine = {
-        points: placed.rings[0]!,
-        arrows: own.arrows,
-        ...(from ? { from: from.id } : {}),
-        ...(to ? { to: to.id } : {})
-    };
+    if (!own || !joinsTwo(line, cards)) return false;
+    const from = endShape(line, cards, own.from)!;
+    const to = endShape(line, cards, own.to)!;
+    const placed = boxRings([connectorCurve(from, to)]);
+    const next: CardLine = { points: placed.rings[0]!, arrows: own.arrows, from: from.id, to: to.id };
     const before = JSON.stringify([line.x, line.y, line.rows, line.columns, own]);
     Object.assign(line, { x: placed.x, y: placed.y, rows: placed.rows, columns: placed.columns, line: next });
     return JSON.stringify([line.x, line.y, line.rows, line.columns, next]) !== before;
