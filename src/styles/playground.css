@@ -2724,6 +2724,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     .card-cell {
         pointer-events: none;
     }
+
+    /* Its end handles are taken, though the line's box is not. */
+    .card-handle {
+        pointer-events: auto;
+    }
 }
 
 .card-hit {
