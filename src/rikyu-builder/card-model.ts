@@ -599,8 +599,8 @@ export interface CardStyle {
 /** A new shape's style: white paper, a hairline grey edge, small dark monospaced text. */
 export const DEFAULT_STYLE: CardStyle = {
     fill: 'white',
-    line: 'grey-4',
-    lineWidth: 2,
+    line: 'grey-3',
+    lineWidth: 1,
     lineStyle: 'solid',
     textColor: 'black',
     textSize: 1,
