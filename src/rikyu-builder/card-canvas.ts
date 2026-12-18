@@ -140,7 +140,7 @@ import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
 import {
     ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, boxRings, drawnFigure, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
-    onRings, pixelRings, ringsClipPath, ringsPath, routeLines, simplifyStroke, toPixels, turnCards, ungroupCards, withGroups, CLOSE_REACH,
+    onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, simplifyStroke, toPixels, turnCards, ungroupCards, withGroups, CLOSE_REACH,
     type Arrows, type Join, type Point, type Turn
 } from './drawing';
 
@@ -1013,17 +1013,12 @@ export const createCardCanvas = (
         const line = outlineLine(card);
         if (line) paper.append(line);
         element.append(paper);
-        // A selected card is marked outside its edge, never inside: a faint
-        // glow, at its darkest the desk's grey, and handles at its
-        // corners and edge midpoints that shape it. Several chosen together
-        // each wear handles, and any of them shapes them all at once.
+        // A selected card is marked outside its edge, never inside, and
+        // casts nothing: handles at its corners and edge midpoints that
+        // shape it. Several chosen together each wear handles, and any of
+        // them shapes them all at once.
         if (selection?.cardId === card.id || picked.has(card.id)) {
             element.classList.add('is-active');
-            const glow = el('div', 'card-glow');
-            const halo = el('div', 'card-glow-shape');
-            if (outline) halo.style.clipPath = outline;
-            glow.append(halo);
-            element.append(glow);
             markChosen(element, card);
         }
         return element;
@@ -1116,14 +1111,6 @@ export const createCardCanvas = (
         }
         const d = `M${drawn.map(([x, y]) => `${x} ${y}`).join(' L')}`;
         const chosen = selection?.cardId === card.id || picked.has(card.id);
-        if (chosen) {
-            // Chosen, it glows as a shape does: the desk's grey, wider than the line.
-            const glow = document.createElementNS(SVG, 'path');
-            glow.setAttribute('class', 'card-line-glow');
-            glow.setAttribute('d', d);
-            glow.setAttribute('stroke-width', String(width + 8));
-            svg.append(glow);
-        }
         if (line !== 'none' && lineWidth > 0) {
             const path = document.createElementNS(SVG, 'path');
             path.setAttribute('d', d);
@@ -2720,6 +2707,8 @@ export const createCardCanvas = (
                 shape.shaped = { x: left, y: top, width: right - left, height: bottom - top };
             }
             for (const shape of shapes) placeElement(shape.element, shape.shaped);
+            followLines(new Map(shapes.map(({ card: each, shaped }) =>
+                [each.id, { ...each, x: shaped.x, y: shaped.y, rows: shaped.height / SQUARE, columns: shaped.width / SQUARE }])));
         }, () => {
             for (const shape of shapes) shape.element.classList.remove('is-resizing');
             const same = (a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean =>
@@ -2948,7 +2937,7 @@ export const createCardCanvas = (
             card = {
                 ...base,
                 name: freshCardName(sheet().cards, 'line', sheetNames(sheets)),
-                style: { ...DEFAULT_STYLE, fill: 'none', line: 'grey-4', lineWidth: 2 },
+                style: { ...DEFAULT_STYLE, fill: 'none', line: 'grey-2' },
                 line: { points: figure.rings[0]!, arrows: 'none', ...(from ? { from: from.id } : {}), ...(to && to !== from ? { to: to.id } : {}) }
             };
         }
@@ -2958,6 +2947,26 @@ export const createCardCanvas = (
     };
 
     // ── Moving cards ─────────────────────────────────────────────────────────
+    /**
+     * Lays again, and draws again, every line on a shape of `standIns` (each
+     * a shape as it is while being moved or stretched), so a line follows
+     * the shapes it joins as the pointer moves, not only when they are put
+     * down; a line moving with them moves as they do.
+     */
+    const followLines = (standIns: ReadonlyMap<string, Card>): void => {
+        const cards = sheet().cards.map((card) => standIns.get(card.id) ?? card);
+        for (const line of sheet().cards) {
+            const own = line.line;
+            if (!own || standIns.has(line.id)) continue;
+            if (!(own.from && standIns.has(own.from)) && !(own.to && standIns.has(own.to))) continue;
+            if (!routeLine(line, cards)) continue;
+            const was = surface.querySelector<HTMLElement>(`.card[data-card="${line.id}"]`);
+            if (!was) continue;
+            const element = cardElement(line);
+            was.replaceWith(element);
+            drawn.set(line.id, { element, key: drawnKey(line) });
+        }
+    };
     /**
      * Starts moving `cards` together, `lead` taken at (`startX`, `startY`):
      * the answer follows the pointer with each move it is given and puts the
@@ -2990,6 +2999,7 @@ export const createCardCanvas = (
                     element.style.left = `${origins[index]!.x + shift.x}px`;
                     element.style.top = `${origins[index]!.y + shift.y}px`;
                 });
+                followLines(new Map(cards.map((card, index) => [card.id, { ...card, x: origins[index]!.x + shift.x, y: origins[index]!.y + shift.y }])));
                 return;
             }
             for (const element of elements) element?.classList.remove('is-moving');
@@ -4816,7 +4826,7 @@ export const createCardCanvas = (
         const { width, height } = page();
         pageStyle.textContent = `@page { size: ${sheet().orientation}; margin: 0; }`;
         const copy = surface.cloneNode(true) as HTMLElement;
-        copy.querySelectorAll('.card-glow, .card-handle, .canvas-band, .card-pin, .card-line-glow, .canvas-stroke').forEach((each) => each.remove());
+        copy.querySelectorAll('.card-handle, .canvas-band, .card-pin, .canvas-stroke').forEach((each) => each.remove());
         copy.querySelectorAll('.is-active').forEach((each) => each.classList.remove('is-active'));
         const svg = document.createElementNS(SVG, 'svg');
         svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
