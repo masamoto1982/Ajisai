@@ -140,7 +140,7 @@ import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
 import {
     ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, boxRings, drawnFigure, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
-    onRings, pixelRings, ringsClipPath, ringsPath, routeLines, simplifyStroke, toPixels, turnCards, ungroupCards, withGroups, CLOSE_REACH,
+    onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, simplifyStroke, toPixels, turnCards, ungroupCards, withGroups, CLOSE_REACH,
     type Arrows, type Join, type Point, type Turn
 } from './drawing';
 
@@ -2720,6 +2720,8 @@ export const createCardCanvas = (
                 shape.shaped = { x: left, y: top, width: right - left, height: bottom - top };
             }
             for (const shape of shapes) placeElement(shape.element, shape.shaped);
+            followLines(new Map(shapes.map(({ card: each, shaped }) =>
+                [each.id, { ...each, x: shaped.x, y: shaped.y, rows: shaped.height / SQUARE, columns: shaped.width / SQUARE }])));
         }, () => {
             for (const shape of shapes) shape.element.classList.remove('is-resizing');
             const same = (a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean =>
@@ -2959,6 +2961,26 @@ export const createCardCanvas = (
 
     // ── Moving cards ─────────────────────────────────────────────────────────
     /**
+     * Lays again, and draws again, every line on a shape of `standIns` (each
+     * a shape as it is while being moved or stretched), so a line follows
+     * the shapes it joins as the pointer moves, not only when they are put
+     * down; a line moving with them moves as they do.
+     */
+    const followLines = (standIns: ReadonlyMap<string, Card>): void => {
+        const cards = sheet().cards.map((card) => standIns.get(card.id) ?? card);
+        for (const line of sheet().cards) {
+            const own = line.line;
+            if (!own || standIns.has(line.id)) continue;
+            if (!(own.from && standIns.has(own.from)) && !(own.to && standIns.has(own.to))) continue;
+            if (!routeLine(line, cards)) continue;
+            const was = surface.querySelector<HTMLElement>(`.card[data-card="${line.id}"]`);
+            if (!was) continue;
+            const element = cardElement(line);
+            was.replaceWith(element);
+            drawn.set(line.id, { element, key: drawnKey(line) });
+        }
+    };
+    /**
      * Starts moving `cards` together, `lead` taken at (`startX`, `startY`):
      * the answer follows the pointer with each move it is given and puts the
      * cards down when given `null`. The lead comes to rest on the grid, and
@@ -2990,6 +3012,7 @@ export const createCardCanvas = (
                     element.style.left = `${origins[index]!.x + shift.x}px`;
                     element.style.top = `${origins[index]!.y + shift.y}px`;
                 });
+                followLines(new Map(cards.map((card, index) => [card.id, { ...card, x: origins[index]!.x + shift.x, y: origins[index]!.y + shift.y }])));
                 return;
             }
             for (const element of elements) element?.classList.remove('is-moving');
