@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ALIGN, DEFAULT_STYLE, SQUARE, duplicateCards, readSavedCards, saveCards, setCorners, type Card } from './card-model';
+import { DEFAULT_ALIGN, DEFAULT_STYLE, SQUARE, duplicateCards, engineShapes, readSavedCards, saveCards, setCorners, type Card } from './card-model';
 import {
     boxRings, closesRound, CURVE_POINTS, drawnFigure, drawnTextRoom, groupCards, linePorts, insideRings, joinOutlines, lockCards, outlineRings,
-    pixelRings, ringArea, ringsClipPath, routeLine, simplifyStroke, turnCards, ungroupCards, withGroups
+    dropLooseLines, joinsTwo, pixelRings, ringArea, ringsClipPath, routeLine, simplifyStroke, turnCards, ungroupCards, withGroups
 } from './drawing';
 
 const card = (id: string, x: number, y: number, columns: number, rows: number, corners = 4, extra: Partial<Card> = {}): Card => ({
@@ -192,25 +192,18 @@ describe('lines', () => {
         expect(end[1]).toBeLessThan(96);
     });
 
-    it('runs from a shape to a free end, leaving the shape square to its edge', () => {
-        const rect = card('r', 0, 0, 12, 4);
-        // Drawn through a wiggle to (200, 120): it keeps the free end, not the wiggle.
-        const line = card('l', 96, 16, 13, 13, 4, { line: { points: [[0, 0], [0.9, 0.1], [0.5, 0.5], [1, 1]], arrows: 'none', from: 'r' } });
-        routeLine(line, [rect, line]);
-        const points = linePoints(line);
-        expect(points).toHaveLength(CURVE_POINTS);
-        close(points[points.length - 1], [200, 120]);
-        // Out of the side nearest along the curve: the right, square to it.
-        close(points[0], [96, 16]);
-        expect(Math.abs(points[1]![1] - points[0]![1])).toBeLessThan(0.5);
-        // Routing again changes nothing.
-        expect(routeLine(line, [rect, line])).toBe(false);
-    });
-
-    it('lets go of a shape that is gone', () => {
-        const line = card('l', 0, 0, 4, 1, 4, { line: { points: [[0, 0.5], [1, 0.5]], arrows: 'none', from: 'gone' } });
-        routeLine(line, [line]);
-        expect(line.line!.from).toBeUndefined();
+    it('only ever joins two shapes: a line short of one, or on one alone, is dropped', () => {
+        const [a, b] = [card('a', 0, 0, 4, 4), card('b', 96, 0, 4, 4)];
+        const joined = card('l1', 0, 0, 4, 1, 4, { line: { points: [[0, 0.5], [1, 0.5]], arrows: 'none', from: 'a', to: 'b' } });
+        const free = card('l2', 0, 0, 4, 1, 4, { line: { points: [[0, 0.5], [1, 0.5]], arrows: 'none', from: 'a' } });
+        const looped = card('l3', 0, 0, 4, 1, 4, { line: { points: [[0, 0.5], [1, 0.5]], arrows: 'none', from: 'a', to: 'a' } });
+        const toLine = card('l4', 0, 0, 4, 1, 4, { line: { points: [[0, 0.5], [1, 0.5]], arrows: 'none', from: 'a', to: 'l1' } });
+        const cards = [a, b, joined, free, looped, toLine];
+        expect(cards.map((each) => joinsTwo(each, cards))).toEqual([false, false, true, false, false, false]);
+        expect(dropLooseLines(cards)).toEqual([a, b, joined]);
+        // Its shape deleted, the line goes with it, and routing leaves it be.
+        expect(dropLooseLines([a, joined])).toEqual([a]);
+        expect(routeLine(joined, [a, joined])).toBe(false);
     });
 
     it('closes a stroke ended on its start into a shape, and keeps any other a line', () => {
@@ -254,15 +247,30 @@ describe('saving drawn shapes', () => {
     it('keeps outlines, lines with their shapes by name, groups and fixing', () => {
         const a = card('card-1', 0, 0, 4, 4, 4, { name: 'box', groups: ['g1'], locked: true });
         const lens = card('card-2', 32, 0, 6, 6, 4, { name: 'lens', path: [[[0, 0], [1, 0], [0.5, 1]]], groups: ['g1'] });
-        const line = card('card-3', 32, 16, 4, 1, 4, { name: 'line1', line: { points: [[0, 0.5], [1, 0.5]], arrows: 'both', from: 'card-1', to: 'card-2' } });
+        const line = card('card-3', 32, 16, 4, 1, 4, { name: '', line: { points: [[0, 0.5], [1, 0.5]], arrows: 'both', from: 'card-1', to: 'card-2' } });
         const saved = JSON.parse(JSON.stringify(saveCards([a, lens, line])));
         expect(saved[2].line).toEqual({ points: [[0, 0.5], [1, 0.5]], arrows: 'both', from: 'box', to: 'lens' });
+        expect(saved[2].name).toBe('');
         let n = 0;
         const read = readSavedCards(saved, () => `new-${(n += 1)}`);
         expect(read[0]!.locked).toBe(true);
         expect(read[1]!.path).toEqual([[[0, 0], [1, 0], [0.5, 1]]]);
         expect(read[1]!.groups).toEqual(['g1']);
         expect(read[2]!.line).toEqual({ points: [[0, 0.5], [1, 0.5]], arrows: 'both', from: 'new-1', to: 'new-2' });
+        expect(read[2]!.name).toBe('');
+    });
+
+    it('reads a line as no shape: its old name let go, and dropped unless it joins two shapes', () => {
+        const shape = (name: string, x: number): Record<string, unknown> => ({ name, x, y: 0, rows: 4, columns: 4, corners: 4 });
+        const line = (to?: string): Record<string, unknown> =>
+            ({ name: 'line1', x: 0, y: 0, rows: 1, columns: 4, corners: 4, line: { points: [[0, 0.5], [1, 0.5]], arrows: 'none', from: 'box', ...(to ? { to } : {}) } });
+        let n = 0;
+        const read = readSavedCards([shape('box', 0), shape('lens', 96), line('lens'), line(), line('gone')], () => `id-${(n += 1)}`);
+        expect(read.map((each) => each.name)).toEqual(['box', 'lens', '']);
+        // A shape may now take the name an old line had.
+        expect(readSavedCards([line('lens'), shape('line1', 0)], () => `id-${(n += 1)}`).map((each) => each.name)).toEqual(['line1']);
+        // No formula reads a line.
+        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: read }]).map((each) => each.name)).toEqual(['box', 'lens']);
     });
 
     it('refuses saved points that are not points', () => {
@@ -271,14 +279,19 @@ describe('saving drawn shapes', () => {
         expect(read[0]!.line).toBeUndefined();
     });
 
-    it('copies a group as a group of its own, and a line onto the copies of its shapes', () => {
+    it('copies a group as a group of its own, and a line only with both its shapes, onto their copies', () => {
         const a = card('card-1', 0, 0, 4, 4, 4, { groups: ['g1'] });
-        const line = card('card-2', 32, 16, 4, 1, 4, { groups: ['g1'], line: { points: [[0, 0.5], [1, 0.5]], arrows: 'end', from: 'card-1', to: 'elsewhere' } });
+        const b = card('card-3', 64, 0, 4, 4, 4, { groups: ['g1'] });
+        const c = card('card-4', 0, 64, 4, 4);
+        const line = card('card-2', 32, 16, 4, 1, 4, { name: '', line: { points: [[0, 0.5], [1, 0.5]], arrows: 'end', from: 'card-1', to: 'card-3' } });
+        const other = card('card-5', 0, 32, 1, 4, 4, { name: '', line: { points: [[0.5, 0], [0.5, 1]], arrows: 'none', from: 'card-1', to: 'card-4' } });
         let n = 0;
-        const copies = duplicateCards([a, line], [a, line], () => `copy-${(n += 1)}`, { x: 0, y: 0, width: 800, height: 600 })!;
+        const copies = duplicateCards([a, b, c, line, other], [a, b, line, other], () => `copy-${(n += 1)}`, { x: 0, y: 0, width: 800, height: 600 })!;
+        expect(copies).toHaveLength(3);
+        expect(copies[2]!.name).toBe('');
         expect(copies[0]!.groups![0]).not.toBe('g1');
         expect(copies[0]!.groups).toEqual(copies[1]!.groups);
-        expect(copies[1]!.line).toEqual({ points: [[0, 0.5], [1, 0.5]], arrows: 'end', from: 'copy-1' });
+        expect(copies[2]!.line).toEqual({ points: [[0, 0.5], [1, 0.5]], arrows: 'end', from: copies[0]!.id, to: copies[1]!.id });
     });
 
     it('gives a drawn shape a stock outline again when one is chosen', () => {

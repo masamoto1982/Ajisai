@@ -1375,10 +1375,12 @@ export const readSavedCards = (
     for (const item of value as unknown[]) {
         if (item === null || typeof item !== 'object') continue;
         const saved = item as Record<string, unknown>;
-        const written = typeof saved.name === 'string' ? saved.name : '';
-        if (written === '' || (isCardName(written) && !nameFree(written))) continue;
+        // A line has no name: it is no shape, only how two shapes stand to each other.
+        const isLine = saved.line !== null && typeof saved.line === 'object';
+        const written = isLine ? '' : typeof saved.name === 'string' ? saved.name : '';
+        if (!isLine && (written === '' || (isCardName(written) && !nameFree(written)))) continue;
         let name = written;
-        if (!isCardName(name)) {
+        if (!isLine && !isCardName(name)) {
             const mended = nameFrom(written);
             name = isCardName(mended) && nameFree(mended) ? mended : freshCardName([...cards, ...taken], isCardName(`${mended}_`) ? `${mended}_` : 'shape');
             renamed.set(written, name);
@@ -1439,7 +1441,9 @@ export const readSavedCards = (
         const end = named(to);
         card.line = { ...card.line!, ...(start ? { from: start } : {}), ...(end ? { to: end } : {}) };
     }
-    return cards;
+    // A line that does not join two shapes (one saved before every line had
+    // to, or whose shape is gone) is dropped.
+    return cards.filter((card) => !card.line || (card.line.from !== undefined && card.line.to !== undefined && card.line.from !== card.line.to));
 };
 
 /**
@@ -1534,11 +1538,17 @@ export const duplicateCards = (
     if (!place) return null;
     const [dx, dy] = place;
     const copies: Card[] = [];
-    // The copies of a group are a group of their own; a line's end stays on
-    // a shape copied with it, and lets go of one that was not.
+    // The copies of a group are a group of their own; a line is copied only
+    // when both its shapes are, and joins their copies.
     const groupCopies = new Map<string, string>();
     const copyOf = new Map<string, string>();
     for (const card of chosen) {
+        if (card.line) {
+            const copy: Card = { ...card, id: makeId(), x: card.x + dx, y: card.y + dy };
+            copyOf.set(card.id, copy.id);
+            copies.push(copy);
+            continue;
+        }
         const stem = card.name.replace(/[0-9]+$/u, '').slice(0, MAX_NAME - 4) || 'shape';
         const refused = [...reserved];
         let name = freshCardName([...named, ...copies], stem, refused);
@@ -1563,7 +1573,7 @@ export const duplicateCards = (
         const to = copy.line.to && copyOf.get(copy.line.to);
         copy.line = { points: copy.line.points, arrows: copy.line.arrows, ...(from ? { from } : {}), ...(to ? { to } : {}) };
     }
-    return copies;
+    return copies.filter((copy) => !copy.line || (copy.line.from !== undefined && copy.line.to !== undefined));
 };
 
 export type Orientation = 'landscape' | 'portrait';
@@ -1798,7 +1808,8 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
  * it stands on.
  */
 export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
-    sheets.flatMap((sheet) => sheet.cards.map((card): EngineShape => {
+    // A line is no shape: it has no name and no formula.
+    sheets.flatMap((sheet) => sheet.cards.filter((card) => !card.line).map((card): EngineShape => {
         const shape = {
             id: card.id, name: card.name, sheet: sheet.name, cell: card.cell,
             // A state's random numbers go on from where its last move left them, else from its start seed.
