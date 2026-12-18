@@ -87,6 +87,20 @@ export const showPopupMenu = (
         if (!focused || focused === document.body) home?.focus({ preventScroll: true });
     };
     const opened: HTMLElement[] = [];
+    /**
+     * Puts a menu level on the page. The menu opens as a right button comes
+     * up, so the platform's own menu, which follows, lands on it: it is held
+     * back there, as it is over the canvas, except in a field, where it
+     * still offers paste.
+     */
+    const show = (element: HTMLElement): void => {
+        element.addEventListener('contextmenu', (event) => {
+            const target = event.target as HTMLElement | null;
+            if (!target?.closest('input, textarea, [contenteditable="true"]')) event.preventDefault();
+        });
+        document.body.append(element);
+        opened.push(element);
+    };
     const close = (): void => {
         for (const element of opened) element.remove();
         opened.length = 0;
@@ -153,8 +167,7 @@ export const showPopupMenu = (
             element = child.list;
         }
         element.classList.add('is-side');
-        document.body.append(element);
-        opened.push(element);
+        show(element);
         placeBeside(element, item);
         // A panel that grows (a status line filled in after a formula is
         // worked out) is placed again, so it never runs off the window.
@@ -259,8 +272,7 @@ export const showPopupMenu = (
         home?.focus({ preventScroll: true });
     }, false);
     const { list } = root;
-    document.body.append(list);
-    opened.push(list);
+    show(list);
     const box = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : { left: anchor.x, top: anchor.y, bottom: anchor.y };
     // Below, else above, else as low as the window lets the whole list show.
     const height = list.offsetHeight;
