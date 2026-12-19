@@ -40,7 +40,6 @@ import {
     cssColor,
     DEFAULT_ALIGN,
     DEFAULT_STYLE,
-    freshCardName,
     DENSITIES,
     distributeCards,
     duplicateCards,
@@ -139,8 +138,8 @@ import { playSound, playTone } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
 import {
-    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, boxRings, drawnFigure, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
-    onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, dropLooseLines, simplifyStroke, toPixels, turnCards, ungroupCards, withGroups, closesRound, CLOSE_REACH,
+    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, boxRings, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
+    onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, dropLooseLines, toPixels, turnCards, ungroupCards, withGroups,
     type Arrows, type Join, type Point, type Turn
 } from './drawing';
 
@@ -2423,15 +2422,10 @@ export const createCardCanvas = (
             return;
         }
         if (drawMode) {
-            // Enter ends the line, Escape stops drawing, Backspace takes back its last point.
-            if (event.key === 'Enter') finishDrawing();
-            else if (event.key === 'Escape') {
-                stopDrawing();
-                say('');
-            } else if (event.key === 'Backspace' && drawing && drawing.points.length > 1) {
-                drawing.points.pop();
-                paintStroke(null);
-            } else return;
+            // Escape stops New line.
+            if (event.key !== 'Escape') return;
+            stopDrawing();
+            say('');
             event.preventDefault();
             return;
         }
@@ -2806,9 +2800,8 @@ export const createCardCanvas = (
 
     surface.addEventListener('dblclick', (event) => {
         if (drawMode) {
-            // A double-click ends the line being drawn, and turns no sheet over.
+            // A double-click while New line is on turns no sheet over.
             event.stopImmediatePropagation();
-            finishDrawing();
             return;
         }
         // A double-click on an input's own control has used it twice already.
@@ -2816,37 +2809,30 @@ export const createCardCanvas = (
         if (cellUnder(event.clientX, event.clientY)) startEdit();
     });
 
-    // ── Drawing shapes and lines ─────────────────────────────────────────────
-    // New shape's Freehand draws a shape as a drawing program's pen draws
-    // one: a drag draws it in one stroke, ending where the press is let go;
-    // clicks lay it point by point (each on the grid), a double-click, Enter,
-    // a right-click or a click on the start ending it. Ended anywhere, it is
-    // closed back to its start, and is a shape of that outline.
+    // ── Drawing lines ────────────────────────────────────────────────────────
     // New line takes two shapes, one press on each (or a drag from one to
-    // the other), and joins them with a line, as a line only joins two shapes.
-    /** What is being drawn: a freehand shape, a line between two shapes, or nothing. */
-    let drawMode: 'shape' | 'line' | null = null;
-    let drawing: { points: Point[]; readonly preview: SVGSVGElement } | null = null;
-    /** Where the pointer is while a shape is drawn point by point, for the run still to be laid. */
-    let drawPointer: Point | null = null;
+    // the other), and joins them with a line, as a line only joins two
+    // shapes, and two shapes are joined by one line at most.
+    /** The radius of the mark on the shape a new line starts from. */
+    const LINE_MARK = 5;
+    /** Whether New line is on, waiting for the shapes a line joins. */
+    let drawMode = false;
+    let drawing: { readonly preview: SVGSVGElement } | null = null;
     /** The shape a new line starts from, once pressed. */
     let lineFrom: Card | null = null;
-    const startDrawing = (mode: 'shape' | 'line'): void => {
+    const startDrawing = (): void => {
         editor?.blur();
         if (picked.size > 0 || selection) select(null);
-        drawMode = mode;
+        drawMode = true;
         root.classList.add('is-drawing');
-        say(mode === 'shape'
-            ? 'Drag round in one stroke, or click point by point; letting go (or a double-click, Enter or a click on the start) closes it into a shape. Escape stops.'
-            : 'Press the shape the line starts from, then the shape it goes to (or drag from one to the other). Escape stops.');
+        say('Press the shape the line starts from, then the shape it goes to (or drag from one to the other). Escape stops.');
         scroller.focus({ preventScroll: true });
     };
     const stopDrawing = (): void => {
-        drawMode = null;
+        drawMode = false;
         root.classList.remove('is-drawing');
         drawing?.preview.remove();
         drawing = null;
-        drawPointer = null;
         lineFrom = null;
     };
     /** A point on the page: a point beside it is taken to its edge. */
@@ -2854,47 +2840,33 @@ export const createCardCanvas = (
         const { width, height } = page();
         return [Math.min(Math.max(0, x), width), Math.min(Math.max(0, y), height)];
     };
-    /** Shows the line drawn so far, and the run from its last point to the pointer. */
-    const paintStroke = (pointer: Point | null): void => {
-        if (!drawing) return;
-        const { width, height } = page();
-        drawing.preview.setAttribute('width', String(width));
-        drawing.preview.setAttribute('height', String(height));
-        const points = pointer ? [...drawing.points, pointer] : drawing.points;
-        const near = drawing.points.length >= 3 && pointer !== null &&
-            Math.hypot(pointer[0] - drawing.points[0]![0], pointer[1] - drawing.points[0]![1]) <= CLOSE_REACH;
-        drawing.preview.classList.toggle('is-closing', near);
-        drawing.preview.innerHTML = `<polyline points="${points.map(([x, y]) => `${x},${y}`).join(' ')}"/>` +
-            (drawing.points[0] ? `<circle cx="${drawing.points[0][0]}" cy="${drawing.points[0][1]}" r="${CLOSE_REACH / 2}"/>` : '');
-        if (!drawing.preview.isConnected) surface.append(drawing.preview);
-    };
-    const newStroke = (): NonNullable<typeof drawing> => {
-        const preview = document.createElementNS(SVG, 'svg');
-        preview.setAttribute('class', 'canvas-stroke');
-        preview.setAttribute('aria-hidden', 'true');
-        return { points: [], preview };
-    };
     /** The middle of `card`'s box, where a new line's preview starts. */
     const cardMiddle = (card: Card): Point => {
         const box = cardRect(card);
         return [box.x + box.width / 2, box.y + box.height / 2];
     };
-    /** Shows the line from the shape it starts from to `pointer`. */
+    /** Shows the line from the shape it starts from to `pointer`, its end filled over a shape it may join. */
     const paintLinePreview = (pointer: Point): void => {
-        if (!drawing || !lineFrom) return;
+        if (!lineFrom) return;
+        if (!drawing) {
+            const preview = document.createElementNS(SVG, 'svg');
+            preview.setAttribute('class', 'canvas-stroke');
+            preview.setAttribute('aria-hidden', 'true');
+            drawing = { preview };
+        }
         const { width, height } = page();
         drawing.preview.setAttribute('width', String(width));
         drawing.preview.setAttribute('height', String(height));
         const [x, y] = cardMiddle(lineFrom);
-        drawing.preview.classList.toggle('is-closing', (() => {
-            const under = shapeAt(pointer);
-            return !!under && under !== lineFrom;
-        })());
-        drawing.preview.innerHTML = `<polyline points="${x},${y} ${pointer[0]},${pointer[1]}"/><circle cx="${x}" cy="${y}" r="${CLOSE_REACH / 2}"/>`;
+        const under = shapeAt(pointer);
+        drawing.preview.classList.toggle('is-closing', !!under && under !== lineFrom);
+        drawing.preview.innerHTML = `<polyline points="${x},${y} ${pointer[0]},${pointer[1]}"/><circle cx="${x}" cy="${y}" r="${LINE_MARK}"/>`;
         if (!drawing.preview.isConnected) surface.append(drawing.preview);
     };
     /** A press while New line is on: the first shape pressed starts the line, the second ends it. */
-    const linePress = (event: PointerEvent): void => {
+    const drawPress = (event: PointerEvent): void => {
+        event.preventDefault();
+        scroller.focus({ preventScroll: true });
         if (event.button === 2) {
             follow(event, () => {}, () => {
                 stopDrawing();
@@ -2910,7 +2882,6 @@ export const createCardCanvas = (
                 return;
             }
             lineFrom = shape;
-            drawing ??= newStroke();
             paintLinePreview(at);
             say(`From ${shape.name}: now press the shape the line goes to. Escape stops.`);
         }
@@ -2928,60 +2899,13 @@ export const createCardCanvas = (
             }
             stopDrawing();
             const line = joinWithLine(from, to);
+            if (!line) return;
             say(`Joined ${from.name} and ${to.name} with a line. ${LINE_ONLY}`);
             select({ cardId: line.id });
         });
     };
-    const drawPress = (event: PointerEvent): void => {
-        event.preventDefault();
-        scroller.focus({ preventScroll: true });
-        if (drawMode === 'line') {
-            linePress(event);
-            return;
-        }
-        if (event.button === 2) {
-            follow(event, () => {}, () => finishDrawing());
-            return;
-        }
-        const at = onPagePoint(surfacePoint(event));
-        drawing ??= newStroke();
-        const stroke = drawing;
-        let freehand = false;
-        follow(event, (move) => {
-            if (drawing !== stroke) return;
-            if (!freehand) {
-                freehand = true;
-                if (stroke.points.length === 0) stroke.points.push(at);
-            }
-            stroke.points.push(onPagePoint(surfacePoint(move)));
-            paintStroke(null);
-        }, (travelled) => {
-            if (drawing !== stroke) return;
-            if (travelled) {
-                // A stroke ends where it is let go.
-                finishDrawing();
-                return;
-            }
-            const point: Point = [snapToGrid(at[0]), snapToGrid(at[1])];
-            const start = stroke.points[0];
-            if (start && stroke.points.length >= 3 && Math.hypot(point[0] - start[0], point[1] - start[1]) <= CLOSE_REACH) {
-                stroke.points.push(start);
-                finishDrawing();
-                return;
-            }
-            const last = stroke.points[stroke.points.length - 1];
-            if (!last || last[0] !== point[0] || last[1] !== point[1]) stroke.points.push(point);
-            paintStroke(drawPointer);
-        });
-    };
     scroller.addEventListener('pointermove', (event) => {
-        if (drawMode === 'line' && lineFrom && event.buttons === 0) {
-            paintLinePreview(onPagePoint(surfacePoint(event)));
-            return;
-        }
-        if (drawMode !== 'shape' || !drawing || drawing.points.length === 0 || event.buttons !== 0) return;
-        drawPointer = onPagePoint(surfacePoint(event));
-        paintStroke(drawPointer);
+        if (drawMode && lineFrom && event.buttons === 0) paintLinePreview(onPagePoint(surfacePoint(event)));
     });
     /**
      * Moves an end of `line` with the pointer; laid down on another shape,
@@ -3016,52 +2940,26 @@ export const createCardCanvas = (
     /** The shape in front at `point` on the canvas, lines aside, its edge taken a few pixels wide. */
     const shapeAt = (point: Point): Card | undefined =>
         [...shownCards()].reverse().find((card) => !card.line && onRings(point, pixelRings(card), 6));
-    /** Ends the stroke being drawn, closed back to its start: a new shape of that outline. */
-    const finishDrawing = (): void => {
-        const stroke = drawMode === 'shape' ? drawing : null;
-        stopDrawing();
-        if (!stroke) {
-            say('');
-            return;
-        }
-        const distinct = stroke.points.filter((point, index, all) =>
-            index === 0 || Math.hypot(point[0] - all[index - 1]![0], point[1] - all[index - 1]![1]) > 0.5);
-        const points = simplifyStroke(distinct, 1.5);
-        const span = Math.max(...points.map(([x, y]) => Math.hypot(x - points[0]![0], y - points[0]![1])));
-        // A stroke ended away from its start is closed back to it.
-        const figure = points.length < 2 ? null : drawnFigure(closesRound(points) ? points : [...points, points[0]!]);
-        if (!figure?.closed || span < SQUARE) {
-            say('A shape needs room: draw round an area at least a square across.');
-            return;
-        }
-        const base = {
-            id: makeId(),
-            x: figure.x,
-            y: figure.y,
-            rows: figure.rows,
-            columns: figure.columns,
-            corners: 4,
-            align: DEFAULT_ALIGN,
-            cell: null
-        };
-        const card: Card = { ...base, name: freshCardName(sheet().cards, 'shape', sheetNames(sheets)), path: figure.rings, style: DEFAULT_STYLE };
-        placeNew(card);
-        say(`Made ${card.name}, a shape drawn round and closed.`);
-    };
     /**
      * Joins the shapes `from` and `to` with a new line, laid between them,
-     * beside any line that joins them already (routeLine); answers the line.
+     * unless a line already joins them, as two shapes are joined by one
+     * line at most; answers the line, or null.
      */
-    const joinWithLine = (from: Card, to: Card): Card => {
+    const joinWithLine = (from: Card, to: Card): Card | null => {
+        const joined = sheet().cards.some((card) => card.line &&
+            ((card.line.from === from.id && card.line.to === to.id) || (card.line.from === to.id && card.line.to === from.id)));
+        if (joined) {
+            say(`${from.name} and ${to.name} are already joined by a line: two shapes are joined by one line at most.`);
+            return null;
+        }
         const line: Card = {
             id: makeId(), name: '', x: from.x, y: from.y, rows: 1, columns: 1, corners: 4, align: DEFAULT_ALIGN, cell: null,
             style: { ...DEFAULT_STYLE, fill: 'none', line: 'grey-2' },
             line: { points: [[0, 0], [1, 1]], arrows: 'none', from: from.id, to: to.id }
         };
-        // A line lies behind every shape, as it only shows how they stand;
-        // the lines already between the same two shapes move aside for it.
+        routeLine(line, [...sheet().cards, line]);
+        // A line lies behind every shape, as it only shows how they stand.
         sheet().cards = [line, ...sheet().cards];
-        routeLines(sheet().cards);
         draw();
         onChanged();
         return line;
@@ -3073,8 +2971,7 @@ export const createCardCanvas = (
             say('Choose two shapes to join them with a line.');
             return;
         }
-        joinWithLine(shapes[0]!, shapes[1]!);
-        say(`Joined ${shapes[0]!.name} and ${shapes[1]!.name} with a line. ${LINE_ONLY}`);
+        if (joinWithLine(shapes[0]!, shapes[1]!)) say(`Joined ${shapes[0]!.name} and ${shapes[1]!.name} with a line. ${LINE_ONLY}`);
     };
 
     // ── Moving cards ─────────────────────────────────────────────────────────
@@ -4133,9 +4030,9 @@ export const createCardCanvas = (
         // Beside the page, on the desk, no shape can be made: only undo and redo.
         const onPage = rectHolds(page(), { ...point, width: 0, height: 0 });
         showPopupMenu(at, 'New shape', [
-            ...(onPage ? newShapeEntries(make, () => startDrawing('shape')) : []),
+            ...(onPage ? newShapeEntries(make) : []),
             ...(onPage ? [
-                { label: 'New line', icon: menuIcon(ICONS.drawLine), title: 'Press one shape, then another: a line joins them', run: () => startDrawing('line') },
+                { label: 'New line', icon: menuIcon(ICONS.drawLine), title: 'Press one shape, then another: a line joins them', run: startDrawing },
                 'separator' as const
             ] : []),
             { label: `Turn ${sheet().name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true) },
@@ -4145,16 +4042,9 @@ export const createCardCanvas = (
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
         ], scroller);
     };
-    /** How a shape is made: New shape, then its count of corners, or drawn freehand. */
-    const newShapeEntries = (make: (corners: number) => void, freehand: () => void): MenuEntry[] => [
-        {
-            label: 'New shape',
-            side: [
-                ...CORNER_CHOICES.map((corners): MenuEntry => ({ label: outlineName(corners), icon: outlineIcon(corners), run: () => make(corners) })),
-                'separator',
-                { label: 'Freehand', icon: menuIcon(ICONS.drawLine), title: 'Drag round in one stroke, or click point by point; letting go closes it into a shape', run: freehand }
-            ]
-        }
+    /** The one way a shape is made: New shape, then its count of corners. */
+    const newShapeEntries = (make: (corners: number) => void): MenuEntry[] => [
+        { label: 'New shape', side: CORNER_CHOICES.map((corners): MenuEntry => ({ label: outlineName(corners), icon: outlineIcon(corners), run: () => make(corners) })) }
     ];
 
     // ── Undo and redo ────────────────────────────────────────────────────────

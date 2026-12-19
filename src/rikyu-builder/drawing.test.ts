@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ALIGN, DEFAULT_STYLE, SQUARE, duplicateCards, engineShapes, readSavedCards, saveCards, setCorners, type Card } from './card-model';
 import {
-    boxRings, closesRound, CURVE_POINTS, drawnFigure, drawnTextRoom, groupCards, linePorts, insideRings, joinOutlines, lockCards, outlineRings,
-    dropLooseLines, joinsTwo, LINE_GAP, pixelRings, ringArea, ringsClipPath, routeLine, simplifyStroke, turnCards, ungroupCards, withGroups
+    boxRings, CURVE_POINTS, drawnTextRoom, groupCards, linePorts, insideRings, joinOutlines, lockCards, outlineRings,
+    dropLooseLines, joinsTwo, pixelRings, ringArea, ringsClipPath, routeLine, turnCards, ungroupCards, withGroups
 } from './drawing';
 
 const card = (id: string, x: number, y: number, columns: number, rows: number, corners = 4, extra: Partial<Card> = {}): Card => ({
@@ -114,15 +114,17 @@ describe('lines', () => {
         for (const [, y] of points) expect(y).toBeCloseTo(16, 3);
     });
 
-    it('never comes into a shape by its far side, through the shape', () => {
-        // b up and to the right of a, with a long way across: into b's bottom, not round to its top.
+    it('joins two shapes apart both ways corner to corner, the nearest ones, never round by a far side', () => {
+        // b up and to the right of a: a's top-right corner to b's bottom-left one.
         const a = card('a', 0, 400, 12, 4);
         const b = card('b', 600, 0, 12, 4);
         const line = card('l', 0, 0, 4, 1, 4, { line: { points: [[0, 0.5], [1, 0.5]], arrows: 'end', from: 'a', to: 'b' } });
         routeLine(line, [a, b, line]);
         const points = linePoints(line);
-        close(points[0], [96, 416]);
-        close(points[points.length - 1], [648, 32]);
+        close(points[0], [96, 400]);
+        close(points[points.length - 1], [600, 32]);
+        // It leaves each corner halfway between its two sides.
+        expect(points[1]![0] - points[0]![0]).toBeCloseTo(points[0]![1] - points[1]![1], 0);
     });
 
     it('bends once, never in an S, between edges that face each other off one line', () => {
@@ -132,14 +134,15 @@ describe('lines', () => {
         routeLine(line, [a, b, line]);
         const points = linePoints(line);
         close(points[0], [32, 16]);
-        close(points[points.length - 1], [160, 40]);
+        // Into b's top-left corner, nearer than its left side's midpoint by the curve.
+        close(points[points.length - 1], [160, 24]);
         // Out square to a's right edge, then falling all the way, ever more steeply: one bend.
         expect(Math.abs(points[1]![1] - points[0]![1])).toBeLessThan(0.1);
         const slopes = points.slice(1).map((point, i) => (point[1] - points[i]![1]) / (point[0] - points[i]![0]));
         slopes.slice(1).forEach((slope, i) => expect(slope).toBeGreaterThanOrEqual(slopes[i]! - 1e-9));
     });
 
-    it('leaves and comes in square to the edges, in an arc between (an L, as a shape up and to the right)', () => {
+    it('leaves a side square to it, and a corner halfway between its sides', () => {
         // a at the left, b up and to its right, further across than down.
         const a = card('a', 0, 160, 12, 6);
         const b = card('b', 200, 0, 12, 6);
@@ -147,14 +150,11 @@ describe('lines', () => {
         routeLine(line, [a, b, line]);
         const points = linePoints(line);
         const last = points.length - 1;
-        // Out of a's right side, into b's bottom side.
-        close(points[0], [96, 184]);
-        close(points[last], [248, 48]);
-        // Square to each edge: across at the start, down into the end.
-        expect(Math.abs(points[1]![1] - points[0]![1])).toBeLessThan(0.5);
-        expect(points[1]![0]).toBeGreaterThan(points[0]![0]);
-        expect(Math.abs(points[last - 1]![0] - points[last]![0])).toBeLessThan(0.5);
-        expect(points[last - 1]![1]).toBeGreaterThan(points[last]![1]);
+        // Out of a's top-right corner, into b's bottom-left corner, each along its corner's bisector.
+        close(points[0], [96, 160]);
+        close(points[last], [200, 48]);
+        expect(points[1]![0] - points[0]![0]).toBeCloseTo(points[0]![1] - points[1]![1], 0);
+        expect(points[last]![0] - points[last - 1]![0]).toBeCloseTo(points[last - 1]![1] - points[last]![1], 0);
         // b moved below a: out of a's bottom, into b's top.
         b.x = 0;
         b.y = 320;
@@ -164,70 +164,39 @@ describe('lines', () => {
         close(below[below.length - 1], [48, 320]);
     });
 
-    it('meets a shape at the four midpoints of its box\'s edges, taken in to its outline, and an ellipse anywhere', () => {
+    it('meets a shape only at its corners and the midpoints of its sides, and an ellipse anywhere', () => {
         const at = (card: Card): [number, number][] => linePorts(card)!.map(({ at: [x, y] }) => [x, y]);
         const near = (points: [number, number][], expected: [number, number][]): void => {
             expect(points).toHaveLength(expected.length);
             points.forEach((point, i) => close(point, expected[i]!));
         };
-        near(at(card('r', 0, 0, 12, 4)), [[48, 0], [96, 16], [48, 32], [0, 16]]);
+        // Round the outline, a corner first, then the midpoint of the side after it.
+        near(at(card('r', 0, 0, 12, 4)), [[0, 0], [48, 0], [96, 0], [96, 16], [96, 32], [48, 32], [0, 32], [0, 16]]);
         expect(linePorts(card('c', 0, 0, 4, 4, 1))).toBeNull();
-        // A lens: its corners at the top and bottom, its arcs' middles left and right.
+        // A lens: its two corners, and the middles of its arcs, which are its sides.
         near(at(card('l', 0, 0, 7, 12, 2)), [[28, 0], [56, 48], [28, 96], [0, 48]]);
-        // A triangle: its corner at the top, its base, and its slopes halfway down.
-        near(at(card('t', 0, 0, 4, 4, 3)), [[16, 0], [24, 16], [16, 32], [8, 16]]);
-        // An asymmetric outline of its own form (an L): each box midpoint taken straight in to the outline.
-        near(at(card('e', 0, 0, 8, 8, 4, { path: [[[0, 0], [0.25, 0], [0.25, 0.75], [1, 0.75], [1, 1], [0, 1]]] })), [[32, 48], [16, 32], [32, 64], [0, 32]]);
-        expect(linePorts(card('r', 0, 0, 12, 4))!.map(({ out }) => out)).toEqual([[0, -1], [1, 0], [0, 1], [-1, 0]]);
+        expect(linePorts(card('l', 0, 0, 7, 12, 2))!.map(({ out }) => out)).toEqual([[0, -1], [1, 0], [0, 1], [-1, 0]]);
+        // A triangle: its three corners and the midpoints of its slopes and base.
+        near(at(card('t', 0, 0, 4, 4, 3)), [[16, 0], [24, 16], [32, 32], [16, 32], [0, 32], [8, 16]]);
+        // An outline of its own form (an L): each corner, the inner one too, and each side's midpoint.
+        near(at(card('e', 0, 0, 8, 8, 4, { path: [[[0, 0], [0.25, 0], [0.25, 0.75], [1, 0.75], [1, 1], [0, 1]]] })),
+            [[0, 0], [8, 0], [16, 0], [16, 24], [16, 48], [40, 48], [64, 48], [64, 56], [64, 64], [32, 64], [0, 64], [0, 32]]);
+        // A half disc joined from a circle: its arc is one side, met at its middle.
+        const half = Array.from({ length: 49 }, (_, i) => [0.5 + 0.5 * Math.cos(Math.PI * i / 48), 0.5 + 0.5 * Math.sin(Math.PI * i / 48)] as const);
+        near(at(card('j', 0, 0, 8, 8, 4, { path: [half] })), [[64, 32], [32, 64], [0, 32], [32, 32]]);
+        expect(linePorts(card('r', 0, 0, 12, 4))!.filter((_, i) => i % 2 === 1).map(({ out }) => out)).toEqual([[0, -1], [1, 0], [0, 1], [-1, 0]]);
         // A circle is met where a line aimed from its middle leaves it, wherever that is.
         const rect = card('r', 0, 0, 12, 4);
         const circle = card('c', 160, 80, 4, 4, 1);
         const toCircle = card('k', 48, 32, 14, 8, 4, { line: { points: [[0, 0], [1, 1]], arrows: 'end', from: 'r', to: 'c' } });
         routeLine(toCircle, [rect, circle, toCircle]);
         const points = linePoints(toCircle);
-        close(points[0], [96, 16]);
+        // The circle lies down and to the right: out of the rectangle's bottom-right corner.
+        close(points[0], [96, 32]);
         const end = points[points.length - 1]!;
         expect(Math.hypot(end[0] - 176, end[1] - 96)).toBeCloseTo(16, 3);
         expect(end[0]).toBeLessThan(176);
         expect(end[1]).toBeLessThan(96);
-    });
-
-    it('lays two lines between the same shapes side by side, never on each other, whichever way each runs', () => {
-        const nearest = (one: readonly (readonly [number, number])[], other: readonly (readonly [number, number])[]): number =>
-            Math.min(...one.map(([x, y]) => Math.min(...other.map(([u, v]) => Math.hypot(x - u, y - v)))));
-        const lines = (from: string, to: string): Card[] => [
-            card('l1', 0, 0, 4, 1, 4, { line: { points: [[0, 0.5], [1, 0.5]], arrows: 'end', from, to } }),
-            card('l2', 0, 0, 4, 1, 4, { line: { points: [[0, 0.5], [1, 0.5]], arrows: 'end', from: to, to: from } })
-        ];
-        // Side by side: two straight lines across, LINE_GAP apart, about where one alone runs.
-        const [a, b] = [card('a', 0, 0, 4, 4), card('b', 160, 0, 4, 4)];
-        const across = lines('a', 'b');
-        const cards = [a, b, ...across];
-        for (const line of across) routeLine(line, cards);
-        const [one, two] = across.map(linePoints) as [(readonly [number, number])[], (readonly [number, number])[]];
-        expect(Math.abs(one[0]![1] - two[two.length - 1]![1])).toBeCloseTo(LINE_GAP, 3);
-        expect((one[0]![1] + two[0]![1]) / 2).toBeCloseTo(16, 3);
-        // Each still runs its own way: l2 starts on b.
-        expect(one[0]![0]).toBeCloseTo(32, 3);
-        expect(two[0]![0]).toBeCloseTo(160, 3);
-        expect(nearest(one, two)).toBeGreaterThan(LINE_GAP - 0.01);
-        // Apart both ways: two Ls on the same ports, one inside the other.
-        const [c, d] = [card('c', 0, 0, 12, 4), card('d', 400, 200, 12, 4)];
-        const bent = lines('c', 'd');
-        const bentCards = [c, d, ...bent];
-        for (const line of bent) routeLine(line, bentCards);
-        expect(nearest(linePoints(bent[0]!), linePoints(bent[1]!))).toBeGreaterThan(LINE_GAP / 4);
-        // Two circles too.
-        const [e, f] = [card('e', 0, 0, 8, 8, 1), card('f', 200, 40, 8, 8, 1)];
-        const round = lines('e', 'f');
-        const roundCards = [e, f, ...round];
-        for (const line of round) routeLine(line, roundCards);
-        expect(nearest(linePoints(round[0]!), linePoints(round[1]!))).toBeGreaterThan(LINE_GAP / 4);
-        // One of them gone, the other runs where one alone does again.
-        const alone = card('l', 0, 0, 4, 1, 4, { line: { points: [[0, 0.5], [1, 0.5]], arrows: 'end', from: 'a', to: 'b' } });
-        routeLine(alone, [a, b, alone]);
-        routeLine(across[0]!, [a, b, across[0]!]);
-        expect(linePoints(across[0]!)).toEqual(linePoints(alone));
     });
 
     it('only ever joins two shapes: a line short of one, or on one alone, is dropped', () => {
@@ -242,21 +211,6 @@ describe('lines', () => {
         // Its shape deleted, the line goes with it, and routing leaves it be.
         expect(dropLooseLines([a, joined])).toEqual([a]);
         expect(routeLine(joined, [a, joined])).toBe(false);
-    });
-
-    it('closes a stroke ended on its start into a shape, and keeps any other a line', () => {
-        expect(closesRound([[0, 0], [80, 0], [80, 80], [2, 3]])).toBe(true);
-        expect(closesRound([[0, 0], [80, 0], [80, 80]])).toBe(false);
-        const shape = drawnFigure([[16, 16], [96, 16], [96, 96], [17, 17]]);
-        expect(shape.closed).toBe(true);
-        expect([shape.x, shape.y, shape.columns, shape.rows]).toEqual([16, 16, 10, 10]);
-        const flat = drawnFigure([[16, 20], [96, 20]]);
-        expect([flat.closed, flat.rows, flat.rings[0]]).toEqual([false, 1, [[0, 0.5], [1, 0.5]]]);
-    });
-
-    it('keeps a hand-drawn stroke\'s form, not its every point', () => {
-        const wobbly = Array.from({ length: 50 }, (_, i) => [i * 2, (i % 2) * 0.5] as const);
-        expect(simplifyStroke(wobbly)).toHaveLength(2);
     });
 });
 
