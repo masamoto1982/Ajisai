@@ -276,17 +276,17 @@ export interface Port {
 export const CORNER_TURN = 20;
 
 /**
- * The places a line may start or end on `card` (pixels on the canvas): its
- * corners and the midpoints of its sides, going round its outline, a
- * corner first, each with its way out, along which a line leaves it (a
- * side's square to the side, a corner's halfway between its two sides').
- * A stock outline's corners are its polygon's (a rectangle's four, a
- * lens's two, its arcs being its sides); an outline of its own form (turned
- * or joined) has a corner wherever it turns by CORNER_TURN degrees or more,
- * so a joined circle's arc is one side, its midpoint halfway along it.
- * Only outer rings take lines, not holes. `null` for an ellipse, met
- * anywhere on its outline (ellipsePoint), and for an outline with no
- * corner at all.
+ * The places a line may start or end on `card` (pixels on the canvas): the
+ * midpoints of its sides, going round its outline, never its corners, each
+ * with its way out, square to the side there, along which a line leaves it.
+ * A stock outline's sides run between its polygon's corners (a
+ * rectangle's four sides, a lens's two arcs between its corners at the top
+ * and bottom); an outline of its own form (turned or joined) has a corner
+ * wherever it turns by CORNER_TURN degrees or more, so a joined circle's
+ * arc is one side, its midpoint halfway along it. Only outer rings take
+ * lines, not holes. `null` for an ellipse, whose every point is a
+ * midpoint, met anywhere on its outline (ellipsePoint), and for an outline
+ * with no corner at all.
  */
 export const linePorts = (card: Card): Port[] | null => {
     if (!card.path && card.corners === ELLIPSE) return null;
@@ -325,10 +325,6 @@ export const linePorts = (card: Card): Port[] | null => {
         if (corners.length === 0) continue;
         corners.forEach((corner, k) => {
             const next = corners[(k + 1) % corners.length]!;
-            const at = ring[corner]!;
-            const before = normal(ring[(corner + count - 1) % count]!, at);
-            const after = normal(at, ring[(corner + 1) % count]!);
-            ports.push({ at, out: unit([before[0] + after[0], before[1] + after[1]]) });
             // The side from this corner to the next: its midpoint halfway along it.
             const run: Point[] = [];
             for (let i = corner; ; i = (i + 1) % count) {
