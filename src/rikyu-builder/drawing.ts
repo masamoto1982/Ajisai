@@ -304,13 +304,17 @@ export interface Port {
  * meet its slopes halfway down), the line leaving square to that edge; so
  * a shape of any form, an asymmetric one joined from others among them, is
  * met at four tidy places. `null` for an ellipse, which is met anywhere on
- * its outline (ellipsePoint).
+ * its outline (ellipsePoint). `shift` (pixels) moves each midpoint along
+ * its edge by as much of it as runs that way, for a line laid beside
+ * another between the same two shapes (routeLine), never past the edge's
+ * last eighth.
  */
-export const linePorts = (card: Card): Port[] | null => {
+export const linePorts = (card: Card, shift: Point = [0, 0]): Port[] | null => {
     if (!card.path && card.corners === ELLIPSE) return null;
     const { x, y, width, height } = boxOf(card);
     const rings = pixelRings(card);
-    const middle: Point = [x + width / 2, y + height / 2];
+    const clamp = (value: number, half: number): number => Math.max(-half * 0.75, Math.min(half * 0.75, value));
+    const middle: Point = [x + width / 2 + clamp(shift[0], width / 2), y + height / 2 + clamp(shift[1], height / 2)];
     const edges: [Point, Point, Point][] = [
         [[middle[0], y], [middle[0], y + height], [0, -1]],
         [[x + width, middle[1]], [x, middle[1]], [1, 0]],
@@ -394,9 +398,13 @@ const curveLength = (points: readonly Point[]): number =>
  * L, leaving one across and coming into the other down, or the other way;
  * of the pairs that so fit, the one whose curve is shortest, and of two
  * alike, the one leaving the start across when the shapes lie further apart
- * across than down. An ellipse, met anywhere, fits any.
+ * across than down. An ellipse, met anywhere, fits any. `shift` moves both
+ * ends aside along their edges (linePorts), for a line laid beside another,
+ * and `pair` (the ports' places in linePorts' order) keeps it on the ports
+ * the line it lies beside took, so the two run side by side. Answers the
+ * curve and the pair of ports it took.
  */
-const connectorCurve = (from: Card | Point, to: Card | Point): Point[] => {
+const connectorCurve = (from: Card | Point, to: Card | Point, shift: Point = [0, 0], pair?: readonly [number, number]): { points: Point[]; pair: [number, number] } => {
     const isCard = (end: Card | Point): end is Card => !Array.isArray(end);
     const box = (end: Card | Point): Rect => (isCard(end) ? boxOf(end) : { x: end[0], y: end[1], width: 0, height: 0 });
     const [a, b] = [box(from), box(to)];
@@ -425,29 +433,36 @@ const connectorCurve = (from: Card | Point, to: Card | Point): Point[] => {
         return true;
     };
     const middle = (end: Card | Point): Point => (isCard(end) ? centreOf(end) : end);
-    const ports = (end: Card | Point): (Port | Point | null)[] => (isCard(end) ? linePorts(end) ?? [null] : [end]);
-    let best: { points: Point[]; cost: number } | null = null;
-    let fallback: { points: Point[]; cost: number } | null = null;
-    for (const start of ports(from)) {
-        for (const end of ports(to)) {
+    const ports = (end: Card | Point): (Port | Point | null)[] => (isCard(end) ? linePorts(end, shift) ?? [null] : [end]);
+    /** Where an ellipse is met aiming at `toward`, moved aside by `shift` and taken back onto its outline. */
+    const onEllipse = (card: Card, toward: Point): Point => {
+        const met = ellipsePoint(card, toward);
+        return shift[0] === 0 && shift[1] === 0 ? met : ellipsePoint(card, [met[0] + shift[0], met[1] + shift[1]]);
+    };
+    let best: { points: Point[]; cost: number; pair: [number, number] } | null = null;
+    let fallback: { points: Point[]; cost: number; pair: [number, number] } | null = null;
+    for (const [i, start] of ports(from).entries()) {
+        for (const [j, end] of ports(to).entries()) {
+            if (pair && (pair[0] !== i || pair[1] !== j)) continue;
             // An ellipse is met where a line from its middle to the curve's control leaves it, so the curve runs on straight from its middle.
-            let s: Port | Point = start ?? ellipsePoint(from as Card, end === null ? middle(to) : point(end));
-            let e: Port | Point = end ?? ellipsePoint(to as Card, point(s));
+            let s: Port | Point = start ?? onEllipse(from as Card, end === null ? middle(to) : point(end));
+            let e: Port | Point = end ?? onEllipse(to as Card, point(s));
             if (start === null || end === null) {
                 const control = curveControl(s, e);
-                if (start === null) s = ellipsePoint(from as Card, control);
-                if (end === null) e = ellipsePoint(to as Card, control);
+                if (start === null) s = onEllipse(from as Card, control);
+                if (end === null) e = onEllipse(to as Card, control);
             }
             const points = curveBetween(s, e);
             const cost = curveLength(points) - ((way(s) === 'across') === across ? 0.75 : 0);
             if (fits(s, e)) {
-                if (!best || cost < best.cost) best = { points, cost };
+                if (!best || cost < best.cost) best = { points, cost, pair: [i, j] };
             } else if (!fallback || cost < fallback.cost) {
-                fallback = { points, cost };
+                fallback = { points, cost, pair: [i, j] };
             }
         }
     }
-    return (best ?? fallback)!.points;
+    const { points, pair: took } = (best ?? fallback)!;
+    return { points, pair: took };
 };
 
 /**
@@ -472,19 +487,48 @@ export const joinsTwo = (line: Card, cards: readonly Card[]): boolean => {
 export const dropLooseLines = (cards: readonly Card[]): Card[] =>
     cards.filter((card) => !card.line || joinsTwo(card, cards));
 
+/** How far apart, in pixels, lines between the same two shapes are laid, so none lies on another. */
+export const LINE_GAP = 2 * SQUARE;
+
+/**
+ * The curve of `line` (a line card of `cards` joining `from` and `to`):
+ * alone between them, from a port of one to a port of the other
+ * (connectorCurve); with other lines between the same two shapes, either
+ * way, each is laid as if from the shape whose id comes first, on the
+ * ports one line alone would take, its ends moved aside along their edges, square to the run from one shape's middle
+ * to the other's, LINE_GAP from the next, the lines centred on where one
+ * alone would run, in the order they lie in `cards`; so two lines between
+ * the same shapes run side by side and never on each other.
+ */
+const lineCurve = (line: Card, from: Card, to: Card, cards: readonly Card[]): Point[] => {
+    const pair = cards.filter((card) => card.line && joinsTwo(card, cards) &&
+        ((card.line.from === from.id && card.line.to === to.id) || (card.line.from === to.id && card.line.to === from.id)));
+    if (pair.length < 2) return connectorCurve(from, to).points;
+    const [a, b] = from.id < to.id ? [from, to] : [to, from];
+    const [ca, cb] = [centreOf(a), centreOf(b)];
+    const run = Math.hypot(cb[0] - ca[0], cb[1] - ca[1]) || 1;
+    const across: Point = [-(cb[1] - ca[1]) / run, (cb[0] - ca[0]) / run];
+    const offset = (pair.indexOf(line) - (pair.length - 1) / 2) * LINE_GAP;
+    // Each on the ports one line alone would take, moved aside along their edges.
+    const ports = connectorCurve(a, b).pair;
+    const points = connectorCurve(a, b, [across[0] * offset, across[1] * offset], ports).points;
+    return a === from ? points : points.reverse();
+};
+
 /**
  * Lays `line` (a line card of `cards`, its sheet's) between the two shapes
  * it joins, as they lie now: from a port of one to a port of the other, in
  * a curve that leaves and comes in square to the shapes' edges
- * (connectorCurve). A line that does not join two shapes is left as it is,
- * to be dropped. Answers whether the line changed.
+ * (connectorCurve), beside any other line between the same two (lineCurve).
+ * A line that does not join two shapes is left as it is, to be dropped.
+ * Answers whether the line changed.
  */
 export const routeLine = (line: Card, cards: readonly Card[]): boolean => {
     const own = line.line;
     if (!own || !joinsTwo(line, cards)) return false;
     const from = endShape(line, cards, own.from)!;
     const to = endShape(line, cards, own.to)!;
-    const placed = boxRings([connectorCurve(from, to)]);
+    const placed = boxRings([lineCurve(line, from, to, cards)]);
     const next: CardLine = { points: placed.rings[0]!, arrows: own.arrows, from: from.id, to: to.id };
     const before = JSON.stringify([line.x, line.y, line.rows, line.columns, own]);
     Object.assign(line, { x: placed.x, y: placed.y, rows: placed.rows, columns: placed.columns, line: next });
