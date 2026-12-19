@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ALIGN, DEFAULT_STYLE, SQUARE, duplicateCards, engineShapes, readSavedCards, saveCards, setCorners, type Card } from './card-model';
 import {
-    boxRings, closesRound, CURVE_POINTS, drawnFigure, drawnTextRoom, groupCards, linePorts, insideRings, joinOutlines, lockCards, outlineRings,
-    dropLooseLines, joinsTwo, pixelRings, ringArea, ringsClipPath, routeLine, simplifyStroke, turnCards, ungroupCards, withGroups
+    boxRings, CURVE_POINTS, drawnTextRoom, groupCards, linePorts, insideRings, joinOutlines, lockCards, outlineRings,
+    dropLooseLines, joinsTwo, pixelRings, ringArea, ringsClipPath, routeLine, turnCards, ungroupCards, withGroups
 } from './drawing';
 
 const card = (id: string, x: number, y: number, columns: number, rows: number, corners = 4, extra: Partial<Card> = {}): Card => ({
@@ -164,20 +164,29 @@ describe('lines', () => {
         close(below[below.length - 1], [48, 320]);
     });
 
-    it('meets a shape at the four midpoints of its box\'s edges, taken in to its outline, and an ellipse anywhere', () => {
+    it('meets a shape only at the midpoints of its sides, never its corners, and an ellipse anywhere', () => {
         const at = (card: Card): [number, number][] => linePorts(card)!.map(({ at: [x, y] }) => [x, y]);
         const near = (points: [number, number][], expected: [number, number][]): void => {
             expect(points).toHaveLength(expected.length);
             points.forEach((point, i) => close(point, expected[i]!));
         };
+        // Round the outline, the side after its first corner first.
         near(at(card('r', 0, 0, 12, 4)), [[48, 0], [96, 16], [48, 32], [0, 16]]);
         expect(linePorts(card('c', 0, 0, 4, 4, 1))).toBeNull();
-        // A lens: its corners at the top and bottom, its arcs' middles left and right.
-        near(at(card('l', 0, 0, 7, 12, 2)), [[28, 0], [56, 48], [28, 96], [0, 48]]);
-        // A triangle: its corner at the top, its base, and its slopes halfway down.
-        near(at(card('t', 0, 0, 4, 4, 3)), [[16, 0], [24, 16], [16, 32], [8, 16]]);
-        // An asymmetric outline of its own form (an L): each box midpoint taken straight in to the outline.
-        near(at(card('e', 0, 0, 8, 8, 4, { path: [[[0, 0], [0.25, 0], [0.25, 0.75], [1, 0.75], [1, 1], [0, 1]]] })), [[32, 48], [16, 32], [32, 64], [0, 32]]);
+        // A lens: the middles of its arcs, which are its sides between the corners at the top and bottom.
+        near(at(card('l', 0, 0, 7, 12, 2)), [[56, 48], [0, 48]]);
+        expect(linePorts(card('l', 0, 0, 7, 12, 2))!.map(({ out }) => out)).toEqual([[1, 0], [-1, 0]]);
+        // A triangle: the midpoints of its slopes and base, each left square to its side.
+        near(at(card('t', 0, 0, 4, 4, 3)), [[24, 16], [16, 32], [8, 16]]);
+        const slope = linePorts(card('t', 0, 0, 4, 4, 3))![0]!.out;
+        expect(slope[0]).toBeCloseTo(2 / Math.sqrt(5), 6);
+        expect(slope[1]).toBeCloseTo(-1 / Math.sqrt(5), 6);
+        // An outline of its own form (an L): each side's midpoint, the inner sides' too.
+        near(at(card('e', 0, 0, 8, 8, 4, { path: [[[0, 0], [0.25, 0], [0.25, 0.75], [1, 0.75], [1, 1], [0, 1]]] })),
+            [[8, 0], [16, 24], [40, 48], [64, 56], [32, 64], [0, 32]]);
+        // A half disc joined from a circle: its arc is one side, met at its middle.
+        const half = Array.from({ length: 49 }, (_, i) => [0.5 + 0.5 * Math.cos(Math.PI * i / 48), 0.5 + 0.5 * Math.sin(Math.PI * i / 48)] as const);
+        near(at(card('j', 0, 0, 8, 8, 4, { path: [half] })), [[32, 64], [32, 32]]);
         expect(linePorts(card('r', 0, 0, 12, 4))!.map(({ out }) => out)).toEqual([[0, -1], [1, 0], [0, 1], [-1, 0]]);
         // A circle is met where a line aimed from its middle leaves it, wherever that is.
         const rect = card('r', 0, 0, 12, 4);
@@ -204,21 +213,6 @@ describe('lines', () => {
         // Its shape deleted, the line goes with it, and routing leaves it be.
         expect(dropLooseLines([a, joined])).toEqual([a]);
         expect(routeLine(joined, [a, joined])).toBe(false);
-    });
-
-    it('closes a stroke ended on its start into a shape, and keeps any other a line', () => {
-        expect(closesRound([[0, 0], [80, 0], [80, 80], [2, 3]])).toBe(true);
-        expect(closesRound([[0, 0], [80, 0], [80, 80]])).toBe(false);
-        const shape = drawnFigure([[16, 16], [96, 16], [96, 96], [17, 17]]);
-        expect(shape.closed).toBe(true);
-        expect([shape.x, shape.y, shape.columns, shape.rows]).toEqual([16, 16, 10, 10]);
-        const flat = drawnFigure([[16, 20], [96, 20]]);
-        expect([flat.closed, flat.rows, flat.rings[0]]).toEqual([false, 1, [[0, 0.5], [1, 0.5]]]);
-    });
-
-    it('keeps a hand-drawn stroke\'s form, not its every point', () => {
-        const wobbly = Array.from({ length: 50 }, (_, i) => [i * 2, (i % 2) * 0.5] as const);
-        expect(simplifyStroke(wobbly)).toHaveLength(2);
     });
 });
 

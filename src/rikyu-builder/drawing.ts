@@ -14,7 +14,7 @@
 /*! Rikyu Builder joins shapes with polygon-clipping (c) 2018 Mike Fogel, portions (c) 2016 Alexander Milevski, and splaytree (c) Alexander Milevski, under the MIT License, and robust-predicates (Unlicense): see vendor/polygon-clipping/LICENSE.txt */
 import polygonClipping from 'polygon-clipping';
 import type { Card, Rect } from './card-model';
-import { ELLIPSE, SQUARE, outlineCorners } from './card-model';
+import { ELLIPSE, LENS, SQUARE, outlineCorners } from './card-model';
 
 export type Point = readonly [number, number];
 export type Ring = readonly Point[];
@@ -266,58 +266,92 @@ const centreOf = (card: Card): Point => {
     return [box.x + box.width / 2, box.y + box.height / 2];
 };
 
-/**
- * The first point of `rings` (pixels) on the run from `from` to `to`, or
- * `null` when the run crosses none.
- */
-const firstCrossing = (rings: readonly Ring[], from: Point, to: Point): Point | null => {
-    const dx = to[0] - from[0];
-    const dy = to[1] - from[1];
-    let best = Infinity;
-    for (const ring of rings) {
-        ring.forEach(([x0, y0], i) => {
-            const [x1, y1] = ring[(i + 1) % ring.length]!;
-            const ex = x1 - x0;
-            const ey = y1 - y0;
-            const denominator = dx * ey - dy * ex;
-            if (Math.abs(denominator) < 1e-12) return;
-            const t = ((x0 - from[0]) * ey - (y0 - from[1]) * ex) / denominator;
-            const u = ((x0 - from[0]) * dy - (y0 - from[1]) * dx) / denominator;
-            if (t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 && t < best) best = t;
-        });
-    }
-    return best === Infinity ? null : [from[0] + dx * best, from[1] + dy * best];
-};
-
 /** A place a line may start or end on a shape: the point, and the way out of the shape there, along which the line leaves it. */
 export interface Port {
     readonly at: Point;
     readonly out: Point;
 }
 
+/** How sharply, in degrees, an outline of its own form must turn at a point for that point to be a corner. */
+export const CORNER_TURN = 20;
+
 /**
- * The four places a line may start or end on `card` (pixels on the
- * canvas), in the order top, right, bottom, left: the midpoints of its
- * box's edges, where its handles stand when it is selected, each taken
- * straight in across the box to where it first meets the outline (a
- * rectangle's or a lens's lie on it already; a triangle's left and right
- * meet its slopes halfway down), the line leaving square to that edge; so
- * a shape of any form, an asymmetric one joined from others among them, is
- * met at four tidy places. `null` for an ellipse, which is met anywhere on
- * its outline (ellipsePoint).
+ * The places a line may start or end on `card` (pixels on the canvas): the
+ * midpoints of its sides, going round its outline, never its corners, each
+ * with its way out, square to the side there, along which a line leaves it.
+ * A stock outline's sides run between its polygon's corners (a
+ * rectangle's four sides, a lens's two arcs between its corners at the top
+ * and bottom); an outline of its own form (turned or joined) has a corner
+ * wherever it turns by CORNER_TURN degrees or more, so a joined circle's
+ * arc is one side, its midpoint halfway along it. Only outer rings take
+ * lines, not holes. `null` for an ellipse, whose every point is a
+ * midpoint, met anywhere on its outline (ellipsePoint), and for an outline
+ * with no corner at all.
  */
 export const linePorts = (card: Card): Port[] | null => {
     if (!card.path && card.corners === ELLIPSE) return null;
-    const { x, y, width, height } = boxOf(card);
     const rings = pixelRings(card);
-    const middle: Point = [x + width / 2, y + height / 2];
-    const edges: [Point, Point, Point][] = [
-        [[middle[0], y], [middle[0], y + height], [0, -1]],
-        [[x + width, middle[1]], [x, middle[1]], [1, 0]],
-        [[middle[0], y + height], [middle[0], y], [0, 1]],
-        [[x, middle[1]], [x + width, middle[1]], [-1, 0]]
-    ];
-    return edges.map(([edge, across, out]) => ({ at: firstCrossing(rings, edge, across) ?? edge, out }));
+    const outer = rings.filter((ring, i) => ring.length >= 3 && !rings.some((other, j) => j !== i && insideRings(ring[0]!, [other])));
+    const unit = ([x, y]: Point): Point => {
+        const length = Math.hypot(x, y) || 1;
+        return [x / length, y / length];
+    };
+    /** The way out of the shape square to the run from `a` to `b`. */
+    const normal = (a: Point, b: Point): Point => {
+        const [dx, dy] = unit([b[0] - a[0], b[1] - a[1]]);
+        const middle: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const probe = Math.max(0.5, Math.hypot(b[0] - a[0], b[1] - a[1]) / 1000);
+        return insideRings([middle[0] + dy * probe, middle[1] - dx * probe], rings) ? [-dy, dx] : [dy, -dx];
+    };
+    const ports: Port[] = [];
+    for (const raw of outer) {
+        // Points that lie on the run between their neighbours are no points of the outline.
+        const ring = raw.filter((point, i) => {
+            const before = raw[(i + raw.length - 1) % raw.length]!;
+            const after = raw[(i + 1) % raw.length]!;
+            return Math.abs((point[0] - before[0]) * (after[1] - point[1]) - (point[1] - before[1]) * (after[0] - point[0])) > 1e-9 &&
+                (point[0] !== before[0] || point[1] !== before[1]);
+        });
+        const count = ring.length;
+        if (count < 3) continue;
+        const turn = (i: number): number => {
+            const [a, b, c] = [ring[(i + count - 1) % count]!, ring[i]!, ring[(i + 1) % count]!];
+            const [u, v] = [unit([b[0] - a[0], b[1] - a[1]]), unit([c[0] - b[0], c[1] - b[1]])];
+            return Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1]))) * 180 / Math.PI;
+        };
+        // A stock polygon's every point is a corner; a lens's arcs, and an outline of its own form, are taken by how sharply they turn.
+        const sharp = !!card.path || card.corners === LENS;
+        const corners = ring.map((_, i) => i).filter((i) => !sharp || turn(i) >= CORNER_TURN);
+        if (corners.length === 0) continue;
+        corners.forEach((corner, k) => {
+            const next = corners[(k + 1) % corners.length]!;
+            // The side from this corner to the next: its midpoint halfway along it.
+            const run: Point[] = [];
+            for (let i = corner; ; i = (i + 1) % count) {
+                run.push(ring[i]!);
+                if (run.length > 1 && i === next) break;
+            }
+            const lengths = run.slice(1).map((point, i) => distance(run[i]!, point));
+            let half = lengths.reduce((sum, length) => sum + length, 0) / 2;
+            for (let i = 0; i < lengths.length; i++) {
+                if (half <= lengths[i]! || i === lengths.length - 1) {
+                    const [a, b] = [run[i]!, run[i + 1]!];
+                    const t = lengths[i]! === 0 ? 0 : Math.min(1, half / lengths[i]!);
+                    // A straight side's way out, or an arc's where it lies, square to it there.
+                    // On a point between two runs of an arc, square to both, halfway.
+                    const both = (p: Point, q: Point, r: Point): Point => unit([normal(p, q)[0] + normal(q, r)[0], normal(p, q)[1] + normal(q, r)[1]]);
+                    const square = t > 1 - 1e-6 && i + 2 < run.length ? both(a, b, run[i + 2]!)
+                        : t < 1e-6 && i > 0 ? both(run[i - 1]!, a, b)
+                            : normal(a, b);
+                    const out: Point = Math.abs(square[0]) < 1e-6 ? [0, Math.sign(square[1])] : Math.abs(square[1]) < 1e-6 ? [Math.sign(square[0]), 0] : square;
+                    ports.push({ at: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], out });
+                    break;
+                }
+                half -= lengths[i]!;
+            }
+        });
+    }
+    return ports.length > 0 ? ports : null;
 };
 
 /** Where a line aimed from the middle of an ellipse `card` at `toward` leaves it: it is met anywhere, at no set angle. */
@@ -498,52 +532,6 @@ export const routeLines = (cards: readonly Card[]): boolean => {
     return changed;
 };
 
-/**
- * `points` with the points that hardly bend it left out (Ramer–Douglas–
- * Peucker, within `tolerance` pixels), as a hand-drawn stroke is kept: its
- * form, not every tremor.
- */
-export const simplifyStroke = (points: readonly Point[], tolerance = 1.5): Point[] => {
-    if (points.length <= 2) return [...points];
-    const keep = new Array<boolean>(points.length).fill(false);
-    keep[0] = true;
-    keep[points.length - 1] = true;
-    const stack: [number, number][] = [[0, points.length - 1]];
-    while (stack.length > 0) {
-        const [first, last] = stack.pop()!;
-        const [ax, ay] = points[first]!;
-        const [bx, by] = points[last]!;
-        const run = Math.hypot(bx - ax, by - ay);
-        let far = -1;
-        let farthest = tolerance;
-        for (let i = first + 1; i < last; i += 1) {
-            const [px, py] = points[i]!;
-            const distance = run === 0 ? Math.hypot(px - ax, py - ay) : Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / run;
-            if (distance > farthest) {
-                far = i;
-                farthest = distance;
-            }
-        }
-        if (far >= 0) {
-            keep[far] = true;
-            stack.push([first, far], [far, last]);
-        }
-    }
-    return points.filter((_, i) => keep[i]);
-};
-
-/** How near, in pixels, a line's end must come to its start to close it into a shape. */
-export const CLOSE_REACH = 10;
-
-/** Whether a line drawn through `points` (pixels) ends where it started, closing round an area. */
-export const closesRound = (points: readonly Point[]): boolean => {
-    if (points.length < 3) return false;
-    const [sx, sy] = points[0]!;
-    const [ex, ey] = points[points.length - 1]!;
-    if (Math.hypot(ex - sx, ey - sy) > CLOSE_REACH) return false;
-    return Math.abs(ringArea(points.slice(0, -1))) >= SQUARE * SQUARE / 2;
-};
-
 // ── Drawing them ────────────────────────────────────────────────────────────
 
 /**
@@ -666,17 +654,6 @@ export const lockCards = (chosen: readonly Card[], locked: boolean): boolean => 
         else delete card.locked;
     }
     return changed;
-};
-
-/**
- * A new line through `points` (pixels, two or more, start first), or, when
- * it ends where it started round an area, a new shape of that outline: its
- * box on the grid and its points within it.
- */
-export const drawnFigure = (points: readonly Point[]): { closed: boolean; x: number; y: number; rows: number; columns: number; rings: Point[][] } => {
-    const closed = closesRound(points);
-    const kept = closed ? points.slice(0, -1) : [...points];
-    return { closed, ...boxRings([kept]) };
 };
 
 /** Whether `point` lies inside `rings` or within `reach` pixels of their edge, as a line's end drawn onto a shape's edge does. */

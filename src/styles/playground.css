@@ -2758,9 +2758,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     pointer-events: none;
 }
 
-/* While a line is drawn: a cross for the pointer, a drag on a touch screen
-   draws rather than scrolls, and the line so far shows, its start marked
-   where ending it would close it into a shape. */
+/* While New line is on: a cross for the pointer, a drag on a touch screen
+   draws rather than scrolls, and the line shows from the shape it starts
+   from, its start marked and filled over a shape it may join. */
 .is-drawing .canvas-scroll {
     cursor: crosshair;
     touch-action: none;
