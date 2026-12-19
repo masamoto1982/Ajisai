@@ -179,6 +179,11 @@ describe('lines', () => {
         near(at(card('t', 0, 0, 4, 4, 3)), [[16, 0], [24, 16], [16, 32], [8, 16]]);
         // An asymmetric outline of its own form (an L): each box midpoint taken straight in to the outline.
         near(at(card('e', 0, 0, 8, 8, 4, { path: [[[0, 0], [0.25, 0], [0.25, 0.75], [1, 0.75], [1, 1], [0, 1]]] })), [[32, 48], [16, 32], [32, 64], [0, 32]]);
+        // A triangle turned upside down: its base on top, its corner at the bottom, its slopes halfway up.
+        const upsideDown = card('u', 0, 0, 4, 4, 3);
+        turnCards([upsideDown], { flip: 'vertical' });
+        near(at(upsideDown), [[16, 0], [24, 16], [16, 32], [8, 16]]);
+        expect(linePorts(upsideDown).map(({ out }) => out)).toEqual([[0, -1], [1, 0], [0, 1], [-1, 0]]);
         // A line leaves each straight out: up, right, down or left.
         expect(linePorts(card('t', 0, 0, 4, 4, 3)).map(({ out }) => out)).toEqual([[0, -1], [1, 0], [0, 1], [-1, 0]]);
         // A circle down and to the right of a rectangle: out of the rectangle's right, into the circle's top, square to it, in an L.
