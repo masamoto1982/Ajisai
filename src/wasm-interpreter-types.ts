@@ -47,9 +47,6 @@ export interface AjisaiInterpreter {
     reset(): ExecuteResult;
     collect_stack(): Value[];
     collect_user_words_info(): UserWordInfo[];
-    // Content identity per user word (LANG.AUTHORITY.FREEDOM), as
-    // `[name, id]` pairs.
-    collect_word_identities(): Array<[name: string, id: string]>;
     collect_core_words_info(): CoreWordInfo[];
     lookup_word_definition(name: string): string | null;
     // See `UserWord.description`.
@@ -111,6 +108,12 @@ export interface AjisaiInterpreter {
     guest_rename(text: string, replacements: string): string;
     // Whether a Word has `name`, or it is not one word of Ajisai.
     guest_reserved(name: string): boolean;
+    // The User dictionary as the program that defines it, and the
+    // dictionary replaced by the Words such a program defines (why it cannot
+    // be, or undefined; the dictionary then stays as it was). The stack is
+    // left alone.
+    user_words_source(): string;
+    replace_user_words(code: string): string | undefined;
     // The Words formulas call besides the Core (and the only ones): the
     // host's own, then the workbook's shared code. Why they cannot be used,
     // or undefined.

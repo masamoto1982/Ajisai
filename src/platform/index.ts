@@ -2,46 +2,15 @@
 // the two hosts (web page, Tauri WebView) is answering.
 //
 // The interfaces below are the contract; `web.ts` and `tauri.ts` are the two
-// implementations of the parts that differ (persistence and file I/O), and
+// implementations of the parts that differ (file I/O and where Rikyu
+// Builder keeps its workbook), and
 // `getPlatform` assembles the adapter for the host `detectRuntimeKind`
 // classifies. Everything the two hosts share — the runtime seam, the empty
 // execution config — is built once here rather than copied per host.
 
-import type { UserWord } from '../wasm-interpreter-types';
 import { createIndexedDbBookStore, type BookStore } from '../rikyu-builder/book-store';
-import { TauriFileIO, TauriPersistence, createTauriBookStore } from './tauri';
-import { WEB_PERSISTENCE, WebFileIO } from './web';
-
-// The persisted session document. `stateVersion` and the version rule are
-// gui/interpreter-state-persistence.ts's (`STATE_FORMAT_VERSION`); this is
-// the one shape both stores write and read.
-export interface InterpreterStateSnapshot {
-    readonly stateVersion: number;
-    // The lossless stack snapshot (opaque string) restore reads (LANG.OBSERVATION.FIREWALL).
-    readonly stackSnapshot: string;
-    readonly userWords: UserWord[];
-    readonly activeDictionarySheet?: string;
-    // Rikyu Builder's workbook as sessions saved it before Rikyu Builder kept
-    // its own (`src/rikyu-builder/book-store.ts`): read once to be carried
-    // there, and written back only until it is, so it is never lost on the way.
-    readonly book?: unknown;
-}
-
-// The record as a store holds it: the snapshot under its key, dated. Read
-// back as untrusted — a hand edit or an older build can have left any field
-// in any shape — so the fields a reader looks at are typed loosely and
-// checked where they are read.
-export interface StoredInterpreterState {
-    readonly key: string;
-    readonly stateVersion?: unknown;
-    readonly stackSnapshot?: unknown;
-    readonly userWords: unknown;
-    readonly activeDictionarySheet?: string;
-    readonly book?: unknown;
-    // Sessions saved before there were sheets: their cards, read as one sheet.
-    readonly cards?: unknown;
-    readonly updatedAt: string;
-}
+import { TauriFileIO, createTauriBookStore } from './tauri';
+import { WebFileIO } from './web';
 
 export interface OpenResult {
     readonly filename: string;
@@ -50,15 +19,6 @@ export interface OpenResult {
 
 export interface SaveResult {
     readonly filename: string;
-}
-
-export interface Persistence {
-    open(): Promise<void>;
-    saveInterpreterState(state: InterpreterStateSnapshot): Promise<void>;
-    loadInterpreterState(): Promise<InterpreterStateSnapshot | null>;
-    clearAll(): Promise<void>;
-    /** The stored record as it is, for one store to hand another (the Tauri migration). */
-    exportInterpreterState(): Promise<StoredInterpreterState | null>;
 }
 
 export interface FileIO {
@@ -89,7 +49,6 @@ export interface ExecutionConfig {
 }
 
 export interface PlatformAdapter {
-    readonly persistence: Persistence;
     readonly fileIO: FileIO;
     /** Where Rikyu Builder keeps its workbook, apart from the Ajisai session. */
     readonly bookStore: BookStore;
@@ -117,11 +76,9 @@ export function detectRuntimeKind(): RuntimeKind {
 }
 
 const createPlatformAdapter = (
-    persistence: Persistence,
     fileIO: FileIO,
     bookStore: BookStore
 ): PlatformAdapter => ({
-    persistence,
     fileIO,
     bookStore,
     // Host execution settings seam (LANG.MACHINE.LIMITS water levels). Empty = all
@@ -147,8 +104,8 @@ export function getPlatform(): PlatformAdapter {
     }
 
     cachedPlatform = detectRuntimeKind() === 'tauri'
-        ? createPlatformAdapter(new TauriPersistence(), new TauriFileIO(), createTauriBookStore())
-        : createPlatformAdapter(WEB_PERSISTENCE, new WebFileIO(), createIndexedDbBookStore());
+        ? createPlatformAdapter(new TauriFileIO(), createTauriBookStore())
+        : createPlatformAdapter(new WebFileIO(), createIndexedDbBookStore());
 
     return cachedPlatform;
 }

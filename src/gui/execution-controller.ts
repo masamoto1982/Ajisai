@@ -49,8 +49,9 @@ export interface ExecutionCallbacks {
     // the controller has already read back, so the stack is not collected a
     // second time for the drawing.
     readonly updateDisplays: (after: ExecutionStateView, changes: ExecutionSurfaceChanges) => void;
-    readonly saveState: () => Promise<void>;
-    readonly fullReset: () => Promise<void>;
+    // The User dictionary changed: the host keeps it (the workbook's
+    // shared code, in Rikyu Builder). The stack is not kept.
+    readonly keepWords: () => void;
     readonly updateView: (mode: ViewMode) => void;
     readonly updateAfterExecution: (changes: ExecutionSurfaceChanges) => void;
     // Say on the Input surface that a run is in progress, or (`null`) that
@@ -90,8 +91,7 @@ export const createExecutionController = (
         showError,
         showExecutionResult,
         updateDisplays,
-        saveState,
-        fullReset,
+        keepWords,
         updateView,
         updateAfterExecution,
         showRunStatus
@@ -190,7 +190,7 @@ export const createExecutionController = (
 
         if (after && (changes.stackChanged || changes.dictionaryChanged)) {
             updateDisplays(after, changes);
-            await saveState();
+            if (changes.dictionaryChanged) keepWords();
         }
         updateAfterExecution(changes);
         return succeeded;
@@ -275,7 +275,7 @@ export const createExecutionController = (
 
             if (!isFailure(result)) {
                 clearEditor(true);
-                await fullReset();
+                keepWords();
                 updateView('input');
             } else {
                 showError(result.message || 'RESET execution failed');

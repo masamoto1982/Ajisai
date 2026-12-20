@@ -68,16 +68,6 @@ export class AjisaiInterpreter {
         return ret;
     }
     /**
-     * Content identity of each user word, as `[name, id]` pairs. The host
-     * uses these to deduplicate identical definitions on import and to key
-     * shared word groups by content rather than by name.
-     * @returns {any}
-     */
-    collect_word_identities() {
-        const ret = wasm.ajisaiinterpreter_collect_word_identities(this.__wbg_ptr);
-        return ret;
-    }
-    /**
      * @param {string} code
      * @returns {Promise<any>}
      */
@@ -231,6 +221,24 @@ export class AjisaiInterpreter {
         return this;
     }
     /**
+     * Replace the User dictionary with the Words `code` defines, the stack
+     * left as it is. Why `code` cannot be used, or null; then the
+     * dictionary is as it was.
+     * @param {string} code
+     * @returns {string | undefined}
+     */
+    replace_user_words(code) {
+        const ptr0 = passStringToWasm0(code, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.ajisaiinterpreter_replace_user_words(this.__wbg_ptr, ptr0, len0);
+        let v2;
+        if (ret[0] !== 0) {
+            v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+            wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        }
+        return v2;
+    }
+    /**
      * @returns {any}
      */
     reset() {
@@ -330,6 +338,23 @@ export class AjisaiInterpreter {
         let deferred1_1;
         try {
             const ret = wasm.ajisaiinterpreter_snapshot_stack(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * The User dictionary as the program that defines it, each Word after
+     * the Words it calls: what a host keeps the session's Words as.
+     * @returns {string}
+     */
+    user_words_source() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.ajisaiinterpreter_user_words_source(this.__wbg_ptr);
             deferred1_0 = ret[0];
             deferred1_1 = ret[1];
             return getStringFromWasm0(ret[0], ret[1]);

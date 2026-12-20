@@ -176,8 +176,6 @@ export interface GUIElements {
     readonly editorClearBtn: HTMLButtonElement;
     readonly stackClearBtn: HTMLButtonElement;
     readonly editorFormatBtn: HTMLButtonElement;
-    readonly exportBtn: HTMLButtonElement;
-    readonly importBtn: HTMLButtonElement;
     readonly outputDisplay: HTMLElement;
     readonly stackDisplay: HTMLElement;
     readonly coreWordsDisplay: HTMLElement;

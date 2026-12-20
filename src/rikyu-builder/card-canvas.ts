@@ -163,8 +163,14 @@ export interface CardCanvasCallbacks {
 }
 
 export interface CardCanvas {
-    /** Work every card out again: the dictionary its formulas call changed. */
-    readonly refresh: () => void;
+    /** The workbook's shared code in the language named. */
+    readonly library: (language: string) => string;
+    /**
+     * Sets it, as a sheet's back does (one change, undone as any is), from
+     * where else it is written, such as the language's own editor; why it
+     * cannot be used, or null.
+     */
+    readonly setLibrary: (language: string, code: string) => string | null;
     readonly save: () => SavedBook;
     /** The workbook kept from before; none kept (a first visit) starts with one sheet of one blank card. */
     readonly restore: (saved: unknown) => void;
@@ -4992,7 +4998,18 @@ export const createCardCanvas = (
     }
 
     return {
-        refresh: () => recomputeAll(),
+        library: (name) => libraries.get(name) ?? '',
+        setLibrary: (name, code) => {
+            if ((libraries.get(name) ?? '') === code) return null;
+            libraries.set(name, code);
+            const problem = applyLibrary(name);
+            // A sheet's back left showing shows the code as it is now.
+            const field = document.getElementById('sheet-back-shared-code');
+            if (field instanceof HTMLTextAreaElement && guest().name === name) field.value = code;
+            onChanged();
+            recomputeAll();
+            return problem;
+        },
         save: saveWorkbook,
         restore: (saved) => load(saved)
     };

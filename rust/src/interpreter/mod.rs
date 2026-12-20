@@ -19,6 +19,7 @@ mod dense_kernels_tests;
 mod dense_quotient_tests;
 #[cfg(test)]
 mod dense_slice_route_tests;
+mod dictionary_source;
 pub(crate) mod engine;
 #[cfg(test)]
 mod error_message_format_tests;

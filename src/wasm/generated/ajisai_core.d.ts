@@ -28,12 +28,6 @@ export class AjisaiInterpreter {
     collect_core_words_info(): any;
     collect_stack(): any;
     collect_user_words_info(): any;
-    /**
-     * Content identity of each user word, as `[name, id]` pairs. The host
-     * uses these to deduplicate identical definitions on import and to key
-     * shared word groups by content rather than by name.
-     */
-    collect_word_identities(): any;
     execute(code: string): Promise<any>;
     /**
      * The one value `text` leaves, given `values` (JSON: each written name
@@ -88,6 +82,12 @@ export class AjisaiInterpreter {
      */
     lookup_word_description(name: string): any;
     constructor();
+    /**
+     * Replace the User dictionary with the Words `code` defines, the stack
+     * left as it is. Why `code` cannot be used, or null; then the
+     * dictionary is as it was.
+     */
+    replace_user_words(code: string): string | undefined;
     reset(): any;
     /**
      * Answer the host's lookup of `name` against the current dictionary.
@@ -151,6 +151,11 @@ export class AjisaiInterpreter {
      * `crate::types::value_persist`.
      */
     snapshot_stack(): string;
+    /**
+     * The User dictionary as the program that defines it, each Word after
+     * the Words it calls: what a host keeps the session's Words as.
+     */
+    user_words_source(): string;
 }
 
 /**
@@ -217,7 +222,6 @@ export interface InitOutput {
     readonly ajisaiinterpreter_collect_core_words_info: (a: number) => any;
     readonly ajisaiinterpreter_collect_stack: (a: number) => any;
     readonly ajisaiinterpreter_collect_user_words_info: (a: number) => any;
-    readonly ajisaiinterpreter_collect_word_identities: (a: number) => any;
     readonly ajisaiinterpreter_execute: (a: number, b: number, c: number) => any;
     readonly ajisaiinterpreter_guest_evaluate: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly ajisaiinterpreter_guest_read: (a: number, b: number, c: number) => any;
@@ -228,12 +232,14 @@ export interface InitOutput {
     readonly ajisaiinterpreter_lookup_word_definition: (a: number, b: number, c: number) => any;
     readonly ajisaiinterpreter_lookup_word_description: (a: number, b: number, c: number) => any;
     readonly ajisaiinterpreter_new: () => number;
+    readonly ajisaiinterpreter_replace_user_words: (a: number, b: number, c: number) => [number, number];
     readonly ajisaiinterpreter_reset: (a: number) => any;
     readonly ajisaiinterpreter_resolve_host_lookup: (a: number, b: number, c: number) => any;
     readonly ajisaiinterpreter_restore_stack_snapshot: (a: number, b: number, c: number) => [number, number];
     readonly ajisaiinterpreter_restore_user_words: (a: number, b: any) => [number, number, number];
     readonly ajisaiinterpreter_set_max_execution_steps: (a: number, b: number) => void;
     readonly ajisaiinterpreter_snapshot_stack: (a: number) => [number, number];
+    readonly ajisaiinterpreter_user_words_source: (a: number) => [number, number];
     readonly bench_execute: (a: number, b: number) => any;
     readonly generated_kernel_runs: () => number;
     readonly init_panic_hook: () => void;

@@ -1332,18 +1332,6 @@ footer {
     padding: var(--space-sm);
 }
 
-.vocabulary-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-xs);
-
-    @media (width <= 768px) {
-        & .btn {
-            min-height: 2.75rem;
-        }
-    }
-}
-
 #copy-output-btn {
     @media (width <= 768px) {
         min-height: 2.75rem;

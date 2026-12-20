@@ -10,6 +10,21 @@ impl AjisaiInterpreter {
         stack_to_js(self.interpreter.get_stack().as_slice())
     }
 
+    /// The User dictionary as the program that defines it, each Word after
+    /// the Words it calls: what a host keeps the session's Words as.
+    #[wasm_bindgen]
+    pub fn user_words_source(&self) -> String {
+        self.interpreter.user_words_source()
+    }
+
+    /// Replace the User dictionary with the Words `code` defines, the stack
+    /// left as it is. Why `code` cannot be used, or null; then the
+    /// dictionary is as it was.
+    #[wasm_bindgen]
+    pub fn replace_user_words(&mut self, code: &str) -> Option<String> {
+        self.interpreter.replace_user_words_from_source(code).err()
+    }
+
     #[wasm_bindgen]
     pub fn collect_user_words_info(&self) -> JsValue {
         let js_array = js_sys::Array::new();
@@ -30,23 +45,6 @@ impl AjisaiInterpreter {
             js_array.push(&item);
         }
 
-        js_array.into()
-    }
-
-    /// Content identity of each user word, as `[name, id]` pairs. The host
-    /// uses these to deduplicate identical definitions on import and to key
-    /// shared word groups by content rather than by name.
-    #[wasm_bindgen]
-    pub fn collect_word_identities(&self) -> JsValue {
-        let js_array = js_sys::Array::new();
-        for name in sorted_user_word_names(&self.interpreter) {
-            if let Some(id) = self.interpreter.word_identity(name) {
-                let item = js_sys::Array::new();
-                item.push(&name.clone().into());
-                item.push(&id.clone().into());
-                js_array.push(&item);
-            }
-        }
         js_array.into()
     }
 
