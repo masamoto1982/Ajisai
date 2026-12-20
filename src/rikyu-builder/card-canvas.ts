@@ -136,7 +136,7 @@ import { createHistory } from './card-history';
 import { readWorkbookFile, toWorkbookFile } from './book-store';
 import { playSound, playTone } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
-import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
+import { showPopupMenu, type MenuEntry, type SideMenu } from './menu-bar';
 import {
     ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
     onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, dropLooseLines, toPixels, turnCards, ungroupCards, withGroups,

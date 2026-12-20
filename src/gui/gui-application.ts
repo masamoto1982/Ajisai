@@ -1,8 +1,8 @@
 import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 import { createDisplay, type Display } from './output-display-renderer';
 import { createVocabularyManager, type VocabularyManager } from './vocabulary-state-controller';
-import { createCardCanvas, type CardCanvas } from '../rikyu-builder/card-canvas';
-import { createBookSaver } from '../rikyu-builder/book-store';
+import type { CardCanvas } from '../rikyu-builder/card-canvas';
+import { createRikyuBuilder } from '../rikyu-builder/app';
 import { getPlatform } from '../platform';
 import type { GuestCatalog, GuestLanguage } from '../rikyu-builder/guest-language';
 import { ajisaiGuest } from '../guests/ajisai/ajisai-guest';
@@ -514,20 +514,11 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         });
 
         // The Sheet is the page the Playground opens on (spec/gui-semantics.md,
-        // Sheet). The Ajisai editor — Input, Output, Stack and Dictionary,
-        // where the Words its formulas call are written — is opened by the
-        // header's Ajisai editor button and left by Back to Rikyu Builder.
-        // The Sheet is the app Rikyu Builder, for which Ajisai is the language:
-        // its title bar says Rikyu Builder, the editor's says Ajisai.
-        const appTitle = requireElement('.app-brand-block h1', HTMLElement);
-        const showSheet = (open: boolean): void => {
-            elements.sheetPage.hidden = !open;
-            if (open) document.body.dataset.page = 'sheet';
-            else delete document.body.dataset.page;
-            const name = open ? 'Rikyu Builder' : 'Ajisai';
-            appTitle.textContent = name;
-            document.title = name;
-        };
+        // Sheet): the app Rikyu Builder (src/rikyu-builder/app.ts), for which
+        // Ajisai is one language. The Ajisai editor — Input, Output, Stack
+        // and Dictionary, where the Words its formulas call are written — is
+        // opened by the header's Ajisai editor button and left by Back to
+        // Rikyu Builder; its title bar says Ajisai.
         const ajisai = ajisaiGuest(interpreter);
         // Lua is fetched and started only when a workbook is written in it.
         let lua: Promise<GuestLanguage> | null = null;
@@ -542,30 +533,25 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                 });
             }
         };
-        // Rikyu Builder keeps its workbook in a store of its own, apart from
-        // the Ajisai session (src/rikyu-builder/book-store.ts).
         const { bookStore, fileIO } = getPlatform();
-        const bookSaver = createBookSaver(bookStore, () => canvas?.save() ?? null, () => {
-            showError(new Error('Failed to save the workbook; changes since the last save will not survive a reload.'));
-        });
-        // Nothing is saved until the kept workbook has been read: a blank
-        // workbook shown because the store could not be read must not be
-        // saved over the one it keeps.
-        let bookOpened = false;
-        canvas = createCardCanvas(ajisai, requireElement('#sheet-canvas', HTMLElement), {
+        const rikyuBuilder = createRikyuBuilder({
+            page: elements.sheetPage,
+            canvasRoot: requireElement('#sheet-canvas', HTMLElement),
+            title: requireElement('.app-brand-block h1', HTMLElement),
+            guest: ajisai,
             languages,
-            onChanged: () => { if (bookOpened) bookSaver.request(); },
+            bookStore,
             files: {
                 save: (name, data) => fileIO.saveJson(name, data),
                 open: () => fileIO.openJsonFile()
             },
-            runExclusive: (task) => executionController.runExclusive(task)
+            runExclusive: (task) => executionController.runExclusive(task),
+            showError
         });
-        elements.sheetBtn.addEventListener('click', () => showSheet(true));
-        // The header's Ajisai editor button opens the editor over the Sheet,
-        // and its Back to Rikyu Builder button returns.
+        canvas = rikyuBuilder.canvas;
+        elements.sheetBtn.addEventListener('click', () => rikyuBuilder.show());
         requireElement('#editor-btn', HTMLButtonElement).addEventListener('click', () => {
-            showSheet(false);
+            rikyuBuilder.show(ajisai.name);
             void readWorkbookWords();
         });
 
@@ -642,21 +628,11 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
 
         // The Sheet is the page the Playground opens on, every time: a first
         // visit opens it on one blank card.
-        let opened: unknown = null;
-        try {
-            opened = await bookStore.load();
-            bookOpened = true;
-        } catch (error) {
-            console.error('[GUI] Failed to open the saved workbook:', error);
-            showError(new Error('The saved workbook could not be read from its store, so changes to the Sheet are not saved until the page is loaded again.'));
-        }
-        canvas.restore(opened);
-        showSheet(true);
+        await rikyuBuilder.open();
 
-        // Appended, not written over: restoring the session above may already
-        // have said something the reader needs — the Example Words a first
-        // visit loads, or saved Words that could not be restored — and a status
-        // line that cleared Output erased it before it could be read.
+        // Appended, not written over: opening the workbook above may already
+        // have said something the reader needs, and a status line that
+        // cleared Output erased it before it could be read.
         try {
             display.renderInfo('Initializing...', true);
             await WORKER_MANAGER.init();
