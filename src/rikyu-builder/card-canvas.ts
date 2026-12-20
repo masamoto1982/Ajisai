@@ -4267,6 +4267,19 @@ export const createCardCanvas = (
         event.preventDefault();
         scroller.focus({ preventScroll: true });
     });
+    // Delete or Backspace when nothing has the keyboard deletes what is
+    // chosen, as on the canvas, so it never takes a second click.
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (flipped || drawMode || editor || !root.isConnected || root.getClientRects().length === 0) return;
+        const focused = document.activeElement;
+        if (focused && focused !== document.body) return;
+        if (document.querySelector('.menu-bar-list') || chosenCards().length === 0) return;
+        event.preventDefault();
+        deleteCard();
+        scroller.focus({ preventScroll: true });
+    });
 
     // ── Sheets: turning through them, and each one's back ───────────────────
     const showSheetAt = (index: number): void => {
