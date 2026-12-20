@@ -38,7 +38,7 @@ pub(crate) fn extract_pending_word_descriptions(source: &str) -> HashMap<String,
 /// when a restored Word (`restore_user_words`) carries a saved description
 /// alongside its body. The Word was just inserted with a fresh `Arc` in
 /// every caller, so `Arc::make_mut` clones nothing. The compiled body is
-/// dropped, since a typed body compiles to other ops (`typed_chain`).
+/// dropped with it.
 pub(crate) fn set_word_description(
     interp: &mut Interpreter,
     name: &str,
@@ -48,18 +48,7 @@ pub(crate) fn set_word_description(
     let Some(arc_def) = interp.user_words.get_mut(&upper_name) else {
         return;
     };
-    // A malformed signature declares nothing here: the pre-execution check
-    // (`agent::contract`) is what reports it, and refuses the program.
-    let signature = description
-        .as_deref()
-        .and_then(|detail| crate::interpreter::word_types::split_signature(detail).ok())
-        .and_then(|(signature, _)| signature)
-        .filter(|signature| !signature.counts_only())
-        .map(Arc::new);
-    let def = Arc::make_mut(arc_def);
-    def.description = description;
-    def.signature = signature;
-    def.code = Default::default();
+    Arc::make_mut(arc_def).description = description;
 }
 
 /// DEF is strictly two positional arguments: `[ body ] 'NAME' DEF`.
@@ -338,7 +327,6 @@ pub(crate) fn op_def_inner(interp: &mut Interpreter, name: &str, tokens: &[Token
         body,
         is_builtin: false,
         description: None,
-        signature: None,
         dependencies: new_dependencies,
         text_references: new_text_references,
         registration_order: interp.next_registration_order(),

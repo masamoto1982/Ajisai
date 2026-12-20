@@ -2152,7 +2152,7 @@ W</pre>
 <section class="ajisai-case" id="core-contract-block-pure" data-category="dictionary">
   <h3>CONTRACT infers a block's arity and field as a contract Record</h3>
   <pre class="ajisai-source">[ 1 2 ADD ] CONTRACT</pre>
-  <pre class="ajisai-expect-result">[ 'takes' 'leaves' 'field' ] [ [ ] [ 'any' ] 'closed' ] RECORD</pre>
+  <pre class="ajisai-expect-result">[ 'takes' 'leaves' 'field' ] [ 0/1 1/1 'closed' ] RECORD</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
@@ -2270,7 +2270,7 @@ W</pre>
 <section class="ajisai-case" id="core-contract-block-never-runs" data-category="dictionary">
   <h3>CONTRACT reads a block without ever running it</h3>
   <pre class="ajisai-source">[ 42 PRINT ] CONTRACT 'leaves' GET</pre>
-  <pre class="ajisai-expect-result">[ ]</pre>
+  <pre class="ajisai-expect-result">0/1</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
@@ -2300,14 +2300,14 @@ W</pre>
 <section class="ajisai-case" id="core-contract-core-word-record" data-category="dictionary">
   <h3>CONTRACT answers a Core Word's registered record as a Record</h3>
   <pre class="ajisai-source">[ DIV ] 0 GET CONTRACT 'takes' GET [ DIV ] 0 GET CONTRACT 'field' GET [ COLLECT ] 0 GET CONTRACT 'takes' GET</pre>
-  <pre class="ajisai-expect-result">[ 'any' 'any' ] 'leaving' 'variable'</pre>
+  <pre class="ajisai-expect-result">2/1 'leaving' 'variable'</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
 <section class="ajisai-case" id="core-contract-core-word-mixed-arity" data-category="dictionary">
   <h3>CONTRACT keeps the fixed half of a registered arity: COLLECT answers one Vector and EXEC reads one block, whatever the data decides on the other side (LANG.CONTRACT.REGISTRY)</h3>
   <pre class="ajisai-source">[ COLLECT ] 0 GET CONTRACT 'leaves' GET [ EXEC ] 0 GET CONTRACT 'takes' GET [ EXEC ] 0 GET CONTRACT 'leaves' GET</pre>
-  <pre class="ajisai-expect-result">[ 'any' ] [ 'any' ] 'variable'</pre>
+  <pre class="ajisai-expect-result">1/1 1/1 'variable'</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
@@ -2328,7 +2328,7 @@ W</pre>
 <section class="ajisai-case" id="core-contract-string-name" data-category="dictionary">
   <h3>CONTRACT names a Word by a String, as DEF, BIND and DEL do, and reads the same entry the Symbol does</h3>
   <pre class="ajisai-source">'SQRT' CONTRACT 'takes' GET [ 1 ADD ] 'INC' DEF 'inc' CONTRACT [ INC ] 0 GET CONTRACT EQ</pre>
-  <pre class="ajisai-expect-result">[ 'any' ] TRUE</pre>
+  <pre class="ajisai-expect-result">1/1 TRUE</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
@@ -3381,57 +3381,6 @@ W</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
-<section class="ajisai-case" id="core-typed-word-same-answer" data-category="language">
-  <h3>A typed Word answers what the same Word answers untyped (LANG.CONTRACT.TYPES)</h3>
-  <pre class="ajisai-source">#:contract SUMSQ [int] -> int
-[ [ 'X' BIND X X MUL ] MAP 0 [ ADD ] FOLD ] 'SUMSQ' DEF [ 1 2 3 ] SUMSQ</pre>
-  <pre class="ajisai-expect-result">14/1</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="core-typed-word-input-out-of-range" data-category="language">
-  <h3>A value outside a typed Word's input type is typeViolation (LANG.CONTRACT.TYPES)</h3>
-  <pre class="ajisai-source">#:contract ID int -> int
-[ 0 ADD ] 'ID' DEF 1/2 ID</pre>
-  <pre class="ajisai-expect-result"></pre>
-  <pre class="ajisai-expect-error">ID: input 1 of `int -> int` was given a value outside int: 1/2 is not int</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="core-typed-record-table" data-category="language">
-  <h3>A typed Word over a Record of columns answers what it answers untyped (LANG.CONTRACT.TYPES)</h3>
-  <pre class="ajisai-source">#:contract SUBTOTALS {price:[int] qty:[int]} -> [int]
-[ 'T' BIND T 'price' GET T 'qty' GET MUL ] 'SUBTOTALS' DEF [ 'price' 'qty' ] [ [ 120 80 ] [ 2 1 ] ] RECORD SUBTOTALS</pre>
-  <pre class="ajisai-expect-result">[ 240/1 80/1 ]</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="core-typed-record-keys-out-of-order" data-category="language">
-  <h3>A Record type is a set of keys: a Record holding them in another order fits it (LANG.CONTRACT.TYPES)</h3>
-  <pre class="ajisai-source">#:contract SUBTOTALS {price:[int] qty:[int]} -> [int]
-[ 'T' BIND T 'price' GET T 'qty' GET MUL ] 'SUBTOTALS' DEF [ 'qty' 'price' ] [ [ 2 1 ] [ 120 80 ] ] RECORD SUBTOTALS</pre>
-  <pre class="ajisai-expect-result">[ 240/1 80/1 ]</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="core-typed-record-missing-key" data-category="language">
-  <h3>A Record missing a key of its Record type is outside it (LANG.CONTRACT.TYPES)</h3>
-  <pre class="ajisai-source">#:contract SUBTOTALS {price:[int] qty:[int]} -> [int]
-[ 'T' BIND T 'price' GET T 'qty' GET MUL ] 'SUBTOTALS' DEF [ 'price' 'cost' ] [ [ 2 1 ] [ 120 80 ] ] RECORD SUBTOTALS</pre>
-  <pre class="ajisai-expect-result"></pre>
-  <pre class="ajisai-expect-error">a Record with keys [ 'price' 'cost' ] is not {price:[int] qty:[int]}</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="core-typed-table-unequal-columns" data-category="language">
-  <h3>A table type holds columns of one length (LANG.CONTRACT.TYPES)</h3>
-  <pre class="ajisai-source">#:contract SUBTOTALS table{price:int qty:int} -> [int]
-[ 'T' BIND T 'price' GET T 'qty' GET MUL ] 'SUBTOTALS' DEF [ 'price' 'qty' ] [ [ 120 80 ] [ 2 ] ] RECORD SUBTOTALS</pre>
-  <pre class="ajisai-expect-result"></pre>
-  <pre class="ajisai-expect-error">column 'qty' is 1 long where column 'price' is 2</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
 <section class="ajisai-case" id="core-record-lift-by-key" data-category="language">
   <h3>Two Records pair key by key, in the left one's order (LANG.COLLECTIONS.LIFT)</h3>
   <pre class="ajisai-source">[ 'x' 'y' ] [ 1 2 ] RECORD [ 'y' 'x' ] [ 10 20 ] RECORD ADD</pre>
@@ -3443,23 +3392,6 @@ W</pre>
   <h3>MAP over a Record applies the block to each value and keeps the keys (LANG.RECORDS.STRUCTURE)</h3>
   <pre class="ajisai-source">[ 'price' 'qty' ] [ [ 120 80 300 ] [ 2 1 4 ] ] RECORD [ [ 0 2 ] SLICE ] MAP</pre>
   <pre class="ajisai-expect-result">[ 'price' 'qty' ] [ [ 120/1 80/1 ] [ 2/1 1/1 ] ] RECORD</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="core-typed-collect-row" data-category="language">
-  <h3>A typed Word gathers a row with COLLECT after a count written right before it (LANG.CONTRACT.TYPES)</h3>
-  <pre class="ajisai-source">#:contract ROW int str -> {p:int q:str}
-[ 'Q' BIND 'P' BIND [ 'p' 'q' ] P Q 2 COLLECT RECORD ] 'ROW' DEF 7 'x' ROW</pre>
-  <pre class="ajisai-expect-result">[ 'p' 'q' ] [ 7/1 'x' ] RECORD</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="core-typed-calls-untyped" data-category="language">
-  <h3>A typed Word calls an untyped one, walked with the types it is given (LANG.CONTRACT.TYPES)</h3>
-  <pre class="ajisai-source">[ 2 MUL ] 'TWICE' DEF
-#:contract QUAD int -> int
-[ TWICE TWICE ] 'QUAD' DEF 5 QUAD</pre>
-  <pre class="ajisai-expect-result">20/1</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
@@ -3505,23 +3437,6 @@ W</pre>
   <pre class="ajisai-source">[ 10 20 ] [ TRUE FALSE TRUE ] GET</pre>
   <pre class="ajisai-expect-result"></pre>
   <pre class="ajisai-expect-error">expected a mask as long as the Vector it reads</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="core-typed-decimal" data-category="language">
-  <h3>A dec2 price times 1.1 is a dec3, answered as untyped (LANG.CONTRACT.TYPES)</h3>
-  <pre class="ajisai-source">#:contract TAX dec2 -> dec3
-[ 1.1 MUL ] 'TAX' DEF 19.99 TAX</pre>
-  <pre class="ajisai-expect-result">21989/1000</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="core-typed-decimal-digits" data-category="language">
-  <h3>A value with more digits after the point than its decS is typeViolation (LANG.CONTRACT.TYPES)</h3>
-  <pre class="ajisai-source">#:contract TAX dec2 -> dec3
-[ 1.1 MUL ] 'TAX' DEF 19.999 TAX</pre>
-  <pre class="ajisai-expect-result">19999/1000</pre>
-  <pre class="ajisai-expect-error">is not dec2</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 

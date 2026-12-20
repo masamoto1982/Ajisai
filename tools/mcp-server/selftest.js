@@ -639,7 +639,7 @@ check(
 // by `compute` alike, and a violated one is an error in the shape every other
 // error has — not a bare `status: error` with the finding buried in
 // `contractDecls.findings`.
-const declared = "#:contract DOUBLE any any -> any\n[ 2 MUL ] 'DOUBLE' DEF 5 DOUBLE";
+const declared = "#:contract DOUBLE 2 -> 1\n[ 2 MUL ] 'DOUBLE' DEF 5 DOUBLE";
 for (const tool of ["check", "compute"]) {
   const violated = await client.callTool({ name: tool, arguments: { source: declared } });
   const result = violated.structuredContent;
@@ -659,7 +659,7 @@ for (const tool of ["check", "compute"]) {
 }
 const verifiedDeclaration = await client.callTool({
   name: "compute",
-  arguments: { source: "#:contract DOUBLE any -> any field=closed\n[ 2 MUL ] 'DOUBLE' DEF 21 DOUBLE" },
+  arguments: { source: "#:contract DOUBLE 1 -> 1 field=closed\n[ 2 MUL ] 'DOUBLE' DEF 21 DOUBLE" },
 });
 check(
   "compute runs a program whose declaration verifies, and says the check happened",
@@ -673,7 +673,7 @@ check(
 // other term is a malformed declaration, refused rather than ignored.
 const malformedDeclaration = await client.callTool({
   name: "check",
-  arguments: { source: "#:contract DOUBLE any -> any purity=pure\n[ 2 MUL ] 'DOUBLE' DEF" },
+  arguments: { source: "#:contract DOUBLE 1 -> 1 purity=pure\n[ 2 MUL ] 'DOUBLE' DEF" },
 });
 check(
   "a #:contract term outside the signature and field is a contract violation",
@@ -858,10 +858,10 @@ if (compute.structuredContent?.error?.code === "backendUnavailable") {
     JSON.stringify(inferred.structuredContent?.contracts) === JSON.stringify([{
       field: "closed",
       fieldExits: [],
-      leaves: ["any"],
+      leaves: 1,
       name: "INC",
-      suggested: "#:contract INC any -> any field=closed",
-      takes: ["any"],
+      suggested: "#:contract INC 1 -> 1 field=closed",
+      takes: 1,
     }]),
   );
   check(

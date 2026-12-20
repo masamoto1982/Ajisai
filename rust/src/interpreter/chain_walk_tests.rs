@@ -1,11 +1,10 @@
-//! The typed chain (`typed_chain`, LANG.CONTRACT.TYPES) against the five ops
-//! it stands for: with every route on and every route off, and against the
-//! program with its signatures erased, the same stack, outcome, charges and
-//! trace (LANG.AUTHORITY.FREEDOM) — including where the chain must decline
-//! part way (a value past 64 bits, a step or work ceiling).
+//! The chain (`chain_walk`) against the five ops it stands for: with every
+//! route on and every route off, the same stack, outcome, charges and trace
+//! (LANG.AUTHORITY.FREEDOM) — including where the chain must decline part
+//! way (a value past 64 bits, a step or work ceiling).
 
+use crate::interpreter::chain_walk::chain_runs_on_this_thread;
 use crate::interpreter::route_observation::{observe, Limits, Observation};
-use crate::interpreter::typed_chain::chain_runs_on_this_thread;
 use proptest::prelude::*;
 
 fn run(source: &str, routes: bool, limits: Limits) -> Observation {
@@ -20,31 +19,17 @@ fn run(source: &str, routes: bool, limits: Limits) -> Observation {
     )
 }
 
-fn erased(source: &str) -> String {
-    source
-        .lines()
-        .filter(|line| !line.starts_with("#:contract"))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// `source` typed, routes on, against routes off; and when it answers, the
-/// signature-erased program with routes on (the gradual guarantee).
+/// `source` with routes on against routes off.
 fn holds(source: &str, limits: Limits) -> Observation {
-    let typed = run(source, true, limits);
-    assert_eq!(typed, run(source, false, limits), "{source}");
-    let untyped = run(&erased(source), true, limits);
-    if format!("{typed:?}").contains("outcome: Ok") {
-        assert_eq!(typed, untyped, "{source}");
-    }
-    typed
+    let on = run(source, true, limits);
+    assert_eq!(on, run(source, false, limits), "{source}");
+    on
 }
 
-const SUMSQ: &str = "#:contract SUMSQ [int] -> int\n\
-                     [ [ 'X' BIND X X MUL ] MAP 0 [ ADD ] FOLD ] 'SUMSQ' DEF\n";
+const SUMSQ: &str = "[ [ 'X' BIND X X MUL ] MAP 0 [ ADD ] FOLD ] 'SUMSQ' DEF\n";
 
 #[test]
-fn a_typed_map_into_fold_runs_as_one_walk_and_answers_as_two() {
+fn a_map_into_fold_runs_as_one_walk_and_answers_as_two() {
     let before = chain_runs_on_this_thread();
     let observed = holds(&format!("{SUMSQ}1 1000 RANGE SUMSQ"), Limits::default());
     assert!(
@@ -55,28 +40,16 @@ fn a_typed_map_into_fold_runs_as_one_walk_and_answers_as_two() {
 }
 
 #[test]
-fn an_untyped_body_keeps_its_five_ops() {
-    let before = chain_runs_on_this_thread();
-    run(
-        &format!("{}1 1000 RANGE SUMSQ", erased(SUMSQ)),
-        true,
-        Limits::default(),
-    );
-    assert_eq!(chain_runs_on_this_thread(), before);
-}
-
-#[test]
 fn a_value_past_64_bits_part_way_declines_to_the_written_ops() {
     // Each square fits; their sum does not, so the chain declines and the
-    // ops run as written, ending in the output's typeViolation.
+    // ops run as written, answering the exact sum.
     let source = format!("{SUMSQ}[ 3037000499 3037000499 ] SUMSQ");
     let observed = holds(&source, Limits::default());
     assert!(
-        format!("{observed:?}").contains("TypeViolation"),
+        format!("{observed:?}").contains("18446744061852498002"),
         "{observed:?}"
     );
-    let rat = "#:contract SUMS [rat] -> [rat]\n\
-               [ [ 2 DIV ] MAP 0 [ ADD ] SCAN ] 'SUMS' DEF\n\
+    let rat = "[ [ 2 DIV ] MAP 0 [ ADD ] SCAN ] 'SUMS' DEF\n\
                [ 9223372036854775807 9223372036854775807 1 ] SUMS";
     holds(rat, Limits::default());
 }
@@ -111,17 +84,6 @@ fn a_ceiling_inside_the_chain_stops_where_the_ops_stop() {
     );
 }
 
-#[test]
-fn a_typed_word_inside_a_walked_block_still_checks_its_boundary() {
-    let source = "#:contract SQ int -> int\n[ 'X' BIND X X MUL ] 'SQ' DEF\n\
-                  [ 1 4294967296 ] [ SQ ] MAP";
-    let observed = holds(source, Limits::default());
-    assert!(
-        format!("{observed:?}").contains("TypeViolation"),
-        "{observed:?}"
-    );
-}
-
 /// One element: mostly a small rational, sometimes a point or zero.
 fn element() -> impl Strategy<Value = String> {
     prop_oneof![
@@ -152,9 +114,9 @@ proptest! {
         seed in element(),
         scan in any::<bool>(),
     ) {
-        let (walk, out) = if scan { ("SCAN", "[rat]") } else { ("FOLD", "rat") };
+        let walk = if scan { "SCAN" } else { "FOLD" };
         let source = format!(
-            "#:contract W [rat] -> {out}\n[ {} {seed} {} {walk} ] 'W' DEF\n[ {} ] W",
+            "[ {} {seed} {} {walk} ] 'W' DEF\n[ {} ] W",
             MAPS[map],
             FOLDS[fold],
             items.join(" "),
@@ -166,6 +128,9 @@ proptest! {
 #[test]
 fn the_points_over_zero_ride_the_chain() {
     let before = chain_runs_on_this_thread();
-    holds("#:contract W [rat] -> [rat]\n[ [ 2 DIV ] MAP 1/2 [ ADD ] SCAN ] 'W' DEF\n[ 1/2 1/0 3 0/0 ] W", Limits::default());
+    holds(
+        "[ [ 2 DIV ] MAP 1/2 [ ADD ] SCAN ] 'W' DEF\n[ 1/2 1/0 3 0/0 ] W",
+        Limits::default(),
+    );
     assert_eq!(chain_runs_on_this_thread(), before + 1);
 }

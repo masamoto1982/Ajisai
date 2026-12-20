@@ -29,19 +29,10 @@ async fn contract_names_a_word_by_a_string_or_a_symbol() {
 
 #[tokio::test]
 async fn contract_answers_the_registered_record_of_a_core_word() {
-    assert_eq!(
-        top("[ DIV ] 0 GET CONTRACT 'takes' GET").await,
-        "[ 'any' 'any' ]"
-    );
-    assert_eq!(
-        top("[ DIV ] 0 GET CONTRACT 'leaves' GET").await,
-        "[ 'any' ]"
-    );
+    assert_eq!(top("[ DIV ] 0 GET CONTRACT 'takes' GET").await, "2/1");
+    assert_eq!(top("[ DIV ] 0 GET CONTRACT 'leaves' GET").await, "1/1");
     assert_eq!(top("[ DIV ] 0 GET CONTRACT 'field' GET").await, "'leaving'");
-    assert_eq!(
-        top("[ MAP ] 0 GET CONTRACT 'takes' GET LENGTH").await,
-        "2/1"
-    );
+    assert_eq!(top("[ MAP ] 0 GET CONTRACT 'takes' GET").await, "2/1");
     assert_eq!(
         top("[ SORT ] 0 GET CONTRACT ENTRIES 0 GET").await,
         "[ 'takes' 'leaves' 'field' ]"
@@ -77,7 +68,7 @@ async fn contract_infers_a_user_word_and_a_block_in_one_shape() {
 async fn contract_reads_the_block_and_restores_a_bad_operand() {
     assert_eq!(
         top("[ 1 ] 'B' BIND B B CONTRACT 'takes' GET").await,
-        "[ 1/1 ] [ ]"
+        "[ 1/1 ] 0/1"
     );
     for source in ["1 CONTRACT", "NIL CONTRACT"] {
         let mut interp = Interpreter::new();

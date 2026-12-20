@@ -58,8 +58,14 @@ for (const problem of versionProblems({ lock, digests, changelog: parseChangelog
   report.fail(problem);
 }
 
-// Every clause an entry names is a clause the specification has.
-const clauses = new Set(readText('spec/language-semantics.md').match(/LANG\.[A-Z]+\.[A-Z]+/g));
+// Every clause an entry names is a clause the specification has, or one it
+// retired: an older entry keeps naming the clause it changed then.
+// LANG.CONTRACT.TYPES, the declared types, retired in 1.0.0-beta.36.
+const RETIRED_CLAUSES = ['LANG.CONTRACT.TYPES'];
+const clauses = new Set([
+  ...readText('spec/language-semantics.md').match(/LANG\.[A-Z]+\.[A-Z]+/g),
+  ...RETIRED_CLAUSES,
+]);
 for (const section of parseChangelog(readText(CHANGELOG_PATH))) {
   for (const { line } of section.entries) {
     for (const clause of line.match(/LANG\.[A-Z]+\.[A-Z]+/g) ?? []) {

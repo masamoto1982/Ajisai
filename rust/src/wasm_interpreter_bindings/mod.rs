@@ -126,7 +126,7 @@ impl AjisaiInterpreter {
 
         // LANG.CONTRACT.CHECK: a program whose `#:contract` declaration is
         // violated is not executed, here as in every other host.
-        if let Some(check) = contract::declared_contract_check_in(code, &self.interpreter) {
+        if let Some(check) = contract::declared_contract_check(code) {
             if check.violated {
                 let (message, word) = contract::violation_message(&check);
                 let info = ErrorInfo::of(ErrorCategory::ContractViolation, word);
@@ -294,7 +294,7 @@ pub fn agent_infer_contracts(source: &str) -> String {
     api::infer_contracts(source).to_json().to_string()
 }
 
-/// Switch the generated WebAssembly route of typed chains on or off (on by
+/// Switch the generated WebAssembly route of chains on or off (on by
 /// default; `interpreter::wasm_kernel`). It never changes an answer or a
 /// meter, which `scripts/check-wasm-kernels.mjs` holds by running programs
 /// both ways.

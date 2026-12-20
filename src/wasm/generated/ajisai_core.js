@@ -475,7 +475,7 @@ export function init_panic_hook() {
 }
 
 /**
- * Switch the generated WebAssembly route of typed chains on or off (on by
+ * Switch the generated WebAssembly route of chains on or off (on by
  * default; `interpreter::wasm_kernel`). It never changes an answer or a
  * meter, which `scripts/check-wasm-kernels.mjs` holds by running programs
  * both ways.
@@ -800,7 +800,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 292, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 236, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_413a9fa07f7179f1___convert__closures_____invoke___wasm_bindgen_413a9fa07f7179f1___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_413a9fa07f7179f1___JsError___true_);
             return ret;
         },

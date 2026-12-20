@@ -61,12 +61,9 @@ async fn a_written_body_nests_inside_a_block_built_from_data() {
 #[tokio::test]
 async fn a_balanced_body_gives_a_fixed_stack_effect() {
     for (body, want) in [
-        ("[ [ ADD ] EACH ]", "[ [ 'any' 'any' ] [ 'any' ] 'closed' ]"),
-        ("[ [ PRINT ] EACH ]", "[ [ 'any' ] [ ] 'closed' ]"),
-        (
-            "[ 0 SWAP [ ADD ] EACH ]",
-            "[ [ 'any' ] [ 'any' ] 'closed' ]",
-        ),
+        ("[ [ ADD ] EACH ]", "[ 2/1 1/1 'closed' ]"),
+        ("[ [ PRINT ] EACH ]", "[ 1/1 0/1 'closed' ]"),
+        ("[ 0 SWAP [ ADD ] EACH ]", "[ 1/1 1/1 'closed' ]"),
         ("[ [ 2 MUL ] EACH ]", "[ 'variable' 'variable' 'closed' ]"),
     ] {
         let shown = top(&format!("{body} 'P' DEF 'P' CONTRACT")).await;

@@ -27,7 +27,10 @@ use serde_json::{json, Map, Value as Json};
 ///
 /// 5: `observationDigest` and `receipt` are gone. No host verified either;
 /// no Word answers a value's digest.
-pub(crate) const SCHEMA_VERSION: u64 = 6;
+///
+/// 7: `infer-contracts` answers `takes` and `leaves` as counts (`1`), not
+/// Vectors of type names (`["any"]`): programs declare no types.
+pub(crate) const SCHEMA_VERSION: u64 = 7;
 
 /// What an error report says about the failure beside its message: its
 /// category, the ceiling that refused it, the Word it is attributed to

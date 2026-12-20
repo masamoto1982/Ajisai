@@ -66,7 +66,7 @@ Both operations emit schema version 5:
 
 ```json
 {
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "specificationVersion": "1.0.0-beta.18",
   "status": "ok",
   "stack": [],
@@ -172,7 +172,7 @@ module.
 }
 ```
 
-A directive declares only a signature (`any -> any` for one in, one out) and `field=closed|leaving`;
+A directive declares only a signature (`1 -> 1` for one in, one out) and `field=closed|leaving`;
 any other term makes it malformed, which is a violation. Each declaration's
 `outcome` is the check-time trichotomy (LANG.CONTRACT.CHECK): `value` when
 verified, `nil` when the inference cannot verify it (a `note` finding — a
@@ -340,11 +340,10 @@ truncated continued fraction, and was removed once the two became the same.
 (`contract` prints the same entries for a person):
 
 ```json
-{ "name": "MEAN", "takes": ["any"], "leaves": ["any"], "field": "leaving", "fieldExits": ["DIV"], "suggested": "#:contract MEAN any -> any field=leaving" }
+{ "name": "MEAN", "takes": 1, "leaves": 1, "field": "leaving", "fieldExits": ["DIV"], "suggested": "#:contract MEAN 1 -> 1 field=leaving" }
 ```
 
-`takes` and `leaves` list one type name per value, as a signature writes it
-(`"any"` where the Word declares no type), or are `"variable"` where the walk
+`takes` and `leaves` are counts, as a signature writes them, or are `"variable"` where the walk
 cannot state a count (a Word of variable arity, a name nothing defines); `field` is
 `"closed"`/`"leaving"` (LANG.CONTRACT.FIELD) with `fieldExits` naming where a
 `leaving` body leaves, in body order; `suggested` is a paste-ready declaration.
@@ -375,7 +374,7 @@ Ajisai Words.
 `version --json` emits:
 
 ```json
-{ "schemaVersion": 6, "status": "ok", "version": "1.0.0-beta.18", "specificationVersion": "1.0.0-beta.18" }
+{ "schemaVersion": 7, "status": "ok", "version": "1.0.0-beta.18", "specificationVersion": "1.0.0-beta.18" }
 ```
 
 
@@ -390,7 +389,9 @@ object.
 
 Additive fields do not change `schemaVersion`; consumers must ignore fields
 they do not recognize. Removing or renaming fields, changing their types, or
-changing exit-code meaning requires a schema-version increment. Version 6
+changing exit-code meaning requires a schema-version increment. Version 7
+answers `infer-contracts`' `takes` and `leaves` as counts, or `"variable"`, as
+the `CONTRACT` Record does, where they were lists of type names. Version 6
 renamed `infer-contracts`' `inputs` and `outputs` to `takes` and `leaves`, each a
 list of one type name per value or `"variable"`, as the `CONTRACT` Record
 answers them. Version 5

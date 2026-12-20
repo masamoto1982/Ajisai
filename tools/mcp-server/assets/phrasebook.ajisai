@@ -18,59 +18,59 @@
 # ── Stack (Forth's names) ───────────────────────────────────────────────
 
 # a b NIP — drop the value under the top: b.
-#:contract NIP any any -> any field=closed
+#:contract NIP 2 -> 1 field=closed
 [ SWAP DROP ] 'NIP' DEF
 #= 1 2 NIP → 2/1
 
 # a b TUCK — a copy of the top under the two: b a b.
-#:contract TUCK any any -> any any any field=closed
+#:contract TUCK 2 -> 3 field=closed
 [ SWAP OVER ] 'TUCK' DEF
 #= 1 2 TUCK → 2/1 1/1 2/1
 
 # a b c -ROT — ROT the other way: c a b.
-#:contract -ROT any any any -> any any any field=closed
+#:contract -ROT 3 -> 3 field=closed
 [ ROT ROT ] '-ROT' DEF
 #= 1 2 3 -ROT → 3/1 1/1 2/1
 
 # a b 2DUP — a copy of the top two: a b a b.
-#:contract 2DUP any any -> any any any any field=closed
+#:contract 2DUP 2 -> 4 field=closed
 [ OVER OVER ] '2DUP' DEF
 #= 1 2 2DUP → 1/1 2/1 1/1 2/1
 
 # a b 2DROP — drop the top two.
-#:contract 2DROP any any -> field=closed
+#:contract 2DROP 2 -> 0 field=closed
 [ DROP DROP ] '2DROP' DEF
 #= 1 2 3 2DROP → 1/1
 
 # ── Arithmetic ───────────────────────────────────────────────────────────
 
 # a b MOD — the remainder with the divisor's sign: a - b·floor(a/b).
-#:contract MOD any any -> any field=leaving
+#:contract MOD 2 -> 1 field=leaving
 [ OVER OVER DIV FLOOR MUL SUB ] 'MOD' DEF
 #= 10 3 MOD → 1/1
 #= -7 3 MOD → 2/1
 #= [ 10 11 12 ] 3 MOD → [ 1/1 2/1 0/1 ]
 
 # x NEG — the negation.
-#:contract NEG any -> any field=closed
+#:contract NEG 1 -> 1 field=closed
 [ -1 MUL ] 'NEG' DEF
 #= 5 NEG → -5/1
 
 # x ABS — the magnitude; exact for every number SQRT builds.
-#:contract ABS any -> any field=closed
+#:contract ABS 1 -> 1 field=closed
 [ DUP MUL SQRT ] 'ABS' DEF
 #= -5 ABS → 5/1
 #= 2 SQRT -1 MUL ABS → sqrt(2)
 
 # x SIGN — -1, 0 or 1.
-#:contract SIGN any -> any field=closed
+#:contract SIGN 1 -> 1 field=closed
 [ 'X' BIND X 0 EQ 0 X 0 LT -1 1 SELECT SELECT ] 'SIGN' DEF
 #= -5 SIGN → -1/1
 #= 0 SIGN → 0/1
 #= [ 3 -2 ] SIGN → [ 1/1 -1/1 ]
 
 # x CEIL — the least integer not below x.
-#:contract CEIL any -> any field=closed
+#:contract CEIL 1 -> 1 field=closed
 [ -1 MUL FLOOR -1 MUL ] 'CEIL' DEF
 #= 5/2 CEIL → 3/1
 #= -5/2 CEIL → -2/1
@@ -78,18 +78,18 @@
 # ── Comparison and logic (three-valued, as AND and NOT are) ──────────────
 
 # a b LTE — a ≤ b.
-#:contract LTE any any -> any field=closed
+#:contract LTE 2 -> 1 field=closed
 [ GT NOT ] 'LTE' DEF
 #= 2 2 LTE → TRUE
 
 # a b GTE — a ≥ b.
-#:contract GTE any any -> any field=closed
+#:contract GTE 2 -> 1 field=closed
 [ LT NOT ] 'GTE' DEF
 #= 1 2 GTE → FALSE
 
 # a b OR — the disjunction, by De Morgan: an UNKNOWN operand stays UNKNOWN
 # unless the other one is TRUE.
-#:contract OR any any -> any field=closed
+#:contract OR 2 -> 1 field=closed
 [ NOT SWAP NOT AND NOT ] 'OR' DEF
 #= TRUE FALSE OR → TRUE
 #= NIL TRUE OR → TRUE
@@ -98,35 +98,35 @@
 # ── Collections ──────────────────────────────────────────────────────────
 
 # v SUM — the total; 0 for an empty Vector.
-#:contract SUM any -> any field=closed
+#:contract SUM 1 -> 1 field=closed
 [ 0 [ ADD ] FOLD ] 'SUM' DEF
 #= [ 1 2 3 ] SUM → 6/1
 #= [ ] SUM → 0/1
 
 # v PRODUCT — the product; 1 for an empty Vector.
-#:contract PRODUCT any -> any field=closed
+#:contract PRODUCT 1 -> 1 field=closed
 [ 1 [ MUL ] FOLD ] 'PRODUCT' DEF
 #= [ 1 2 3 4 ] PRODUCT → 24/1
 
 # v MEAN — the arithmetic mean; 0/0 for an empty Vector.
-#:contract MEAN any -> any field=leaving
+#:contract MEAN 1 -> 1 field=leaving
 [ DUP SUM SWAP LENGTH DIV ] 'MEAN' DEF
 #= [ 1 2 3 4 ] MEAN → 5/2
 #= [ ] MEAN → 0/0
 
 # truths ANY — TRUE when some element is TRUE.
-#:contract ANY any -> any field=closed
+#:contract ANY 1 -> 1 field=closed
 [ FALSE [ OR ] FOLD ] 'ANY' DEF
 #= [ 1 5 3 ] [ 4 GT ] MAP ANY → TRUE
 
 # truths ALL — TRUE when every element is TRUE; TRUE for an empty Vector.
-#:contract ALL any -> any field=closed
+#:contract ALL 1 -> 1 field=closed
 [ TRUE [ AND ] FOLD ] 'ALL' DEF
 #= [ 1 5 3 ] [ 0 GT ] MAP ALL → TRUE
 #= [ ] ALL → TRUE
 
 # v x MEMBER? — whether some element of v equals x.
-#:contract MEMBER? any any -> any field=closed
+#:contract MEMBER? 2 -> 1 field=closed
 [ 'X' BIND [ X EQ ] FILTER LENGTH 0 GT ] 'MEMBER?' DEF
 #= [ 1 2 3 ] 2 MEMBER? → TRUE
 #= [ 1 2 3 ] 9 MEMBER? → FALSE
@@ -134,19 +134,19 @@
 # ── Text ─────────────────────────────────────────────────────────────────
 
 # texts sep JOIN-WITH — the Strings joined with sep between them.
-#:contract JOIN-WITH any any -> any field=closed
+#:contract JOIN-WITH 2 -> 1 field=closed
 [ 'S' BIND [ 'E' BIND S E 2 COLLECT ] MAP FLATTEN 'P' BIND P LENGTH 0 EQ '' P [ 1 NIL ] SLICE JOIN SELECT ] 'JOIN-WITH' DEF
 #= [ 'a' 'b' 'c' ] ', ' JOIN-WITH → 'a, b, c'
 #= [ ] ', ' JOIN-WITH → ''
 
 # text needle CONTAINS? — whether needle occurs in text.
-#:contract CONTAINS? any any -> any field=closed
+#:contract CONTAINS? 2 -> 1 field=closed
 [ SEARCH NIL? NOT ] 'CONTAINS?' DEF
 #= 'hello' 'ell' CONTAINS? → TRUE
 #= 'hello' 'xyz' CONTAINS? → FALSE
 
 # text prefix STARTS-WITH? — whether text begins with prefix.
-#:contract STARTS-WITH? any any -> any field=closed
+#:contract STARTS-WITH? 2 -> 1 field=closed
 [ SEARCH 'I' BIND I NIL? FALSE I 0 EQ SELECT ] 'STARTS-WITH?' DEF
 #= 'hello' 'he' STARTS-WITH? → TRUE
 #= 'hello' 'el' STARTS-WITH? → FALSE

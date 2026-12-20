@@ -298,9 +298,7 @@ impl Lowering<'_> {
             return None;
         }
         let def = self.interp.user_words.get(name)?.clone();
-        // A typed Word checks its operands and results at its boundary
-        // (LANG.CONTRACT.TYPES), which an inlined body would skip.
-        if def.body.is_empty() || def.signature.is_some() {
+        if def.body.is_empty() {
             return None;
         }
         let code = self.interp.body_code(&def);

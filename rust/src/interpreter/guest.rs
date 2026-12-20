@@ -74,7 +74,7 @@ impl Interpreter {
 
     /// The one value `text` leaves, each name in `references` (upper-cased)
     /// replaced by its value first, worked out in `scratch`, apart from the
-    /// session, and the digits its typed Word writes it with. A formula that
+    /// session. A formula that
     /// leaves nothing leaves NIL.
     pub fn evaluate_formula(
         scratch: &mut Interpreter,

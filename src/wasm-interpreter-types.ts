@@ -74,9 +74,6 @@ export interface AjisaiInterpreter {
     // `restore_stack_snapshot` reinstates them. The payload is an opaque string.
     snapshot_stack(): string;
     restore_stack_snapshot(snapshot_json: string): void;
-    // How typed Words' results read on the Stack (`71.65` for a `dec2`): the
-    // digits after the point per slot, bottom first, `null` where none. It
-    // travels beside the stack snapshot, which carries values only.
     // Discard every value on the stack, leaving the dictionary and the rest of
     // the session untouched. Clearing values is a host action, not a language
     // one — no Word does it — so it lives here rather than in the vocabulary.

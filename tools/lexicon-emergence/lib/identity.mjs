@@ -38,7 +38,7 @@ function probeTuples() {
 // A Word's content, independent of the names it and its callees go by: its
 // body with every User Word expanded into its own, names case-folded, hashed.
 // The engine kept such an identity and answered it through DIGEST until that
-// Word retired (beta.36); the definitions still run through the engine first,
+// Word retired (beta.37); the definitions still run through the engine first,
 // so a Word that does not define has no identity.
 function contentOf(name, defs) {
   const bodies = new Map(defs.map((d) => [norm(d.name), d.body]));

@@ -59,8 +59,8 @@ const EXAMPLE_NAMES = new Set([
   'APPLY', 'F',
   // identity and doubling words of the worked examples
   'ID', 'DOUBLE',
-  // the typed Word of the Declared types clause (LANG.CONTRACT.TYPES)
-  'SUMSQ', 'PRICE', 'TOTAL', 'NAME', 'SUBTOTALS',
+  // the redefinition example of DEF: TOTAL calls PRICE, which is redefined
+  'PRICE', 'TOTAL',
   // the doubling word of the MAP and FOLD examples. It only became visible to
   // this check when those examples stopped spelling their code operand as the
   // String 'DBL' — a String is no longer a code operand (LANG.SOURCE.CODE,

@@ -5,6 +5,9 @@ mod binding_table;
 pub(crate) mod bindings;
 mod body_symbols;
 pub mod cast;
+mod chain_walk;
+#[cfg(test)]
+mod chain_walk_tests;
 pub(crate) mod collection_meter;
 pub mod comparison;
 #[cfg(test)]
@@ -58,9 +61,6 @@ mod quickened_tests;
 #[cfg(test)]
 mod route_observation;
 mod truth_ops;
-mod typed_chain;
-#[cfg(test)]
-mod typed_chain_tests;
 pub(crate) mod wasm_kernel;
 // The host-side Word lookup lives in `host.rs`; the module path it used to
 // have is kept for the hosts (`wasm_interpreter_bindings`, `rust/tests`) that
@@ -124,7 +124,6 @@ mod word_contract_tests;
 mod word_identity;
 #[cfg(test)]
 mod word_identity_tests;
-pub mod word_types;
 #[cfg(test)]
 mod work_meter_calibration_tests;
 

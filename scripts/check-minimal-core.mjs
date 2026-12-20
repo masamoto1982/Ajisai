@@ -33,7 +33,7 @@ const OPERATIONAL = new Set('FILTER SCAN FILL SORT ORDER UNIQUE TALLY ZIP GROUP 
 // The order in which the vocabulary would give up Words, cheapest to lose first.
 //
 // The vocabulary is held at 75 (79 until FORMAT, JSON-DECODE, JSON-ENCODE
-// and DIGEST were handed to the host in beta.36, the owner's call of
+// and DIGEST were handed to the host in beta.37, the owner's call of
 // 2026-12-20; 78 until BOTH retired with the three-valued
 // truth domain, 2026-10; 77 until SLICE took the places of TAKE, DROP and
 // REVERSE and ENTRIES those of KEYS, VALUES, WITHOUT and HAS?, 2026-11; 72

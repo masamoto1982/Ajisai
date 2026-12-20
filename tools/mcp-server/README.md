@@ -119,8 +119,8 @@ prevents an AI tool call from becoming an arbitrary local-file reader.
 
 `check` answers about the *form* of a program, never about running it: it
 tokenizes, parses, resolves names and verifies `#:contract` declarations
-(`#:contract DOUBLE any -> any field=closed`, one line per Word, a
-signature with one type per value taken and left — `any` fits every value —
+(`#:contract DOUBLE 1 -> 1 field=closed`, one line per Word, a
+signature of two counts, the values taken and left, with no types —
 then `field`, and no other key: any other term makes the directive malformed), all without execution.
 `compute` runs the same declaration check **before executing anything**, and
 a declaration the body contradicts, or a malformed one, stops the run: both
@@ -265,7 +265,7 @@ in `error.resource`, and its `message` states the limit and what crossed it
 A ceiling never refuses a call without failing it. A well-formed generative
 Word whose result will not fit — `0 100001 RANGE` against
 `materializedElements`, a `FILL` or `RESHAPE` shape past it or past
-`nestingDepth`, `JSON-DECODE` of text that deep, `NUM` of a lexeme past
+`nestingDepth`, `NUM` of a lexeme past
 `numericLiteralDigits`, `POW` past `bigintBits` — is `status: error` with
 `resourceLimitExceeded`, `error.resource` names the ceiling, and `message` its
 value and the size requested, measured before anything was built; the Word's
