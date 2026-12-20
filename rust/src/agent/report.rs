@@ -26,7 +26,7 @@ use serde_json::{json, Map, Value as Json};
 /// carry beside its message.
 ///
 /// 5: `observationDigest` and `receipt` are gone. No host verified either;
-/// a value's digest is the `DIGEST` Word's.
+/// no Word answers a value's digest.
 ///
 /// 7: `infer-contracts` answers `takes` and `leaves` as counts (`1`), not
 /// Vectors of type names (`["any"]`): programs declare no types.

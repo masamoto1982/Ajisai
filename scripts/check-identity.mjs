@@ -85,7 +85,7 @@ for (const level of levels) {
     // `unknown` reaches a reader two ways, and which one it is decides whether
     // a registry reason applies. A comparison the language performs answers
     // with a NIL, so its reason must be a declared one; a rule for what a
-    // reader of identities — a host, or a program comparing `DIGEST` texts —
+    // reader of identities — a host —
     // may conclude is not a value at all, and demanding a NIL reason for it
     // would be asking the wrong question.
     if (reachesUnknown) {

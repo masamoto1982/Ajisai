@@ -323,15 +323,14 @@ mod zero_denominator_literal_tests {
 
     /// One numeric grammar, one answer at every entry point: a zero mantissa
     /// is zero at any scale, so `0e2147483648` — an exponent past `i32` —
-    /// denotes 0 in source, through `NUM` and through `JSON-DECODE` alike. It
-    /// used to be three things (a mid-run `malformedSource`, a NIL and 0),
+    /// denotes 0 in source and through `NUM` alike. It
+    /// used to be several things (a mid-run `malformedSource`, a NIL and 0),
     /// because the exponent's range was checked before the mantissa's zero.
     #[tokio::test]
     async fn a_zero_mantissa_is_zero_past_the_exponent_range_everywhere() {
         for source in [
             "1 PRINT 0e2147483648",
             "1 PRINT '0e2147483648' NUM",
-            "1 PRINT '[0e2147483648]' JSON-DECODE 0 GET",
             "1 PRINT 0e-2147483649",
         ] {
             let mut interp = Interpreter::new();

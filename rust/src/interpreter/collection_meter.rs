@@ -145,12 +145,12 @@ pub(crate) fn charge_stacktop_copy(
     charge(interp, units)
 }
 
-/// Charge for a Word that walks the whole of `value` to render, encode or hash
-/// it (`PRINT`, `JSON-ENCODE`, `DIGEST`, `CONTRACT` on a block).
+/// Charge for a Word that walks the whole of `value` to render or read it
+/// (`PRINT`, `CONTRACT` on a block).
 ///
 /// The walk visits every leaf, so it is priced as a copy of every element —
 /// what the Word builds is a second rendering of the value — plus a unit per
-/// byte of the text the value holds, the rate `JSON-DECODE` reads text at. A
+/// byte of the text the value holds. A
 /// String is one leaf to `element_cost` however long it is, and a Vector of a
 /// hundred thousand references to one long String renders all of them.
 pub(crate) fn charge_walk_of(interp: &mut Interpreter, value: &Value) -> Result<()> {

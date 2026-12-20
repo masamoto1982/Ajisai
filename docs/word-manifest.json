@@ -6,12 +6,12 @@
   ],
   "semanticMetadataFrom": "docs/formalization-coverage.json",
   "counts": {
-    "canonicalWords": 79,
-    "semanticKernelWords": 54,
-    "standardWords": 25,
-    "corewords": 79,
+    "canonicalWords": 75,
+    "semanticKernelWords": 53,
+    "standardWords": 22,
+    "corewords": 75,
     "surface_forms": 4,
-    "manifestEntries": 83
+    "manifestEntries": 79
   },
   "entries": [
     {
@@ -1059,62 +1059,6 @@
       "classification": "Core"
     },
     {
-      "id": "core.format",
-      "kind": "coreword",
-      "surface": "FORMAT",
-      "family": "text",
-      "vocabularyTier": "standard",
-      "source": "spec/words.json",
-      "canonical": "FORMAT",
-      "coverage_entry_id": "core.format",
-      "semantic_role": "Derived",
-      "algebraic_family": "exact-scalar",
-      "core_tier": "material",
-      "derived_from": [
-        "algebra.exact-real.order",
-        "algebra.exact-scalar.codepoint-sequence"
-      ],
-      "classification": "Core"
-    },
-    {
-      "id": "core.json-decode",
-      "kind": "coreword",
-      "surface": "JSON-DECODE",
-      "family": "text",
-      "vocabularyTier": "standard",
-      "source": "spec/words.json",
-      "canonical": "JSON-DECODE",
-      "coverage_entry_id": "core.json-decode",
-      "semantic_role": "Derived",
-      "algebraic_family": "record",
-      "core_tier": "material",
-      "derived_from": [
-        "algebra.record.keyed-correspondence",
-        "algebra.structure-lift.indexed-sequence",
-        "algebra.exact-scalar.codepoint-sequence"
-      ],
-      "classification": "Core"
-    },
-    {
-      "id": "core.json-encode",
-      "kind": "coreword",
-      "surface": "JSON-ENCODE",
-      "family": "text",
-      "vocabularyTier": "standard",
-      "source": "spec/words.json",
-      "canonical": "JSON-ENCODE",
-      "coverage_entry_id": "core.json-encode",
-      "semantic_role": "Derived",
-      "algebraic_family": "record",
-      "core_tier": "material",
-      "derived_from": [
-        "algebra.record.keyed-correspondence",
-        "algebra.structure-lift.indexed-sequence",
-        "algebra.exact-scalar.codepoint-sequence"
-      ],
-      "classification": "Core"
-    },
-    {
       "id": "core.dup",
       "kind": "coreword",
       "surface": "DUP",
@@ -1388,24 +1332,6 @@
       "derived_from": [
         "algebra.dictionary.finite-partial-map",
         "algebra.state-transformer.composition"
-      ],
-      "classification": "Core"
-    },
-    {
-      "id": "core.digest",
-      "kind": "coreword",
-      "surface": "DIGEST",
-      "family": "dictionary",
-      "vocabularyTier": "kernel",
-      "source": "spec/words.json",
-      "canonical": "DIGEST",
-      "coverage_entry_id": "core.digest",
-      "semantic_role": "Derived",
-      "algebraic_family": "dictionary",
-      "core_tier": "identity",
-      "derived_from": [
-        "algebra.dictionary.lookup",
-        "algebra.observation.structured-diagnostic"
       ],
       "classification": "Core"
     },

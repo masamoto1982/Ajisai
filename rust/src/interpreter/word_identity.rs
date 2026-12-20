@@ -223,7 +223,9 @@ fn tarjan_sccs(nodes: &HashSet<String>, adj: &HashMap<String, Vec<String>>) -> V
 }
 
 impl Interpreter {
-    /// Content identity of a user word, if it has been computed.
+    /// Content identity of a user word, if it has been computed. Read by
+    /// the identity laws and tests; no Word answers it since DIGEST retired.
+    #[cfg(test)]
     pub(crate) fn word_identity(&self, name: &str) -> Option<&String> {
         self.word_identities.get(name)
     }

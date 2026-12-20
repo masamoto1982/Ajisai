@@ -30,7 +30,7 @@ const serverPackagePath = join(here, "package.json");
 const resultSchemaPath = join(here, "result.schema.json");
 // `AJISAI_PHRASEBOOK` names another file in the phrasebook's format to serve
 // for `words` and `ajisai://phrasebook` — an experiment's evolving lexicon, a
-// team's own phrases. Every Word in it still needs its `#:digest` line.
+// team's own phrases: one `[ body ] 'NAME' DEF` line per Word.
 const phrasebookPath = process.env.AJISAI_PHRASEBOOK
   ? resolve(process.env.AJISAI_PHRASEBOOK)
   : join(assetsPath, "phrasebook.ajisai");
@@ -199,8 +199,8 @@ const sourceSchema = {
       description:
         "Optional names of phrasebook User Words to define before `source` runs — phrases programs write again and again, such as a remainder, " +
         "a mean or a disjunction; ajisai://phrasebook lists them with their contracts and examples. " +
-        "Each comes with the phrasebook Words it calls and its verified `#:contract`. The result's `prelude` names every Word added with its content " +
-        "digest, error lines count from the first line of `source`, and the definitions count against the source byte limit.",
+        "Each comes with the phrasebook Words it calls and its verified `#:contract`. The result's `prelude` names every Word added with its " +
+        "definition, error lines count from the first line of `source`, and the definitions count against the source byte limit.",
     },
   },
   required: ["source"],
@@ -251,7 +251,7 @@ export const TOOLS = [
       `Its ${REGISTRY_WORD_COUNT} Words cover arithmetic (ADD SUB MUL DIV FLOOR ROUND MIN MAX SQRT POW GCD RATIO — negate with -1 MUL), comparison (EQ LT GT — not-equal is EQ NOT, at-most is GT NOT), three-valued logic (TRUE FALSE AND NOT, a NIL read as unknown — or is a NOT b NOT AND NOT; RECONCILE answers what two sources agree on, a NIL(conflict) for two different values), ` +
       "vectors — arithmetic broadcasts element-wise — collections (SORT ORDER UNIQUE ZIP RANGE FILL SLICE CONCAT LENGTH GET PUT BSEARCH COLLECT SHAPE RESHAPE FLATTEN DEPTH), " +
       "records — keyed data, built by RECORD from a key vector and a value vector, read by GET ENTRIES, rewritten by PUT (NIL removes a key) MERGE; TALLY and GROUP answer Records — " +
-      "higher-order blocks (MAP FILTER FOLD SCAN, and EACH running its block per element on the whole stack), text (CHARS JOIN TOKENIZE TRIM UPPER LOWER SEARCH REPLACE NUM STR FORMAT), JSON (JSON-DECODE JSON-ENCODE — objects are Records, numbers exact, nothing rounded), absence (NIL NIL? NIL-REASON ABSENT), control (SELECT IF EXEC FAIL), Forth's stack words (DUP DROP SWAP OVER ROT), reflection (DIGEST CONTRACT — a Word's or a block's contract as a Record, inferred without running it), naming (DEF to name your own Word, BIND DEL) and output (PRINT). " +
+      "higher-order blocks (MAP FILTER FOLD SCAN, and EACH running its block per element on the whole stack), text (CHARS JOIN TOKENIZE TRIM UPPER LOWER SEARCH REPLACE NUM STR), absence (NIL NIL? NIL-REASON ABSENT), control (SELECT IF EXEC FAIL), Forth's stack words (DUP DROP SWAP OVER ROT), reflection (CONTRACT — a Word's or a block's contract as a Record, inferred without running it), naming (DEF to name your own Word, BIND DEL) and output (PRINT). " +
       "That is the whole vocabulary. Word names are case-insensitive (`add` runs as ADD) but otherwise exact — a name not listed here does not exist under another spelling; word_contract answers a near-miss with suggestions, so look a name up rather than guessing it. " +
       "Each call runs one source in a fresh session with no User Words: a DEF lasts for that source only, so a program that needs a Word it defines carries the DEF in the same source. " +
       "The result's `outcome` names which of the language's three results the run produced — `value`, `nil:<reason>` (a reasoned absence; the call still succeeds) or `error:<category>`; an error also carries `error` — its category, the ceiling it hit (`resource`), the Word it is attributed to and its source line and column. " +
@@ -674,7 +674,7 @@ const RESOURCES = [
   { uri: "ajisai://schema/result", name: "Ajisai MCP result contract", mimeType: "application/json" },
   { uri: "ajisai://limits", name: "Ajisai MCP host profile limits", mimeType: "application/json" },
   // The User Words a call can name in `words`: definitions, verified
-  // contracts, examples and the content digest of each.
+  // contracts and examples.
   { uri: "ajisai://phrasebook", name: "Ajisai phrasebook of User Words", mimeType: "text/plain" },
 ];
 const RESOURCE_TEMPLATES = [

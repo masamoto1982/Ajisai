@@ -17,12 +17,13 @@
 // system whose answer matches Ajisai's, compared as text in Ajisai's own
 // rendering (`p/q`, `[ a b ]`, `1/1+sqrt(2)`). FLINT's Calcium answers the
 // square-root sum only in decimal, so that row is compared on the leading
-// fractional digits Ajisai's FORMAT and Calcium both carry. A system that
+// fractional digits Ajisai (its answer scaled and rounded exactly) and Calcium
+// both carry. A system that
 // cannot express a case, or is not installed, is shown as "—".
 //
 // Ajisai is the native release build, timed in-process (rust/examples/
 // exact_bench.rs), and the WebAssembly build under Node (exact-bench-wasm.mjs),
-// whose answers are checked against the native ones by DIGEST; FLINT is C compiled here with -O2 when a C compiler and the
+// whose answers are checked against the native ones display for display; FLINT is C compiled here with -O2 when a C compiler and the
 // FLINT headers are present; the Python systems are timed in-process too. No
 // system's start-up is timed. Times are the best of `repeats` runs on this
 // machine and say nothing about another.

@@ -10,17 +10,13 @@ async fn test_def_with_dependents_keeping_the_stack_effect_replaces_it() {
     let mut interp = Interpreter::new();
     interp.execute("[ 120 ] 'PRICE' DEF").await.unwrap();
     interp.execute("[ PRICE 3 MUL ] 'TOTAL' DEF").await.unwrap();
-    let before = interp.execute("[ TOTAL ] 0 GET DIGEST").await.map(|_| ());
-    assert!(before.is_ok());
-    let digest_before = format!("{:?}", interp.get_stack().last());
+    let digest_before = interp.word_identity("TOTAL").cloned();
+    assert!(digest_before.is_some());
     interp.execute("[ 150 ] 'PRICE' DEF").await.unwrap();
-    interp
-        .execute("[ TOTAL ] 0 GET DIGEST TOTAL")
-        .await
-        .unwrap();
+    interp.execute("TOTAL").await.unwrap();
     let stack = interp.get_stack();
     assert_eq!(format!("{}", stack.last().unwrap()), "450/1");
-    let digest_after = format!("{:?}", stack.get(stack.len() - 2));
+    let digest_after = interp.word_identity("TOTAL").cloned();
     assert_ne!(digest_before, digest_after, "the caller's identity follows");
     // The new body may not reach back through a caller.
     let err = interp

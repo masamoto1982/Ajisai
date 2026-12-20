@@ -45,9 +45,9 @@
 #= 1 2 SQRT ADD 10 POW → 3363/1+2378/1*sqrt(2)
 #= 3363/2378 2 SQRT SUB → 3363/2378-sqrt(2)
 
-# Rounding happens only where a program names it, and only into text: FORMAT
-# settles every digit by exact comparison, the last one included.
-#= 2 SQRT 50 FORMAT → '1.41421356237309504880168872420969807856967187537695'
+# Rounding happens only where a program names it: ROUND settles the last
+# digit by exact comparison, here √2 to fifty decimal places.
+#= 2 SQRT 10 50 POW MUL ROUND → 141421356237309504880168872420969807856967187537695/1
 
 # ── Division never stops ─────────────────────────────────────────────────
 #

@@ -183,22 +183,22 @@
   },
   "prelude": {
    "type": "array",
-   "description": "The phrasebook Words a `words` argument defined before `source` ran, in the order they ran, each with its content digest (`[ NAME ] 0 GET DIGEST`), which matches the `#:digest` line of ajisai://phrasebook. Absent when the call named no `words`.",
+   "description": "The phrasebook Words a `words` argument defined before `source` ran, in the order they ran, each with its definition, the `[ body ] 'NAME' DEF` line of ajisai://phrasebook that ran. Absent when the call named no `words`.",
    "items": {
     "type": "object",
     "additionalProperties": false,
     "required": [
      "name",
-     "digest"
+     "definition"
     ],
     "properties": {
      "name": {
       "type": "string",
       "minLength": 1
      },
-     "digest": {
+     "definition": {
       "type": "string",
-      "pattern": "^#[0-9a-f]{64}$"
+      "minLength": 1
      }
     }
    }

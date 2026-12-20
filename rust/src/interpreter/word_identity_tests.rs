@@ -103,14 +103,12 @@ async fn a_separator_inside_a_string_does_not_forge_a_token_boundary() {
         crate::test_support::top("[ 'a\u{1f}Sb' ] 'A' DEF [ 'a' 'b' ] 'B' DEF B").await,
         "'a' 'b'"
     );
-    assert_eq!(
-        crate::test_support::top(
-            "[ 'hi' PRINT ] 'NOISY' DEF [ 'hi\u{1f}YPRINT' ] 'QUIET' DEF \
-             [ NOISY ] 0 GET DIGEST [ QUIET ] 0 GET DIGEST EQ"
-        )
-        .await,
-        "FALSE"
-    );
+    let mut interp = crate::interpreter::Interpreter::new();
+    interp
+        .execute("[ 'hi' PRINT ] 'NOISY' DEF [ 'hi\u{1f}YPRINT' ] 'QUIET' DEF")
+        .await
+        .unwrap();
+    assert_ne!(interp.word_identity("NOISY"), interp.word_identity("QUIET"));
 }
 
 /// Escaping leaves a body that holds no separator byte with the identity it
@@ -119,13 +117,30 @@ async fn a_separator_inside_a_string_does_not_forge_a_token_boundary() {
 /// a body names a Core Word differently from a User Word.
 #[tokio::test]
 async fn identities_of_bodies_without_separators_are_unchanged() {
+    let mut interp = crate::interpreter::Interpreter::new();
+    interp
+        .execute("[ 1 ADD 'hi' PRINT [ 2 1/2 ] ] 'IDA' DEF [ IDA DUP ] 'IDB' DEF")
+        .await
+        .unwrap();
     assert_eq!(
-        crate::test_support::top(
-            "[ 1 ADD 'hi' PRINT [ 2 1/2 ] ] 'IDA' DEF [ IDA DUP ] 'IDB' DEF \
-             [ IDA ] 0 GET DIGEST [ IDB ] 0 GET DIGEST"
-        )
-        .await,
-        "'#d6c6055eadf9c03a8e8a22d1b849a8fb93977edd612ef5432ee79525fa0ab57f' \
-         '#ca444f07e7a8da66c7ddcca719df88ab49ea06d06e3bbaee93d954862fbb7e2e'"
+        interp.word_identity("IDA").map(String::as_str),
+        Some("#d6c6055eadf9c03a8e8a22d1b849a8fb93977edd612ef5432ee79525fa0ab57f")
     );
+    assert_eq!(
+        interp.word_identity("IDB").map(String::as_str),
+        Some("#ca444f07e7a8da66c7ddcca719df88ab49ea06d06e3bbaee93d954862fbb7e2e")
+    );
+}
+
+/// A body written across lines is the same Word as the flat one: layout is
+/// not content (LANG.SOURCE.TEXT).
+#[tokio::test]
+async fn layout_is_not_content() {
+    let mut interp = crate::interpreter::Interpreter::new();
+    interp
+        .execute("[ 1 2\nADD ] 'A' DEF [ 1 2 ADD ] 'B' DEF")
+        .await
+        .unwrap();
+    assert!(interp.word_identity("A").is_some());
+    assert_eq!(interp.word_identity("A"), interp.word_identity("B"));
 }

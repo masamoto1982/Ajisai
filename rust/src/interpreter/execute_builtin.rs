@@ -8,9 +8,9 @@ use super::interpreter_core::WORD_CACHE;
 
 use super::{
     arithmetic, bindings, cast, comparison, control, declared_nil_contract, each_word, execute_def,
-    format_ops, higher_order, higher_order_fold, io, json_decode, json_encode, logic, math_ops,
-    nil_diagnostics, ordering_ops, record_ops, reflection_ops, search_ops, shape_words, sort,
-    stack_words, tensor_cmds, vector_ops, Interpreter,
+    higher_order, higher_order_fold, io, logic, math_ops, nil_diagnostics, ordering_ops,
+    record_ops, reflection_ops, search_ops, shape_words, sort, stack_words, tensor_cmds,
+    vector_ops, Interpreter,
 };
 
 impl Interpreter {
@@ -337,7 +337,6 @@ impl Interpreter {
             WordId::Over => stack_words::op_over(self),
             WordId::Rot => stack_words::op_rot(self),
             WordId::Contract => reflection_ops::op_contract(self),
-            WordId::Digest => reflection_ops::op_digest(self),
             WordId::Bind => bindings::op_bind(self),
             WordId::Def => execute_def::op_def(self),
             WordId::Del => execute_def::op_del(self),
@@ -354,9 +353,6 @@ impl Interpreter {
             WordId::Round => tensor_cmds::op_round(self),
             WordId::Str => cast::op_str(self),
             WordId::Num => cast::op_num(self),
-            WordId::Format => format_ops::op_format(self),
-            WordId::JsonDecode => json_decode::op_json_decode(self),
-            WordId::JsonEncode => json_encode::op_json_encode(self),
             WordId::Chars => cast::op_chars(self),
             WordId::Join => cast::op_join(self),
             WordId::Trim => cast::op_trim(self),

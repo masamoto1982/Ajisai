@@ -212,7 +212,7 @@
                     <p class="ref-note">The square brackets <code>[</code> <code>]</code> are the same. Each is a Word of its own and needs whitespace around it. <code>[ 1 2 ]LENGTH</code> is rejected because <code>]LENGTH</code> is an invalid token; write <code>[ 1 2 ] LENGTH</code>.</p>
                     <p class="ref-note">The Playground's <strong>Format</strong> button fills in this missing whitespace (the same formatting also runs before execution, so in the Playground <code>[1 2 3]</code> runs as <code>[ 1 2 3 ]</code>). Only the source being edited is reformatted; the language's rule is not relaxed. Handing the same source unchanged to the CLI or MCP is an error.</p>
                     <h3>Line breaks</h3>
-                    <p>A line break is whitespace just like a space and means nothing beyond separating tokens. A program may span as many lines as you like; written on one line or split across several, it is the same program. The same holds for a Word definition's body: two definitions that differ only in where the lines break are the same Word, and their <code>DIGEST</code> matches. The only thing a line break ends is a comment: from a <code>#</code> at the start of a token to the end of the line.</p>
+                    <p>A line break is whitespace just like a space and means nothing beyond separating tokens. A program may span as many lines as you like; written on one line or split across several, it is the same program. The same holds for a Word definition's body: two definitions that differ only in where the lines break are the same Word, with one content identity. The only thing a line break ends is a comment: from a <code>#</code> at the start of a token to the end of the line.</p>
                     <h3>Comments</h3>
                     <p><code>#</code> starts a comment that runs to the end of the line. The comment is a rule of the scanner, reached only where a word begins: the characters from <code>#</code> to the end of that line are consumed and emit no token. A <code>#</code> inside a string literal is ordinary text, so <code>'a # b'</code> is a single string.</p>
                     <h3>Examples</h3>
@@ -558,7 +558,7 @@
                                 <tr>
                                     <td><code>0 999999999999 RANGE</code></td>
                                     <td>error</td>
-                                    <td class="notes">The request is well-formed but too large, so it is refused by name (<code>resourceLimitExceeded</code>) and the two bounds stay on the stack. <code>FILL</code>, <code>RESHAPE</code> and <code>JSON-DECODE</code> behave the same way for the same reason.</td>
+                                    <td class="notes">The request is well-formed but too large, so it is refused by name (<code>resourceLimitExceeded</code>) and the two bounds stay on the stack. <code>FILL</code> and <code>RESHAPE</code> behave the same way for the same reason.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1180,8 +1180,8 @@ FILTER</code></td>
 <p>Every Word is listed under <a href="#word-index">Built-in Words</a>.</p>
 <h3 id="dictionaries">Dictionaries and Word identity</h3>
                     <h3>Two tiers: <code>Core</code> and <code>User</code></h3>
-                    <p>The dictionary has <strong>two tiers</strong>, and that is all. <strong>Core</strong> holds the 79 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds everything you defined with <code>DEF</code>.</p>
-                    <p>These 79 Words divide into the <strong>54-Word Semantic Kernel</strong> and <strong>25 Standard Words</strong>. A Kernel Word either builds or observes some kind of value, or is the one explicit way to do something — running a code block, recovering from NIL, changing the dictionary, output. A Standard Word, such as <code>SUB</code>, <code>MIN</code>, <code>SORT</code> or <code>TRIM</code>, gives a frequent idea one fixed name and contract. The division only tells you where a Word sits in the design; it changes nothing about how you use it. All 79 are ordinary Core Words in the same single flat dictionary, reached by their plain names, with the same contracts, examples and error conditions. Each Word's tier is listed with the <a href="#word-index">built-in Words</a> and in each page's contracts, and it is also shown when you look the Word up.</p>
+                    <p>The dictionary has <strong>two tiers</strong>, and that is all. <strong>Core</strong> holds the 75 canonical Words and is sealed: a Core name cannot be redefined or deleted. <strong>User</strong> holds everything you defined with <code>DEF</code>.</p>
+                    <p>These 75 Words divide into the <strong>53-Word Semantic Kernel</strong> and <strong>22 Standard Words</strong>. A Kernel Word either builds or observes some kind of value, or is the one explicit way to do something — running a code block, recovering from NIL, changing the dictionary, output. A Standard Word, such as <code>SUB</code>, <code>MIN</code>, <code>SORT</code> or <code>TRIM</code>, gives a frequent idea one fixed name and contract. The division only tells you where a Word sits in the design; it changes nothing about how you use it. All 75 are ordinary Core Words in the same single flat dictionary, reached by their plain names, with the same contracts, examples and error conditions. Each Word's tier is listed with the <a href="#word-index">built-in Words</a> and in each page's contracts, and it is also shown when you look the Word up.</p>
                     <h3 id="define">Making a new Word with <code>DEF</code></h3>
                     <p>A new Word is defined from a code block and a name: <code>[ body ] 'NAME' DEF</code>. The body runs every time the Word is called.</p>
                     <div class="sample">
@@ -1302,10 +1302,10 @@ FILTER</code></td>
                     <p>Three other operations exist only as shortcuts: Reset <code>Ctrl+Alt+Enter</code>, Stack clear <code>Ctrl+Alt+S</code> and Editor clear <code>Ctrl+Alt+E</code>, which discard the whole session, the stack, and the text of this input area respectively. None of these four can be typed and run or called from a program. A Word named <code>RESET</code> or <code>LOOKUP</code>, if there were one, would be an ordinary Word like any other name.</p>
 
                     <h3>Word identity</h3>
-                    <p>Every Word has a <strong>content identity</strong>: a digest over its normalized definition and the identities of the Words it calls. Two definitions with the same identity are the same Word whatever their names, and changing a definition changes the identity of everything that depends on it. This is why <code>DEF</code> and <code>DEL</code> refuse to disturb a Word something else still refers to: the dependency is on the Word, not on its spelling.</p>
-                    <h3 id="reflection">Reading the dictionary and contracts from inside the language: <code>DIGEST</code> and <code>CONTRACT</code></h3>
-                    <p>Two Words read, from inside the language, what the machine already knows about the dictionary. <code>CONTRACT</code> names a Word by a string, as <code>DEF</code>, <code>BIND</code> and <code>DEL</code> do, or by a <strong>Symbol</strong> — a bare name written inside <code>[ ]</code> — and both read the same entry (it also accepts a code block). Reading a contract calls nothing, so a string there does not break the fact that "no Word turns text into a call", which the cycle check at <code>DEF</code> time relies on. <code>DIGEST</code> is different: a string is a value there. <code>'TWICE' DIGEST</code> is the digest of the text <code>TWICE</code>, and a Word's identity is written <code>[ TWICE ] 0 GET DIGEST</code>. Otherwise the digest of a piece of text would change the moment a Word of that spelling was defined.</p>
-                    <p><code>DIGEST</code> answers, as text, the content identity of a Symbol that names a Word, and the digest of the meaning of any other value. The same digest means the same thing; different digests mean nothing. <code>CONTRACT</code> answers a Word's contract as a Record keyed <code>takes</code>, <code>leaves</code> and <code>field</code>, in the vocabulary of a <code>#:contract</code> signature: the registered contract for a Core Word, or the contract inferred from the body for a Word you defined. Pass a code block as it is, and its contract is inferred <strong>without running it</strong> — the pre-execution check (<code>ajisai check</code>) called from inside the language; where it cannot decide, it answers the weaker claim, <code>'variable'</code> or <code>'leaving'</code>.</p>
+                    <p>Every Word has a <strong>content identity</strong>: a digest over its normalized definition and the identities of the Words it calls. Two definitions with the same identity are the same Word whatever their names, and changing a definition changes the identity of everything that depends on it. No Word answers an identity: it is the host's, kept so that what is defined is known by content. This is why <code>DEF</code> and <code>DEL</code> refuse to disturb a Word something else still refers to: the dependency is on the Word, not on its spelling.</p>
+                    <h3 id="reflection">Reading contracts from inside the language: <code>CONTRACT</code></h3>
+                    <p><code>CONTRACT</code> reads, from inside the language, what the machine already knows about the dictionary. It names a Word by a string, as <code>DEF</code>, <code>BIND</code> and <code>DEL</code> do, or by a <strong>Symbol</strong> — a bare name written inside <code>[ ]</code> — and both read the same entry (it also accepts a code block). Reading a contract calls nothing, so a string there does not break the fact that "no Word turns text into a call", which the cycle check at <code>DEF</code> time relies on.</p>
+                    <p><code>CONTRACT</code> answers a Word's contract as a Record keyed <code>takes</code>, <code>leaves</code> and <code>field</code>, in the vocabulary of a <code>#:contract</code> signature: the registered contract for a Core Word, or the contract inferred from the body for a Word you defined. Pass a code block as it is, and its contract is inferred <strong>without running it</strong> — the pre-execution check (<code>ajisai check</code>) called from inside the language; where it cannot decide, it answers the weaker claim, <code>'variable'</code> or <code>'leaving'</code>.</p>
                     <p class="ref-note">Whether a Symbol resolves as a <code>Core</code> or <code>User</code> Word shows in whether <code>CONTRACT</code> answers a contract. A name that is not a Word returns a reasoned <code>NIL</code>, so <code>sym CONTRACT NIL? NOT</code> is that question. <code>NIL?</code> consumes its operand, so only the Boolean remains.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
@@ -1323,21 +1323,6 @@ FILTER</code></td>
                                     <td><code>'ADD' CONTRACT [ ADD ] 0 GET CONTRACT EQ</code></td>
                                     <td><code>TRUE</code></td>
                                     <td class="notes">A string names the Word as the Symbol does.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>'TWICE' DIGEST [ 2 MUL ] 'TWICE' DEF 'TWICE' DIGEST EQ</code></td>
-                                    <td><code>TRUE</code></td>
-                                    <td class="notes">A string is text to <code>DIGEST</code>, whatever it spells.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>[ 2 MUL ] 'TWICE' DEF [ 2 MUL ] 'DOUBLE' DEF [ TWICE ] 0 GET DIGEST [ DOUBLE ] 0 GET DIGEST EQ</code></td>
-                                    <td><code>TRUE</code></td>
-                                    <td class="notes">Identity is over content, not over spelling.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>8 SQRT DIGEST 2 SQRT 2 SQRT ADD DIGEST EQ</code></td>
-                                    <td><code>TRUE</code></td>
-                                    <td class="notes">A value is digested by its meaning.</td>
                                 </tr>
                                 <tr>
                                     <td><code>[ SQRT ] 0 GET CONTRACT 'takes' GET</code></td>
@@ -1364,7 +1349,7 @@ FILTER</code></td>
                 
                 <h3 id="word-index">Built-in Words</h3>
 <!-- BEGIN generated word index (scripts/generate-word-reference.mjs; do not edit) -->
-<p>The 79 Words of the canonical vocabulary, by family, generated from <code>spec/words.json</code>. 54 of them form the Semantic Kernel and 25 are Standard Words; every one is an ordinary Core Word reached by its plain name, and the tier only says where it sits in the design (<a href="#dictionaries">Dictionaries and Word identity</a>). Choose a Word for its contract — syntax, stack effect, NIL policy, ERROR conditions — or a page for the explanation with samples.</p>
+<p>The 75 Words of the canonical vocabulary, by family, generated from <code>spec/words.json</code>. 53 of them form the Semantic Kernel and 22 are Standard Words; every one is an ordinary Core Word reached by its plain name, and the tier only says where it sits in the design (<a href="#dictionaries">Dictionaries and Word identity</a>). Choose a Word for its contract — syntax, stack effect, NIL policy, ERROR conditions — or a page for the explanation with samples.</p>
 <div class="ref-table-wrap word-jump">
 <table class="ref-table">
 <thead><tr><th>Family</th><th>Words</th><th>Explained in</th></tr></thead>
@@ -1374,9 +1359,9 @@ FILTER</code></td>
 <tr><td class="notes">Vectors</td><td><a href="#word-GET"><code>GET</code></a> <a href="#word-LENGTH"><code>LENGTH</code></a> <a href="#word-SLICE"><code>SLICE</code></a> <a href="#word-CONCAT"><code>CONCAT</code></a> <a href="#word-COLLECT"><code>COLLECT</code></a> <a href="#word-RANGE"><code>RANGE</code></a> <a href="#word-FILL"><code>FILL</code></a> <a href="#word-SHAPE"><code>SHAPE</code></a> <a href="#word-RESHAPE"><code>RESHAPE</code></a> <a href="#word-FLATTEN"><code>FLATTEN</code></a> <a href="#word-DEPTH"><code>DEPTH</code></a> <a href="#word-SORT"><code>SORT</code></a> <a href="#word-ORDER"><code>ORDER</code></a> <a href="#word-UNIQUE"><code>UNIQUE</code></a> <a href="#word-ZIP"><code>ZIP</code></a> <a href="#word-PUT"><code>PUT</code></a> <a href="#word-BSEARCH"><code>BSEARCH</code></a></td><td class="notes"><a href="#vector-ops">2.4.2.2 Vector operations</a></td></tr>
 <tr><td class="notes">Records</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-ENTRIES"><code>ENTRIES</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 Keyed data</a></td></tr>
 <tr><td class="notes">Iteration</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a> <a href="#word-EACH"><code>EACH</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
-<tr><td class="notes">Text</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a> <a href="#word-FORMAT"><code>FORMAT</code></a> <a href="#word-JSON-DECODE"><code>JSON-DECODE</code></a> <a href="#word-JSON-ENCODE"><code>JSON-ENCODE</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 String operations</a></td></tr>
+<tr><td class="notes">Text</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 String operations</a></td></tr>
 <tr><td class="notes">Control</td><td><a href="#word-DUP"><code>DUP</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-SWAP"><code>SWAP</code></a> <a href="#word-OVER"><code>OVER</code></a> <a href="#word-ROT"><code>ROT</code></a> <a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-IF"><code>IF</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 Choice and iteration</a></td></tr>
-<tr><td class="notes">Dictionary and names</td><td><a href="#word-CONTRACT"><code>CONTRACT</code></a> <a href="#word-BIND"><code>BIND</code></a> <a href="#word-DEF"><code>DEF</code></a> <a href="#word-DEL"><code>DEL</code></a> <a href="#word-DIGEST"><code>DIGEST</code></a></td><td class="notes"><a href="#words">2.4.2 Words</a></td></tr>
+<tr><td class="notes">Dictionary and names</td><td><a href="#word-CONTRACT"><code>CONTRACT</code></a> <a href="#word-BIND"><code>BIND</code></a> <a href="#word-DEF"><code>DEF</code></a> <a href="#word-DEL"><code>DEL</code></a></td><td class="notes"><a href="#words">2.4.2 Words</a></td></tr>
 <tr><td class="notes">Absence (NIL)</td><td><a href="#word-NIL"><code>NIL</code></a> <a href="#word-NIL_3f"><code>NIL?</code></a> <a href="#word-NIL-REASON"><code>NIL-REASON</code></a> <a href="#word-ABSENT"><code>ABSENT</code></a></td><td class="notes"><a href="#absence">2.4.2.6 Handling absence</a></td></tr>
 <tr><td class="notes">Output</td><td><a href="#word-PRINT"><code>PRINT</code></a></td><td class="notes"><a href="#output">2.4.2.7 Output</a></td></tr>
 </tbody>
@@ -1451,22 +1436,6 @@ FILTER</code></td>
 <dt>Effects</dt><dd><code>dictionaryDelete</code></dd>
 <dt>ERROR conditions</dt><dd><code>wordNotFound</code>, <code>protectedWord</code>, <code>nonText</code>, <code>definitionConflict</code></dd>
 <dt>Clauses</dt><dd><code>LANG.DICTIONARY.RESOLUTION</code>, <code>LANG.DICTIONARY.MUTATION</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-DIGEST">
-<h4><code>DIGEST</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>The content identity of a Word, or the digest of a value's denotation, as text: <code>8 SQRT DIGEST 2 SQRT 2 SQRT ADD DIGEST EQ</code> is <code>TRUE</code>. A Symbol naming a User Word answers that Word's content identity — the digest over its normalized definition and the identities of the Words it calls that the dictionary already keeps (LANG.DICTIONARY.MUTATION) — and a Symbol naming a Core Word answers the fixed identity of that sealed Word. Any other value, a Symbol naming nothing included, answers the digest of its denotation — a String too, even one that spells a Word's name, because a String is text: <code>'TWICE' DIGEST</code> is the digest of the text <code>TWICE</code>, and <code>[ TWICE ] 0 GET DIGEST</code> is the Word's identity. A value's digest therefore never changes when the dictionary does. For a Word's identity, write the Symbol: two values that <code>EQ</code> calls one value digest alike, however each was built, so <code>8 SQRT DIGEST</code> equals <code>2 SQRT 2 SQRT ADD DIGEST</code>, and a NIL digests by its reason. Equal digests mean one thing; unequal digests mean nothing.</p>
-<dl class="word-contract">
-<dt>Syntax</dt><dd><code>[ ADD ] 0 GET DIGEST</code></dd>
-<dt>Stack effect</dt><dd><span class="notation">[ x ] -&gt; [ digest ]</span></dd>
-<dt>Stack</dt><dd>1 input(s) → 1 output(s)</dd>
-<dt>Operands</dt><dd><code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL policy</dt><dd><code>consumeNil</code>; projection: none</dd>
-<dt>Partiality</dt><dd><code>total</code></dd>
-<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>Purity / determinism</dt><dd><code>pure</code> / <code>stateRelative</code></dd>
-<dt>Effects</dt><dd>none</dd>
-<dt>Clauses</dt><dd><code>LANG.DICTIONARY.MUTATION</code>, <code>LANG.VALUES.DENOTATION</code>, <code>LANG.VALUES.EXACT</code>, <code>LANG.DICTIONARY.RESOLUTION</code></dd>
 </dl>
 </div>
 <!-- END generated word contracts: words -->
@@ -2110,7 +2079,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-ROUND">
 <h4><code>ROUND</code> <span class="word-tier">Standard · algorithm</span></h4>
-<p>The nearest integer, a tie going away from zero: <code>5/2 ROUND</code> is <code>3</code> and <code>-5/2 ROUND</code> is <code>-3</code>, element-wise over Vectors. FORMAT rounds its last digit the same way. Each of the two points over zero is its own rounding, as it is its own floor. A non-number is <code>nonNumeric</code>.</p>
+<p>The nearest integer, a tie going away from zero: <code>5/2 ROUND</code> is <code>3</code> and <code>-5/2 ROUND</code> is <code>-3</code>, element-wise over Vectors. Each of the two points over zero is its own rounding, as it is its own floor. A non-number is <code>nonNumeric</code>.</p>
 <dl class="word-contract">
 <dt>Syntax</dt><dd><code>5/2 ROUND</code></dd>
 <dt>Stack effect</dt><dd><span class="notation">[ x ] -&gt; [ round x ]</span></dd>
@@ -3199,139 +3168,6 @@ FILTER</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Open in Playground</a>
                         </div>
                     </div>
-                    <h3 id="format">Drawing with a chosen number of digits: <code>FORMAT</code></h3>
-                    <p>Arithmetic never rounds anywhere, and <code>STR</code> declines a number that has no exact lexeme. Still, sometimes you want to see <code>1/3</code> to three decimal places. <code>FORMAT</code> is the one place for that. It takes a value and a digit count and returns decimal text rounded by the same rule as <code>ROUND</code> (an exact half goes away from 0) — the language has a single rounding rule. What comes out is text, not a number, so a rounded quantity never flows back into arithmetic. The rounding mode is fixed; making it selectable would only add Words. The digit count must be a non-negative integer (<code>invalidInteger</code>), and the value must be a scalar (<code>nonNumeric</code>). Even for an irrational, the field's order decides every digit through the last, so no digit is guessed.</p>
-                    <div class="sample">
-                        <div class="ref-table-wrap">
-                        <table class="ref-table">
-                            <thead>
-                                <tr><th>Sample code</th><th>Expected value</th><th>Notes</th></tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><code>1/3 5 FORMAT</code></td>
-                                    <td><code>'0.33333'</code></td>
-                                    <td class="notes">Rounding happens only at the display boundary.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>5/2 0 FORMAT</code></td>
-                                    <td><code>'3'</code></td>
-                                    <td class="notes">An exact half goes away from 0 — the same single rounding rule as <code>ROUND</code>.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>2 SQRT 3 FORMAT</code></td>
-                                    <td><code>'1.414'</code></td>
-                                    <td class="notes">For an irrational too, the field's total order decides the last digit.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>2 SQRT 3 SQRT ADD 4 FORMAT</code></td>
-                                    <td><code>'3.1463'</code></td>
-                                    <td class="notes">Even with several irrational terms, the last digit is decided exactly.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>1/3 2 FORMAT 1 ADD</code></td>
-                                    <td>error</td>
-                                    <td class="notes">The answer is text. To get a number back, go through <code>NUM</code>.</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                        </div>
-                        <div class="sample-actions">
-                            <a class="btn js-open-playground" href="../../index.html">Open in Playground</a>
-                        </div>
-                    </div>
-                    <h3 id="json">Converting to and from JSON: <code>JSON-DECODE</code> and <code>JSON-ENCODE</code></h3>
-                    <p>Structured data from the host arrives as JSON. <code>JSON-DECODE</code> turns JSON text into a value: an object becomes a Record keyed by its member names in order, an array a Vector, a string a string, a number the <strong>exact rational</strong> it spells (<code>0.1</code> is exactly <code>1/10</code>), <code>true</code>/<code>false</code> a Boolean, and <code>null</code> <code>NIL</code>. Text that is not a single JSON value (broken, empty, trailing garbage, a member name given twice) projects a <code>NIL</code> with <code>invalidEncoding</code>. The nesting depth is decided by the text alone, so this Word cannot be written as a user definition — the language's iteration runs only over a Vector that already exists.</p>
-                    <p><code>JSON-ENCODE</code> is the reverse. A Record keyed by strings becomes an object, a Vector an array, and <code>NIL</code> <code>null</code>. Only a number with a finite decimal expansion (a denominator made of 2s and 5s) is written as a JSON number; any other rational is written as its Ajisai lexeme inside a string, such as <code>"1/3"</code>, because writing <code>1/3</code> as <code>0.333</code> would be a different number. A value with no image in JSON — a Symbol, an irrational, a Record with a non-string key — projects a <code>NIL</code> with <code>domainMiss</code>.</p>
-                    <div class="sample">
-                        <div class="ref-table-wrap">
-                        <table class="ref-table">
-                            <thead>
-                                <tr><th>Sample code</th><th>Expected value</th><th>Notes</th></tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><code>'{"a": 1, "b": [true, null]}' JSON-DECODE</code></td>
-                                    <td><code>[ 'a' 'b' ] [ 1/1 [ TRUE NIL ] ] RECORD</code></td>
-                                    <td class="notes">An object is a Record; an array is a Vector.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>'0.1' JSON-DECODE 10 MUL</code></td>
-                                    <td><code>1/1</code></td>
-                                    <td class="notes">Numbers are read as exact rationals.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>[ 'a' ] [ 1/4 ] RECORD JSON-ENCODE</code></td>
-                                    <td><code>'{"a":0.25}'</code></td>
-                                    <td class="notes">A number with a finite decimal expansion is written as a JSON number.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>1/3 JSON-ENCODE</code></td>
-                                    <td><code>'"1/3"'</code></td>
-                                    <td class="notes">Any other number is written as its lexeme inside a string. Nothing is rounded.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>2 SQRT JSON-ENCODE NIL-REASON</code></td>
-                                    <td><code>'domainMiss'</code></td>
-                                    <td class="notes">A value with no image in JSON is a reasoned <code>NIL</code>.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>[ 'a' ] [ 1/4 ] RECORD 'R' BIND R R JSON-ENCODE JSON-DECODE EQ</code></td>
-                                    <td><code>TRUE</code></td>
-                                    <td class="notes">A value that has an image makes the round trip unchanged.</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                        </div>
-                        <div class="sample-actions">
-                            <a class="btn js-open-playground" href="../../index.html">Open in Playground</a>
-                        </div>
-                    </div>
-                
-                    <h3 id="json-sql">The JSON and SQL boundary: where a number becomes a string</h3>
-                    <p>Ajisai numbers are exact rationals, so they do not map one to one onto JSON or SQL number types. These are the only cases where the type changes at the boundary.</p>
-                    <div class="ref-table-wrap">
-                    <table class="ref-table">
-                        <thead><tr><th>Ajisai value</th><th><code>JSON-ENCODE</code></th><th>Back through <code>JSON-DECODE</code></th><th>In an SQL column</th></tr></thead>
-                        <tbody>
-                            <tr><td>A rational with a finite decimal (<code>1/4</code>)</td><td><code>0.25</code> (a number)</td><td>The same number</td><td class="notes">Fits NUMERIC as it is</td></tr>
-                            <tr><td>Any other rational (<code>1/3</code>)</td><td><code>"1/3"</code> (a string)</td><td>The string <code>'1/3'</code>; <code>NUM</code> recovers the number</td><td class="notes">A type error in a NUMERIC column</td></tr>
-                            <tr><td><code>1/0</code>, <code>0/0</code></td><td><code>"1/0"</code>, <code>"0/0"</code> (strings)</td><td>A string; <code>NUM</code> recovers the number</td><td class="notes">The same</td></tr>
-                            <tr><td>An irrational (<code>2 SQRT</code>)</td><td><code>NIL</code> with <code>domainMiss</code></td><td>—</td><td class="notes">Cannot be written</td></tr>
-                            <tr><td><code>NIL</code></td><td><code>null</code></td><td><code>NIL</code> (reason <code>literal</code>)</td><td class="notes">NULL; the reason is lost</td></tr>
-                        </tbody>
-                    </table>
-                    </div>
-                    <p>When the receiver must get a number as a number, choose the digits and pass the value through <code>FORMAT NUM</code> before encoding. The program says where to round, and the encoder never rounds. <code>FORMAT</code> projects <code>domainMiss</code> for the points over zero, so <code>1/0</code> and <code>0/0</code> become NULL.</p>
-                    <div class="sample">
-                        <div class="ref-table-wrap">
-                        <table class="ref-table">
-                            <thead>
-                                <tr><th>Sample code</th><th>Expected value</th><th>Notes</th></tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><code>[ 1/0 1/3 ] JSON-ENCODE JSON-DECODE</code></td>
-                                    <td><code>[ '1/0' '1/3' ]</code></td>
-                                    <td class="notes">The numbers come back as lexeme strings.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>[ 1/0 1/3 ] JSON-ENCODE JSON-DECODE NUM [ 1/0 1/3 ] EQ</code></td>
-                                    <td><code>TRUE</code></td>
-                                    <td class="notes"><code>NUM</code> recovers the original numbers.</td>
-                                </tr>
-                                <tr>
-                                    <td><code>1 3 DIV 2 FORMAT NUM JSON-ENCODE</code></td>
-                                    <td><code>'0.33'</code></td>
-                                    <td class="notes">Choose the digits first, and the result is a JSON number.</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                        </div>
-                        <div class="sample-actions">
-                            <a class="btn js-open-playground" href="../../index.html">Open in Playground</a>
-                        </div>
-                    </div>
                 <!-- BEGIN generated word contracts: strings-ops -->
 <h3 id="family-text">Contracts: Text</h3>
 <div class="word-entry" id="word-CHARS">
@@ -3489,7 +3325,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-STR">
 <h4><code>STR</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>Write a Scalar, String or Boolean as the text that reads back as it: <code>42 STR</code> is <code>'42'</code>, <code>1/3 STR</code> is <code>'1/3'</code>, <code>1 0 DIV STR</code> is <code>'1/0'</code>, <code>TRUE STR</code> is <code>'TRUE'</code>. A Symbol is written as its bare name — <code>[ ADD ] 0 GET STR</code> is <code>'ADD'</code> — and that text is a String, not the Symbol: no Word turns it back into one, so a name held as text is never called (LANG.DICTIONARY.ACYCLIC). The operand is a leaf, so a Vector or Record lifts — <code>[ 1 2 ] STR</code> is <code>[ '1' '2' ]</code> — and STR is NUM's inverse element by element: <code>1/3 STR NUM</code> is <code>1/3</code>, as <code>x STR NUM</code> gives back every number with a lexeme. Text is the sealed numeric grammar's alphabet, so a number with no lexeme in it — an exact irrational such as 2 SQRT — has no faithful text and projects NIL(domainMiss), the reason JSON-ENCODE projects for a value with no JSON image, rather than answering with a rational look-alike. FORMAT renders a stated approximation when one is wanted.</p>
+<p>Write a Scalar, String or Boolean as the text that reads back as it: <code>42 STR</code> is <code>'42'</code>, <code>1/3 STR</code> is <code>'1/3'</code>, <code>1 0 DIV STR</code> is <code>'1/0'</code>, <code>TRUE STR</code> is <code>'TRUE'</code>. A Symbol is written as its bare name — <code>[ ADD ] 0 GET STR</code> is <code>'ADD'</code> — and that text is a String, not the Symbol: no Word turns it back into one, so a name held as text is never called (LANG.DICTIONARY.ACYCLIC). The operand is a leaf, so a Vector or Record lifts — <code>[ 1 2 ] STR</code> is <code>[ '1' '2' ]</code> — and STR is NUM's inverse element by element: <code>1/3 STR NUM</code> is <code>1/3</code>, as <code>x STR NUM</code> gives back every number with a lexeme. Text is the sealed numeric grammar's alphabet, so a number with no lexeme in it — an exact irrational such as 2 SQRT — has no faithful text and projects NIL(domainMiss), the reason SQRT projects outside its domain, rather than answering with a rational look-alike. A stated approximation is ROUND of the value scaled by a power of ten, which the host shows as a decimal.</p>
 <dl class="word-contract">
 <dt>Syntax</dt><dd><code>42 STR</code></dd>
 <dt>Stack effect</dt><dd><span class="notation">[ x ] -&gt; [ text ]</span></dd>
@@ -3501,56 +3337,6 @@ FILTER</code></td>
 <dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
 <dt>Effects</dt><dd>none</dd>
 <dt>Clauses</dt><dd><code>LANG.VALUES.DISJOINT</code>, <code>LANG.FAILURE.TRICHOTOMY</code>, <code>LANG.COLLECTIONS.LIFT</code>, <code>LANG.FAILURE.PROJECT</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-FORMAT">
-<h4><code>FORMAT</code> <span class="word-tier">Standard · operational</span></h4>
-<p>Render an exact scalar as decimal text with a stated number of digits after the point, rounding a tie away from zero exactly as <code>ROUND</code> does: <code>1/3 5 FORMAT</code> is <code>'0.33333'</code>, <code>5/2 0 FORMAT</code> is <code>'3'</code>, <code>2 SQRT 3 FORMAT</code> is <code>'1.414'</code>. This is the one place a value is rounded, and it is text that leaves it, never a number: arithmetic performs no rounding and <code>STR</code> refuses a number with no exact lexeme, so a program that wants a decimal approximation names its precision here, at the display boundary. No decimal lies at the two points over zero, so <code>1/0</code> and <code>0/0</code> project NIL(domainMiss) (LANG.VALUES.EXACT); STR writes their lexemes. The digit count is a non-negative integer (<code>invalidInteger</code> otherwise) and the value a scalar (<code>nonNumeric</code> otherwise). Every digit is decided exactly, an irrational's included, since the field's order never ties.</p>
-<dl class="word-contract">
-<dt>Syntax</dt><dd><code>1/3 5 FORMAT</code></dd>
-<dt>Stack effect</dt><dd><span class="notation">[ x ] [ digits ] -&gt; [ text ]</span></dd>
-<dt>Stack</dt><dd>2 input(s) → 1 output(s)</dd>
-<dt>Operands</dt><dd><code>leaf</code>, <code>leaf</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL policy</dt><dd><code>passthroughThenProject</code>; projection: <code>noDecimalForValue</code> → <code>domainMiss</code></dd>
-<dt>Partiality</dt><dd><code>projecting</code></dd>
-<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>Effects</dt><dd>none</dd>
-<dt>ERROR conditions</dt><dd><code>nonNumeric</code>, <code>invalidInteger</code>, <code>shapeMismatch</code></dd>
-<dt>Clauses</dt><dd><code>LANG.VALUES.EXACT</code>, <code>LANG.VALUES.DISJOINT</code>, <code>LANG.FAILURE.TRICHOTOMY</code>, <code>LANG.COLLECTIONS.LIFT</code>, <code>LANG.FAILURE.PROJECT</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-JSON-DECODE">
-<h4><code>JSON-DECODE</code> <span class="word-tier">Standard · algorithm</span></h4>
-<p>Read JSON text into a value: <code>'[1, 2]' JSON-DECODE</code> is <code>[ 1 2 ]</code>. An object becomes a Record keyed by its member names in order, an array a Vector, a string a String, a number the exact rational it spells (<code>'0.1' JSON-DECODE</code> is exactly <code>1/10</code>), <code>true</code>/<code>false</code> Booleans and <code>null</code> a NIL, except as an object member, which a <code>null</code> leaves out since a Record holds no NIL. Text that is not one JSON value — malformed, empty, trailing content, or an object naming one member twice — projects <code>invalidEncoding</code>, the reason <code>NUM</code> projects for text that spells no number. Nesting is bounded by the text rather than by any Word, so this Word cannot be written in the language, whose repetition is over a Vector that already exists; a value nested past the nesting ceiling, a number of more digits than the numeric-literal ceiling, or more members than the materialization ceiling admits is refused as ERROR(<code>resourceLimitExceeded</code>) by that ceiling's name, the outcome of every request past a host ceiling (LANG.MACHINE.LIMITS), never a value. A non-String operand is an ERROR (<code>nonText</code>).</p>
-<dl class="word-contract">
-<dt>Syntax</dt><dd><code>'{&quot;a&quot;: 1, &quot;b&quot;: [true, null]}' JSON-DECODE</code></dd>
-<dt>Stack effect</dt><dd><span class="notation">[ text ] -&gt; [ value ]</span></dd>
-<dt>Stack</dt><dd>1 input(s) → 1 output(s)</dd>
-<dt>Operands</dt><dd><code>leaf</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL policy</dt><dd><code>passthroughThenProject</code>; projection: <code>textIsNotJson</code> → <code>invalidEncoding</code></dd>
-<dt>Partiality</dt><dd><code>projecting</code></dd>
-<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>Effects</dt><dd>none</dd>
-<dt>ERROR conditions</dt><dd><code>nonText</code></dd>
-<dt>Clauses</dt><dd><code>LANG.VALUES.DISJOINT</code>, <code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.EXACT</code>, <code>LANG.COLLECTIONS.LIFT</code>, <code>LANG.FAILURE.PROJECT</code>, <code>LANG.MACHINE.LIMITS</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-JSON-ENCODE">
-<h4><code>JSON-ENCODE</code> <span class="word-tier">Standard · algorithm</span></h4>
-<p>Write a value as JSON text, the inverse of <code>JSON-DECODE</code>: a Record with String keys becomes an object in key order, a Vector an array, a String a string, a Boolean <code>true</code>/<code>false</code>, a NIL <code>null</code>. A rational with a finite decimal spelling (a denominator of the form 2^a·5^b) is written as a JSON number exactly — <code>1/4</code> is <code>0.25</code> — and every other number is written as its Ajisai lexeme inside a string, <code>1/3</code> as <code>&quot;1/3&quot;</code> and <code>1/0</code> as <code>&quot;1/0&quot;</code>, so no digit is ever rounded away: the encoder is not a place a value silently loses precision. A value with no JSON image — a Symbol, an irrational, a Record with a non-String key — projects <code>domainMiss</code>. The round trip through <code>JSON-DECODE</code> is therefore not the identity for those numbers: JSON has no exact rational, so a number written as a lexeme comes back as that String, and <code>[ 1/3 1/4 ] JSON-ENCODE JSON-DECODE</code> is <code>[ '1/3' 1/4 ]</code> — a String in the first lane, where the sender must apply <code>NUM</code> to recover the number. Every other value with a JSON image comes back as it was given.</p>
-<dl class="word-contract">
-<dt>Syntax</dt><dd><code>[ 'a' ] [ 1 ] RECORD JSON-ENCODE</code></dd>
-<dt>Stack effect</dt><dd><span class="notation">[ value ] -&gt; [ text ]</span></dd>
-<dt>Stack</dt><dd>1 input(s) → 1 output(s)</dd>
-<dt>Operands</dt><dd><code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL policy</dt><dd><code>consumeNil</code>; projection: <code>valueHasNoJsonImage</code> → <code>domainMiss</code></dd>
-<dt>Partiality</dt><dd><code>projecting</code></dd>
-<dt>Field</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>Purity / determinism</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>Effects</dt><dd>none</dd>
-<dt>Clauses</dt><dd><code>LANG.VALUES.DISJOINT</code>, <code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.EXACT</code>, <code>LANG.FAILURE.PROJECT</code></dd>
 </dl>
 </div>
 <!-- END generated word contracts: strings-ops -->

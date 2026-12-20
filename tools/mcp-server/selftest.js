@@ -554,11 +554,11 @@ for (const [source, expected] of [
 }
 
 // `words` defines phrasebook Words before the source, names each with the
-// digest its `#:digest` line records, and keeps error lines the caller's own.
+// definition the phrasebook holds, and keeps error lines the caller's own.
 {
   const phrasebookText = readFileSync(new URL("./assets/phrasebook.ajisai", import.meta.url), "utf8");
-  const recordedDigest = (name) =>
-    phrasebookText.split("\n").find((line) => line.startsWith(`#:digest ${name} `))?.split(" ")[2];
+  const recordedDefinition = (name) =>
+    phrasebookText.split("\n").find((line) => line.endsWith(` '${name}' DEF`));
   const mean = await client.callTool({ name: "compute", arguments: { source: "[ 1 2 3 ] MEAN", words: ["mean"] } });
   check(
     "words defines a phrasebook Word, and the Words it calls, before the source",
@@ -567,8 +567,8 @@ for (const [source, expected] of [
       JSON.stringify(mean.structuredContent?.prelude?.map((p) => p.name)) === JSON.stringify(["SUM", "MEAN"]),
   );
   check(
-    "each prelude digest is the one ajisai://phrasebook records",
-    mean.structuredContent?.prelude?.every((p) => p.digest === recordedDigest(p.name)),
+    "each prelude definition is the one ajisai://phrasebook holds",
+    mean.structuredContent?.prelude?.every((p) => p.definition === recordedDefinition(p.name)),
   );
   const resource = await client.readResource({ uri: "ajisai://phrasebook" });
   check("ajisai://phrasebook serves the packaged phrasebook", resource.contents?.[0]?.text === phrasebookText);

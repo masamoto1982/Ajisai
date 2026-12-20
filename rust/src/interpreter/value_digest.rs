@@ -1,5 +1,5 @@
-//! A value's digest: the `DIGEST` Word's answer for anything that is not a
-//! Word, and the leaf of a User Word's content identity (LANG.VALUES.DENOTATION).
+//! A value's digest: the leaf of a User Word's content identity, for a value
+//! a body carries whole (LANG.VALUES.DENOTATION).
 //! Equal values digest alike whatever built them. Four representation traps
 //! make that easy to get wrong without a test noticing:
 //!

@@ -15,12 +15,10 @@
 // `repeats` runs.
 //
 // `--expect` names the native side's `--json` output. Each case's answer is
-// then checked, untimed, against the native answer's DIGEST — its content
-// identity, so a value too large to display, or too costly for the agent
-// profile's ceilings, is still compared whole: `bench_execute` runs
-// `<case> DIGEST '<native digest>' EQ 1 'mismatch' SELECT 1 ADD`, which
-// completes exactly when the two answers are one value and otherwise stops on
-// adding 1 to a String. Without `--expect` the answers go unchecked.
+// then checked, untimed, against the native answer: `bench_answer` runs the
+// case with the same lifted ceilings and answers its value's display, the
+// text the native side reports, so the two are compared whole. Without
+// `--expect` the answers go unchecked.
 
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -43,11 +41,10 @@ const suite = JSON.parse(readFileSync(join(here, "exact-bench-cases.json"), "utf
 const expectFlag = args.indexOf("--expect");
 const expected = expectFlag >= 0 ? JSON.parse(readFileSync(resolve(args[expectFlag + 1]), "utf8")) : null;
 
-// Whether this build's answer is the value whose content identity is `digest`.
-async function agrees(source, digest) {
+// Whether this build's answer is the native one, display for display.
+async function agrees(source, answer) {
   try {
-    await wasm.bench_execute(`${source} DIGEST '${digest}' EQ 1 'mismatch' SELECT 1 ADD`);
-    return true;
+    return (await wasm.bench_answer(source)) === answer;
   } catch {
     return false;
   }
@@ -64,8 +61,8 @@ for (const c of suite.cases) {
     await wasm.bench_execute(source);
     best = Math.min(best, performance.now() - started);
   }
-  const digest = expected?.find((r) => r.name === c.name)?.digest;
-  const matches = digest ? await agrees(source, digest) : null;
+  const answer = expected?.find((r) => r.name === c.name)?.answer;
+  const matches = answer ? await agrees(source, answer) : null;
   rows.push({ name: c.name, n: c.n, ms: best, matchesNative: matches });
   if (!asJson) {
     const note = matches === null ? "  (answer unchecked)" : matches ? "" : "  (ANSWER DIFFERS FROM NATIVE)";

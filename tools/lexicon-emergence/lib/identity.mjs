@@ -1,9 +1,11 @@
 // The three-and-a-half levels of "same Word" the work order counts
 // convergence at (§2.2), plus D0α, which the pilot added after measuring
-// that DIGEST distinguishes bodies differing only in their BIND names.
+// that content identity distinguishes bodies differing only in their BIND
+// names.
 //
-//   D0   DIGEST of the Word as defined                       (sound; one-directional)
-//   D0α  DIGEST after renaming bound variables canonically    (sound; coarser than D0)
+//   D0   content of the Word as defined, its User Words expanded away
+//        (sound; one-directional)
+//   D0α  the same after renaming bound variables canonically (sound; coarser than D0)
 //   D1   the engine's answers on a fixed probe battery        (depends on the battery)
 //
 // D2 (CONTRACT shape) is not computed: CONTRACT reads a bound name as an
@@ -11,7 +13,7 @@
 // which is most of what agents write (measured in the pilot).
 
 import { createHash } from 'node:crypto';
-import { alphaNormalize, closure, norm, prelude } from './source.mjs';
+import { alphaNormalize, closure, expand, norm, prelude, tokenize } from './source.mjs';
 
 // Scalars, one- and many-element Vectors, nesting, NIL, text and a Record:
 // §2.2 requires scalars and one-element Vectors both, since `[ 2 ] MUL` and
@@ -33,14 +35,25 @@ function probeTuples() {
   return tuples;
 }
 
-const digestOf = (result) => (result.status === 'ok' ? result.stackDisplay?.at(-1) ?? null : null);
+// A Word's content, independent of the names it and its callees go by: its
+// body with every User Word expanded into its own, names case-folded, hashed.
+// The engine kept such an identity and answered it through DIGEST until that
+// Word retired (beta.37); the definitions still run through the engine first,
+// so a Word that does not define has no identity.
+function contentOf(name, defs) {
+  const bodies = new Map(defs.map((d) => [norm(d.name), d.body]));
+  const tokens = tokenize(expand(name, bodies)).map((t) => (t.startsWith("'") ? t : norm(t)));
+  return createHash('sha256').update(tokens.join(' ')).digest('hex').slice(0, 16);
+}
 
 export async function identify(ajisai, name, byName) {
   const defs = closure([name], byName);
   const setup = prelude(defs);
   const alphaSetup = prelude(defs.map((d) => ({ name: d.name, body: alphaNormalize(d.body) })));
-  const d0 = digestOf(await ajisai.compute(`${setup}\n[ ${name} ] 0 GET DIGEST`));
-  const d0a = digestOf(await ajisai.compute(`${alphaSetup}\n[ ${name} ] 0 GET DIGEST`));
+  const alphaDefs = defs.map((d) => ({ name: d.name, body: alphaNormalize(d.body) }));
+  const defined = (await ajisai.compute(setup)).status === 'ok';
+  const d0 = defined ? contentOf(name, defs) : null;
+  const d0a = defined && (await ajisai.compute(alphaSetup)).status === 'ok' ? contentOf(name, alphaDefs) : null;
 
   const answers = [];
   for (const tuple of probeTuples()) {

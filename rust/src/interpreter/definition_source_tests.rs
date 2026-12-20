@@ -192,7 +192,7 @@ async fn a_reasoned_nil_reaching_def_through_exec_is_refused() {
 async fn a_text_no_literal_spells_is_joined_from_its_pieces() {
     let mut interp = Interpreter::new();
     interp
-        .execute("'\"a\\u0027 b\"' JSON-DECODE 1 COLLECT 'Q' DEF Q")
+        .execute("[ 'a'' ' b' ] JOIN 1 COLLECT 'Q' DEF Q")
         .await
         .unwrap();
     let shown = format!("{}", interp.get_stack().last().expect("a result"));
@@ -210,7 +210,7 @@ async fn a_text_no_literal_spells_is_joined_from_its_pieces() {
     );
 
     interp
-        .execute("'\"a\\u0027\"' JSON-DECODE 1 COLLECT 'E' DEF '\"\\u0027 x\"' JSON-DECODE 1 COLLECT 'S' DEF")
+        .execute("'a'' 1 COLLECT 'E' DEF [ ''' ' x' ] JOIN 1 COLLECT 'S' DEF")
         .await
         .unwrap();
     assert_eq!(definition_text(&interp, "E"), "'a''");

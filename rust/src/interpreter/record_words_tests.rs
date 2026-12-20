@@ -117,10 +117,6 @@ async fn a_record_holds_no_nil() {
         top(&format!("{R} [ 'V' BIND V 1 EQ NIL V SELECT ] MAP")).await,
         "[ 'y' ] [ 2/1 ] RECORD"
     );
-    assert_eq!(
-        top("'{\"a\": 1, \"b\": null}' JSON-DECODE").await,
-        "[ 'a' ] [ 1/1 ] RECORD"
-    );
     assert_eq!(top("[ 'x' ] [ NIL ] RECORD").await, "[ ] [ ] RECORD");
 }
 

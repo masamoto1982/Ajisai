@@ -428,6 +428,22 @@ function agent_infer_contracts(source) {
 exports.agent_infer_contracts = agent_infer_contracts;
 
 /**
+ * Benchmark hook for `scripts/bench/exact-bench-wasm.mjs`, untimed: run
+ * `source` as `bench_execute` does and answer its top value's display, the
+ * text `rust/examples/exact_bench.rs` reports natively, so the two builds'
+ * answers are compared whole.
+ * @param {string} source
+ * @returns {Promise<string>}
+ */
+function bench_answer(source) {
+    const ptr0 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.bench_answer(ptr0, len0);
+    return ret;
+}
+exports.bench_answer = bench_answer;
+
+/**
  * Benchmark hook for `scripts/bench/speed-bench-wasm.mjs`: run `source` on a fresh
  * interpreter with every priced ceiling lifted (`agent::unbounded_interpreter`,
  * the same one `rust/examples/speed_bench.rs` times natively) and answer the
@@ -793,7 +809,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 234, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 236, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_413a9fa07f7179f1___convert__closures_____invoke___wasm_bindgen_413a9fa07f7179f1___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_413a9fa07f7179f1___JsError___true_);
             return ret;
         },

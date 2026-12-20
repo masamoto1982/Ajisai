@@ -76,8 +76,7 @@ declaration without guessing, run `infer_contracts` first and paste its
 - Irrationals cost more than their class says: an axis marked `valueDependent: "algebraicTerms"` in `word_contract` (MUL, ADD, EQ, SORT and others) also grows with the number of terms in an algebraic value, and a product of distinct square roots doubles its terms with each factor. Run a small case first and read `resourceUsage.algebraicTerms`, the largest term count a result reached.
 - No recursion: `DEF` refuses a word whose body names itself, directly or through other user words (a diagnosed error at definition time, not at the call). Repetition is expressed only through MAP / FILTER / FOLD / SCAN / EACH over an already-finite vector.
 - No block runs itself: a block EXEC / IF / EACH / MAP / FILTER / FOLD / SCAN runs is *written* (a `[ ]` literal of the code running it, or one nested inside) or *built from data* (taken apart and rebuilt, or bound in another frame). Only one block built from data may run at a time; a second is `nestedDataBlock`. So code that runs a block it is given cannot be given one that does the same — write such code as Words with `DEF`, which nest freely.
-- JSON boundary: `JSON-ENCODE` writes a rational with no finite decimal, and `1/0` and `0/0`, as its lexeme in a string (`"1/3"`), so `JSON-DECODE` gives back a String and `NUM` recovers the number. For a receiver that needs a JSON or SQL number, choose the digits first: `1 3 DIV 2 FORMAT NUM JSON-ENCODE` is `'0.33'`.
-- Naming a Word: `DEF`, `BIND`, `DEL` and `CONTRACT` take its name as a String (`'INC' CONTRACT`); `CONTRACT` also takes a Symbol, written `[ INC ] 0 GET`. A bare `INC` *calls* the Word, so `INC CONTRACT` runs INC first. `DIGEST` is the one exception: a String is text there, so `'INC' DIGEST` digests the text and `[ INC ] 0 GET DIGEST` is the Word's content identity.
+- Naming a Word: `DEF`, `BIND`, `DEL` and `CONTRACT` take its name as a String (`'INC' CONTRACT`); `CONTRACT` also takes a Symbol, written `[ INC ] 0 GET`. A bare `INC` *calls* the Word, so `INC CONTRACT` runs INC first.
 
 ## 4. NIL — absence is a value, not an exception
 
@@ -237,8 +236,8 @@ than it looks like it answers, which is the harder kind to notice:
 ## 9. Word index
 
 Generated from `docs/word-manifest.json` — the complete inventory:
-79 canonical Words in one flat Core dictionary, of which
-54 form the Semantic Kernel and 25 are Standard Words. Both are
+75 canonical Words in one flat Core dictionary, of which
+53 form the Semantic Kernel and 22 are Standard Words. Both are
 ordinary Core Words called by their plain names; the split is a design
 classification, not a namespace. A word absent here does not exist. There is
 no module system and nothing to import. For a phrase you would otherwise
@@ -258,8 +257,8 @@ common ones at work.
 | collection | `GET` `LENGTH` `SLICE` `CONCAT` `COLLECT` `RANGE` `FILL` `SHAPE` `RESHAPE` `FLATTEN` `DEPTH` `SORT` `ORDER` `UNIQUE` `ZIP` `PUT` `BSEARCH` |
 | record | `TALLY` `GROUP` `RECORD` `ENTRIES` `MERGE` |
 | higherOrder | `MAP` `FILTER` `FOLD` `SCAN` `EACH` |
-| text | `CHARS` `JOIN` `TRIM` `UPPER` `LOWER` `TOKENIZE` `SEARCH` `REPLACE` `NUM` `STR` `FORMAT` `JSON-DECODE` `JSON-ENCODE` |
+| text | `CHARS` `JOIN` `TRIM` `UPPER` `LOWER` `TOKENIZE` `SEARCH` `REPLACE` `NUM` `STR` |
 | control | `DUP` `DROP` `SWAP` `OVER` `ROT` `EXEC` `IF` `FAIL` |
-| dictionary | `CONTRACT` `BIND` `DEF` `DEL` `DIGEST` |
+| dictionary | `CONTRACT` `BIND` `DEF` `DEL` |
 | absence | `NIL` `NIL?` `NIL-REASON` `ABSENT` |
 | output | `PRINT` |

@@ -320,3 +320,18 @@ pub async fn bench_execute(source: &str) -> Result<usize, String> {
     interp.execute(source).await.map_err(|e| e.to_string())?;
     Ok(interp.get_stack().len())
 }
+
+/// Benchmark hook for `scripts/bench/exact-bench-wasm.mjs`, untimed: run
+/// `source` as `bench_execute` does and answer its top value's display, the
+/// text `rust/examples/exact_bench.rs` reports natively, so the two builds'
+/// answers are compared whole.
+#[wasm_bindgen]
+pub async fn bench_answer(source: &str) -> Result<String, String> {
+    let mut interp = crate::agent::unbounded_interpreter();
+    interp.execute(source).await.map_err(|e| e.to_string())?;
+    Ok(interp
+        .get_stack()
+        .last()
+        .map(|value| value.to_string())
+        .unwrap_or_default())
+}

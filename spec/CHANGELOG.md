@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.37
+
+- **breaking** LANG.AUTHORITY.IDENTITY — `FORMAT`, `JSON-DECODE`, `JSON-ENCODE` and `DIGEST` are retired, so the vocabulary is 75 Words (53 Semantic Kernel, 22 Standard): showing a number as decimal text, carrying values in and out as JSON and keeping identities by content are the host's jobs for every language it runs. `1/3 2 FORMAT` was `'0.33'` and is now an Unknown Word; the decimal is `1/3 100 MUL ROUND 100 DIV` (`33/100`), which a host such as Rikyu Builder shows with a shape's Decimal places. `'[1, 2]' JSON-DECODE` was `[ 1 2 ]` and is now an Unknown Word; Rikyu Builder reads a JSON object or array typed into a shape as that value for every language. `[ ADD ] 0 GET DIGEST` was a content digest and is now an Unknown Word. (2026-12-20)
+
 ## 1.0.0-beta.36
 
 - **breaking** LANG.CONTRACT.CHECK — A program no longer declares types: Words carry contracts so that programs need not. LANG.CONTRACT.TYPES is gone, with every type (`int`, `rat`, `dec1` to `dec18`, `bool`, `str`, `[T]`, `{name:T …}`, `table{…}`), the type check of a declared body, the check where a typed Word is entered and returns, and the outcome `typeViolation`. A `#:contract` line keeps what is a contract, its counts and `field`, and writes the counts as numbers: `#:contract DOUBLE any -> any field=closed` is now `#:contract DOUBLE 1 -> 1 field=closed`; a type, `any` included, makes the directive malformed. `#:contract ID int -> int` with `1/2 ID` stopped with `typeViolation` and is refused before it runs; without the line, `1/2 ID` answers `1/2` as it did untyped. (2026-12-20)
