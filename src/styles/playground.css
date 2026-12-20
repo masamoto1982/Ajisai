@@ -2717,7 +2717,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 /* A line (lineElement): no paper, no shadow; it is taken by its stroke
    alone, widened, so the shapes under its box stay within reach. Chosen,
-   it wears its end handles, and no glow, as a shape does. */
+   it wears a dot on each end, which moves nothing, and no glow. */
 .card.is-line {
     pointer-events: none;
 
@@ -2725,7 +2725,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         pointer-events: none;
     }
 
-    /* Its end handles are taken, though the line's box is not. */
+    /* Its end dots take a press, though the line's box does not, so a
+       press on one never reaches the shape under it: it moves nothing. */
     .card-handle {
         pointer-events: auto;
     }
@@ -3268,8 +3269,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 }
 
 /* A chosen line's ends are marked by round dots, which only show that it
-   is chosen: they take no press, as a line is never joined again. */
+   is chosen: a press on one moves nothing, as a line is never joined again. */
 .card-handle.is-end {
     border-radius: 50%;
-    pointer-events: none;
+    cursor: default;
 }

@@ -2653,9 +2653,16 @@ export const createCardCanvas = (
         // A press elsewhere finishes the edit in progress first.
         editor?.blur();
         const right = event.button === 2;
-        // A handle of a chosen card shapes it, with the others chosen.
+        // A handle of a chosen shape shapes it, with the others chosen; a
+        // line's end dots only mark it chosen, and a press on one moves nothing.
         const handle = (event.target as HTMLElement).closest<HTMLElement>('.card-handle');
         const shaped = findCard(handle?.dataset.card);
+        if (handle && shaped?.line && !right) {
+            // Taken here, a press on a line's end dot reaches no shape under it.
+            event.preventDefault();
+            scroller.focus({ preventScroll: true });
+            return;
+        }
         if (handle && shaped && !right) {
             event.preventDefault();
             scroller.focus({ preventScroll: true });
