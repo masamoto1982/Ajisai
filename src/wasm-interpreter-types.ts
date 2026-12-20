@@ -100,7 +100,7 @@ export interface AjisaiInterpreter {
     // `DEFAULT_MAX_EXECUTION_STEPS`.
     set_max_execution_steps(steps: number): void;
     // Ajisai as Rikyu Builder's guest language (spec/gui-semantics.md, Sheet;
-    // `src/gui/ajisai-guest.ts`). `guest_read`: the names a formula refers
+    // `src/guests/ajisai/ajisai-guest.ts`). `guest_read`: the names a formula refers
     // to that no Word defines, and whether it is plain words.
     guest_read(text: string): { names: string[]; plain: boolean } | { error: string };
     // A formula's one value, given each name's value (JSON, in the shared
@@ -111,9 +111,10 @@ export interface AjisaiInterpreter {
     guest_rename(text: string, replacements: string): string;
     // Whether a Word has `name`, or it is not one word of Ajisai.
     guest_reserved(name: string): boolean;
-    // The workbook's shared code: the Words formulas call besides the Core
-    // (and the only ones). Why it cannot be used, or undefined.
-    guest_set_library(code: string): string | undefined;
+    // The Words formulas call besides the Core (and the only ones): the
+    // host's own, then the workbook's shared code. Why they cannot be used,
+    // or undefined.
+    guest_set_library(hostWords: string, code: string): string | undefined;
 
 }
 

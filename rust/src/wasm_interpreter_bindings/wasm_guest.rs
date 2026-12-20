@@ -23,7 +23,7 @@ impl AjisaiInterpreter {
 
     /// The one value `text` leaves, given `values` (JSON: each written name
     /// to its value in the shared form), worked out apart from the session:
-    /// the value in the shared form with `own`, `exact` and `scale`, or
+    /// the value in the shared form with `own` and `exact`, or
     /// `{ error }`.
     #[wasm_bindgen]
     pub fn guest_evaluate(&mut self, text: &str, values: &str) -> JsValue {
@@ -48,21 +48,21 @@ impl AjisaiInterpreter {
         })
     }
 
-    /// Sets the workbook's shared code: the Words every formula may call,
-    /// besides the Core, and the only ones (the session's dictionary is the
-    /// Ajisai editor's). Why it cannot be used, or null; shared code that
-    /// cannot be used defines nothing.
+    /// Sets the Words every formula may call besides the Core, and the only
+    /// ones (the session's dictionary is the Ajisai editor's): `host_words`,
+    /// the host's own (Rikyu Builder's common functions), then `code`, the
+    /// workbook's shared code. Why they cannot be used, or null; shared code
+    /// that cannot be used defines nothing, and the host's Words stay.
     #[wasm_bindgen]
-    pub fn guest_set_library(&mut self, code: &str) -> Option<String> {
-        let loaded = if code.trim().is_empty() {
-            Ok(Library::empty())
-        } else {
-            Library::load(code, &self.interpreter)
-        };
+    pub fn guest_set_library(&mut self, host_words: &str, code: &str) -> Option<String> {
+        let loaded = Library::load(host_words, code, &self.interpreter);
         // Shared code that cannot be used defines nothing, as Lua's does not.
         let (library, problem) = match loaded {
             Ok(library) => (library, None),
-            Err(error) => (Library::empty(), Some(error)),
+            Err(error) => match Library::host(host_words, &self.interpreter) {
+                Ok(library) => (library, Some(error)),
+                Err(host_error) => (Library::empty(), Some(host_error)),
+            },
         };
         self.library = library;
         self.library_generation += 1;

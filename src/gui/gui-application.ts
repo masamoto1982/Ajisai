@@ -5,7 +5,7 @@ import { createCardCanvas, type CardCanvas } from '../rikyu-builder/card-canvas'
 import { createBookSaver, openBook } from '../rikyu-builder/book-store';
 import { getPlatform } from '../platform';
 import type { GuestCatalog, GuestLanguage } from '../rikyu-builder/guest-language';
-import { ajisaiGuest } from './ajisai-guest';
+import { ajisaiGuest } from '../guests/ajisai/ajisai-guest';
 import { createEditor, createEditorHistory, type Editor } from './code-input-editor';
 import { createPersistence, type Persistence } from './interpreter-state-persistence';
 import { createExecutionController, type ExecutionController } from './execution-controller';

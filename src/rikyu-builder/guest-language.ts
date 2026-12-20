@@ -6,7 +6,7 @@
 // in one form every language shares.
 //
 // Nothing here knows any one language. A guest is handed to Rikyu Builder from
-// outside (`src/gui/ajisai-guest.ts` for Ajisai).
+// outside (`src/guests/ajisai/ajisai-guest.ts` for Ajisai).
 
 /**
  * A value in the form every guest language shares. A number held exactly

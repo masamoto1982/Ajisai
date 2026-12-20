@@ -145,66 +145,66 @@ impl Interpreter {
     }
 }
 
-/// A workbook's shared code (spec/gui-semantics.md, Sheet): the Words every
-/// formula may call, kept with the workbook rather than with the session,
-/// so a workbook works out the same wherever it is opened. Formulas see the
-/// Core, Rikyu Builder's common functions and these Words, and nothing else.
+/// The Words a host's formulas may call (spec/gui-semantics.md, Sheet): the
+/// host's own Words, which every formula is given whatever the workbook
+/// (Rikyu Builder's common functions, written in Ajisai by its Ajisai
+/// adapter), and a workbook's shared code, kept with the workbook rather
+/// than with the session, so a workbook works out the same wherever it is
+/// opened. Formulas see the Core and these Words, and nothing else. Ajisai
+/// knows no host's Words of its own.
 pub struct Library {
-    /// The Core and the shared code's Words, nothing run besides.
+    /// The Core, the host's Words and the shared code's Words, nothing run
+    /// besides.
     words: Interpreter,
-    /// The line each Word's definition starts on, by its upper-cased name.
+    /// The line each shared Word's definition starts on, by its upper-cased
+    /// name.
     lines: HashMap<String, u32>,
 }
 
-/// Rikyu Builder's common functions (spec/gui-semantics.md, Sheet), as Ajisai
-/// Words: the same names and meanings every guest language is given, so a
-/// workbook reads alike whatever its language. Each counts as Ajisai counts,
-/// from 0.
-const COMMON: &str = "\
-[ OVER NIL? ROT ROT SWAP SELECT ] 'COALESCE' DEF
-[ 3 COLLECT [ '_LE_G' '_LE_R' '_LE_C' ] BIND _LE_R 0 LT NOT _LE_C 0 LT NOT AND _LE_G _LE_R GET _LE_C GET NIL SELECT ] 'CELL' DEF
-[ 2 COLLECT [ '_LE_K' '_LE_N' ] BIND _LE_K 'pressed' GET [ _LE_N EQ ] FILTER LENGTH 0 GT ] 'PRESSED' DEF
-[ SELECT ] 'CHOOSE' DEF
-";
-
-/// Rikyu Builder's dates and times (spec/gui-semantics.md, Sheet;
-/// `src/rikyu-builder/time-values.ts`), common functions as the four above
-/// are: `{ timestamp: s }`, `{ datetime: s }`, `{ date: n }` and
-/// `{ time: s }`, none holding a time zone, and a time zone a value of its
-/// own, read from a shape, which every conversion between an instant and
-/// a calendar's name for it is given. Seconds stay exact.
-const TIME: &str = include_str!("guest_time.ajisai");
-
-/// The Core and the common functions, with `limits_from`'s ceilings.
-fn common_words(limits_from: Option<&Interpreter>) -> Interpreter {
+/// The Core and `host_words`' Words, with `limits_from`'s ceilings.
+fn host_library(
+    host_words: &str,
+    limits_from: Option<&Interpreter>,
+) -> Result<Interpreter, String> {
     let mut words = Interpreter::new();
     if let Some(limits) = limits_from {
         words.set_runtime_limits(*limits.runtime_limits());
         words.set_max_execution_steps(limits.max_execution_steps());
     }
-    words
-        .execute_rewritten(COMMON, |_| Ok(()))
-        .expect("the common functions are Ajisai");
-    words
-        .execute_rewritten(TIME, |_| Ok(()))
-        .expect("the date and time functions are Ajisai");
-    words
+    if !host_words.trim().is_empty() {
+        words
+            .execute_rewritten(host_words, |_| Ok(()))
+            .map_err(|error| format!("The host's Words: {error}"))?;
+        if !words.get_stack().is_empty() {
+            return Err("The host's Words define Words and leave nothing".to_string());
+        }
+    }
+    Ok(words)
 }
 
 impl Library {
-    /// No shared code: the Core and the common functions alone.
+    /// No Words but the Core's.
     pub fn empty() -> Self {
         Library {
-            words: common_words(None),
+            words: Interpreter::new(),
             lines: HashMap::new(),
         }
     }
 
-    /// The Words `code` defines, or why it cannot be used, its line named
-    /// (`Shared code line 3: …`). Shared code defines Words and leaves
-    /// nothing: a value left on the stack is refused.
-    pub fn load(code: &str, limits_from: &Interpreter) -> Result<Self, String> {
-        let mut words = common_words(Some(limits_from));
+    /// The host's Words alone, no shared code; or why they cannot be used.
+    pub fn host(host_words: &str, limits_from: &Interpreter) -> Result<Self, String> {
+        Ok(Library {
+            words: host_library(host_words, Some(limits_from))?,
+            lines: HashMap::new(),
+        })
+    }
+
+    /// The host's Words and the Words `code` defines, or why they cannot be
+    /// used, a line of the shared code named (`Shared code line 3: …`).
+    /// Shared code defines Words and leaves nothing: a value left on the
+    /// stack is refused.
+    pub fn load(host_words: &str, code: &str, limits_from: &Interpreter) -> Result<Self, String> {
+        let mut words = host_library(host_words, Some(limits_from))?;
         let lines = definition_lines(code).map_err(|error| format!("Shared code: {error}"))?;
         if let Err(error) = words.execute_rewritten(code, |_| Ok(())) {
             return Err(match words.current_source_position() {
@@ -222,7 +222,7 @@ impl Library {
         Ok(Library { words, lines })
     }
 
-    /// The Core and the shared code's Words, which formulas read.
+    /// The Core, the host's and the shared code's Words, which formulas read.
     pub fn words(&self) -> &Interpreter {
         &self.words
     }
