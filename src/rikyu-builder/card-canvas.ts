@@ -1561,7 +1561,7 @@ export const createCardCanvas = (
         draw();
         onChanged();
     };
-    const deleteCard = (): void => {
+    const deleteCard = (cut = false): void => {
         const chosen = chosenCards();
         const gone = chosen.filter((card) => !card.locked);
         if (gone.length < chosen.length) say('A shape fixed to the canvas is not deleted: Let go of the canvas, in the shape menu, first.');
@@ -1573,7 +1573,9 @@ export const createCardCanvas = (
         picked = new Set();
         const names = shapes.map((card) => card.name).join(', ');
         // A line on a deleted shape goes with it (onChanged drops it).
-        if (gone.length === chosen.length) {
+        if (gone.length === chosen.length && cut) {
+            say(`Cut ${names}. Paste (Ctrl+V) lays ${shapes.length === 1 ? 'it' : 'them'} on any sheet; till then, a formula that read ${shapes.length === 1 ? 'it' : 'them'} says so.`);
+        } else if (gone.length === chosen.length) {
             say(shapes.length === 0 ? (gone.length === 1 ? 'Deleted the line.' : `Deleted ${gone.length} lines.`)
                 : `Deleted ${names}, and any line on ${shapes.length === 1 ? 'it' : 'them'}; a formula that read ${shapes.length === 1 ? 'it' : 'them'} now says so.`);
         }
@@ -1817,21 +1819,17 @@ export const createCardCanvas = (
         if (card && selection) writeCard(card, formula.value);
     });
     /**
-     * Duplicates the chosen shapes, as a drawing program does: copies laid
-     * out as they are, at the nearest free place on the page, named apart,
-     * their formulas as written; the copies are then the ones chosen, and
-     * one undo takes them all away.
+     * Lays copies of `originals` on the shown sheet, as a drawing program's
+     * Duplicate and Paste do: laid out as they are, at the nearest free
+     * place on the page to where the originals stand, their formulas as
+     * written, each keeping its name where no shape in the workbook has it
+     * (a cut shape pasted back) and else named apart; the copies are then
+     * the ones chosen, and one undo takes them all away.
      */
-    const duplicate = (): void => {
-        const originals = chosenCards();
-        if (originals.length === 0) return;
-        if (originals.every((card) => card.line)) {
-            say('A line is not copied alone: it only joins two shapes. Duplicate both shapes with it to copy it.');
-            return;
-        }
+    const placeCopies = (originals: readonly Card[], done: string): void => {
         editor?.blur();
-        const copies = duplicateCards(sheet().cards, originals, makeId, page(), sheet().cards, sheetNames(sheets), (name) => rules.reserved(name, sheet()));
-        if (!copies) {
+        const copies = duplicateCards(sheet().cards, originals, makeId, page(), bookCards(sheets), sheetNames(sheets), (name) => rules.reserved(name, sheet()));
+        if (!copies || copies.length === 0) {
             say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}.`);
             return;
         }
@@ -1843,11 +1841,69 @@ export const createCardCanvas = (
             selection = null;
             picked = new Set(copies.map((card) => card.id));
         }
-        say(`Duplicated as ${copies.filter((card) => !card.line).map((card) => card.name).join(', ')}.`);
+        const shapes = copies.filter((card) => !card.line);
+        const lines = copies.length - shapes.length;
+        say(`${done} as ${shapes.map((card) => card.name).join(', ')}${lines === 0 ? '' : lines === 1 ? ', with the line between them' : `, with the ${lines} lines between them`}.`);
         draw();
         changed();
         surface.querySelector(`.card[data-card="${copies[0]!.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         scroller.focus({ preventScroll: true });
+    };
+    /** `chosen` with every line of the sheet between two of its shapes: a line goes with its shapes, and only with both. */
+    const withLines = (chosen: readonly Card[]): Card[] => {
+        const ids = new Set(chosen.filter((card) => !card.line).map((card) => card.id));
+        const joins = (card: Card): boolean => ids.has(card.line?.from ?? '') && ids.has(card.line?.to ?? '');
+        return sheet().cards.filter((card) => card.line ? joins(card) : ids.has(card.id));
+    };
+    const LINE_ALONE = 'A line is not copied alone: it only joins two shapes. Choose both shapes, and it is copied with them.';
+    /** Duplicates the chosen shapes (Ctrl+D). */
+    const duplicate = (): void => {
+        const originals = chosenCards();
+        if (originals.length === 0) return;
+        if (originals.every((card) => card.line)) {
+            say(LINE_ALONE);
+            return;
+        }
+        placeCopies(withLines(originals), 'Duplicated');
+    };
+    /**
+     * What Copy or Cut last took: the shapes (and the lines between them) as
+     * they stood then, kept apart from the sheet, so a later change to them,
+     * or their deletion, leaves it as it was. Paste lays it on the shown
+     * sheet, any sheet of the workbook, as often as asked.
+     */
+    let clipboard: Card[] = [];
+    /** What Copy put on the system clipboard as text, by which Paste knows its own copy. */
+    let clipboardText = '';
+    /** Copies the chosen shapes; false when there is nothing to copy. */
+    const copyChosen = (): boolean => {
+        const chosen = chosenCards();
+        if (chosen.length === 0) return false;
+        if (chosen.every((card) => card.line)) {
+            say(LINE_ALONE);
+            return false;
+        }
+        clipboard = structuredClone(withLines(chosen));
+        const shapes = clipboard.filter((card) => !card.line);
+        // Other programs get what the shapes say: each one's text or formula, else its name.
+        clipboardText = shapes.map((card) => (card.cell?.text ?? '').trim() || card.name).join('\n');
+        return true;
+    };
+    const copyCards = (): boolean => {
+        if (!copyChosen()) return false;
+        const shapes = clipboard.filter((card) => !card.line).map((card) => card.name);
+        say(`Copied ${shapes.join(', ')}. Paste (Ctrl+V) lays ${shapes.length === 1 ? 'a copy' : 'copies'} on any sheet.`);
+        return true;
+    };
+    const cutCards = (): boolean => {
+        if (!copyChosen()) return false;
+        // Deleted as Delete deletes it: a shape fixed to the canvas stays, and says why.
+        deleteCard(true);
+        return true;
+    };
+    const pasteCards = (): void => {
+        if (clipboard.length === 0) return;
+        placeCopies(clipboard, 'Pasted');
     };
 
     // ── Selecting and editing cards ──────────────────────────────────────────
@@ -2456,13 +2512,10 @@ export const createCardCanvas = (
         if (event.key === 'Enter' || event.key === 'F2') {
             event.preventDefault();
             startEdit();
-        } else if (event.key === 'Delete') {
-            // Delete deletes the shape, as the shape menu says; Backspace empties it, as a spreadsheet's cell.
+        } else if (event.key === 'Delete' || event.key === 'Backspace') {
+            // Either deletes the shape or line, as a drawing program's do (a Mac's delete key is Backspace).
             event.preventDefault();
             deleteCard();
-        } else if (event.key === 'Backspace') {
-            event.preventDefault();
-            clearSelected();
         } else if (event.key === 'Escape') {
             select(null);
         } else if (event.key.length === 1) {
@@ -3992,8 +4045,12 @@ export const createCardCanvas = (
                 side: CORNER_CHOICES.map((corners): MenuEntry => ({ label: mark(corners, outlineName(corners)), icon: outlineIcon(corners), run: () => reshape(corners) }))
             },
             'separator',
+            { label: 'Cut', shortcut: 'Ctrl+X', run: () => { cutCards(); } },
+            { label: 'Copy', shortcut: 'Ctrl+C', run: () => { copyCards(); } },
+            // Emptying a shape, which Backspace did before it deleted, as Delete does.
+            ...(count === 1 && selection ? [{ label: 'Clear contents', title: 'Empties the shape: its formula or text, a tick, a choice', run: clearSelected }] : []),
             { label: count === 1 ? 'Duplicate shape' : `Duplicate ${count} shapes`, shortcut: 'Ctrl+D', run: duplicate },
-            { label: count === 1 ? 'Delete shape' : `Delete ${count} shapes`, shortcut: 'Del', run: deleteCard }
+            { label: count === 1 ? 'Delete shape' : `Delete ${count} shapes`, shortcut: 'Del', run: () => deleteCard() }
         );
         showPopupMenu(at, 'Shape', entries, scroller);
     };
@@ -4006,7 +4063,7 @@ export const createCardCanvas = (
         const lineStyle = new Set(['Line colour', 'Line width', 'Line style']);
         const entries: MenuEntry[] = styleEntries().filter((entry) => entry !== 'separator' && lineStyle.has(entry.label));
         entries.push(...drawingEntries().filter((entry) => entry !== 'separator' && entry.label === 'Arrowheads'));
-        entries.push('separator', { label: count === 1 ? 'Delete line' : `Delete ${count} lines`, shortcut: 'Del', run: deleteCard });
+        entries.push('separator', { label: count === 1 ? 'Delete line' : `Delete ${count} lines`, shortcut: 'Del', run: () => deleteCard() });
         showPopupMenu(at, 'Line', entries, scroller);
     };
 
@@ -4033,6 +4090,10 @@ export const createCardCanvas = (
             ...(onPage ? newShapeEntries(make) : []),
             ...(onPage ? [
                 { label: 'New line', icon: menuIcon(ICONS.drawLine), title: 'Press one shape, then another: a line joins them', run: startDrawing },
+                'separator' as const
+            ] : []),
+            ...(onPage && clipboard.length > 0 ? [
+                { label: 'Paste', shortcut: 'Ctrl+V', run: pasteCards },
                 'separator' as const
             ] : []),
             { label: `Turn ${sheet().name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true) },
@@ -4831,12 +4892,35 @@ export const createCardCanvas = (
             else placeImage(read, point);
         });
     });
-    document.addEventListener('paste', (event) => {
-        if (flipped || !root.isConnected || root.offsetParent === null) return;
+    // Ctrl+C, Ctrl+X and Ctrl+V (Cmd on a Mac) copy, cut and paste the
+    // chosen shapes, anywhere on the Sheet but in a field, which keeps its
+    // own for the text being typed.
+    const onSheet = (event: Event): boolean => {
+        if (flipped || !root.isConnected || root.offsetParent === null) return false;
         const target = event.target instanceof Element ? event.target : null;
-        if (target?.closest('input, textarea, [contenteditable="true"]')) return;
+        return !target?.closest('input, textarea, [contenteditable="true"]');
+    };
+    const copyOrCut = (event: ClipboardEvent, cut: boolean): void => {
+        if (!onSheet(event) || drawMode || editor) return;
+        // Text chosen on the page (a message, a value) copies as text.
+        if (!(window.getSelection()?.isCollapsed ?? true)) return;
+        if (!(cut ? cutCards() : copyCards())) return;
+        event.preventDefault();
+        event.clipboardData?.setData('text/plain', clipboardText);
+    };
+    document.addEventListener('copy', (event) => copyOrCut(event, false));
+    document.addEventListener('cut', (event) => copyOrCut(event, true));
+    document.addEventListener('paste', (event) => {
+        if (!onSheet(event)) return;
         const file = [...(event.clipboardData?.files ?? [])].find((each) => each.type === 'image/png');
-        if (!file) return;
+        if (!file) {
+            // The shapes copied here, while the system clipboard still holds what was copied with them.
+            const text = event.clipboardData?.getData('text/plain') ?? '';
+            if (clipboard.length === 0 || drawMode || editor || (text !== clipboardText && text !== '')) return;
+            event.preventDefault();
+            pasteCards();
+            return;
+        }
         event.preventDefault();
         // Where the page shows, a little in from its top-left.
         const box = surface.getBoundingClientRect();
