@@ -1,16 +1,16 @@
-//! Generated WebAssembly for a typed Word's `MAP` feeding a `FOLD`
-//! (LANG.CONTRACT.TYPES, LANG.AUTHORITY.FREEDOM).
+//! Generated WebAssembly for a User Word's `MAP` feeding a `FOLD`
+//! (LANG.AUTHORITY.FREEDOM).
 //!
-//! The chain `[ f ] MAP seed [ g ] FOLD` in a typed body is already lowered
+//! The chain `[ f ] MAP seed [ g ] FOLD` in a User Word's body is already lowered
 //! to two register programs (`fused_block`) and run a chunk at a time by the
-//! column tier (`typed_chain`). In the WebAssembly build both programs are
+//! column tier (`chain_walk`). In the WebAssembly build both programs are
 //! emitted as one WebAssembly function — one loop over the column, every
 //! register a machine-word local — and the host compiles and runs it on the
 //! Core's own memory. The elements may be integers, read in place, or
-//! fractions such as the `decS` types hold: those are read as numerators
-//! over the column's common denominator (made once per tensor), and the two
+//! fractions such as amounts of money: those are read as numerators over
+//! the column's common denominator (made once per tensor), and the two
 //! programs are lowered to integer programs over a power of it (`lower`), so
-//! a `dec2` column walks as fast as an `int` one.
+//! a column of prices in cents walks as fast as one of integers.
 //!
 //! The function has no overflow checks. It runs only when an interval
 //! analysis (`range`) proves, from the column's least and greatest numerator
@@ -20,7 +20,7 @@
 //! column tier runs as before. The function computes exactly what the column
 //! tier computes, and the walk charges what it charges (the charges are fixed
 //! by the programs and the length, `run_chain`), so which route ran is
-//! unobservable. Erasing the signature leaves the two Words, as ever.
+//! unobservable.
 
 // Natively nothing runs a generated function; the emitter and the analysis
 // are still built, and tested on an evaluator of their own (`tests`).
@@ -38,9 +38,8 @@ mod tests;
 
 use crate::interpreter::fused_block::{FusedBlock, Prepared};
 use crate::types::small_rational::Pair;
-use crate::types::{DenseTensor, LaneMemo, ScaledLanes};
+use crate::types::{LaneMemo, ScaledLanes};
 pub(crate) use lower::reduced;
-use std::sync::Arc;
 
 /// The elements a chain must have walked, over all its walks, before its
 /// function is compiled: compiling costs about a millisecond the first time,
@@ -105,20 +104,6 @@ pub(crate) fn scan_bounds(column: &[i64]) -> Option<(i64, i64)> {
     Some((lo, hi))
 }
 
-/// A tensor's lanes over their common denominator, with their bounds,
-/// worked out the first time they are asked for. The `decS` check at a typed
-/// Word's boundary reads them too.
-pub(crate) fn scaled_lanes(data: &DenseTensor) -> Option<Arc<ScaledLanes>> {
-    let numbers = data.numbers()?;
-    data.lanes.get_or_init(|| {
-        scale(
-            numbers.numerators,
-            numbers.denominators,
-            numbers.is_pure_integer,
-        )
-    })
-}
-
 /// A column's lanes over their common denominator, with their bounds; an
 /// integer column's own numerators are its lanes.
 fn scale(nums: &[i64], dens: &[i64], integer: bool) -> Option<ScaledLanes> {
@@ -172,7 +157,7 @@ pub(crate) fn run(
         let decide = || scale(nums, dens, integer);
         let scaled = match cached {
             Some(memo) => memo.get_or_init(decide)?,
-            None => Arc::new(decide()?),
+            None => std::sync::Arc::new(decide()?),
         };
         let program = lower::program(chain, scaled.den, seed)?;
         range::proves_no_overflow(&program, scaled.bounds, n)?;

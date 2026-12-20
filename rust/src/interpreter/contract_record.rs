@@ -1,67 +1,44 @@
 //! A Word's contract as a Record — the one shape `CONTRACT` answers for a Core
 //! Word, a User Word and a block (LANG.CONTRACT.REGISTRY), in the vocabulary a
-//! `#:contract` signature is written in: `takes` and `leaves`, each a Vector
-//! of one type name per value (`'any'` where no type is declared) or
-//! `'variable'` where the data decides the count, and `field`, `'closed'` or
-//! `'leaving'`. A Core Word's is registered and a User Word's or a block's is
-//! inferred, in the same keys and the same vocabulary, so the two compare.
+//! `#:contract` signature is written in: `takes` and `leaves`, each the count
+//! of values, or `'variable'` where the data decides the count, and `field`,
+//! `'closed'` or `'leaving'`. A Core Word's is registered and a User Word's or
+//! a block's is inferred, in the same keys and the same vocabulary, so the two
+//! compare.
 
 use crate::interpreter::word_contract::{ContractFlow, WordContract};
-use crate::interpreter::word_types::{DeclaredType, Signature};
 use crate::kernel::generated::{generated_word, Arity, FieldClosure};
 use crate::types::{RecordData, Value};
 
-/// One side of a contract: the declared types when a signature names as
-/// many as the count, else `any` per value, or `None` for a count the data
-/// decides.
-fn type_names(count: Option<u16>, declared: Option<&[DeclaredType]>) -> Option<Vec<String>> {
-    let count = count?;
-    Some(match declared {
-        Some(types) if types.len() == usize::from(count) => {
-            types.iter().map(ToString::to_string).collect()
-        }
-        _ => vec!["any".to_string(); usize::from(count)],
-    })
-}
-
-fn side(names: Option<Vec<String>>) -> Value {
-    names.map_or_else(
+fn side(count: Option<u16>) -> Value {
+    count.map_or_else(
         || Value::from_string("variable"),
-        |names| Value::from_vector(names.iter().map(|n| Value::from_string(n)).collect()),
+        |count| Value::from_int(i64::from(count)),
     )
 }
 
-/// The two sides of an inferred contract, each its type names or `None`
-/// for a count the data decides, with the types a signature declares.
-fn contract_sides(
-    contract: &WordContract,
-    signature: Option<&Signature>,
-) -> (Option<Vec<String>>, Option<Vec<String>>) {
-    let (takes, leaves) = match contract.flow {
+/// The two sides of an inferred contract, each its count or `None` for a
+/// count the data decides.
+fn contract_sides(contract: &WordContract) -> (Option<u16>, Option<u16>) {
+    match contract.flow {
         ContractFlow::Fixed { consumes, produces } => (Some(consumes), Some(produces)),
         ContractFlow::Dynamic => (None, None),
-    };
-    (
-        type_names(takes, signature.map(|sig| sig.inputs.as_slice())),
-        type_names(leaves, signature.map(|sig| sig.outputs.as_slice())),
-    )
+    }
 }
 
 /// The two sides as `infer-contracts` spells them: the JSON of the Record.
 pub(crate) fn contract_sides_json(
     contract: &WordContract,
-    signature: Option<&Signature>,
 ) -> (serde_json::Value, serde_json::Value) {
-    let json = |names: Option<Vec<String>>| {
-        names.map_or_else(|| serde_json::json!("variable"), |n| serde_json::json!(n))
-    };
-    let (takes, leaves) = contract_sides(contract, signature);
+    let json =
+        |count: Option<u16>| count.map_or_else(|| serde_json::json!("variable"), |n| n.into());
+    let (takes, leaves) = contract_sides(contract);
     (json(takes), json(leaves))
 }
 
 /// The inferred contract of a User Word or a block, as a Record.
-pub(crate) fn contract_record(contract: &WordContract, signature: Option<&Signature>) -> Value {
-    let (takes, leaves) = contract_sides(contract, signature);
+pub(crate) fn contract_record(contract: &WordContract) -> Value {
+    let (takes, leaves) = contract_sides(contract);
     record(side(takes), side(leaves), contract.field)
 }
 
@@ -77,8 +54,8 @@ pub(crate) fn core_contract_record(canonical: &str) -> Option<Value> {
         Arity::Variable => None,
     };
     Some(record(
-        side(type_names(count(word.stack_inputs), None)),
-        side(type_names(count(word.stack_outputs), None)),
+        side(count(word.stack_inputs)),
+        side(count(word.stack_outputs)),
         word.field,
     ))
 }

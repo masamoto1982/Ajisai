@@ -202,7 +202,7 @@ export function generated_kernel_runs(): number;
 export function init_panic_hook(): void;
 
 /**
- * Switch the generated WebAssembly route of typed chains on or off (on by
+ * Switch the generated WebAssembly route of chains on or off (on by
  * default; `interpreter::wasm_kernel`). It never changes an answer or a
  * meter, which `scripts/check-wasm-kernels.mjs` holds by running programs
  * both ways.

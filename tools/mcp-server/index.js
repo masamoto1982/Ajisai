@@ -41,7 +41,7 @@ const phrasebookPath = process.env.AJISAI_PHRASEBOOK
 // numbering separately. The selftest compares a `word_contract` envelope
 // against a backend report, not this constant, so a bump in report.rs is
 // mirrored here by hand.
-const ENVELOPE_SCHEMA_VERSION = 6;
+const ENVELOPE_SCHEMA_VERSION = 7;
 
 export const LIMITS = Object.freeze({
   sourceBytes: 64 * 1024,

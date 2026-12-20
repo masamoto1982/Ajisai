@@ -72,7 +72,9 @@ const fail = report.fail;
 // signature leaves the same answers, and a value outside a declared range is
 // typeViolation rather than a NIL or a point over zero. Net new content, at
 // the lines a clause costs, its four statements kept to one paragraph.
-const LINE_BUDGET = 421;
+// Lowered to 417 when LANG.CONTRACT.TYPES was retired (2026-12-20): programs
+// declare no types, since Words carry contracts so that programs need not.
+const LINE_BUDGET = 417;
 const lines = language.split('\n').length;
 if (lines > LINE_BUDGET) {
   fail(

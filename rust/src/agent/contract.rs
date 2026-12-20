@@ -3,11 +3,11 @@
 //! host runs, and `infer-contracts`.
 //!
 //! A declaration is a comment line to the interpreter —
-//! `#:contract DOUBLE any -> any field=closed` — naming a Word the
+//! `#:contract DOUBLE 1 -> 1 field=closed` — naming a Word the
 //! same source defines. The signature's counts must equal the inferred
-//! counts (`any` fits every value, so an all-`any` signature declares counts
-//! alone), and `field=closed` is a bound an inferred `leaving` violates; a
-//! part left out is not checked. Each declaration has one of three outcomes, the trichotomy
+//! counts, and `field=closed` is a bound an inferred `leaving` violates; a
+//! part left out is not checked. A declaration names counts and a field,
+//! never types: what a Word accepts is its contract's to say. Each declaration has one of three outcomes, the trichotomy
 //! at check time: verified, cannot verify (the inference gave the weaker
 //! answer), or violated.
 
@@ -16,7 +16,6 @@ use crate::coreword_registry::FieldClosure;
 use crate::error::ErrorCategory;
 use crate::interpreter::contract_record::contract_sides_json;
 use crate::interpreter::word_contract::{ContractFlow, WordContract};
-use crate::interpreter::word_types::{split_signature, Signature};
 use crate::interpreter::Interpreter;
 use crate::types::Token;
 use std::collections::HashSet;
@@ -26,6 +25,52 @@ struct ContractDecl {
     pub name: String,
     pub field: Option<FieldClosure>,
     pub signature: Option<Signature>,
+}
+
+/// The counts a `#:contract` signature declares: how many values the Word
+/// takes and how many it leaves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Signature {
+    takes: u16,
+    leaves: u16,
+}
+
+/// The signature at the head of a `#:contract` line's detail (what follows
+/// the Word's name), and the `key=value` terms after it. A detail with no
+/// term before its first `key=value` term declares no signature.
+fn split_signature(detail: &str) -> Result<(Option<Signature>, String), String> {
+    let mut head = Vec::new();
+    let mut rest = Vec::new();
+    for term in detail.split_whitespace() {
+        if !rest.is_empty() || term.contains('=') {
+            rest.push(term);
+        } else {
+            head.push(term);
+        }
+    }
+    let rest = rest.join(" ");
+    if head.is_empty() {
+        return Ok((None, rest));
+    }
+    let spaced = head.join(" ").replace("->", " -> ");
+    let lexemes: Vec<&str> = spaced.split_whitespace().collect();
+    let count = |lexeme: &str| lexeme.parse::<u16>().ok();
+    match lexemes.as_slice() {
+        [takes, "->", leaves] => match (count(takes), count(leaves)) {
+            (Some(takes), Some(leaves)) => Ok((Some(Signature { takes, leaves }), rest)),
+            _ => Err(signature_error(&spaced)),
+        },
+        _ => Err(signature_error(&spaced)),
+    }
+}
+
+fn signature_error(written: &str) -> String {
+    format!(
+        "`{}` is not a signature: a signature is two counts, the values the Word takes and \
+         the values it leaves, as `#:contract DOUBLE 1 -> 1` (a declaration names no types; \
+         what a Word accepts is its contract's to say)",
+        written.split_whitespace().collect::<Vec<_>>().join(" ")
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,8 +169,8 @@ fn parse_term(term: &str, decl: &mut ContractDecl) -> Result<(), String> {
     match key {
         "inputs" | "outputs" => {
             return Err(format!(
-                "`{key}=` is retired: a signature of `any` says how many values a Word \
-                 takes and leaves, as `#:contract DOUBLE any -> any`"
+                "`{key}=` is retired: a signature says how many values a Word \
+                 takes and leaves, as `#:contract DOUBLE 1 -> 1`"
             ))
         }
         "field" => {
@@ -239,17 +284,6 @@ pub(super) fn build_definitions_interpreter(
 }
 
 pub(crate) fn check_contract_decls(source: &str) -> ContractDeclCheck {
-    check_contract_decls_knowing(source, None)
-}
-
-/// [`check_contract_decls`] in a session whose dictionary already holds
-/// Words: a body may call a typed one as it may call a Word the source itself
-/// declares a signature for, and an untyped one is walked with the types it
-/// is given (LANG.CONTRACT.TYPES). The source's own definitions win.
-pub(crate) fn check_contract_decls_knowing(
-    source: &str,
-    session: Option<&Interpreter>,
-) -> ContractDeclCheck {
     let (decls, parse_errors) = parse_contract_directives(source);
     let mut findings: Vec<DeclFinding> = parse_errors
         .into_iter()
@@ -259,17 +293,6 @@ pub(crate) fn check_contract_decls_knowing(
         })
         .collect();
     let (interp, _, unsettled) = build_definitions_interpreter(source);
-    let mut signatures = session
-        .map(Interpreter::declared_signatures)
-        .unwrap_or_default();
-    signatures.extend(
-        decls
-            .iter()
-            .filter_map(|decl| Some((decl.name.clone(), decl.signature.clone()?)))
-            // A signature of `any` alone leaves the Word untyped, so a typed
-            // caller walks its body as it walks any untyped Word's.
-            .filter(|(_, sig)| !sig.counts_only()),
-    );
     let mut decl_outcomes = Vec::with_capacity(decls.len());
     for decl in &decls {
         let before = findings.len();
@@ -285,16 +308,6 @@ pub(crate) fn check_contract_decls_knowing(
             });
         } else {
             check_one(&interp, decl, &mut findings);
-            let bodies = |name: &str| {
-                let own = interp
-                    .user_words
-                    .get(name)
-                    .filter(|_| !unsettled.contains(name));
-                own.or_else(|| session?.user_words.get(name))
-                    .filter(|def| def.signature.is_none())
-                    .map(|def| def.body.clone())
-            };
-            check_types(&interp, decl, &signatures, &bodies, &mut findings);
         }
         let new = &findings[before..];
         let outcome = if new.iter().any(|f| f.severity == Severity::Error) {
@@ -339,13 +352,8 @@ fn check_one(interp: &Interpreter, decl: &ContractDecl, findings: &mut Vec<DeclF
         ContractFlow::Fixed { consumes, produces } => Some((consumes, produces)),
         ContractFlow::Dynamic => None,
     };
-    let sig_count = |side: fn(&Signature) -> usize| {
-        decl.signature
-            .as_ref()
-            .map(|sig| u16::try_from(side(sig)).unwrap_or(u16::MAX))
-    };
-    let declared_inputs = sig_count(|sig| sig.inputs.len());
-    let declared_outputs = sig_count(|sig| sig.outputs.len());
+    let declared_inputs = decl.signature.map(|sig| sig.takes);
+    let declared_outputs = decl.signature.map(|sig| sig.leaves);
     for (verb, declared, inferred) in [
         ("takes", declared_inputs, counts.map(|c| c.0)),
         ("leaves", declared_outputs, counts.map(|c| c.1)),
@@ -371,34 +379,11 @@ fn check_one(interp: &Interpreter, decl: &ContractDecl, findings: &mut Vec<DeclF
     }
 }
 
-/// A typed declaration's body against its signature (LANG.CONTRACT.TYPES).
-fn check_types(
-    interp: &Interpreter,
-    decl: &ContractDecl,
-    signatures: &std::collections::HashMap<String, Signature>,
-    bodies: super::type_check::Bodies<'_>,
-    findings: &mut Vec<DeclFinding>,
-) {
-    let (Some(sig), Some(def)) = (&decl.signature, interp.user_words.get(&decl.name)) else {
-        return;
-    };
-    if sig.counts_only() {
-        return;
-    }
-    if let Err(why) = super::type_check::check_body(&def.body, sig, signatures, bodies) {
-        findings.push(DeclFinding {
-            severity: Severity::Error,
-            message: format!("`#:contract {} {sig}`: {why}.", decl.name),
-        });
-    }
-}
-
 /// The paste-ready directive the inference supports.
 fn suggested_directive(name: &str, contract: &WordContract) -> String {
     let mut line = format!("#:contract {name}");
     if let ContractFlow::Fixed { consumes, produces } = contract.flow {
-        let side = |n: u16| " any".repeat(usize::from(n));
-        line.push_str(&format!("{} ->{}", side(consumes), side(produces)));
+        line.push_str(&format!(" {consumes} -> {produces}"));
     }
     line.push_str(&format!(" field={}", contract.field.as_spec_str()));
     line
@@ -413,11 +398,7 @@ pub(crate) fn contracts_json(source: &str) -> serde_json::Value {
             .iter()
             .filter_map(|name| {
                 let contract = interp.infer_word_contract(name)?;
-                let signature = interp
-                    .user_words
-                    .get(name)
-                    .and_then(|d| d.signature.clone());
-                let (takes, leaves) = contract_sides_json(&contract, signature.as_deref());
+                let (takes, leaves) = contract_sides_json(&contract);
                 Some(serde_json::json!({
                     "name": name,
                     "takes": takes,
@@ -441,19 +422,6 @@ pub(crate) fn declared_contract_check(source: &str) -> Option<ContractDeclCheck>
         .lines()
         .any(|line| line.trim_start().starts_with("#:contract"));
     declares.then(|| check_contract_decls(source))
-}
-
-/// [`declared_contract_check`] for a run in `session`, whose typed Words a
-/// declared body may call. The playground's runs are such runs.
-#[cfg_attr(not(feature = "wasm"), allow(dead_code))]
-pub(crate) fn declared_contract_check_in(
-    source: &str,
-    session: &Interpreter,
-) -> Option<ContractDeclCheck> {
-    let declares = source
-        .lines()
-        .any(|line| line.trim_start().starts_with("#:contract"));
-    declares.then(|| check_contract_decls_knowing(source, Some(session)))
 }
 
 /// The error report for a violated declaration: the one shape every other

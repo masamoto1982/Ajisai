@@ -131,11 +131,14 @@ impl std::fmt::Debug for ScaledLanes {
     }
 }
 
-/// A tensor's [`ScaledLanes`], decided once.
+/// A tensor's [`ScaledLanes`], decided once. Only the generated route reads
+/// it, which runs in the WebAssembly build alone.
 #[derive(Debug, Clone, Default)]
+#[cfg_attr(not(all(feature = "wasm", target_arch = "wasm32")), allow(dead_code))]
 pub(crate) struct LaneMemo(std::sync::OnceLock<Option<std::sync::Arc<ScaledLanes>>>);
 
 impl LaneMemo {
+    #[cfg_attr(not(all(feature = "wasm", target_arch = "wasm32")), allow(dead_code))]
     pub(crate) fn get_or_init(
         &self,
         decide: impl FnOnce() -> Option<ScaledLanes>,
