@@ -3267,19 +3267,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     font-size: 0.75em;
 }
 
-/* A chosen line's handles stand on its two ends, round, taken a little
-   beyond what is seen each way. */
+/* A chosen line's ends are marked by round dots, which only show that it
+   is chosen: they take no press, as a line is never joined again. */
 .card-handle.is-end {
     border-radius: 50%;
-    cursor: move;
-
-    &::after {
-        inset: -8px;
-    }
-
-    @media (pointer: coarse) {
-        &::after {
-            inset: -14px;
-        }
-    }
+    pointer-events: none;
 }
