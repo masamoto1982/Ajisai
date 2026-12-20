@@ -54,10 +54,10 @@ pub(crate) enum Op {
     /// A literal that denotes nothing — a malformed number, a literal past the
     /// nesting ceiling — refused when it is reached, as it always was.
     Raise(AjisaiError),
-    /// `[ f ] MAP seed [ g ] FOLD` (or `SCAN`) in a typed Word's body, run
+    /// `[ f ] MAP seed [ g ] FOLD` (or `SCAN`) in a User Word's body, run
     /// as one walk when it can be and as its five ops otherwise
-    /// (`typed_chain`).
-    Chain(Box<super::typed_chain::Chain>),
+    /// (`chain_walk`).
+    Chain(Box<super::chain_walk::Chain>),
 }
 
 #[derive(Debug, Default)]

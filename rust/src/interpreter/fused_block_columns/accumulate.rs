@@ -6,7 +6,7 @@ use crate::interpreter::wasm_kernel;
 
 /// A `FOLD` or `SCAN` fed its elements a chunk at a time: the accumulator in
 /// register 0, the chunk's element in register 1. `accumulating_walk` feeds it a
-/// Vector's columns; a typed chain (`run_chain`) feeds it the answers of a
+/// Vector's columns; a chain (`run_chain`) feeds it the answers of a
 /// `MAP` it never materialises.
 pub(super) struct Accumulator<'b> {
     block: &'b FusedBlock,
@@ -118,7 +118,7 @@ impl<'b> Accumulator<'b> {
 
 /// A `MAP` whose answers go straight into a `FOLD` or `SCAN`, the two walks
 /// run together a chunk at a time so the mapped Vector is never built
-/// (`engine`'s typed chain, LANG.CONTRACT.TYPES). Answers the value the
+/// (`engine`'s chain, LANG.AUTHORITY.FREEDOM). Answers the value the
 /// `FOLD` or `SCAN` leaves and the charges of the two walks — each exactly
 /// what that walk alone charges on this tier — or `None` with nothing
 /// touched whenever either walk alone would decline this tier.

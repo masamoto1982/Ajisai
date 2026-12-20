@@ -120,20 +120,20 @@ mod tests {
     async fn the_dictionary_reads_out_with_callees_first_and_contracts_above() {
         let interp = session(
             "[ 1 ] 'ONE' DEF [ ONE TWO ADD ] 'THREE' DEF [ 2 ] 'TWO' DEF\n\
-             #:contract HALF int -> rat\n[ 2 DIV ] 'HALF' DEF",
+             #:contract HALF 1 -> 1\n[ 2 DIV ] 'HALF' DEF",
         )
         .await;
         assert_eq!(
             interp.user_words_source(),
             "[ 1 ] 'ONE' DEF\n[ 2 ] 'TWO' DEF\n[ ONE TWO ADD ] 'THREE' DEF\n\
-             #:contract HALF int -> rat\n[ 2 DIV ] 'HALF' DEF\n"
+             #:contract HALF 1 -> 1\n[ 2 DIV ] 'HALF' DEF\n"
         );
     }
 
     #[tokio::test]
     async fn the_source_puts_the_same_words_back_and_keeps_the_stack() {
         let from =
-            session("[ 1 ] 'ONE' DEF [ ONE 1 ADD ] 'TWO' DEF\n#:contract N -> int\n[ 3 ] 'N' DEF")
+            session("[ 1 ] 'ONE' DEF [ ONE 1 ADD ] 'TWO' DEF\n#:contract N 0 -> 1\n[ 3 ] 'N' DEF")
                 .await;
         let mut to = session("[ 9 ] 'OLD' DEF 7").await;
         to.replace_user_words_from_source(&from.user_words_source())

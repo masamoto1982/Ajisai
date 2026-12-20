@@ -50,14 +50,6 @@ fn form(name: &str) -> Option<Form<'_>> {
     }
 }
 
-/// The keys `.a.b` reads in order, or `None` when `lexeme` is no field read.
-pub(crate) fn field_path(lexeme: &str) -> Option<std::str::Split<'_, char>> {
-    match form(lexeme)? {
-        Form::Field(path) => Some(path.split('.')),
-        _ => None,
-    }
-}
-
 /// Whether `lexeme` is a builder's spelling — `{`, `}` or a key
 /// (`board:`) — or a field read (`.board`).
 pub(crate) fn is_builder_form(lexeme: &str) -> bool {

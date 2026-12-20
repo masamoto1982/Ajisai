@@ -1,7 +1,7 @@
-//! A typed Word's `MAP` feeding a `FOLD` or `SCAN`, run as one walk
-//! (LANG.CONTRACT.TYPES).
+//! A User Word's `MAP` feeding a `FOLD` or `SCAN`, run as one walk
+//! (LANG.AUTHORITY.FREEDOM).
 //!
-//! In the body of a Word with a declared signature, the five ops of
+//! In the body of a User Word, the five ops of
 //! `[ f ] MAP seed [ g ] FOLD` (or `SCAN`) are compiled to one [`Chain`].
 //! When both blocks are in the fused subset and the column tier takes both
 //! walks, the chain runs them together a chunk at a time, so the mapped
@@ -9,8 +9,8 @@
 //! the two walks would. Whenever either walk alone would decline — a value
 //! past 64 bits part way, a block outside the subset, a limit — nothing has
 //! been touched, and the five ops run as written. So which route ran is
-//! unobservable (LANG.AUTHORITY.FREEDOM), and erasing the signature, which
-//! leaves the five ops, answers the same values and meters.
+//! unobservable: the chain answers the same values and meters as the five
+//! ops written.
 
 use super::engine::Op;
 use super::fused_block::Plain;
@@ -43,7 +43,7 @@ fn chain_at(ops: &[Option<Op>]) -> Option<bool> {
     }
 }
 
-/// A typed body's ops with each chain folded into one op.
+/// A User Word body's ops with each chain folded into one op.
 pub(crate) fn chain_walks(ops: Vec<Op>) -> Vec<Op> {
     let mut slots: Vec<Option<Op>> = ops.into_iter().map(Some).collect();
     let mut out = Vec::with_capacity(slots.len());

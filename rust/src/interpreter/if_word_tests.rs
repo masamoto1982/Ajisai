@@ -122,16 +122,10 @@ async fn equal_branches_give_a_fixed_stack_effect() {
     for (body, want) in [
         (
             "[ 'N' BIND N 0 LT [ N -1 MUL ] [ N ] IF ]",
-            "[ [ 'any' ] [ 'any' ] 'closed' ]",
+            "[ 1/1 1/1 'closed' ]",
         ),
-        (
-            "[ [ ADD ] [ DROP ] IF ]",
-            "[ [ 'any' 'any' 'any' ] [ 'any' ] 'closed' ]",
-        ),
-        (
-            "[ [ ] [ DROP 1 ] IF ]",
-            "[ [ 'any' 'any' ] [ 'any' ] 'closed' ]",
-        ),
+        ("[ [ ADD ] [ DROP ] IF ]", "[ 3/1 1/1 'closed' ]"),
+        ("[ [ ] [ DROP 1 ] IF ]", "[ 2/1 1/1 'closed' ]"),
         ("[ [ ADD ] [ 1 ] IF ]", "[ 'variable' 'variable' 'closed' ]"),
     ] {
         let shown = top(&format!("{body} 'P' DEF 'P' CONTRACT")).await;

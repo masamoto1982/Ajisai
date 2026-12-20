@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Gate: the generated WebAssembly route of typed chains never changes an
+// Gate: the generated WebAssembly route of chains never changes an
 // answer or a meter (rust/src/interpreter/wasm_kernel, LANG.AUTHORITY.FREEDOM).
 //
 //   node scripts/check-wasm-kernels.mjs [--module <dir>] [--random <count>]
@@ -8,7 +8,7 @@
 // limit high enough for a long walk, the route
 // switched off (`set_generated_kernels(false)`) and on, and the two
 // `agent_compute` envelopes must be identical apart from wall-clock fields.
-// The programs are typed `MAP`/`FOLD` and `MAP`/`SCAN` chains over integers
+// The programs are User Words' `MAP`/`FOLD` and `MAP`/`SCAN` chains over integers
 // and decimals: fixed cases at the edges of 64 bits and of division by zero,
 // where the analysis must turn the function down, short columns walked often
 // enough for the function to be compiled, and random chains over random
@@ -38,11 +38,11 @@ const VOLATILE = /(elapsed|wall|millis|Ms$|duration|timestamp|now)/i;
 const stable = (json) => JSON.stringify(JSON.parse(json), (k, v) => (VOLATILE.test(k) ? undefined : v));
 
 const N = 70000; // past the route's threshold of 65 536 elements
-const word = (map, fold, seed, out = "int", walk = "FOLD", input = "int") =>
-  `#:contract W [${input}] -> ${walk === "SCAN" ? `[${out}]` : out}\n[ [ ${map} ] MAP ${seed} [ ${fold} ] ${walk} ] 'W' DEF\n`;
+const word = (map, fold, seed, walk = "FOLD") =>
+  `[ [ ${map} ] MAP ${seed} [ ${fold} ] ${walk} ] 'W' DEF\n`;
 // A chain over decimals: the elements are numerators over their common
 // denominator, the programs integer programs over a power of it.
-const dec = (map, fold, seed, walk = "FOLD") => word(map, fold, seed, "rat", walk, "dec2");
+const dec = word;
 
 const fixed = [
   [word("'X' BIND X X MUL", "ADD", 0), `1 ${N} RANGE W`],
@@ -57,13 +57,13 @@ const fixed = [
   // A sum past 64 bits, which the written route answers exactly.
   [word("'X' BIND X X MUL", "ADD", 0), `3000000000 3000070000 RANGE W`],
   [word("1 ADD", "MUL", 1), `1 ${N} RANGE [ 0 MUL ] MAP W`],
-  [word("2 DIV", "ADD", 0, "rat"), `1 ${N} RANGE W`],
+  [word("2 DIV", "ADD", 0), `1 ${N} RANGE W`],
   // SCAN keeps every accumulator.
-  [word("'X' BIND X X MUL", "ADD", 0, "int", "SCAN"), `1 ${N} RANGE W`],
-  [word("5 DIV FLOOR", "MAX", -9, "int", "SCAN"), `-${N} ${N} RANGE W`],
+  [word("'X' BIND X X MUL", "ADD", 0, "SCAN"), `1 ${N} RANGE W`],
+  [word("5 DIV FLOOR", "MAX", -9, "SCAN"), `-${N} ${N} RANGE W`],
   // DIV FLOOR by a divisor that cannot be zero, and one that can.
   [word("7 DIV FLOOR 3 MUL", "ADD", 0), `-${N} ${N} RANGE W`],
-  [word("'X' BIND 1000000 X DIV FLOOR", "ADD", 0, "rat"), `-${N} ${N} RANGE W`],
+  [word("'X' BIND 1000000 X DIV FLOOR", "ADD", 0), `-${N} ${N} RANGE W`],
   [word("'X' BIND 1000000 X DIV FLOOR", "ADD", 0), `1 ${N} RANGE W`],
   [word("-1 DIV FLOOR", "MAX", 0), `-9223372036854775808 -9223372036854705808 RANGE W`],
   // Short columns: the function is compiled once the walks of a chain pass
@@ -123,7 +123,7 @@ function randomCase() {
     const map = `'X' BIND ${decimal.join(" ")}`;
     return [dec(map, fold, rand(100) - 50, walk), `${start} ${start + N} RANGE 100 DIV W`];
   }
-  return [word(`'X' BIND ${ops.join(" ")}`, fold, rand(100) - 50, "int", walk), `${start} ${start + N} RANGE W`];
+  return [word(`'X' BIND ${ops.join(" ")}`, fold, rand(100) - 50, walk), `${start} ${start + N} RANGE W`];
 }
 
 const cases = [...fixed];
@@ -168,14 +168,14 @@ if (!args.includes("--no-timing")) {
     }
     console.log(`[wasm-kernels] 1M ${name}: ${ms[0].toFixed(2)} ms off, ${ms[1].toFixed(2)} ms on (x${(ms[0] / ms[1]).toFixed(1)})`);
   }
-  // A dec2 column bound once and walked ten times.
+  // A column of hundredths bound once and walked ten times.
   const setup = dec("3 MUL 7 ADD", "ADD", 0) + "1 1000000 RANGE 100 DIV 'V' BIND";
   const ms = [];
   for (const on of [false, true]) {
     wasm.set_generated_kernels(on);
     ms.push((await pairedBodyMs((s) => wasm.bench_execute(s), setup, " V W".repeat(10), 5)).ms / 10);
   }
-  console.log(`[wasm-kernels] 1M dec2 (3X+7), per walk of ten: ${ms[0].toFixed(2)} ms off, ${ms[1].toFixed(2)} ms on (x${(ms[0] / ms[1]).toFixed(1)})`);
+  console.log(`[wasm-kernels] 1M hundredths (3X+7), per walk of ten: ${ms[0].toFixed(2)} ms off, ${ms[1].toFixed(2)} ms on (x${(ms[0] / ms[1]).toFixed(1)})`);
   wasm.set_generated_kernels(true);
 }
 process.exit(mismatches === 0 ? 0 : 1);

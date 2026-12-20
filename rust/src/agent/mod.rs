@@ -15,23 +15,16 @@ mod check_locals_tests;
 pub(crate) mod contract;
 #[cfg(test)]
 mod contract_decl_tests;
-#[cfg(test)]
-mod decimal_type_tests;
 mod error_stack;
 #[cfg(test)]
 mod error_stack_tests;
 #[cfg(test)]
 mod profile_liveness_tests;
 #[cfg(test)]
-mod record_type_tests;
+mod record_rule_tests;
 pub(crate) mod report;
 #[cfg(test)]
 mod resource_usage_tests;
-mod type_check;
-#[cfg(test)]
-mod type_check_tests;
-#[cfg(test)]
-mod type_rule_tests;
 // The playground's stack view: read only through the WASM boundary.
 #[cfg(any(feature = "wasm", test))]
 pub(crate) mod stack_view;

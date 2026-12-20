@@ -22,31 +22,31 @@
 # ── Stack (Forth's names) ───────────────────────────────────────────────
 
 # a b NIP — drop the value under the top: b.
-#:contract NIP any any -> any field=closed
+#:contract NIP 2 -> 1 field=closed
 [ SWAP DROP ] 'NIP' DEF
 #:digest NIP #4b98297d6a2f483a3c2843f9dede664d3f645008e24372900fa2a90302a2f0dd
 #= 1 2 NIP → 2/1
 
 # a b TUCK — a copy of the top under the two: b a b.
-#:contract TUCK any any -> any any any field=closed
+#:contract TUCK 2 -> 3 field=closed
 [ SWAP OVER ] 'TUCK' DEF
 #:digest TUCK #a67349627333d6b896cd9bd8fe58e7c869811890559868a9ced7f81ae5ac1437
 #= 1 2 TUCK → 2/1 1/1 2/1
 
 # a b c -ROT — ROT the other way: c a b.
-#:contract -ROT any any any -> any any any field=closed
+#:contract -ROT 3 -> 3 field=closed
 [ ROT ROT ] '-ROT' DEF
 #:digest -ROT #2d0d7119096dae3c42f4423b1fba393256db01479871dd3dea1c911a801d55bf
 #= 1 2 3 -ROT → 3/1 1/1 2/1
 
 # a b 2DUP — a copy of the top two: a b a b.
-#:contract 2DUP any any -> any any any any field=closed
+#:contract 2DUP 2 -> 4 field=closed
 [ OVER OVER ] '2DUP' DEF
 #:digest 2DUP #c707ead53e0f8eba6137c0c20667ec866ef8841ae06f17cbd2dff28809e34030
 #= 1 2 2DUP → 1/1 2/1 1/1 2/1
 
 # a b 2DROP — drop the top two.
-#:contract 2DROP any any -> field=closed
+#:contract 2DROP 2 -> 0 field=closed
 [ DROP DROP ] '2DROP' DEF
 #:digest 2DROP #545209603f9fe62689e2f352dd049eb737525493bd25a501e0ace13fd7deefec
 #= 1 2 3 2DROP → 1/1
@@ -54,7 +54,7 @@
 # ── Arithmetic ───────────────────────────────────────────────────────────
 
 # a b MOD — the remainder with the divisor's sign: a - b·floor(a/b).
-#:contract MOD any any -> any field=leaving
+#:contract MOD 2 -> 1 field=leaving
 [ OVER OVER DIV FLOOR MUL SUB ] 'MOD' DEF
 #:digest MOD #142f19c007517a50d476f3c1966604832861040a2b17b2cb403484676ce877fc
 #= 10 3 MOD → 1/1
@@ -62,20 +62,20 @@
 #= [ 10 11 12 ] 3 MOD → [ 1/1 2/1 0/1 ]
 
 # x NEG — the negation.
-#:contract NEG any -> any field=closed
+#:contract NEG 1 -> 1 field=closed
 [ -1 MUL ] 'NEG' DEF
 #:digest NEG #7d7de0dc5852763ac8fdb3869aebb1b5506f12e4dcb4c07173a7cc33b8a5d387
 #= 5 NEG → -5/1
 
 # x ABS — the magnitude; exact for every number SQRT builds.
-#:contract ABS any -> any field=closed
+#:contract ABS 1 -> 1 field=closed
 [ DUP MUL SQRT ] 'ABS' DEF
 #:digest ABS #990e416b6590be6952361010eefd0639e9109036ac77123dc2789d4ebd66de22
 #= -5 ABS → 5/1
 #= 2 SQRT -1 MUL ABS → sqrt(2)
 
 # x SIGN — -1, 0 or 1.
-#:contract SIGN any -> any field=closed
+#:contract SIGN 1 -> 1 field=closed
 [ 'X' BIND X 0 EQ 0 X 0 LT -1 1 SELECT SELECT ] 'SIGN' DEF
 #:digest SIGN #a4a9292ef10a486368b61f6e40856e7d57d87eed0ffd0db48ced7f9833b59403
 #= -5 SIGN → -1/1
@@ -83,7 +83,7 @@
 #= [ 3 -2 ] SIGN → [ 1/1 -1/1 ]
 
 # x CEIL — the least integer not below x.
-#:contract CEIL any -> any field=closed
+#:contract CEIL 1 -> 1 field=closed
 [ -1 MUL FLOOR -1 MUL ] 'CEIL' DEF
 #:digest CEIL #1118871f987e8d389ed420bcfa1708040c86babf1d22a7bcdf2fe56486b53791
 #= 5/2 CEIL → 3/1
@@ -92,20 +92,20 @@
 # ── Comparison and logic (three-valued, as AND and NOT are) ──────────────
 
 # a b LTE — a ≤ b.
-#:contract LTE any any -> any field=closed
+#:contract LTE 2 -> 1 field=closed
 [ GT NOT ] 'LTE' DEF
 #:digest LTE #0174500e634c7522e211cccec88fc16f368cd2983caaa0028d33b7114a7b9a74
 #= 2 2 LTE → TRUE
 
 # a b GTE — a ≥ b.
-#:contract GTE any any -> any field=closed
+#:contract GTE 2 -> 1 field=closed
 [ LT NOT ] 'GTE' DEF
 #:digest GTE #0883b86c066b18a2768a18148baea003cd1f6114afc1853e4bd5cdc70da3848a
 #= 1 2 GTE → FALSE
 
 # a b OR — the disjunction, by De Morgan: an UNKNOWN operand stays UNKNOWN
 # unless the other one is TRUE.
-#:contract OR any any -> any field=closed
+#:contract OR 2 -> 1 field=closed
 [ NOT SWAP NOT AND NOT ] 'OR' DEF
 #:digest OR #8f1f8aa43b725e291517fbd10d1d2523a8ec9550ccb30110b2f9836665eeaf20
 #= TRUE FALSE OR → TRUE
@@ -115,40 +115,40 @@
 # ── Collections ──────────────────────────────────────────────────────────
 
 # v SUM — the total; 0 for an empty Vector.
-#:contract SUM any -> any field=closed
+#:contract SUM 1 -> 1 field=closed
 [ 0 [ ADD ] FOLD ] 'SUM' DEF
 #:digest SUM #c31bda040caa165c2b67071695449fe1799073faf80b749bc12a6fecc68205cc
 #= [ 1 2 3 ] SUM → 6/1
 #= [ ] SUM → 0/1
 
 # v PRODUCT — the product; 1 for an empty Vector.
-#:contract PRODUCT any -> any field=closed
+#:contract PRODUCT 1 -> 1 field=closed
 [ 1 [ MUL ] FOLD ] 'PRODUCT' DEF
 #:digest PRODUCT #b0f89bd06667dca25fd842b070b75fce5b589ad30faff768f00d06ce3430d206
 #= [ 1 2 3 4 ] PRODUCT → 24/1
 
 # v MEAN — the arithmetic mean; 0/0 for an empty Vector.
-#:contract MEAN any -> any field=leaving
+#:contract MEAN 1 -> 1 field=leaving
 [ DUP SUM SWAP LENGTH DIV ] 'MEAN' DEF
 #:digest MEAN #9b4d9b942636d2bc8605aea330ebb4f4f48872f7650cf7f3de1d93d6575699dc
 #= [ 1 2 3 4 ] MEAN → 5/2
 #= [ ] MEAN → 0/0
 
 # truths ANY — TRUE when some element is TRUE.
-#:contract ANY any -> any field=closed
+#:contract ANY 1 -> 1 field=closed
 [ FALSE [ OR ] FOLD ] 'ANY' DEF
 #:digest ANY #207fdbf1d7080889b3db0dfcd6d3d883033edcac79cb2bfd314b48fa77287993
 #= [ 1 5 3 ] [ 4 GT ] MAP ANY → TRUE
 
 # truths ALL — TRUE when every element is TRUE; TRUE for an empty Vector.
-#:contract ALL any -> any field=closed
+#:contract ALL 1 -> 1 field=closed
 [ TRUE [ AND ] FOLD ] 'ALL' DEF
 #:digest ALL #6184e5114f43e68e39b9aea4088daf0f516bf459ccf54371eb46fa63d0f25e86
 #= [ 1 5 3 ] [ 0 GT ] MAP ALL → TRUE
 #= [ ] ALL → TRUE
 
 # v x MEMBER? — whether some element of v equals x.
-#:contract MEMBER? any any -> any field=closed
+#:contract MEMBER? 2 -> 1 field=closed
 [ 'X' BIND [ X EQ ] FILTER LENGTH 0 GT ] 'MEMBER?' DEF
 #:digest MEMBER? #363bff0fc8d9f7083727bd48b0a263fd823e8b3b2f5e899bfa2ee489fc572966
 #= [ 1 2 3 ] 2 MEMBER? → TRUE
@@ -157,21 +157,21 @@
 # ── Text ─────────────────────────────────────────────────────────────────
 
 # texts sep JOIN-WITH — the Strings joined with sep between them.
-#:contract JOIN-WITH any any -> any field=closed
+#:contract JOIN-WITH 2 -> 1 field=closed
 [ 'S' BIND [ 'E' BIND S E 2 COLLECT ] MAP FLATTEN 'P' BIND P LENGTH 0 EQ '' P [ 1 NIL ] SLICE JOIN SELECT ] 'JOIN-WITH' DEF
 #:digest JOIN-WITH #dc136da035b8f4b98ef7514507a10c2b3159ec752dcd508d36ae2c948cb5533a
 #= [ 'a' 'b' 'c' ] ', ' JOIN-WITH → 'a, b, c'
 #= [ ] ', ' JOIN-WITH → ''
 
 # text needle CONTAINS? — whether needle occurs in text.
-#:contract CONTAINS? any any -> any field=closed
+#:contract CONTAINS? 2 -> 1 field=closed
 [ SEARCH NIL? NOT ] 'CONTAINS?' DEF
 #:digest CONTAINS? #95f1d072cd0ad54c7fd77113ce565ddc31b18714c65a89aade581d50a6a0d5b5
 #= 'hello' 'ell' CONTAINS? → TRUE
 #= 'hello' 'xyz' CONTAINS? → FALSE
 
 # text prefix STARTS-WITH? — whether text begins with prefix.
-#:contract STARTS-WITH? any any -> any field=closed
+#:contract STARTS-WITH? 2 -> 1 field=closed
 [ SEARCH 'I' BIND I NIL? FALSE I 0 EQ SELECT ] 'STARTS-WITH?' DEF
 #:digest STARTS-WITH? #35ceb153cc6e9d6f05c2e640d37989e3cc37089809d0488a99ec791fe661a10f
 #= 'hello' 'he' STARTS-WITH? → TRUE

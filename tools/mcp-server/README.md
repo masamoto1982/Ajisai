@@ -119,8 +119,8 @@ prevents an AI tool call from becoming an arbitrary local-file reader.
 
 `check` answers about the *form* of a program, never about running it: it
 tokenizes, parses, resolves names and verifies `#:contract` declarations
-(`#:contract DOUBLE any -> any field=closed`, one line per Word, a
-signature with one type per value taken and left — `any` fits every value —
+(`#:contract DOUBLE 1 -> 1 field=closed`, one line per Word, a
+signature of two counts, the values taken and left, with no types —
 then `field`, and no other key: any other term makes the directive malformed), all without execution.
 `compute` runs the same declaration check **before executing anything**, and
 a declaration the body contradicts, or a malformed one, stops the run: both

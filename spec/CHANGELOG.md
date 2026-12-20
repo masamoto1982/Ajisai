@@ -15,6 +15,12 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.36
+
+- **breaking** LANG.CONTRACT.CHECK — A program no longer declares types: Words carry contracts so that programs need not. LANG.CONTRACT.TYPES is gone, with every type (`int`, `rat`, `dec1` to `dec18`, `bool`, `str`, `[T]`, `{name:T …}`, `table{…}`), the type check of a declared body, the check where a typed Word is entered and returns, and the outcome `typeViolation`. A `#:contract` line keeps what is a contract, its counts and `field`, and writes the counts as numbers: `#:contract DOUBLE any -> any field=closed` is now `#:contract DOUBLE 1 -> 1 field=closed`; a type, `any` included, makes the directive malformed. `#:contract ID int -> int` with `1/2 ID` stopped with `typeViolation` and is refused before it runs; without the line, `1/2 ID` answers `1/2` as it did untyped. (2026-12-20)
+- **breaking** LANG.CONTRACT.REGISTRY — `CONTRACT` answers `takes` and `leaves` as counts: `'SQRT' CONTRACT 'takes' GET` was `[ 'any' ]` and is `1`, `[ DIV ] CONTRACT 'takes' GET` was `[ 'any' 'any' ]` and is `2`, and `'variable'` is unchanged. `infer-contracts` answers the same counts, and its `suggested` line is written `#:contract W 1 -> 1 field=closed`.
+- **compatible** LANG.AUTHORITY.FREEDOM — Every User Word's body runs a `MAP` feeding a `FOLD` or `SCAN` as one walk, and on the generated WebAssembly route, where only a typed Word's did; no answer or charge changes. Every User Word may be inlined into a walked block, where a typed one was not.
+
 ## 1.0.0-beta.35
 
 - **breaking** Presentation Profile — Rikyu Builder is specified apart (`src/rikyu-builder/SPECIFICATION.md`), and the Sheet's text leaves this specification; what Ajisai answers it is the new Guest language paragraph. Rikyu Builder's changes no longer move Ajisai's specification version. (2026-12-20)
