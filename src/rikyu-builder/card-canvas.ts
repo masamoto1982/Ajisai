@@ -138,7 +138,7 @@ import { playSound, playTone } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
 import {
-    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, boxRings, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
+    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
     onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, dropLooseLines, toPixels, turnCards, ungroupCards, withGroups,
     type Arrows, type Join, type Point, type Turn
 } from './drawing';
@@ -1051,8 +1051,8 @@ export const createCardCanvas = (
             return;
         }
         if (card.line) {
-            // A line is shaped by its ends: each is taken and laid down
-            // anywhere, on a shape to start or end on it.
+            // A chosen line is marked by a dot on each end, which only shows
+            // it is chosen: a line is never joined again, but made anew.
             const rect = cardRect(card);
             const ends = toPixels([card.line.points], { x: 0, y: 0, width: rect.width, height: rect.height })[0]!;
             for (const [at, point] of [['start', ends[0]], ['end', ends[ends.length - 1]]] as const) {
@@ -2659,8 +2659,7 @@ export const createCardCanvas = (
         if (handle && shaped && !right) {
             event.preventDefault();
             scroller.focus({ preventScroll: true });
-            if (shaped.line && (handle.dataset.at === 'start' || handle.dataset.at === 'end')) moveLineEnd(event, shaped, handle.dataset.at);
-            else startResize(event, shaped, handle.dataset.at as Handle);
+            startResize(event, shaped, handle.dataset.at as Handle);
             return;
         }
         const hit = cellUnder(event.clientX, event.clientY);
@@ -2960,36 +2959,6 @@ export const createCardCanvas = (
     scroller.addEventListener('pointermove', (event) => {
         if (drawMode && lineFrom && event.buttons === 0) paintLinePreview(onPagePoint(surfacePoint(event)));
     });
-    /**
-     * Moves an end of `line` with the pointer; laid down on another shape,
-     * the line joins that one instead, and anywhere else it goes back as it
-     * was, as a line only ever joins two shapes.
-     */
-    const moveLineEnd = (event: PointerEvent, line: Card, at: 'start' | 'end'): void => {
-        const was = { x: line.x, y: line.y, rows: line.rows, columns: line.columns, line: line.line! };
-        follow(event, (move) => {
-            const points = toPixels([was.line.points], cardRect({ ...line, ...was }))[0]!;
-            points[at === 'start' ? 0 : points.length - 1] = onPagePoint(surfacePoint(move));
-            const placed = boxRings([points]);
-            Object.assign(line, { x: placed.x, y: placed.y, rows: placed.rows, columns: placed.columns, line: { ...was.line, points: placed.rings[0]! } });
-            draw();
-        }, (travelled, last) => {
-            if (!travelled) return;
-            const shape = shapeAt(onPagePoint(surfacePoint(last)));
-            const other = at === 'start' ? was.line.to : was.line.from;
-            const own = at === 'start' ? was.line.from : was.line.to;
-            Object.assign(line, was);
-            if (shape && shape.id !== other && shape.id !== own) {
-                line.line = { ...was.line, ...(at === 'start' ? { from: shape.id } : { to: shape.id }) };
-                routeLine(line, sheet().cards);
-                draw();
-                onChanged();
-                return;
-            }
-            draw();
-            if (!shape || shape.id !== own) say('A line only joins two shapes: lay its end on another shape to join that one instead.');
-        });
-    };
     /** The shape in front at `point` on the canvas, lines aside, its edge taken a few pixels wide. */
     const shapeAt = (point: Point): Card | undefined =>
         [...shownCards()].reverse().find((card) => !card.line && onRings(point, pixelRings(card), 6));
@@ -3029,7 +2998,7 @@ export const createCardCanvas = (
 
     // ── Moving cards ─────────────────────────────────────────────────────────
     /** Why a line is not moved, turned or arranged as a shape is. */
-    const LINE_STAYS = 'A line is not moved: it is drawn between the two shapes it joins, and follows them. Drag a handle at its end onto another shape to join that one instead.';
+    const LINE_STAYS = 'A line is not moved: it is drawn between the two shapes it joins, and follows them. To join other shapes, delete it and make a new line.';
     /**
      * Lays again, and draws again, every line on a shape of `standIns` (each
      * a shape as it is while being moved or stretched), so a line follows
