@@ -56,18 +56,11 @@ describe('a number is written exactly or marked approximate', () => {
         expect(showValue({ t: 'float', v: 480 * 1.08 })).toBe('≈518.4');
         expect(exactText({ t: 'float', v: 480 * 1.08 })).toBe('518.4000000000001');
         expect(showValue({ t: 'float', v: 120 / 7 })).toBe('≈17.14285714');
-        expect(showValue({ t: 'float', v: 120 / 7 }, undefined, { significant: 4 })).toBe('≈17.14');
+        expect(showValue({ t: 'float', v: 120 / 7 }, { significant: 4 })).toBe('≈17.14');
         expect(showValue({ t: 'float', v: 5e-324 })).toBe('≈5e-324');
         expect(showRational(1n, 10n ** 401n)).toBe('≈0');
     });
 
-    it('writes a typed value with its type\'s digits', () => {
-        expect(showValue({ ...num(315, 4), scale: 2 })).toBe('78.75');
-        expect(showValue({ ...num(3, 2), scale: 2 })).toBe('1.50');
-        expect(showValue({ t: 'list', items: [num(3), num(4)], scale: 0 })).toBe('[\u00a03 4\u00a0]');
-        // A number its type's digits cannot hold is written by the rule.
-        expect(showValue({ ...num(1, 3), scale: 2 })).toBe('≈0.3333333333');
-    });
 });
 
 describe('a value is written as a shape shows it', () => {

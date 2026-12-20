@@ -22,7 +22,7 @@ fn evaluate(interp: &Interpreter, text: &str, values: &[(&str, Value)]) -> Resul
         .map(|(name, value)| (name.to_uppercase(), value.clone()))
         .collect();
     let mut scratch = interp.scratch();
-    Interpreter::evaluate_formula(&mut scratch, text, &references).map(|(value, _)| value)
+    Interpreter::evaluate_formula(&mut scratch, text, &references)
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn an_irrational_crosses_with_its_leading_digits_cut() {
 #[test]
 fn a_value_ajisai_made_comes_back_whole() {
     let root = session("2 SQRT").get_stack()[0].clone();
-    let crossed = result_of(&root, None);
+    let crossed = result_of(&root);
     assert_eq!(crossed["exact"], json!(root.to_string()));
     assert_eq!(from_guest(&crossed).unwrap(), root);
 }
@@ -217,21 +217,6 @@ fn references_are_read_by_name_ignoring_case() {
 }
 
 #[test]
-fn a_typed_words_value_carries_its_types_digits() {
-    let interp = session(
-        "#:contract PRICE -> dec2\n[ [ 1.25 3 ] 0 [ ADD ] FOLD 3 MUL 7 ADD 59 ADD ] 'PRICE' DEF\n[ 71.65 ] 'RAW' DEF",
-    );
-    let mut scratch = interp.scratch();
-    let (value, scale) =
-        Interpreter::evaluate_formula(&mut scratch, "PRICE", &HashMap::new()).unwrap();
-    assert_eq!((value.to_string().as_str(), scale), ("315/4", Some(2)));
-    let crossed = result_of(&value, scale);
-    assert_eq!(crossed["scale"], json!(2));
-    let (_, scale) = Interpreter::evaluate_formula(&mut scratch, "RAW", &HashMap::new()).unwrap();
-    assert_eq!(scale, None);
-}
-
-#[test]
 fn an_unknown_word_is_named_as_the_formula_writes_it() {
     let interp = session("");
     let message = evaluate(&interp, "Sheet2.cost 2 MUL", &[]).unwrap_err();
@@ -246,7 +231,6 @@ fn an_unknown_word_is_named_as_the_formula_writes_it() {
 fn library_evaluate(library: &Library, text: &str) -> Result<Value, String> {
     let mut scratch = library.words().scratch();
     Interpreter::evaluate_formula_in(&mut scratch, text, &HashMap::new(), Some(library))
-        .map(|(value, _)| value)
 }
 
 #[test]

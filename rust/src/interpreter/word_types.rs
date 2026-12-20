@@ -476,4 +476,12 @@ impl crate::interpreter::Interpreter {
         }
         Ok(())
     }
+
+    /// Every typed User Word's signature (LANG.CONTRACT.TYPES), by name.
+    pub(crate) fn declared_signatures(&self) -> std::collections::HashMap<String, Signature> {
+        self.user_words
+            .iter()
+            .filter_map(|(name, def)| Some((name.clone(), (**def.signature.as_ref()?).clone())))
+            .collect()
+    }
 }

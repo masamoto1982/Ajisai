@@ -43,7 +43,7 @@ impl AjisaiInterpreter {
             self.scratch = None;
         }
         json_to_js(match outcome {
-            Ok((value, scale)) => result_of(&value, scale),
+            Ok(value) => result_of(&value),
             Err(error) => serde_json::json!({ "error": error }),
         })
     }

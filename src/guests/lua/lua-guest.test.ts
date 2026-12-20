@@ -18,7 +18,7 @@ beforeAll(async () => {
 const value = (text: string, values: Record<string, GuestValue> = {}): GuestValue | { error: string } => lua.evaluate(text, values);
 const shown = (text: string, values: Record<string, GuestValue> = {}): string => {
     const result = value(text, values);
-    return 'error' in result ? `error: ${result.error}` : showValue(result, undefined, { notation: lua.notation });
+    return 'error' in result ? `error: ${result.error}` : showValue(result, { notation: lua.notation });
 };
 const num = (n: string, d = '1'): GuestValue => ({ t: 'num', n, d });
 

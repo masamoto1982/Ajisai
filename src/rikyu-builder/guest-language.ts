@@ -16,14 +16,12 @@
  * digits cut, not rounded; a binary float as itself.
  *
  * A value a guest made may carry `own`, its lossless form in that guest
- * (handed back untouched when a formula reads it), `exact`, how that guest
- * writes it exactly, and `scale`, the digits after the point its declared
- * type writes its numbers with.
+ * (handed back untouched when a formula reads it) and `exact`, how that
+ * guest writes it exactly.
  */
 export type GuestValue = GuestData & {
     readonly own?: string;
     readonly exact?: string;
-    readonly scale?: number;
 };
 
 export type GuestData =

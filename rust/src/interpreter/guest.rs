@@ -80,7 +80,7 @@ impl Interpreter {
         scratch: &mut Interpreter,
         text: &str,
         references: &HashMap<String, Value>,
-    ) -> Result<(Value, Option<u8>), String> {
+    ) -> Result<Value, String> {
         Self::evaluate_formula_in(scratch, text, references, None)
     }
 
@@ -91,9 +91,8 @@ impl Interpreter {
         text: &str,
         references: &HashMap<String, Value>,
         library: Option<&Library>,
-    ) -> Result<(Value, Option<u8>), String> {
+    ) -> Result<Value, String> {
         scratch.stack.clear();
-        scratch.set_stack_display_scales(&[]);
         let ran = scratch.execute_rewritten(text, |source| {
             for index in 0..source.tokens.len() {
                 let Token::Symbol(name) = &source.tokens[index] else {
@@ -117,10 +116,9 @@ impl Interpreter {
                 None => message,
             });
         }
-        let scales = scratch.stack_display_scales();
         match scratch.get_stack().as_slice() {
-            [] => Ok((Value::nil(), None)),
-            [value] => Ok((value.clone(), scales.first().copied().flatten())),
+            [] => Ok(Value::nil()),
+            [value] => Ok(value.clone()),
             many => Err(format!(
                 "A shape holds one value; this formula leaves {}",
                 many.len()

@@ -73,7 +73,6 @@ export const createExecutionSnapshot = (
     // stack (CodeBlock, ExactScalar) are not flattened by the observation
     // format before this run executes (LANG.OBSERVATION.FIREWALL).
     stackSnapshot: interpreter.snapshot_stack(),
-    stackDisplayScales: interpreter.stack_display_scales(),
     userWords,
     // Host-configured step budget (LANG.MACHINE.LIMITS water level); undefined
     // keeps the interpreter's own default (`DEFAULT_MAX_EXECUTION_STEPS`).
@@ -132,7 +131,6 @@ export const syncInterpreterState = (
         // into the main-thread interpreter, so it keeps its exact values
         // (LANG.OBSERVATION.FIREWALL).
         stackSnapshot: result.stackSnapshot,
-        stackDisplayScales: result.stackDisplayScales,
         userWords: result.userWords
     });
 };

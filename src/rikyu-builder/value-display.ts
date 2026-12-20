@@ -168,27 +168,14 @@ export const rationalOfFloat = (v: number): [bigint, bigint] => {
     return [n, 1n << BigInt(shift)];
 };
 
-/** `n / d` with `scale` digits after the point, when `d` divides 10^scale. */
-const scaled = (n: bigint, d: bigint, scale: number): string | null => {
-    const unit = pow10(scale);
-    if (d === 0n || unit % abs(d) !== 0n) return null;
-    const value = (n * (unit / abs(d))) * (d < 0n ? -1n : 1n);
-    return `${value < 0n ? '-' : ''}${spell(abs(value), scale)}`;
-};
-
-const showNumber = (value: GuestValue, scale: number | undefined, significant: number): string | null => {
+const showNumber = (value: GuestValue, significant: number): string | null => {
     switch (value.t) {
-        case 'num': {
-            const [n, d] = [BigInt(value.n), BigInt(value.d)];
-            return (scale === undefined ? null : scaled(n, d, scale)) ?? showRational(n, d, significant);
-        }
+        case 'num':
+            return showRational(BigInt(value.n), BigInt(value.d), significant);
         case 'float': {
+            if (Number.isFinite(value.v)) return showFloat(value.v, significant);
             const [n, d] = rationalOfFloat(value.v);
-            if (scale !== undefined) {
-                const fixed = scaled(n, d, scale);
-                if (fixed !== null) return fixed;
-            }
-            return Number.isFinite(value.v) ? showFloat(value.v, significant) : showRational(n, d, significant);
+            return showRational(n, d, significant);
         }
         case 'real':
             return approximate(value.sign, value.exponent, value.digits, significant);
@@ -224,24 +211,24 @@ export interface ShowOptions {
 }
 
 /** A value inside a List or Record: a String in quotes, as a program writes it. */
-const showInside = (value: GuestValue, scale: number | undefined, options: ShowOptions): string =>
-    value.t === 'str' ? (options.notation ?? LAYOUT_EQ_NOTATION).quote(value.v) : showValue(value, scale, options);
+const showInside = (value: GuestValue, options: ShowOptions): string =>
+    value.t === 'str' ? (options.notation ?? LAYOUT_EQ_NOTATION).quote(value.v) : showValue(value, options);
 
 /**
  * `value` as a shape shows it: a String as its text, a number by the rule
- * above (or with its declared type's digits), a List, a Record, NIL and a
+ * above, a List, a Record, NIL and a
  * truth value in Rikyu Builder's notation (`[ … ]`, `{ key: value … }`,
  * NIL, TRUE), whatever the formulas' language, a date, a time or a time
  * zone as ISO 8601 writes it (`time-values.ts`); `options.notation` is
  * for writing a value into a formula in that language instead.
  */
-export const showValue = (value: GuestValue, scale: number | undefined = value.scale, options: ShowOptions = {}): string => {
+export const showValue = (value: GuestValue, options: ShowOptions = {}): string => {
     const notation = options.notation ?? LAYOUT_EQ_NOTATION;
     if (value.t === 'record' && options.notation === undefined) {
         const time = timeText(value);
         if (time !== null) return time;
     }
-    const number = showNumber(value, scale, options.significant ?? SIGNIFICANT);
+    const number = showNumber(value, options.significant ?? SIGNIFICANT);
     if (number !== null) return number;
     switch (value.t) {
         case 'str':
@@ -253,11 +240,11 @@ export const showValue = (value: GuestValue, scale: number | undefined = value.s
         case 'sym':
             return value.v;
         case 'list':
-            return notation.list(value.items.map((item) => showInside(item, scale, options)));
+            return notation.list(value.items.map((item) => showInside(item, options)));
         case 'record':
             return notation.record(value.entries.map(([key, item]) => [
-                key.t === 'str' && notation.bareKey(key.v) ? key.v : showInside(key, undefined, options),
-                showInside(item, scale, options)
+                key.t === 'str' && notation.bareKey(key.v) ? key.v : showInside(key, options),
+                showInside(item, options)
             ] as const));
         default:
             return '';

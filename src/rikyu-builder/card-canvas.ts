@@ -609,7 +609,7 @@ export const createCardCanvas = (
         shown.textContent = text;
         if (number && text.startsWith('≈')) {
             for (let significant = 9; significant >= 3 && shown.scrollWidth > shown.clientWidth; significant -= 1) {
-                text = showValue(value, undefined, { significant });
+                text = showValue(value, { significant });
                 shown.textContent = text;
             }
         }
@@ -3866,7 +3866,7 @@ export const createCardCanvas = (
     const makeKind = (kind: InputKind): void => {
         const cards = chosenCards();
         // Written into a formula, so in the formulas' language.
-        const show = (value: GuestValue): string => showValue(value, undefined, { notation: notation() });
+        const show = (value: GuestValue): string => showValue(value, { notation: notation() });
         const valueOf = (card: Card): GuestValue | undefined => values.get(card.id)?.value;
         if (!setInputKind(cards, kind, valueOf, (value) => formulaOf(value, notation(), show))) return;
         for (const card of cards) unpainted.add(card.id);

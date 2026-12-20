@@ -16,7 +16,7 @@ fn shown(text: &str) -> String {
     let mut scratch = library.words().scratch();
     let text = text.replace("NY", NEW_YORK).replace("TOKYO", TOKYO);
     match Interpreter::evaluate_formula_in(&mut scratch, &text, &HashMap::new(), Some(&library)) {
-        Ok((value, _)) => value.to_string(),
+        Ok(value) => value.to_string(),
         Err(error) => format!("error: {error}"),
     }
 }

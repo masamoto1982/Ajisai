@@ -55,8 +55,6 @@ const createFakeInterpreter = (): FakeInterpreter => {
         lookup_word_description: () => null,
         snapshot_stack: () => JSON.stringify(stack),
         restore_stack_snapshot: (snapshot: string) => { stack = JSON.parse(snapshot) as Value[]; },
-        stack_display_scales: () => stack.map(() => null),
-        set_stack_display_scales: () => { /* hints are not modelled here */ },
         restore_user_words: (restored: UserWord[]) => {
             for (const word of restored) {
                 // A word with no definition cannot be defined, so it is skipped.

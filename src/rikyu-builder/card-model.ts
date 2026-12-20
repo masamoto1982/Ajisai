@@ -687,7 +687,7 @@ export const plainValue = (value: GuestValue): GuestValue => {
 
 /** Whether `a` and `b` are the same value, however each guest keeps it. */
 export const sameValue = (a: GuestValue, b: GuestValue): boolean => {
-    const data = (value: GuestValue): string => JSON.stringify(plainValue(value), (key, item: unknown) => (key === 'exact' || key === 'scale' ? undefined : item));
+    const data = (value: GuestValue): string => JSON.stringify(plainValue(value), (key, item: unknown) => (key === 'exact' ? undefined : item));
     return data(a) === data(b);
 };
 

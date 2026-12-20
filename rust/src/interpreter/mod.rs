@@ -136,7 +136,6 @@ mod work_meter_calibration_tests;
 
 mod resolve_word;
 
-mod display_hints;
 mod execution_loop;
 #[cfg(test)]
 mod execution_step_parity_tests;
