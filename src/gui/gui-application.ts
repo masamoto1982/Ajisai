@@ -484,7 +484,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         };
         const readWorkbookWords = (): Promise<void> => executionController.runExclusive(async () => {
             if (!canvas) return;
-            const problem = interpreter.replace_user_words(canvas.library(ajisai.name));
+            const problem = interpreter.replace_user_words(canvas.library(ajisai.name)) ?? null;
             wordsKept = problem === null;
             if (problem !== null) {
                 interpreter.replace_user_words('');
