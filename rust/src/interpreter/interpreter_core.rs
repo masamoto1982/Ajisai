@@ -155,19 +155,10 @@ pub struct Interpreter {
     /// was made at (`Interpreter::user_word`).
     pub(crate) word_cache: [WordCacheEntry; WORD_CACHE],
 
-    /// Content identity of each user word, keyed by name. Derived state:
-    /// recomputed whenever the user-word graph changes.
-    pub(crate) word_identities: HashMap<String, String>,
-
-    /// Content store for definition bodies, keyed by content key. Textually
-    /// identical bodies share a single `Arc<[Token]>`, so restoring or copying
-    /// a word group does not duplicate its code in memory.
-    pub(crate) body_store: HashMap<String, std::sync::Arc<[crate::types::Token]>>,
-
-    /// When set, `recompute_word_identities` is a no-op. Bulk operations (e.g.
-    /// restoring or importing many words) set this for the duration of the
-    /// batch and recompute once at the end, avoiding O(N^2) identity hashing.
-    pub(crate) defer_identity_recompute: bool,
+    /// When set, `DEF` leaves the whole-dictionary work (the referrer scan and
+    /// the epoch bump) to the end of a bulk restore, which does it once
+    /// (`rebuild_dependencies`) instead of once per restored Word.
+    pub(crate) defer_dictionary_rebuild: bool,
 
     /// A `DEF` body's own written tokens, captured lexically when a literal
     /// precedes `<name> DEF` (`engine.rs`, `execute_def.rs`).
@@ -258,9 +249,7 @@ impl Interpreter {
             word_cache: std::array::from_fn(|_| (u64::MAX, Name::new(""), None)),
 
             // Elastic Engine
-            word_identities: HashMap::new(),
-            body_store: HashMap::new(),
-            defer_identity_recompute: false,
+            defer_dictionary_rebuild: false,
             pending_def_body_tokens: None,
             pending_word_descriptions: HashMap::new(),
             source_spans: Vec::new(),

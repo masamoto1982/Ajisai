@@ -1,6 +1,6 @@
 {
   "name": "ajisai",
-  "version": "1.0.0-beta.37",
+  "version": "1.0.0-beta.38",
   "description": "Ajisai - AI-first, vector-oriented, fractional-dataflow language",
   "type": "module",
   "scripts": {
@@ -45,7 +45,6 @@
     "semantic-kernel:check": "node scripts/check-semantic-kernel.mjs",
     "check:grammar": "node scripts/check-grammar.mjs",
     "check:termination": "node scripts/check-termination.mjs",
-    "check:identity": "node scripts/check-identity.mjs",
     "word-schema:check": "node scripts/check-word-schema-migration.mjs",
     "check:conformance-coverage": "cargo build --manifest-path rust/Cargo.toml --bin ajisai && node scripts/check-conformance-coverage.mjs",
     "word:manifest": "node scripts/generate-word-manifest.mjs",

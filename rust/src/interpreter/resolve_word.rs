@@ -130,9 +130,6 @@ impl Interpreter {
                 def.text_references = text_references;
             }
         }
-
-        self.recompute_word_identities();
-        self.gc_body_store();
         Ok(())
     }
 

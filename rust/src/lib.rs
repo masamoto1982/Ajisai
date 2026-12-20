@@ -66,9 +66,6 @@ mod tokenizer_number_mcdc_tests;
 mod lexical_grammar_laws;
 
 #[cfg(test)]
-mod identity_laws;
-
-#[cfg(test)]
 mod field_closure_laws;
 
 #[cfg(test)]

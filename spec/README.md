@@ -8,7 +8,6 @@ it defines Ajisai semantics.
 | `language-semantics.md` | Program meaning — the semantic kernel |
 | `grammar.json` | The lexical grammar — what text is Ajisai source |
 | `termination.json` | Why every evaluation is finite — the recursion sites and the measure |
-| `identity.json` | When two things are the same — the law and each level's reach |
 | `words.json` (`words.schema.json`) | The canonical vocabulary and each Word's contract — including its family, whose shared laws are the clauses every Word of the family cites |
 | `outcomes.json` | The complete outcome space — every NIL reason and every error category a Word's contract can name |
 | `outcome-witnesses.json` | Programs that reach an outcome the one-Word semantics table cannot — the by-hand half of the outcome bijection gate |
@@ -53,8 +52,8 @@ generation.
 Only `words.schema.json` is machine-read (`scripts/generate-word-registry.mjs`
 builds the Rust enums from it, and `word-schema:check` holds `words.json` to
 it); the other JSON sources are validated by the gates that consume them
-(`check:grammar`, `check:termination`, `check:identity`,
-`outcome-registry:check`, `outcome-bijection:check`) rather than by a schema
+(`check:grammar`, `check:termination`, `outcome-registry:check`,
+`outcome-bijection:check`) rather than by a schema
 document beside them.
 
 Ajisai carries exactly two version numbers, not three: the implementation's

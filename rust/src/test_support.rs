@@ -177,11 +177,6 @@ pub(crate) fn exact_mul(left: &Value, right: &Value) -> Value {
     Value::from_exact_real(as_exact(left).mul(&as_exact(right)))
 }
 
-/// `x ADD y` over the exact tier.
-pub(crate) fn exact_add(left: &Value, right: &Value) -> Value {
-    Value::from_exact_real(as_exact(left).add(&as_exact(right)))
-}
-
 /// One `agent compute` run's JSON envelope under `options`.
 #[cfg(feature = "std")]
 pub(crate) async fn agent_json(

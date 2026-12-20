@@ -2334,7 +2334,7 @@
         "core-user-definition-resolved"
       ],
       "status": "Formalized",
-      "notes": "DEF extends the User dictionary finite partial map with a content-addressed binding while preserving the sealed Core tier.",
+      "notes": "DEF extends the User dictionary finite partial map with a binding while preserving the sealed Core tier.",
       "semantic_role": "Derived",
       "primitive": false,
       "derived_from": [

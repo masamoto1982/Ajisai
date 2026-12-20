@@ -99,8 +99,7 @@ DIV の gcd（4 本並べた二進 gcd）は、命令が薄く広がっていて
 エージェント境界の整理（段 6）: ホストプロトコル（`spec/host-protocol.schema.json`）が
 求めないものを外した。実行の受領書（`receipt`）と観測ダイジェスト（`observationDigest`）
 は、検証するホストがどこにもなく、MCP は受領書を三つの項目に削ってから送っていた。
-エンベロープは schemaVersion 5。値のダイジェスト（`DIGEST` 語と User Word の同一性が
-使う）は `interpreter::value_digest` に移した。`check` は常に `#:contract` を検証し
+エンベロープは schemaVersion 5。`check` は常に `#:contract` を検証し
 （`--contract` を外した）、`agent` は `--json` を受け付けない。`compute` は実行前に
 字句解析を二度しない。`contract_violation` は `contract` に入れた。`stackElided`、
 `outcome`、`contractDecls`、`resourceUsage` はスクリプトや仕様が読むので残す。スタック全体の

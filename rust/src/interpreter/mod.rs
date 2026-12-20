@@ -113,7 +113,6 @@ mod stack_words_tests;
 pub mod tensor_cmds;
 pub(crate) mod tensor_lane_ops;
 pub mod tensor_ops;
-mod value_digest;
 pub(crate) mod value_extraction_helpers;
 mod value_order;
 pub mod vector_ops;
@@ -121,9 +120,6 @@ pub mod word_contract;
 mod word_contract_flow;
 #[cfg(test)]
 mod word_contract_tests;
-mod word_identity;
-#[cfg(test)]
-mod word_identity_tests;
 #[cfg(test)]
 mod work_meter_calibration_tests;
 
