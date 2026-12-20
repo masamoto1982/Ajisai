@@ -142,34 +142,6 @@ async fn fill_refuses_a_shape_product_that_overflows() {
     );
 }
 
-/// LANG.COLLECTIONS.BUDGET names JSON-DECODE beside RANGE and FILL: the
-/// members of every container in the text count together, nested ones
-/// included.
-#[tokio::test]
-async fn json_decode_refuses_too_many_members_by_the_ceilings_name() {
-    for (ceiling, refused) in [(4, true), (5, false)] {
-        let mut interp = Interpreter::new();
-        let mut limits = *interp.runtime_limits();
-        limits.max_materialized_elements = ceiling;
-        interp.set_runtime_limits(limits);
-        let result = interp.execute("'[1, 2, [3, 4]]' JSON-DECODE").await;
-        match result {
-            Err(err) => {
-                assert!(
-                    refused && is_materialization_refusal(&err),
-                    "ceiling {ceiling}: {err:?}"
-                );
-                assert_eq!(
-                    render_stack(interp.get_stack()),
-                    vec!["'[1, 2, [3, 4]]'".to_string()],
-                    "ceiling {ceiling}: the text is put back"
-                );
-            }
-            Ok(()) => assert!(!refused, "ceiling {ceiling}: must be refused"),
-        }
-    }
-}
-
 #[tokio::test]
 async fn fill_accepts_ordinary_shape() {
     let mut interp = Interpreter::new();

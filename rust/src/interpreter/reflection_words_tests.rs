@@ -1,5 +1,4 @@
-//! Behavioral probes for the reflection Words `DIGEST` and
-//! `CONTRACT` — over a Symbol and over a block
+//! Behavioral probes for the reflection Word `CONTRACT` — over a Symbol and over a block
 //! (LANG.DICTIONARY.RESOLUTION, LANG.DICTIONARY.MUTATION,
 //! LANG.CONTRACT.REGISTRY, LANG.CONTRACT.CHECK).
 
@@ -26,63 +25,6 @@ async fn contract_names_a_word_by_a_string_or_a_symbol() {
     let mut interp = Interpreter::new();
     let _ = interp.execute("5 CONTRACT").await;
     assert_eq!(interp.stack.len(), 1);
-}
-
-#[tokio::test]
-async fn digest_reads_a_string_as_text_whatever_it_spells() {
-    // `'INC' DIGEST` is the text's digest, before and after a Word INC
-    // exists: a value's digest does not depend on the dictionary.
-    let before = top("'INC' DIGEST").await;
-    let after = top("[ 1 ADD ] 'INC' DEF 'INC' DIGEST").await;
-    assert_eq!(before, after);
-    assert_eq!(
-        top("[ 1 ADD ] 'INC' DEF 'INC' DIGEST [ INC ] 0 GET DIGEST EQ").await,
-        "FALSE"
-    );
-}
-
-#[tokio::test]
-async fn digest_is_a_word_identity_or_a_denotation_digest() {
-    let core = top("[ ADD ] 0 GET DIGEST").await;
-    assert_eq!(core.len(), 2 + 1 + 64, "a #-prefixed 64-hex digest, quoted");
-    assert_eq!(
-        top("[ ADD ] 0 GET DIGEST [ ADD ] 0 GET DIGEST EQ").await,
-        "TRUE"
-    );
-    assert_eq!(
-        top("[ ADD ] 0 GET DIGEST [ SUB ] 0 GET DIGEST EQ").await,
-        "FALSE"
-    );
-    // A User Word's digest is the dictionary's own content identity.
-    let interp = run("[ 2 MUL ] 'TWICE' DEF [ TWICE ] 0 GET DIGEST").await;
-    let answer = interp.stack.last().unwrap().as_text().unwrap().to_string();
-    assert_eq!(Some(&answer), interp.word_identity("TWICE"));
-    // Content, not spelling: the same body under two names is one Word.
-    assert_eq!(
-        top("[ 2 MUL ] 'TWICE' DEF [ 2 MUL ] 'DOUBLE' DEF [ TWICE ] 0 GET DIGEST [ DOUBLE ] 0 GET DIGEST EQ")
-            .await,
-        "TRUE"
-    );
-    // A value digests by its denotation (LANG.VALUES.DENOTATION).
-    assert_eq!(
-        top("8 SQRT DIGEST 2 SQRT 2 SQRT ADD DIGEST EQ").await,
-        "TRUE"
-    );
-    assert_eq!(top("[ 1 2 ] DIGEST [ 1 2 ] DIGEST EQ").await, "TRUE");
-    assert_eq!(top("[ 1 2 ] DIGEST [ 2 1 ] DIGEST EQ").await, "FALSE");
-    assert_eq!(top("1 0 DIV DIGEST 1 0 DIV DIGEST EQ").await, "TRUE");
-    assert_eq!(top("1 0 DIV DIGEST NIL DIGEST EQ").await, "FALSE");
-    // A Symbol naming nothing is still a value.
-    assert_eq!(
-        top("[ TWICE ] 0 GET DIGEST [ TWICE ] 0 GET DIGEST EQ").await,
-        "TRUE"
-    );
-    // Every value has a finite canonical form to digest, an irrational's
-    // inside a Vector included.
-    assert_eq!(
-        top("1 2 SQRT 2 COLLECT DIGEST 1 8 SQRT 2 DIV 2 COLLECT DIGEST EQ").await,
-        "TRUE"
-    );
 }
 
 #[tokio::test]

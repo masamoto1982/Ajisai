@@ -322,64 +322,6 @@ async fn search_and_replace_are_the_one_pass_forms_of_the_window_scan() {
     assert_eq!(rendered_stack(&interpreter), ["2/1", "'abXbc'", "'bb'"]);
 }
 
-/// `FORMAT` answers what `ROUND` scaled to `10^digits` followed by a decimal
-/// spelling of the result would answer — the same rounded quantity, under the
-/// same tie rule — in one place, as text, so the rounding never re-enters
-/// arithmetic. The last digit of an irrational is decided exactly, never
-/// guessed.
-#[tokio::test]
-async fn format_agrees_with_scaled_round() {
-    let mut interpreter = Interpreter::new();
-    interpreter
-        .execute(
-            "2/3 2 FORMAT 2/3 100 MUL ROUND 100 DIV 5/2 0 FORMAT 7/2 0 FORMAT 2 SQRT 3 FORMAT 2 SQRT 3 SQRT ADD 2 FORMAT",
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        rendered_stack(&interpreter),
-        ["'0.67'", "67/100", "'3'", "'4'", "'1.414'", "'3.15'"]
-    );
-
-    let mut interpreter = Interpreter::new();
-    let result = interpreter.execute("1/3 -1 FORMAT").await;
-    assert!(result.is_err(), "a negative digit count must raise");
-    assert_eq!(rendered_stack(&interpreter), ["1/3", "-1/1"]);
-}
-
-/// `JSON-DECODE` lands each JSON kind on its own domain with numbers exact,
-/// `JSON-ENCODE` writes only what JSON can spell exactly, and the two compose
-/// to the identity on the JSON image; a rational with no finite decimal
-/// travels as its lexeme in a string, so decoding gives the String `NUM`
-/// recovers the number from, and nothing is rounded on the way.
-#[tokio::test]
-async fn json_decode_and_encode_are_exact_and_compose_to_the_identity() {
-    let mut interpreter = Interpreter::new();
-    interpreter
-        .execute(
-            "'{\"a\": 0.1, \"b\": [true, null, \"x\"]}' JSON-DECODE 'a' GET 10 MUL \
-             [ 'a' 'b' ] [ 1/4 [ TRUE NIL 'x' ] ] RECORD JSON-ENCODE \
-             [ 'a' 'b' ] [ 1/4 [ TRUE NIL 'x' ] ] RECORD 'V' BIND V V JSON-ENCODE JSON-DECODE EQ \
-             1/3 JSON-ENCODE 'J' BIND J J JSON-DECODE NUM \
-             2 SQRT JSON-ENCODE NIL-REASON \
-             '[1,' JSON-DECODE NIL-REASON",
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        rendered_stack(&interpreter),
-        [
-            "1/1",
-            "'{\"a\":0.25,\"b\":[true,null,\"x\"]}'",
-            "TRUE",
-            "'\"1/3\"'",
-            "1/3",
-            "'domainMiss'",
-            "'invalidEncoding'",
-        ]
-    );
-}
-
 /// `GCD` answers what Euclid's algorithm written over a fixed number of
 /// steps answers on operands that terminate within them, and `RATIO` reads
 /// back the two parts `DIV` rebuilds the rational from: both expose what the

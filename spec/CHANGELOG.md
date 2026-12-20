@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.36
+
+- **breaking** LANG.AUTHORITY.IDENTITY — `FORMAT`, `JSON-DECODE`, `JSON-ENCODE` and `DIGEST` are retired, so the vocabulary is 75 Words (53 Semantic Kernel, 22 Standard): showing a number as decimal text, carrying values in and out as JSON and keeping identities by content are the host's jobs for every language it runs. `1/3 2 FORMAT` was `'0.33'` and is now an Unknown Word; the decimal is `1/3 100 MUL ROUND 100 DIV` (`33/100`), which a host such as Rikyu Builder shows with a shape's Decimal places. `'[1, 2]' JSON-DECODE` was `[ 1 2 ]` and is now an Unknown Word; Rikyu Builder reads a JSON object or array typed into a shape as that value for every language. `[ ADD ] 0 GET DIGEST` was a content digest and is now an Unknown Word. (2026-12-20)
+
 ## 1.0.0-beta.35
 
 - **breaking** Presentation Profile — Rikyu Builder is specified apart (`src/rikyu-builder/SPECIFICATION.md`), and the Sheet's text leaves this specification; what Ajisai answers it is the new Guest language paragraph. Rikyu Builder's changes no longer move Ajisai's specification version. (2026-12-20)

@@ -349,14 +349,13 @@ the generated writing protocol (`SKILL.md`), joined by `sync-assets.js`.
 
 `ajisai://phrasebook` is the repository's `docs/phrasebook/phrasebook.ajisai`:
 User Words for phrases programs write again and again, each with a verified
-`#:contract`, examples, and a `#:digest` line naming its content identity.
+`#:contract` and examples.
 `compute`, `check` and `infer_contracts` take an optional `words` array of
 those names and define them, with the phrasebook Words they call, before the
-source runs; the result's `prelude` lists each Word added with its digest, so
+source runs; the result's `prelude` lists each Word added with its definition, so
 what ran is checkable by content rather than by name. Each call is still one
 fresh source: nothing persists between calls. Set `AJISAI_PHRASEBOOK` to the
-path of another file in the same format — one `DEF` line per Word, each
-followed by its `#:digest` line — to serve that file for `words` and
+path of another file in the same format — one `DEF` line per Word — to serve that file for `words` and
 `ajisai://phrasebook` instead; the lexicon-emergence experiment hands each
 generation its inherited Words this way.
 Reading `ajisai://words/{name}` with a name that is not a valid percent-encoded

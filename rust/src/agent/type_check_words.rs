@@ -68,7 +68,7 @@ pub(super) fn reads_any(w: &str, stack: &mut Vec<Ty>) -> bool {
 }
 
 /// A Core Word with no rule of its own whose answer the data decides
-/// (`FILL`, `RESHAPE`, `TALLY`, `GROUP`, `JSON-DECODE`, `CONTRACT`), or that
+/// (`FILL`, `RESHAPE`, `TALLY`, `GROUP`, `CONTRACT`), or that
 /// answers nothing (`PRINT`, `FAIL`, `DEF`, `DEL`): it takes its operands and
 /// leaves that many `any`. `false` for a Word of variable arity (`EXEC`,
 /// `COLLECT`), whose effect on the stack the data decides.
@@ -107,17 +107,6 @@ pub(super) fn word_rule(w: &str, stack: &mut Vec<Ty>) -> Outcome<bool> {
         "CHARS" => {
             let a = pop(stack, w)?;
             lift1(&a, w, |x| str_like(x).then(|| Ty::Vec(Box::new(text()))))?
-        }
-        "FORMAT" => {
-            let digits = pop(stack, w)?;
-            if !matches!(digits, Ty::Int) {
-                return Err(format!(
-                    "FORMAT takes an int count of digits, not {}",
-                    digits.show()
-                ));
-            }
-            let a = pop(stack, w)?;
-            lift1(&a, w, |x| numeric(x).then(text))?
         }
         "SEARCH" | "TOKENIZE" => {
             let b = pop(stack, w)?;
@@ -243,7 +232,7 @@ pub(super) fn word_rule(w: &str, stack: &mut Vec<Ty>) -> Outcome<bool> {
             ),
             _ => Ty::Vec(Box::new(Ty::Int)),
         },
-        "JSON-ENCODE" | "DIGEST" | "NIL-REASON" => {
+        "NIL-REASON" => {
             pop(stack, w)?;
             text()
         }

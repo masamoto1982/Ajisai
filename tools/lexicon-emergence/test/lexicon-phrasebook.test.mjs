@@ -1,6 +1,6 @@
 // A generation's lexicon written as a phrasebook reaches subjects through
-// `words`, and every result names the Words it defined by the digest the
-// file recorded.
+// `words`, and every result names the Words it defined by the definition
+// the file holds.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,21 +18,21 @@ const lexicon = {
   ],
 };
 
-test('a written lexicon defines through words, digests matching', async () => {
+test('a written lexicon defines through words, definitions matching', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'lexicon-'));
   const path = join(dir, 'phrasebook.ajisai');
   const plain = await connect();
   let served;
   try {
-    const { digests, names } = await writeLexiconPhrasebook(plain, lexicon, path);
+    const { definitions, names } = await writeLexiconPhrasebook(plain, lexicon, path);
     assert.deepEqual(names, ['G0A.SUM', 'G0A.MEAN']);
-    assert.match(readFileSync(path, 'utf8'), /#:digest G0A\.MEAN #[0-9a-f]{64}/);
+    assert.match(readFileSync(path, 'utf8'), /^\[ 'V' BIND V G0A\.SUM V LENGTH DIV \] 'G0A\.MEAN' DEF$/m);
     served = await connect({ phrasebook: path });
     const result = await served.compute('[ 2 4 9 ] G0A.MEAN', ['G0A.MEAN']);
     assert.equal(result.status, 'ok', JSON.stringify(result));
     assert.deepEqual(result.stackDisplay, ['5/1']);
     assert.deepEqual(result.prelude.map((p) => p.name), ['G0A.SUM', 'G0A.MEAN']);
-    assert.ok(preludeMatches(result.prelude, digests));
+    assert.ok(preludeMatches(result.prelude, definitions));
   } finally {
     await plain.close();
     if (served) await served.close();

@@ -164,6 +164,16 @@ describe('telling text from a formula', () => {
         expect(isPlainText('42', names, toy)).toBe(false);
         expect(isPlainText('(a note)', names, toy)).toBe(false);
     });
+
+    it('is text, naming that value, when it is a JSON object or array, whatever the language reads', () => {
+        expect(isPlainText('{"price": 120}', new Set(), toy)).toBe(true);
+        expect(isPlainText('[1, 2]', new Set(), toy)).toBe(true);
+        const results = evaluateShapes([shape('order', ' {"qty": 3, "price": 0.1} ', 'text')], toy);
+        expect([...results.values()][0]?.value).toEqual({
+            t: 'record',
+            entries: [[{ t: 'str', v: 'qty' }, { t: 'num', n: '3', d: '1' }], [{ t: 'str', v: 'price' }, { t: 'num', n: '1', d: '10' }]]
+        });
+    });
 });
 
 describe('working only what a change reaches', () => {

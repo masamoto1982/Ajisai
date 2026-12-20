@@ -25,7 +25,7 @@ import {
     type Effect,
     type EffectItem
 } from './effects';
-import { AJISAI_NOTATION, LAYOUT_EQ_NOTATION, exactText, isNumber, overZero, showValue } from './value-display';
+import { AJISAI_NOTATION, LAYOUT_EQ_NOTATION, exactText, isNumber, overZero, showFixed, showValue } from './value-display';
 import {
     alignCards,
     arrangeOnPage,
@@ -43,6 +43,7 @@ import {
     DENSITIES,
     distributeCards,
     duplicateCards,
+    DECIMAL_PLACES,
     FONT_NAMES,
     FONTS,
     HUES,
@@ -223,6 +224,10 @@ const ICONS = {
     pin: '<path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/>',
     drawLine: '<path d="M4 20c3-8 6-2 9-9s5-5 7-7"/>'
 } as const;
+
+/** How Decimal places names a choice. */
+const placesName = (places: number | null): string =>
+    places === null ? 'Automatic' : places === 1 ? '1 place' : `${places} places`;
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -605,15 +610,16 @@ export const createCardCanvas = (
     /**
      * Writes a formula's value on its cell. A number too wide for its shape
      * is written with fewer significant digits, down to three, rather than
-     * cut; one of the two points over zero (1/0, 0/0) is marked, and says
-     * what it is when pointed at.
+     * cut, unless the shape's Decimal places fix how many digits it has; one
+     * of the two points over zero (1/0, 0/0) is marked, and says what it is
+     * when pointed at.
      */
-    const paintValue = (cell: HTMLElement, shown: HTMLElement, value: GuestValue): void => {
-        let text = showValue(value);
+    const paintValue = (cell: HTMLElement, shown: HTMLElement, value: GuestValue, places: number | null = null): void => {
+        let text = showValue(value, { places });
         const number = isNumber(value);
         cell.classList.toggle('is-number', number);
         shown.textContent = text;
-        if (number && text.startsWith('≈')) {
+        if (number && places === null && text.startsWith('≈')) {
             for (let significant = 9; significant >= 3 && shown.scrollWidth > shown.clientWidth; significant -= 1) {
                 text = showValue(value, { significant });
                 shown.textContent = text;
@@ -820,7 +826,7 @@ export const createCardCanvas = (
     const paintDropdown = (card: Card, cell: HTMLElement, shown: HTMLElement): void => {
         const choice = card.cell?.choice ?? null;
         const value = el('span', 'card-drop-value');
-        if (choice) paintValue(cell, value, choice);
+        if (choice) paintValue(cell, value, choice, card.style.places);
         else {
             cell.classList.remove('is-number', 'is-over-zero');
             cell.removeAttribute('title');
@@ -930,7 +936,7 @@ export const createCardCanvas = (
                 cell.removeAttribute('title');
                 cell.classList.remove('is-number', 'is-over-zero');
             } else {
-                paintValue(cell, shown, result.value);
+                paintValue(cell, shown, result.value, card.style.places);
             }
         }
         paintFormulaBar();
@@ -1511,6 +1517,13 @@ export const createCardCanvas = (
                 side: choicePanel('Font', 'is-list', FONTS.map((font) => {
                     const row = el('span', `canvas-choice-row font-${font}`, `${FONT_NAMES[font]} · 120 あじさい`);
                     return { content: row, title: FONT_NAMES[font], chosen: style.font === font, run: () => restyle('font', font) };
+                }))
+            },
+            {
+                label: 'Decimal places', icon: text('.00', 'menu-font-icon'), detail: text(placesName(style.places)),
+                side: choicePanel('Decimal places', 'is-list', [null, ...DECIMAL_PLACES].map((places) => {
+                    const row = el('span', 'canvas-choice-row', `${placesName(places)} · ${places === null ? '1/3 → ≈0.3333333333' : `1/3 → ${showFixed(1n, 3n, places)}`}`);
+                    return { content: row, title: placesName(places), chosen: style.places === places, run: () => restyle('places', places) };
                 }))
             },
             {

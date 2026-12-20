@@ -155,8 +155,7 @@ async fn passthrough_blanket_collapses_to_nil() {
 // answered across three Words, not anything about one of them.
 #[rustfmt::skip]
 const PROJECTING_WORDS: &[&str] = &[
-    "ABSENT", "BSEARCH", "CONTRACT", "FORMAT", "GCD", "GET", "GT",
-    "JSON-DECODE", "JSON-ENCODE", "LT", "MAX", "MIN", "NIL-REASON", "NUM", "ORDER", "POW", "PUT",
+    "ABSENT", "BSEARCH", "CONTRACT", "GCD", "GET", "GT", "LT", "MAX", "MIN", "NIL-REASON", "NUM", "ORDER", "POW", "PUT",
     "RATIO", "RECONCILE", "SEARCH", "SHAPE", "SORT", "SQRT", "SLICE", "STR",
 ];
 
@@ -200,24 +199,6 @@ async fn nil_projection_order_words_project_on_nullity() {
     ] {
         assert_eq!(top_of(code).await.to_string(), expected, "`{code}`");
     }
-}
-
-/// `FORMAT` projects on a number with no decimal spelling: the two points
-/// over zero and `0/0` have no digits to write, so the answer is NIL rather
-/// than an invented text.
-#[tokio::test]
-async fn nil_projection_format_projects_on_a_point_over_zero() {
-    for code in ["1 0 DIV 2 FORMAT", "-1 0 DIV 0 FORMAT", "0 0 DIV 3 FORMAT"] {
-        assert_eq!(
-            reason(code).await.as_deref(),
-            Some("domainMiss"),
-            "`{code}` must project domainMiss"
-        );
-    }
-    assert_eq!(
-        text_answer("1 3 DIV 2 FORMAT").await.as_deref(),
-        Some("0.33")
-    );
 }
 
 /// Declaring a projection condition is a claim that the Word can hand back a

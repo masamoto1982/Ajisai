@@ -2,12 +2,11 @@
 //
 // `assets/phrasebook.ajisai` is the repository's `docs/phrasebook/
 // phrasebook.ajisai`: User Words for phrases programs write again and again,
-// each with a verified `#:contract` line and a `#:digest` line naming its
-// content identity. A tool call runs one source in a fresh session, so a
+// each with a verified `#:contract` line. A tool call runs one source in a fresh session, so a
 // caller who wanted `MEAN` used to paste its definition into every call.
 // `words: ["MEAN"]` puts the definition — and those of the phrasebook Words it
 // calls — in front of the source instead, and the result's `prelude` names
-// each Word added with its digest, so what ran is checkable by content.
+// each Word added with its definition, so what ran is checkable by content.
 //
 // Nothing persists between calls: the prelude is part of the one source the
 // engine runs, and its bytes count against `sourceBytes` like any other.
@@ -17,7 +16,7 @@ import { readFileSync } from "node:fs";
 const DEF_LINE = /^\[.*\] '([^']+)' DEF$/;
 
 /**
- * The phrasebook's Words in file order: `{ name, lines, digest, calls }`,
+ * The phrasebook's Words in file order: `{ name, lines, definition, calls }`,
  * where `lines` are the Word's `#:contract` line (when it has one) and its
  * `DEF` line, and `calls` are the other phrasebook Words its body names.
  */
@@ -29,15 +28,12 @@ export function parsePhrasebook(text) {
     if (!match) continue;
     const name = match[1].toUpperCase();
     const contract = lines[i - 1]?.startsWith(`#:contract ${match[1]} `) ? [lines[i - 1]] : [];
-    const digestLine = lines[i + 1]?.startsWith(`#:digest ${match[1]} `) ? lines[i + 1] : null;
-    if (!digestLine) throw new Error(`phrasebook: ${match[1]} has no #:digest line after its DEF`);
-    entries.push({ name, lines: [...contract, lines[i]], digest: digestLine.split(" ")[2], body: lines[i] });
+    entries.push({ name, lines: [...contract, lines[i]], definition: lines[i] });
   }
   const names = new Set(entries.map((entry) => entry.name));
   for (const entry of entries) {
-    const tokens = entry.body.replace(/'[^']*'/g, " ").toUpperCase().split(/[\s[\]]+/);
+    const tokens = entry.definition.replace(/'[^']*'/g, " ").toUpperCase().split(/[\s[\]]+/);
     entry.calls = [...new Set(tokens.filter((token) => token !== entry.name && names.has(token)))];
-    delete entry.body;
   }
   return entries;
 }
@@ -74,7 +70,7 @@ export function preludeFor(requested, entries) {
   return {
     text: lines.length ? `${lines.join("\n")}\n` : "",
     lineCount: lines.length,
-    prelude: chosen.map(({ name, digest }) => ({ name, digest })),
+    prelude: chosen.map(({ name, definition }) => ({ name, definition })),
   };
 }
 

@@ -9,7 +9,7 @@
     {
       "id": "domainMiss",
       "projectable": true,
-      "documentation": "A well-formed operand outside the operation's domain — the canonical case is SQRT of a negative rational; an order asked of a point over zero, `1/0` or `0/0`, which has none (LT, GT, MIN, MAX, SORT, ORDER, BSEARCH), a decimal asked of a number over zero (FORMAT), and NIL-REASON asked of a value that is not a NIL are others."
+      "documentation": "A well-formed operand outside the operation's domain — the canonical case is SQRT of a negative rational; an order asked of a point over zero, `1/0` or `0/0`, which has none (LT, GT, MIN, MAX, SORT, ORDER, BSEARCH) and NIL-REASON asked of a value that is not a NIL are others."
     },
     {
       "id": "indexOutOfBounds",
@@ -19,7 +19,7 @@
     {
       "id": "invalidEncoding",
       "projectable": true,
-      "documentation": "Text that does not denote a value in the operation's target encoding — NUM applied to text outside the sealed numeric grammar, or JSON-DECODE applied to text that is not one JSON value."
+      "documentation": "Text that does not denote a value in the operation's target encoding — NUM applied to text outside the sealed numeric grammar."
     },
     {
       "id": "literal",
@@ -85,7 +85,7 @@
     {
       "id": "invalidInteger",
       "kind": "declared",
-      "documentation": "An operand that must be a whole number is not one: an index (GET, PUT), a count (COLLECT, FORMAT's digits — a count that cannot be negative is also refused below zero), a RANGE bound, or SLICE's bounds (a Vector of two or three integers or NILs, the step not zero)."
+      "documentation": "An operand that must be a whole number is not one: an index (GET, PUT), a count (COLLECT, a count that cannot be negative being also refused below zero), a RANGE bound, or SLICE's bounds (a Vector of two or three integers or NILs, the step not zero)."
     },
     {
       "id": "invalidDefinitionBody",
@@ -171,7 +171,7 @@
       "id": "resourceLimitExceeded",
       "kind": "structural",
       "attribution": "machine",
-      "documentation": "A named internal-computation ceiling other than the step budget was crossed — bigintBits, algebraicTerms, nestingDepth, a numeric literal's digit count, a program's byte length, the numeric or collection work meter, or the elements one generative Word (RANGE, FILL, RESHAPE, JSON-DECODE, CHARS, TOKENIZE) was asked to materialize. A ceiling belongs to the host, not to the program, so crossing one is never a value: the run stops here, naming the ceiling, its value and what crossed it, and the same program cannot answer `ok` with different values on hosts that declare different ceilings."
+      "documentation": "A named internal-computation ceiling other than the step budget was crossed — bigintBits, algebraicTerms, nestingDepth, a numeric literal's digit count, a program's byte length, the numeric or collection work meter, or the elements one generative Word (RANGE, FILL, RESHAPE, CHARS, TOKENIZE) was asked to materialize. A ceiling belongs to the host, not to the program, so crossing one is never a value: the run stops here, naming the ceiling, its value and what crossed it, and the same program cannot answer `ok` with different values on hosts that declare different ceilings."
     },
     {
       "id": "selfReferentialDefinition",

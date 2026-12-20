@@ -586,6 +586,13 @@ export const FONTS = ['mono', 'sans', 'serif', 'rounded'] as const;
 export type CardFont = (typeof FONTS)[number];
 export const FONT_NAMES: Readonly<Record<CardFont, string>> = { mono: 'Mono', sans: 'Sans', serif: 'Serif', rounded: 'Rounded' };
 
+/**
+ * How many digits after the point a shape writes a number with, as a
+ * spreadsheet's decimal places do (null: Rikyu Builder's own rule). Only
+ * the writing changes: a formula that reads the shape reads its exact value.
+ */
+export const DECIMAL_PLACES = [0, 1, 2, 3, 4, 5, 6] as const;
+
 export interface CardStyle {
     readonly fill: CardColor;
     readonly line: CardColor;
@@ -594,6 +601,7 @@ export interface CardStyle {
     readonly textColor: CardColor;
     readonly textSize: TextSize;
     readonly font: CardFont;
+    readonly places: number | null;
 }
 
 /** A new shape's style: white paper, a hairline grey edge, small dark monospaced text. */
@@ -604,7 +612,8 @@ export const DEFAULT_STYLE: CardStyle = {
     lineStyle: 'solid',
     textColor: 'black',
     textSize: 1,
-    font: 'mono'
+    font: 'mono',
+    places: null
 };
 
 /** A saved style read back as untrusted: each well-formed part kept, the rest the default's. */
@@ -620,7 +629,8 @@ export const readStyle = (value: unknown): CardStyle => {
         lineStyle: pick('lineStyle', (v) => (LINE_STYLES as readonly unknown[]).includes(v)),
         textColor: pick('textColor', (v) => isCardColor(v) && v !== 'none'),
         textSize: pick('textSize', (v) => (TEXT_SIZES as readonly unknown[]).includes(v)),
-        font: pick('font', (v) => (FONTS as readonly unknown[]).includes(v))
+        font: pick('font', (v) => (FONTS as readonly unknown[]).includes(v)),
+        places: pick('places', (v) => v === null || (DECIMAL_PLACES as readonly unknown[]).includes(v))
     };
 };
 

@@ -27,9 +27,6 @@ mod error_message_format_tests;
 mod error_operand_restore_tests;
 pub(crate) mod exact_work;
 pub mod execute_def;
-#[cfg(test)]
-mod format_json_tests;
-mod format_ops;
 pub(crate) mod fused_block;
 #[cfg(test)]
 mod fused_block_cache_tests;
@@ -71,8 +68,6 @@ pub(crate) mod wasm_kernel;
 pub use self::host as host_lookup;
 pub(crate) mod host_profile_defaults;
 pub mod io;
-mod json_decode;
-mod json_encode;
 pub(crate) mod lane_lift;
 // The limit-profile enumeration lives in `host_profile_defaults.rs`; the
 // module path it used to have is kept for the agent profile and the wasm

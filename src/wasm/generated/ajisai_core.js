@@ -424,6 +424,21 @@ export function agent_infer_contracts(source) {
 }
 
 /**
+ * Benchmark hook for `scripts/bench/exact-bench-wasm.mjs`, untimed: run
+ * `source` as `bench_execute` does and answer its top value's display, the
+ * text `rust/examples/exact_bench.rs` reports natively, so the two builds'
+ * answers are compared whole.
+ * @param {string} source
+ * @returns {Promise<string>}
+ */
+export function bench_answer(source) {
+    const ptr0 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.bench_answer(ptr0, len0);
+    return ret;
+}
+
+/**
  * Benchmark hook for `scripts/bench/speed-bench-wasm.mjs`: run `source` on a fresh
  * interpreter with every priced ceiling lifted (`agent::unbounded_interpreter`,
  * the same one `rust/examples/speed_bench.rs` times natively) and answer the

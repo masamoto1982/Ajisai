@@ -98,7 +98,7 @@ pub enum ResourceLimit {
     ExecutionSteps,
     /// Materialized element count of one generated collection
     /// (`max_materialized_elements`): what `RANGE`, `FILL`, `RESHAPE`,
-    /// `JSON-DECODE`, `CHARS` and `TOKENIZE` measure before they build, and
+    /// `CHARS` and `TOKENIZE` measure before they build, and
     /// raise by this name when the request will not fit
     /// (`interpreter::ceiling_refusal`).
     MaterializedElements,

@@ -209,7 +209,7 @@
                     <p class="ref-note">角括弧<code>[</code> <code>]</code>も同じです。それ自体で1つのワードであり、前後に空白が必要です。<code>[ 1 2 ]LENGTH</code>は<code>]LENGTH</code>という不正なトークンとして拒否されるため、<code>[ 1 2 ] LENGTH</code>と書いてください。</p>
                     <p class="ref-note">Playgroundの<strong>Format</strong>ボタンは、この足りない空白を補います(実行前にも同じ整形が走るため、<code>[1 2 3]</code>はPlaygroundでは<code>[ 1 2 3 ]</code>として実行されます)。整形されるのは編集中のソースだけで、言語の規則がゆるむわけではありません。CLIやMCPに同じソースをそのまま渡せばエラーになります。</p>
                     <h3>改行</h3>
-                    <p>改行はスペースと同じ空白で、トークンを区切る以外の意味を持ちません。プログラムは好きなだけ多くの行にわたって書いてかまわず、1行で書いても複数行に分けて書いても同じプログラムです。ワード定義の本体も同じで、改行の位置が違うだけの2つの定義は同じワードになり、<code>DIGEST</code>も一致します。改行が終わらせるのはコメントだけです。単語の先頭に書いた<code>#</code>から行末までがコメントになります。</p>
+                    <p>改行はスペースと同じ空白で、トークンを区切る以外の意味を持ちません。プログラムは好きなだけ多くの行にわたって書いてかまわず、1行で書いても複数行に分けて書いても同じプログラムです。ワード定義の本体も同じで、改行の位置が違うだけの2つの定義は同じワードになり、コンテンツ同一性も1つです。改行が終わらせるのはコメントだけです。単語の先頭に書いた<code>#</code>から行末までがコメントになります。</p>
                     <h3>コメント</h3>
                     <p><code>#</code>は行末まで続くコメントを開始します。コメントは走査器の規則で、語の始まる位置でだけ始まります。<code>#</code>からその行の末尾までの文字は読み飛ばされ、トークンを生みません。なお、文字列リテラルの中にある<code>#</code>は通常のテキストとして扱われるため、<code>'a # b'</code>は全体で1つの文字列です。</p>
                     <h3>具体例</h3>
@@ -555,7 +555,7 @@
                                 <tr>
                                     <td><code>0 999999999999 RANGE</code></td>
                                     <td>error</td>
-                                    <td class="notes">要求は整った形だが大きすぎるので、名前付きで拒否され(<code>resourceLimitExceeded</code>)、2つの端はスタックに残る。<code>FILL</code>、<code>RESHAPE</code>、<code>JSON-DECODE</code>も同じ理由で同じ振る舞いをする。</td>
+                                    <td class="notes">要求は整った形だが大きすぎるので、名前付きで拒否され(<code>resourceLimitExceeded</code>)、2つの端はスタックに残る。<code>FILL</code>と<code>RESHAPE</code>も同じ理由で同じ振る舞いをする。</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1178,7 +1178,7 @@ FILTER</code></td>
 <h3 id="dictionaries">辞書とワードの同一性</h3>
                     <h3>2つの階層: <code>Core</code>と<code>User</code></h3>
                     <p>辞書には<strong>2つの階層</strong>があり、それがすべてです。<strong>Core</strong>は79個の正準なワードを保持し、封印されています。Coreの名前を再定義したり削除したりすることはできません。<strong>User</strong>は、<code>DEF</code>で定義したすべてを保持します。</p>
-                    <p>この79個のワードは、<strong>54語のSemantic Kernel</strong>と<strong>25語のStandardワード</strong>に分かれます。Kernelのワードは、ある種類の値を組み立てたり観察したりするものか、何かを行う唯一の明示的な方法であるものです。後者にはコードブロックの実行、NILからの回復、辞書の変更、出力が含まれます。Standardのワードは、<code>SUB</code>、<code>MIN</code>、<code>SORT</code>、<code>TRIM</code>のように、頻出する発想に1つの固定された名前と契約を与えます。この区分は、あるワードが設計の中のどこに位置するかを教えてくれるだけであり、それを使う方法には何も変えません。79個すべては同じ1つのフラットな辞書の中にある普通のCoreワードであり、平易な名前で参照でき、契約・例・エラー条件も同じです。各ワードの階層は<a href="#word-index">組み込みワード</a>の一覧と各頁の契約にあり、そのワードを調べたときにも表示されます。</p>
+                    <p>この75個のワードは、<strong>53語のSemantic Kernel</strong>と<strong>22語のStandardワード</strong>に分かれます。Kernelのワードは、ある種類の値を組み立てたり観察したりするものか、何かを行う唯一の明示的な方法であるものです。後者にはコードブロックの実行、NILからの回復、辞書の変更、出力が含まれます。Standardのワードは、<code>SUB</code>、<code>MIN</code>、<code>SORT</code>、<code>TRIM</code>のように、頻出する発想に1つの固定された名前と契約を与えます。この区分は、あるワードが設計の中のどこに位置するかを教えてくれるだけであり、それを使う方法には何も変えません。75個すべては同じ1つのフラットな辞書の中にある普通のCoreワードであり、平易な名前で参照でき、契約・例・エラー条件も同じです。各ワードの階層は<a href="#word-index">組み込みワード</a>の一覧と各頁の契約にあり、そのワードを調べたときにも表示されます。</p>
                     <h3 id="define"><code>DEF</code>で新しいワードを作る</h3>
                     <p>新しいワードは、コードブロックと名前から定義されます：<code>[ body ] 'NAME' DEF</code>。本体は、そのワードが呼ばれるたびに実行されます。</p>
                     <div class="sample">
@@ -1299,10 +1299,10 @@ FILTER</code></td>
                     <p>ショートカットのみで存在する操作はほかに3つあります。Resetの<code>Ctrl+Alt+Enter</code>、Stack clearの<code>Ctrl+Alt+S</code>、Editor clearの<code>Ctrl+Alt+E</code>で、それぞれセッション全体、スタック、この入力欄のテキストを破棄します。これら4つはいずれも入力して実行したりプログラムから呼んだりできません。<code>RESET</code>や<code>LOOKUP</code>という名前のワードがあったとしても、それはほかの名前と同じ普通のワードです。</p>
 
                     <h3>ワードの同一性</h3>
-                    <p>すべてのワードは<strong>コンテンツ同一性</strong>を持ちます。これは、正規化された定義と、それが呼び出すワードたちの同一性にわたるダイジェストです。同じ同一性を持つ2つの定義は、名前が何であれ同じワードであり、定義を変更すると、それに依存するすべてのものの同一性が変わります。これが、<code>DEF</code>と<code>DEL</code>が、他の何かがまだ参照しているワードを乱すことを拒否する理由です。依存しているのはワードに対してであって、綴りに対してではないからです。</p>
-                    <h3 id="reflection">辞書と契約を言語の中から読む: <code>DIGEST</code>・<code>CONTRACT</code></h3>
-                    <p>2つのワードが、機械がすでに辞書について知っていることを言語の中から読みます。<code>CONTRACT</code>は、<code>DEF</code>・<code>BIND</code>・<code>DEL</code>と同じく文字列でワードを名指せます。<strong>Symbol</strong>、つまり<code>[ ]</code>の中に書いた裸の名前でも名指せて、どちらも同じ項目を読みます（コードブロックも受けます）。契約を読むことは何も呼ばないので、文字列で名指しても、「どのワードもテキストを呼び出しに変えない」という、<code>DEF</code>時の循環検査が依拠している事実は崩れません。<code>DIGEST</code>だけは違い、文字列は値として扱われます。<code>'TWICE' DIGEST</code>は文字列<code>TWICE</code>のダイジェストであり、ワードの同一性は<code>[ TWICE ] 0 GET DIGEST</code>と書きます。そうしないと、ある文字列のダイジェストが、同じ綴りのワードを定義したとたんに変わってしまうからです。</p>
-                    <p><code>DIGEST</code>は、ワードを名指すSymbolにはそのコンテンツ同一性を、それ以外の値にはその意味内容のダイジェストを、テキストで答えます。同じダイジェストは同じもの、違うダイジェストは何も意味しません。<code>CONTRACT</code>は、ワードの契約を、<code>#:contract</code>のシグネチャと同じ語彙で、キー<code>takes</code>・<code>leaves</code>・<code>field</code>のRecordで答えます。Coreワードなら登録済みの契約、自分で定義したワードなら本体から推論した契約です。コードブロックをそのまま渡せば、その契約を<strong>走らせずに</strong>推論します——実行前検査（<code>ajisai check</code>）を言語の中から呼ぶ形であり、決められないところでは弱い主張、<code>'variable'</code>または<code>'leaving'</code>を答えます。</p>
+                    <p>すべてのワードは<strong>コンテンツ同一性</strong>を持ちます。これは、正規化された定義と、それが呼び出すワードたちの同一性にわたるダイジェストです。同じ同一性を持つ2つの定義は、名前が何であれ同じワードであり、定義を変更すると、それに依存するすべてのものの同一性が変わります。同一性を答えるワードはなく、同一性はホストが内容で定義を見分けるために保ちます。これが、<code>DEF</code>と<code>DEL</code>が、他の何かがまだ参照しているワードを乱すことを拒否する理由です。依存しているのはワードに対してであって、綴りに対してではないからです。</p>
+                    <h3 id="reflection">契約を言語の中から読む: <code>CONTRACT</code></h3>
+                    <p><code>CONTRACT</code>は、機械がすでに辞書について知っていることを言語の中から読みます。<code>DEF</code>・<code>BIND</code>・<code>DEL</code>と同じく文字列でワードを名指せます。<strong>Symbol</strong>、つまり<code>[ ]</code>の中に書いた裸の名前でも名指せて、どちらも同じ項目を読みます（コードブロックも受けます）。契約を読むことは何も呼ばないので、文字列で名指しても、「どのワードもテキストを呼び出しに変えない」という、<code>DEF</code>時の循環検査が依拠している事実は崩れません。</p>
+                    <p><code>CONTRACT</code>は、ワードの契約を、<code>#:contract</code>のシグネチャと同じ語彙で、キー<code>takes</code>・<code>leaves</code>・<code>field</code>のRecordで答えます。Coreワードなら登録済みの契約、自分で定義したワードなら本体から推論した契約です。コードブロックをそのまま渡せば、その契約を<strong>走らせずに</strong>推論します——実行前検査（<code>ajisai check</code>）を言語の中から呼ぶ形であり、決められないところでは弱い主張、<code>'variable'</code>または<code>'leaving'</code>を答えます。</p>
                     <p class="ref-note">Symbolが<code>Core</code>か<code>User</code>のワードとして解決するかは、<code>CONTRACT</code>が契約を答えるかどうかで分かります。ワードでない名前には理由付きの<code>NIL</code>が返るので、<code>sym CONTRACT NIL? NOT</code>がその問いになります。<code>NIL?</code>はオペランドを消費するので、残るのは真偽値だけです。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
@@ -1320,21 +1320,6 @@ FILTER</code></td>
                                     <td><code>'ADD' CONTRACT [ ADD ] 0 GET CONTRACT EQ</code></td>
                                     <td><code>TRUE</code></td>
                                     <td class="notes">文字列でもSymbolと同じワードを名指す。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>'TWICE' DIGEST [ 2 MUL ] 'TWICE' DEF 'TWICE' DIGEST EQ</code></td>
-                                    <td><code>TRUE</code></td>
-                                    <td class="notes"><code>DIGEST</code>にとって文字列は、何を綴っていてもテキスト。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>[ 2 MUL ] 'TWICE' DEF [ 2 MUL ] 'DOUBLE' DEF [ TWICE ] 0 GET DIGEST [ DOUBLE ] 0 GET DIGEST EQ</code></td>
-                                    <td><code>TRUE</code></td>
-                                    <td class="notes">同一性は内容に対して、綴りに対してではない。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>8 SQRT DIGEST 2 SQRT 2 SQRT ADD DIGEST EQ</code></td>
-                                    <td><code>TRUE</code></td>
-                                    <td class="notes">値は意味内容でダイジェストされる。</td>
                                 </tr>
                                 <tr>
                                     <td><code>[ SQRT ] 0 GET CONTRACT 'takes' GET</code></td>
@@ -1361,7 +1346,7 @@ FILTER</code></td>
                 
                 <h3 id="word-index">組み込みワード</h3>
 <!-- BEGIN generated word index (scripts/generate-word-reference.mjs; do not edit) -->
-<p>正準な語彙の全79語を族ごとにまとめたものです(<code>spec/words.json</code>から生成)。54語がSemantic Kernel、25語がStandardワードで、どれも平易な名前で参照できる普通のCoreワードです。階層は設計の中での位置を示すだけです(<a href="#dictionaries">辞書とワードの同一性</a>)。ワードを選ぶとその契約(構文・スタック効果・NIL方針・ERROR条件など)へ、頁名を選ぶとサンプル付きの解説へ移ります。</p>
+<p>正準な語彙の全75語を族ごとにまとめたものです(<code>spec/words.json</code>から生成)。53語がSemantic Kernel、22語がStandardワードで、どれも平易な名前で参照できる普通のCoreワードです。階層は設計の中での位置を示すだけです(<a href="#dictionaries">辞書とワードの同一性</a>)。ワードを選ぶとその契約(構文・スタック効果・NIL方針・ERROR条件など)へ、頁名を選ぶとサンプル付きの解説へ移ります。</p>
 <div class="ref-table-wrap word-jump">
 <table class="ref-table">
 <thead><tr><th>族</th><th>ワード</th><th>解説の頁</th></tr></thead>
@@ -1371,9 +1356,9 @@ FILTER</code></td>
 <tr><td class="notes">ベクトル</td><td><a href="#word-GET"><code>GET</code></a> <a href="#word-LENGTH"><code>LENGTH</code></a> <a href="#word-SLICE"><code>SLICE</code></a> <a href="#word-CONCAT"><code>CONCAT</code></a> <a href="#word-COLLECT"><code>COLLECT</code></a> <a href="#word-RANGE"><code>RANGE</code></a> <a href="#word-FILL"><code>FILL</code></a> <a href="#word-SHAPE"><code>SHAPE</code></a> <a href="#word-RESHAPE"><code>RESHAPE</code></a> <a href="#word-FLATTEN"><code>FLATTEN</code></a> <a href="#word-DEPTH"><code>DEPTH</code></a> <a href="#word-SORT"><code>SORT</code></a> <a href="#word-ORDER"><code>ORDER</code></a> <a href="#word-UNIQUE"><code>UNIQUE</code></a> <a href="#word-ZIP"><code>ZIP</code></a> <a href="#word-PUT"><code>PUT</code></a> <a href="#word-BSEARCH"><code>BSEARCH</code></a></td><td class="notes"><a href="#vector-ops">2.4.2.2 ベクトル操作</a></td></tr>
 <tr><td class="notes">Record</td><td><a href="#word-TALLY"><code>TALLY</code></a> <a href="#word-GROUP"><code>GROUP</code></a> <a href="#word-RECORD"><code>RECORD</code></a> <a href="#word-ENTRIES"><code>ENTRIES</code></a> <a href="#word-MERGE"><code>MERGE</code></a></td><td class="notes"><a href="#records">2.4.2.3 キーによる対応</a></td></tr>
 <tr><td class="notes">反復</td><td><a href="#word-MAP"><code>MAP</code></a> <a href="#word-FILTER"><code>FILTER</code></a> <a href="#word-FOLD"><code>FOLD</code></a> <a href="#word-SCAN"><code>SCAN</code></a> <a href="#word-EACH"><code>EACH</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
-<tr><td class="notes">文字列</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a> <a href="#word-FORMAT"><code>FORMAT</code></a> <a href="#word-JSON-DECODE"><code>JSON-DECODE</code></a> <a href="#word-JSON-ENCODE"><code>JSON-ENCODE</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 文字列操作</a></td></tr>
+<tr><td class="notes">文字列</td><td><a href="#word-CHARS"><code>CHARS</code></a> <a href="#word-JOIN"><code>JOIN</code></a> <a href="#word-TRIM"><code>TRIM</code></a> <a href="#word-UPPER"><code>UPPER</code></a> <a href="#word-LOWER"><code>LOWER</code></a> <a href="#word-TOKENIZE"><code>TOKENIZE</code></a> <a href="#word-SEARCH"><code>SEARCH</code></a> <a href="#word-REPLACE"><code>REPLACE</code></a> <a href="#word-NUM"><code>NUM</code></a> <a href="#word-STR"><code>STR</code></a></td><td class="notes"><a href="#strings-ops">2.4.2.4 文字列操作</a></td></tr>
 <tr><td class="notes">制御</td><td><a href="#word-DUP"><code>DUP</code></a> <a href="#word-DROP"><code>DROP</code></a> <a href="#word-SWAP"><code>SWAP</code></a> <a href="#word-OVER"><code>OVER</code></a> <a href="#word-ROT"><code>ROT</code></a> <a href="#word-EXEC"><code>EXEC</code></a> <a href="#word-IF"><code>IF</code></a> <a href="#word-FAIL"><code>FAIL</code></a></td><td class="notes"><a href="#control">2.4.2.5 選択と反復</a></td></tr>
-<tr><td class="notes">辞書と名前</td><td><a href="#word-CONTRACT"><code>CONTRACT</code></a> <a href="#word-BIND"><code>BIND</code></a> <a href="#word-DEF"><code>DEF</code></a> <a href="#word-DEL"><code>DEL</code></a> <a href="#word-DIGEST"><code>DIGEST</code></a></td><td class="notes"><a href="#words">2.4.2 ワード</a></td></tr>
+<tr><td class="notes">辞書と名前</td><td><a href="#word-CONTRACT"><code>CONTRACT</code></a> <a href="#word-BIND"><code>BIND</code></a> <a href="#word-DEF"><code>DEF</code></a> <a href="#word-DEL"><code>DEL</code></a></td><td class="notes"><a href="#words">2.4.2 ワード</a></td></tr>
 <tr><td class="notes">不在(NIL)</td><td><a href="#word-NIL"><code>NIL</code></a> <a href="#word-NIL_3f"><code>NIL?</code></a> <a href="#word-NIL-REASON"><code>NIL-REASON</code></a> <a href="#word-ABSENT"><code>ABSENT</code></a></td><td class="notes"><a href="#absence">2.4.2.6 不在を扱う</a></td></tr>
 <tr><td class="notes">出力</td><td><a href="#word-PRINT"><code>PRINT</code></a></td><td class="notes"><a href="#output">2.4.2.7 出力</a></td></tr>
 </tbody>
@@ -1448,22 +1433,6 @@ FILTER</code></td>
 <dt>作用</dt><dd><code>dictionaryDelete</code></dd>
 <dt>ERROR条件</dt><dd><code>wordNotFound</code>, <code>protectedWord</code>, <code>nonText</code>, <code>definitionConflict</code></dd>
 <dt>条項</dt><dd><code>LANG.DICTIONARY.RESOLUTION</code>, <code>LANG.DICTIONARY.MUTATION</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-DIGEST">
-<h4><code>DIGEST</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>ワードのコンテンツ同一性、または値の意味内容のダイジェストをテキストで答える。<code>8 SQRT DIGEST 2 SQRT 2 SQRT ADD DIGEST EQ</code>は<code>TRUE</code>。UserワードをSymbolで名指せばそのワードのコンテンツ同一性(正規化された定義と、それが呼ぶワードたちの同一性にわたるダイジェストで、辞書がすでに保持しているもの。LANG.DICTIONARY.MUTATION)を、CoreワードをSymbolで名指せばその封印されたワードの固定の同一性を答える。それ以外の値は、何も名指さないSymbolを含め、その意味内容のダイジェストを答える。Stringも、ワードの名前を綴っていても値である。Stringはテキストなので、<code>'TWICE' DIGEST</code>はテキスト<code>TWICE</code>のダイジェスト、<code>[ TWICE ] 0 GET DIGEST</code>はワードの同一性になる。そのため値のダイジェストは辞書が変わっても変わらない。ワードの同一性にはSymbolを書く。<code>EQ</code>が1つの値とみなす2つの値は、組み立て方によらず同じダイジェストになるので、<code>8 SQRT DIGEST</code>は<code>2 SQRT 2 SQRT ADD DIGEST</code>と等しく、NILは理由によってダイジェストされる。等しいダイジェストは1つのものを意味し、等しくないダイジェストは何も意味しない。</p>
-<dl class="word-contract">
-<dt>構文</dt><dd><code>[ ADD ] 0 GET DIGEST</code></dd>
-<dt>スタック効果</dt><dd><span class="notation">[ x ] -&gt; [ digest ]</span></dd>
-<dt>スタック</dt><dd>入力 1 → 出力 1</dd>
-<dt>オペランド</dt><dd><code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL方針</dt><dd><code>consumeNil</code>; 投影: なし</dd>
-<dt>部分性</dt><dd><code>total</code></dd>
-<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>stateRelative</code></dd>
-<dt>作用</dt><dd>なし</dd>
-<dt>条項</dt><dd><code>LANG.DICTIONARY.MUTATION</code>, <code>LANG.VALUES.DENOTATION</code>, <code>LANG.VALUES.EXACT</code>, <code>LANG.DICTIONARY.RESOLUTION</code></dd>
 </dl>
 </div>
 <!-- END generated word contracts: words -->
@@ -2107,7 +2076,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-ROUND">
 <h4><code>ROUND</code> <span class="word-tier">Standard · algorithm</span></h4>
-<p>最も近い整数。ちょうど半分は0から遠い側へ。<code>5/2 ROUND</code>は<code>3</code>、<code>-5/2 ROUND</code>は<code>-3</code>で、ベクトルには要素ごとに働く。FORMATも最終桁を同じ規則で丸める。0の上の2つの点は、それぞれが自分自身の床であるのと同じく、それぞれが自分自身の丸めである。数でないものは<code>nonNumeric</code>。</p>
+<p>最も近い整数。ちょうど半分は0から遠い側へ。<code>5/2 ROUND</code>は<code>3</code>、<code>-5/2 ROUND</code>は<code>-3</code>で、ベクトルには要素ごとに働く。0の上の2つの点は、それぞれが自分自身の床であるのと同じく、それぞれが自分自身の丸めである。数でないものは<code>nonNumeric</code>。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>5/2 ROUND</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ x ] -&gt; [ round x ]</span></dd>
@@ -3196,139 +3165,6 @@ FILTER</code></td>
                             <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
                         </div>
                     </div>
-                    <h3 id="format">桁数を決めて描く: <code>FORMAT</code></h3>
-                    <p>算術はどこでも丸めず、<code>STR</code>は厳密な字句を持たない数を断ります。それでも<code>1/3</code>を小数3桁で見たいことはあります。<code>FORMAT</code>がその唯一の場所です。値と桁数を受け、<code>ROUND</code>と同じ規則（端数がちょうど半分なら0から遠い側へ）で丸めた十進テキストを返します。丸め規則は言語に一つです。出てくるのはテキストであって数ではないので、丸めた量が算術に戻ることはありません。丸め方は固定です——選べるようにすると語が増えるだけだからです。桁数は非負の整数でなければならず（<code>invalidInteger</code>）、値はスカラーでなければなりません（<code>nonNumeric</code>）。無理数でも体の順序が最後の桁まで決めるので、桁を推測することはありません。</p>
-                    <div class="sample">
-                        <div class="ref-table-wrap">
-                        <table class="ref-table">
-                            <thead>
-                                <tr><th>サンプルコード</th><th>期待値</th><th>注記</th></tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><code>1/3 5 FORMAT</code></td>
-                                    <td><code>'0.33333'</code></td>
-                                    <td class="notes">丸めは表示境界でだけ起きる。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>5/2 0 FORMAT</code></td>
-                                    <td><code>'3'</code></td>
-                                    <td class="notes">ちょうど半分は0から遠い側へ。<code>ROUND</code>と同じ、言語に一つの丸め規則。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>2 SQRT 3 FORMAT</code></td>
-                                    <td><code>'1.414'</code></td>
-                                    <td class="notes">無理数も体の全順序で最終桁が決まる。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>2 SQRT 3 SQRT ADD 4 FORMAT</code></td>
-                                    <td><code>'3.1463'</code></td>
-                                    <td class="notes">項が複数の無理数も、最終桁は厳密に決まる。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>1/3 2 FORMAT 1 ADD</code></td>
-                                    <td>error</td>
-                                    <td class="notes">答えはテキスト。数に戻すなら<code>NUM</code>を通す。</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                        </div>
-                        <div class="sample-actions">
-                            <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
-                        </div>
-                    </div>
-                    <h3 id="json">JSONとの相互変換: <code>JSON-DECODE</code>と<code>JSON-ENCODE</code></h3>
-                    <p>ホストから届く構造化データはJSONで来ます。<code>JSON-DECODE</code>はJSONテキストを値にします。オブジェクトはメンバー名をその順に鍵とするRecord、配列はベクトル、文字列は文字列、数はそれが綴る<strong>厳密な有理数</strong>（<code>0.1</code>は厳密に<code>1/10</code>）、<code>true</code>/<code>false</code>は真偽値、<code>null</code>は<code>NIL</code>です。ひとつのJSON値になっていないテキスト（壊れている、空、末尾に余分がある、同じ名前のメンバーが二度ある）は<code>invalidEncoding</code>の<code>NIL</code>を投影します。入れ子の深さはテキストだけが決めるので、この語はユーザー定義では書けません——言語の反復は、すでにあるベクトルの上でしか回らないからです。</p>
-                    <p><code>JSON-ENCODE</code>はその逆です。文字列を鍵とするRecordはオブジェクト、ベクトルは配列、<code>NIL</code>は<code>null</code>になります。有限の十進表記を持つ数（分母が2と5の積）だけがJSONの数として書かれ、それ以外の有理数は<code>"1/3"</code>のようにAjisaiの字句を文字列に入れて書きます。<code>1/3</code>を<code>0.333</code>と書けば、それは別の数だからです。Symbolや無理数、文字列でない鍵を持つRecordのようにJSONに像を持たない値は<code>domainMiss</code>の<code>NIL</code>を投影します。</p>
-                    <div class="sample">
-                        <div class="ref-table-wrap">
-                        <table class="ref-table">
-                            <thead>
-                                <tr><th>サンプルコード</th><th>期待値</th><th>注記</th></tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><code>'{"a": 1, "b": [true, null]}' JSON-DECODE</code></td>
-                                    <td><code>[ 'a' 'b' ] [ 1/1 [ TRUE NIL ] ] RECORD</code></td>
-                                    <td class="notes">オブジェクトはRecord、配列はベクトル。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>'0.1' JSON-DECODE 10 MUL</code></td>
-                                    <td><code>1/1</code></td>
-                                    <td class="notes">数は厳密な有理数として読まれる。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>[ 'a' ] [ 1/4 ] RECORD JSON-ENCODE</code></td>
-                                    <td><code>'{"a":0.25}'</code></td>
-                                    <td class="notes">有限の十進表記を持つ数はJSONの数として書かれる。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>1/3 JSON-ENCODE</code></td>
-                                    <td><code>'"1/3"'</code></td>
-                                    <td class="notes">そうでない数は字句を文字列に入れて書く。丸めない。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>2 SQRT JSON-ENCODE NIL-REASON</code></td>
-                                    <td><code>'domainMiss'</code></td>
-                                    <td class="notes">JSONに像を持たない値は理由付きの<code>NIL</code>。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>[ 'a' ] [ 1/4 ] RECORD 'R' BIND R R JSON-ENCODE JSON-DECODE EQ</code></td>
-                                    <td><code>TRUE</code></td>
-                                    <td class="notes">像を持つ値は往復で元に戻る。</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                        </div>
-                        <div class="sample-actions">
-                            <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
-                        </div>
-                    </div>
-                
-                    <h3 id="json-sql">JSONとSQLの境界: 数が文字列になるところ</h3>
-                    <p>Ajisaiの数は厳密な有理数なので、JSONやSQLの数の型とは1対1に対応しません。境界で型が変わるのは次の場合だけです。</p>
-                    <div class="ref-table-wrap">
-                    <table class="ref-table">
-                        <thead><tr><th>Ajisaiの値</th><th><code>JSON-ENCODE</code></th><th><code>JSON-DECODE</code>で戻すと</th><th>SQLの列では</th></tr></thead>
-                        <tbody>
-                            <tr><td>有限の十進表記を持つ有理数(<code>1/4</code>)</td><td><code>0.25</code>(数)</td><td>同じ数</td><td class="notes">NUMERICにそのまま入る</td></tr>
-                            <tr><td>それ以外の有理数(<code>1/3</code>)</td><td><code>"1/3"</code>(文字列)</td><td>文字列<code>'1/3'</code>。<code>NUM</code>で数に戻す</td><td class="notes">NUMERIC列では型エラー</td></tr>
-                            <tr><td><code>1/0</code>・<code>0/0</code></td><td><code>"1/0"</code>・<code>"0/0"</code>(文字列)</td><td>文字列。<code>NUM</code>で数に戻す</td><td class="notes">同上</td></tr>
-                            <tr><td>無理数(<code>2 SQRT</code>)</td><td><code>domainMiss</code>の<code>NIL</code></td><td>—</td><td class="notes">書き出せない</td></tr>
-                            <tr><td><code>NIL</code></td><td><code>null</code></td><td><code>NIL</code>(理由は<code>literal</code>)</td><td class="notes">NULL。理由は失われる</td></tr>
-                        </tbody>
-                    </table>
-                    </div>
-                    <p>受け手が数を数として受け取る必要があるときは、桁数を決めて<code>FORMAT NUM</code>を通してから書き出します。どこで丸めるかはプログラムが書き、エンコーダーは丸めません。<code>FORMAT</code>は0の上の点に<code>domainMiss</code>を投影するので、<code>1/0</code>と<code>0/0</code>はNULLになります。</p>
-                    <div class="sample">
-                        <div class="ref-table-wrap">
-                        <table class="ref-table">
-                            <thead>
-                                <tr><th>サンプルコード</th><th>期待値</th><th>注記</th></tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><code>[ 1/0 1/3 ] JSON-ENCODE JSON-DECODE</code></td>
-                                    <td><code>[ '1/0' '1/3' ]</code></td>
-                                    <td class="notes">数は字句の文字列で戻る。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>[ 1/0 1/3 ] JSON-ENCODE JSON-DECODE NUM [ 1/0 1/3 ] EQ</code></td>
-                                    <td><code>TRUE</code></td>
-                                    <td class="notes"><code>NUM</code>で元の数に戻る。</td>
-                                </tr>
-                                <tr>
-                                    <td><code>1 3 DIV 2 FORMAT NUM JSON-ENCODE</code></td>
-                                    <td><code>'0.33'</code></td>
-                                    <td class="notes">桁を決めてから書けば、JSONの数になる。</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                        </div>
-                        <div class="sample-actions">
-                            <a class="btn js-open-playground" href="../../index.html">Playgroundで開く</a>
-                        </div>
-                    </div>
                 <!-- BEGIN generated word contracts: strings-ops -->
 <h3 id="family-text">契約: 文字列</h3>
 <div class="word-entry" id="word-CHARS">
@@ -3486,7 +3322,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-STR">
 <h4><code>STR</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>スカラー、String、真偽値を、読み戻すとそれになるテキストとして書く。<code>42 STR</code>は<code>'42'</code>、<code>1/3 STR</code>は<code>'1/3'</code>、<code>1 0 DIV STR</code>は<code>'1/0'</code>、<code>TRUE STR</code>は<code>'TRUE'</code>。Symbolはその名前そのままで書かれる。<code>[ ADD ] 0 GET STR</code>は<code>'ADD'</code>。そのテキストはStringであってSymbolではない。それをSymbolに戻すWordはないので、テキストとして持った名前が呼び出されることはない（LANG.DICTIONARY.ACYCLIC）。オペランドは葉なので、ベクトルやRecordは持ち上がる。<code>[ 1 2 ] STR</code>は<code>[ '1' '2' ]</code>。STRは要素ごとにNUMの逆であり、<code>1/3 STR NUM</code>は<code>1/3</code>、<code>x STR NUM</code>は字句を持つすべての数を返す。テキストは封じられた数の文法のアルファベットなので、その中に字句を持たない数(2 SQRTのような厳密な無理数)には忠実なテキストがなく、有理数の似姿で答えるのではなくNIL(domainMiss)を投影する。これはJSON-ENCODEがJSONに像を持たない値に投影する理由と同じである。近似を明示して描きたいときはFORMATを使う。</p>
+<p>スカラー、String、真偽値を、読み戻すとそれになるテキストとして書く。<code>42 STR</code>は<code>'42'</code>、<code>1/3 STR</code>は<code>'1/3'</code>、<code>1 0 DIV STR</code>は<code>'1/0'</code>、<code>TRUE STR</code>は<code>'TRUE'</code>。Symbolはその名前そのままで書かれる。<code>[ ADD ] 0 GET STR</code>は<code>'ADD'</code>。そのテキストはStringであってSymbolではない。それをSymbolに戻すWordはないので、テキストとして持った名前が呼び出されることはない（LANG.DICTIONARY.ACYCLIC）。オペランドは葉なので、ベクトルやRecordは持ち上がる。<code>[ 1 2 ] STR</code>は<code>[ '1' '2' ]</code>。STRは要素ごとにNUMの逆であり、<code>1/3 STR NUM</code>は<code>1/3</code>、<code>x STR NUM</code>は字句を持つすべての数を返す。テキストは封じられた数の文法のアルファベットなので、その中に字句を持たない数(2 SQRTのような厳密な無理数)には忠実なテキストがなく、有理数の似姿で答えるのではなくNIL(domainMiss)を投影する。これはSQRTが定義域の外で投影する理由と同じである。近似を明示したいときは、値を10の累乗倍してROUNDしたものをホストが小数として見せる。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>42 STR</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ x ] -&gt; [ text ]</span></dd>
@@ -3498,56 +3334,6 @@ FILTER</code></td>
 <dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
 <dt>作用</dt><dd>なし</dd>
 <dt>条項</dt><dd><code>LANG.VALUES.DISJOINT</code>, <code>LANG.FAILURE.TRICHOTOMY</code>, <code>LANG.COLLECTIONS.LIFT</code>, <code>LANG.FAILURE.PROJECT</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-FORMAT">
-<h4><code>FORMAT</code> <span class="word-tier">Standard · operational</span></h4>
-<p>厳密なスカラーを、小数点以下の桁数を指定した十進テキストとして描く。ちょうど半分は<code>ROUND</code>とまったく同じく0から遠い側へ丸める。<code>1/3 5 FORMAT</code>は<code>'0.33333'</code>、<code>5/2 0 FORMAT</code>は<code>'3'</code>、<code>2 SQRT 3 FORMAT</code>は<code>'1.414'</code>。値が丸められる唯一の場所であり、そこから出ていくのはテキストであって決して数ではない。算術は丸めを行わず、<code>STR</code>は厳密な字句を持たない数を断るので、十進の近似が欲しいプログラムは表示の境界であるここで精度を名指す。0の上の2つの点の位置には小数がないので、<code>1/0</code>と<code>0/0</code>はNIL(domainMiss)を投影する(LANG.VALUES.EXACT)。それらの字句を書くのはSTRである。桁数は非負の整数(そうでなければ<code>invalidInteger</code>)、値はスカラー(そうでなければ<code>nonNumeric</code>)。体の順序は決して同点にならないので、無理数を含めすべての桁が厳密に決まる。</p>
-<dl class="word-contract">
-<dt>構文</dt><dd><code>1/3 5 FORMAT</code></dd>
-<dt>スタック効果</dt><dd><span class="notation">[ x ] [ digits ] -&gt; [ text ]</span></dd>
-<dt>スタック</dt><dd>入力 2 → 出力 1</dd>
-<dt>オペランド</dt><dd><code>leaf</code>, <code>leaf</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL方針</dt><dd><code>passthroughThenProject</code>; 投影: <code>noDecimalForValue</code> → <code>domainMiss</code></dd>
-<dt>部分性</dt><dd><code>projecting</code></dd>
-<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>作用</dt><dd>なし</dd>
-<dt>ERROR条件</dt><dd><code>nonNumeric</code>, <code>invalidInteger</code>, <code>shapeMismatch</code></dd>
-<dt>条項</dt><dd><code>LANG.VALUES.EXACT</code>, <code>LANG.VALUES.DISJOINT</code>, <code>LANG.FAILURE.TRICHOTOMY</code>, <code>LANG.COLLECTIONS.LIFT</code>, <code>LANG.FAILURE.PROJECT</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-JSON-DECODE">
-<h4><code>JSON-DECODE</code> <span class="word-tier">Standard · algorithm</span></h4>
-<p>JSONテキストを値として読む。<code>'[1, 2]' JSON-DECODE</code>は<code>[ 1 2 ]</code>。オブジェクトはメンバー名をその順にキーとするRecord、配列はベクトル、文字列はString、数はそれが綴る厳密な有理数(<code>'0.1' JSON-DECODE</code>は厳密に<code>1/10</code>)、<code>true</code>/<code>false</code>は真偽値、<code>null</code>はNILになる。ただしオブジェクトのメンバーの<code>null</code>は、RecordがNILを持たないので除かれる。1つのJSON値でないテキスト(壊れている、空、末尾に余分がある、オブジェクトが同じメンバーを2回名指す)は<code>invalidEncoding</code>を投影する。これは<code>NUM</code>が数を綴らないテキストに投影する理由と同じである。入れ子の深さはワードではなくテキストが決めるので、すでにあるベクトルの上でしか反復しないこの言語では書けない。入れ子の上限を超えた値、数値リテラルの上限より多くの桁の数、具体化の上限より多くのメンバーは、その上限の名前を添えたERROR(<code>resourceLimitExceeded</code>)として拒否される。ホストの上限を超えるあらゆる要求の結末であり、決して値にはならない(LANG.MACHINE.LIMITS)。StringでないオペランドはERROR(<code>nonText</code>)。</p>
-<dl class="word-contract">
-<dt>構文</dt><dd><code>'{&quot;a&quot;: 1, &quot;b&quot;: [true, null]}' JSON-DECODE</code></dd>
-<dt>スタック効果</dt><dd><span class="notation">[ text ] -&gt; [ value ]</span></dd>
-<dt>スタック</dt><dd>入力 1 → 出力 1</dd>
-<dt>オペランド</dt><dd><code>leaf</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL方針</dt><dd><code>passthroughThenProject</code>; 投影: <code>textIsNotJson</code> → <code>invalidEncoding</code></dd>
-<dt>部分性</dt><dd><code>projecting</code></dd>
-<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>作用</dt><dd>なし</dd>
-<dt>ERROR条件</dt><dd><code>nonText</code></dd>
-<dt>条項</dt><dd><code>LANG.VALUES.DISJOINT</code>, <code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.EXACT</code>, <code>LANG.COLLECTIONS.LIFT</code>, <code>LANG.FAILURE.PROJECT</code>, <code>LANG.MACHINE.LIMITS</code></dd>
-</dl>
-</div>
-<div class="word-entry" id="word-JSON-ENCODE">
-<h4><code>JSON-ENCODE</code> <span class="word-tier">Standard · algorithm</span></h4>
-<p>値をJSONテキストとして書く。<code>JSON-DECODE</code>の逆である。StringをキーとするRecordはキー順のオブジェクト、ベクトルは配列、Stringは文字列、真偽値は<code>true</code>/<code>false</code>、NILは<code>null</code>になる。有限の十進表記を持つ有理数(分母が2^a·5^bの形)はJSONの数として厳密に書かれ(<code>1/4</code>は<code>0.25</code>)、それ以外のすべての数はAjisaiの字句を文字列に入れて書かれる(<code>1/3</code>は<code>&quot;1/3&quot;</code>、<code>1/0</code>は<code>&quot;1/0&quot;</code>)。どの桁も丸めて捨てられることはない。エンコーダは値が黙って精度を失う場所ではない。JSONに像を持たない値(Symbol、無理数、Stringでないキーを持つRecord)は<code>domainMiss</code>を投影する。そのため、<code>JSON-DECODE</code>との往復はこれらの数については恒等にならない。JSONには厳密な有理数がないので、字句として書かれた数はそのStringとして戻り、<code>[ 1/3 1/4 ] JSON-ENCODE JSON-DECODE</code>は<code>[ '1/3' 1/4 ]</code>、つまり最初のレーンはStringになる。数を取り戻すには受け手が<code>NUM</code>を適用する。JSONに像を持つそれ以外の値は、与えたとおりに戻る。</p>
-<dl class="word-contract">
-<dt>構文</dt><dd><code>[ 'a' ] [ 1 ] RECORD JSON-ENCODE</code></dd>
-<dt>スタック効果</dt><dd><span class="notation">[ value ] -&gt; [ text ]</span></dd>
-<dt>スタック</dt><dd>入力 1 → 出力 1</dd>
-<dt>オペランド</dt><dd><code>element</code> (LANG.FAILURE.PASSTHROUGH)</dd>
-<dt>NIL方針</dt><dd><code>consumeNil</code>; 投影: <code>valueHasNoJsonImage</code> → <code>domainMiss</code></dd>
-<dt>部分性</dt><dd><code>projecting</code></dd>
-<dt>体</dt><dd><code>closed</code> (LANG.CONTRACT.FIELD)</dd>
-<dt>純粋性 / 決定性</dt><dd><code>pure</code> / <code>deterministic</code></dd>
-<dt>作用</dt><dd>なし</dd>
-<dt>条項</dt><dd><code>LANG.VALUES.DISJOINT</code>, <code>LANG.RECORDS.STRUCTURE</code>, <code>LANG.VALUES.EXACT</code>, <code>LANG.FAILURE.PROJECT</code></dd>
 </dl>
 </div>
 <!-- END generated word contracts: strings-ops -->
@@ -4422,7 +4208,7 @@ SELECT</code></td>
                     <h2><span class="secnum">付録 A</span> よくあるパターン</h2>
 
 
-                    <p>Ajisaiの語彙は79個のワードで、意図的に小さく保たれています。ユーザー定義が<em>同じコストで</em>表現できるワードは、Coreには属しません。そのため、最小値の位置を求めるargminや緩和ループのような処理は、短いフレーズの組み合わせとして書きます。よく使うものを以下にまとめます。それぞれ検証済みであり、2回以上使うなら自分の<code>DEF</code>の本体として上出来です。名前を付けたほうが読みやすい句（剰余、論理和、平均、区切り文字を挟んだ連結など）は、検証済みの契約と例を添えたユーザー語の定義として<a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">句集</a>にまとめてあります。</p>
+                    <p>Ajisaiの語彙は75個のワードで、意図的に小さく保たれています。ユーザー定義が<em>同じコストで</em>表現できるワードは、Coreには属しません。そのため、最小値の位置を求めるargminや緩和ループのような処理は、短いフレーズの組み合わせとして書きます。よく使うものを以下にまとめます。それぞれ検証済みであり、2回以上使うなら自分の<code>DEF</code>の本体として上出来です。名前を付けたほうが読みやすい句（剰余、論理和、平均、区切り文字を挟んだ連結など）は、検証済みの契約と例を添えたユーザー語の定義として<a href="https://github.com/masamoto1982/Ajisai/blob/main/docs/phrasebook/phrasebook.ajisai">句集</a>にまとめてあります。</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">

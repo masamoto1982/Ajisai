@@ -1,11 +1,18 @@
-[ SHAPE JSON-ENCODE '_LE_S' BIND
-  _LE_S '{"timestamp":[]}' EQ 'timestamp'
-  _LE_S '{"datetime":[]}' EQ 'datetime'
-  _LE_S '{"date":[]}' EQ 'date'
-  _LE_S '{"time":[]}' EQ 'time'
-  NIL SELECT SELECT SELECT SELECT ] '_LE_KIND' DEF
-[ SHAPE JSON-ENCODE '{"zone":[],"from":[' SEARCH 0 EQ ] '_LE_ZONE?' DEF
-[ SHAPE JSON-ENCODE '_LE_S' BIND _LE_S '[' SEARCH 0 EQ _LE_S '[]' EQ NOT AND ] '_LE_LIST?' DEF
+[ SHAPE '_LE_S' BIND _LE_S NIL? NOT _LE_S DEPTH 0 EQ AND ] '_LE_REC?' DEF
+[ '_LE_X' BIND _LE_X _LE_REC? [
+    _LE_X SHAPE ENTRIES '_LE_E' BIND _LE_E 0 GET '_LE_KS' BIND _LE_KS 0 GET '_LE_N' BIND
+    _LE_KS LENGTH 1 EQ _LE_E 1 GET 0 GET [ ] EQ AND
+    _LE_N 'timestamp' EQ 'timestamp'
+    _LE_N 'datetime' EQ 'datetime'
+    _LE_N 'date' EQ 'date'
+    _LE_N 'time' EQ 'time'
+    NIL SELECT SELECT SELECT SELECT NIL SELECT ] [ NIL ] IF ] '_LE_KIND' DEF
+[ '_LE_X' BIND _LE_X _LE_REC? [
+    _LE_X SHAPE ENTRIES '_LE_E' BIND _LE_E 0 GET '_LE_KS' BIND _LE_E 1 GET '_LE_VS' BIND
+    _LE_KS LENGTH 2 LT NOT
+    _LE_KS 0 GET 'zone' EQ AND _LE_VS 0 GET [ ] EQ AND
+    _LE_KS 1 GET 'from' EQ AND _LE_VS 1 GET DEPTH 0 GT AND ] [ FALSE ] IF ] '_LE_ZONE?' DEF
+[ SHAPE '_LE_S' BIND _LE_S NIL? NOT _LE_S DEPTH 0 GT AND _LE_S [ ] EQ NOT AND ] '_LE_LIST?' DEF
 [ DUP FLOOR EQ ] '_LE_WHOLE?' DEF
 [ NOT SWAP NOT AND NOT ] '_LE_OR' DEF
 [ 2 COLLECT [ '_LE_A' '_LE_B' ] BIND _LE_A _LE_A _LE_B DIV FLOOR _LE_B MUL SUB ] '_LE_MOD' DEF

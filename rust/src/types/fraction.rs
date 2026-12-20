@@ -411,8 +411,8 @@ impl Fraction {
             // mantissa is zero at any scale, so `0e2147483648` denotes 0 and
             // must not fail the i32 parse below — which is what it did while
             // the range check came first, making `0e<beyond i32>` a mid-run
-            // source error here, `invalidEncoding` through NUM and 0 through
-            // JSON-DECODE, three answers for one lexeme.
+            // source error here and `invalidEncoding` through NUM, two answers
+            // for one lexeme.
             let exponent_digits = exponent_str
                 .strip_prefix(['+', '-'])
                 .unwrap_or(exponent_str);

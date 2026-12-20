@@ -48,31 +48,39 @@ fn main() {
             answer = stack[0].to_string();
         }
         // Untimed: the same value as decimal text, for a system that cannot
-        // print the exact normal form.
+        // print the exact normal form: the value scaled by 10^digits and
+        // rounded exactly (ROUND decides an irrational's last digit), the
+        // point put back here.
         let decimal = case["decimalDigits"].as_u64().map(|digits| {
-            let (interp, _) = time_after_setup("", &format!("{source} {digits} FORMAT"));
-            interp.get_stack()[0]
-                .to_string()
-                .trim_matches('\'')
-                .to_string()
+            let (interp, _) = time_after_setup("", &format!("{source} 10 {digits} POW MUL ROUND"));
+            let scaled = interp.get_stack()[0].to_string();
+            decimal_text(scaled.trim_end_matches("/1"), digits as usize)
         });
-        // Untimed: the value's content identity, which another build of
-        // Ajisai (exact-bench-wasm.mjs) checks its own answer against without
-        // having to display it.
-        let (interp, _) = time_after_setup("", &format!("{source} DIGEST"));
-        let digest = interp.get_stack()[0]
-            .to_string()
-            .trim_matches('\'')
-            .to_string();
         if !as_json {
             println!("{name:<14} n={n:<7} {best:>10.2} ms");
         }
         rows.push(json!({
             "name": name, "n": n, "ms": best,
-            "answer": answer, "decimal": decimal, "digest": digest,
+            "answer": answer, "decimal": decimal,
         }));
     }
     if as_json {
         println!("{}", Value::Array(rows));
+    }
+}
+
+/// An integer `scaled` read as `scaled / 10^digits`, written with `digits`
+/// places after the point.
+fn decimal_text(scaled: &str, digits: usize) -> String {
+    let (sign, magnitude) = match scaled.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", scaled),
+    };
+    let padded = format!("{magnitude:0>width$}", width = digits + 1);
+    let (whole, places) = padded.split_at(padded.len() - digits);
+    if digits == 0 {
+        format!("{sign}{whole}")
+    } else {
+        format!("{sign}{whole}.{places}")
     }
 }

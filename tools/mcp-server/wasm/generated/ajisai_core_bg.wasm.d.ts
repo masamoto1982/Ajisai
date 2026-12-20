@@ -28,6 +28,7 @@ export const ajisaiinterpreter_restore_user_words: (a: number, b: any) => [numbe
 export const ajisaiinterpreter_set_max_execution_steps: (a: number, b: number) => void;
 export const ajisaiinterpreter_snapshot_stack: (a: number) => [number, number];
 export const ajisaiinterpreter_user_words_source: (a: number) => [number, number];
+export const bench_answer: (a: number, b: number) => any;
 export const bench_execute: (a: number, b: number) => any;
 export const generated_kernel_runs: () => number;
 export const init_panic_hook: () => void;

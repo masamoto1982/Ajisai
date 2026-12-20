@@ -26,7 +26,7 @@ use serde_json::{json, Map, Value as Json};
 /// carry beside its message.
 ///
 /// 5: `observationDigest` and `receipt` are gone. No host verified either;
-/// a value's digest is the `DIGEST` Word's.
+/// no Word answers a value's digest.
 pub(crate) const SCHEMA_VERSION: u64 = 6;
 
 /// What an error report says about the failure beside its message: its

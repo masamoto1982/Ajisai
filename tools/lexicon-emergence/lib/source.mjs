@@ -51,7 +51,7 @@ export function referencedWords(source, known) {
 /**
  * Rename every name a body binds with BIND to _B0, _B1, … in order of first
  * binding. Two bodies that differ only in what they call their locals come
- * out textually identical, which DIGEST alone does not see.
+ * out textually identical, which content identity alone does not see.
  */
 export function alphaNormalize(source) {
   const tokens = tokenize(source);

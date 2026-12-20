@@ -182,9 +182,9 @@
 </section>
 
 <section class="ajisai-case" id="core-points-at-the-text-boundary" data-category="knowledgeOrder">
-  <h3>A point over zero has a lexeme and no decimal: STR, NUM, RATIO and JSON-ENCODE read and write it, FORMAT projects domainMiss (LANG.VALUES.EXACT, LANG.SOURCE.TEXT)</h3>
-  <pre class="ajisai-source">1/0 STR '5/0' NUM 100 0 DIV RATIO 0/0 RATIO [ 1/0 0/0 ] JSON-ENCODE 1/0 3 FORMAT NIL-REASON 1 0 DIV NIL?</pre>
-  <pre class="ajisai-expect-result">'1/0' 1/0 [ 1/1 0/1 ] [ 0/1 0/1 ] '["1/0","0/0"]' 'domainMiss' FALSE</pre>
+  <h3>A point over zero has a lexeme: STR, NUM and RATIO read and write it (LANG.VALUES.EXACT, LANG.SOURCE.TEXT)</h3>
+  <pre class="ajisai-source">1/0 STR '5/0' NUM 100 0 DIV RATIO 0/0 RATIO 1 0 DIV NIL?</pre>
+  <pre class="ajisai-expect-result">'1/0' 1/0 [ 1/1 0/1 ] [ 0/1 0/1 ] FALSE</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
@@ -282,7 +282,7 @@
 
 <section class="ajisai-case" id="core-grouping-merges-nil-reasons" data-category="absence">
   <h3>UNIQUE, TALLY and GROUP make every NIL one key whatever its reason, as SQL's DISTINCT and GROUP BY make every NULL one group (LANG.VALUES.ORDER)</h3>
-  <pre class="ajisai-source">'[{"d":null,"v":1},{"v":2}]' JSON-DECODE 'T' BIND T [ 'd' GET ] MAP UNIQUE LENGTH T [ 'd' GET ] MAP T [ 'v' GET ] MAP GROUP ENTRIES 1 GET</pre>
+  <pre class="ajisai-source">[ 'd' 'v' ] [ NIL 1 ] RECORD [ 'v' ] [ 2 ] RECORD 2 COLLECT 'T' BIND T [ 'd' GET ] MAP UNIQUE LENGTH T [ 'd' GET ] MAP T [ 'v' GET ] MAP GROUP ENTRIES 1 GET</pre>
   <pre class="ajisai-expect-result">1/1 [ [ 1/1 2/1 ] ]</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -1187,7 +1187,7 @@
 
 <section class="ajisai-case" id="core-nil-through-arithmetic-is-the-same-nil" data-category="absence">
   <h3>A NIL passed through MUL is the NIL it was (LANG.VALUES.DENOTATION)</h3>
-  <pre class="ajisai-source">NIL -1 MUL DIGEST NIL DIGEST EQ</pre>
+  <pre class="ajisai-source">NIL -1 MUL NIL-REASON NIL NIL-REASON EQ</pre>
   <pre class="ajisai-expect-result">TRUE</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
@@ -1802,14 +1802,6 @@
      break inside a body is not a statement boundary, so layout is not part of
      a Word's content identity. -->
 
-<section class="ajisai-case" id="core-layout-is-not-content" data-category="truthOrder">
-  <h3>A body written across lines is the same Word as the flat one (LANG.SOURCE.TEXT)</h3>
-  <pre class="ajisai-source">[ 1 2
-ADD ] 'A' DEF [ 1 2 ADD ] 'B' DEF [ A B ] 0 GET DIGEST [ A B ] 1 GET DIGEST EQ</pre>
-  <pre class="ajisai-expect-result">TRUE</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
 <!-- An absent lane passes through a unary rounding Word with its reason
      (LANG.FAILURE.PASSTHROUGH); it once aborted the process, and before that
      fix a lane that survived lost its reason. -->
@@ -2298,39 +2290,6 @@ W</pre>
   <pre class="ajisai-source">5 CONTRACT</pre>
   <pre class="ajisai-expect-result"></pre>
   <pre class="ajisai-expect-error">expected a name of a Word (a String or a Symbol) or a block</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<!-- DIGEST exposes the content identity the dictionary already keeps
-     (LANG.DICTIONARY.MUTATION) and, for a value, the digest of its
-     denotation (LANG.VALUES.DENOTATION): equal values digest alike whatever
-     built them. -->
-
-<section class="ajisai-case" id="core-digest-word-identity" data-category="dictionary">
-  <h3>DIGEST is a Word's content identity: content, not spelling</h3>
-  <pre class="ajisai-source">[ 2 MUL ] 'TWICE' DEF [ 2 MUL ] 'DOUBLE' DEF [ 3 MUL ] 'THRICE' DEF [ TWICE ] 0 GET DIGEST [ DOUBLE ] 0 GET DIGEST EQ [ TWICE ] 0 GET DIGEST [ THRICE ] 0 GET DIGEST EQ</pre>
-  <pre class="ajisai-expect-result">TRUE FALSE</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="core-digest-value-denotation" data-category="dictionary">
-  <h3>DIGEST of a value is the digest of its denotation</h3>
-  <pre class="ajisai-source">8 SQRT DIGEST 2 SQRT 2 SQRT ADD DIGEST EQ [ 1 2 ] DIGEST [ 2 1 ] DIGEST EQ</pre>
-  <pre class="ajisai-expect-result">TRUE FALSE</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="core-digest-string-is-text" data-category="dictionary">
-  <h3>DIGEST of a String is the text's digest, even when the text spells a Word's name: a value's digest never depends on the dictionary (LANG.DICTIONARY.MUTATION)</h3>
-  <pre class="ajisai-source">'INC' DIGEST [ 1 ADD ] 'INC' DEF 'INC' DIGEST EQ 'INC' DIGEST [ INC ] 0 GET DIGEST EQ</pre>
-  <pre class="ajisai-expect-result">TRUE FALSE</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="core-digest-absent-text" data-category="absence">
-  <h3>DIGEST of an ABSENT NIL includes its Text: two ABSENT NILs are the same value exactly when their Texts are equal (LANG.VALUES.NIL)</h3>
-  <pre class="ajisai-source">'a' ABSENT DIGEST 'b' ABSENT DIGEST EQ 'a' ABSENT DIGEST 'a' ABSENT DIGEST EQ</pre>
-  <pre class="ajisai-expect-result">FALSE TRUE</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 
@@ -3368,18 +3327,6 @@ W</pre>
 <section class="ajisai-case" id="standard-put" data-category="collection"><h3>PUT</h3><pre class="ajisai-source">[ 1 2 3 ] 1 9 PUT</pre><pre class="ajisai-expect-result">[ 1/1 9/1 3/1 ]</pre><div class="ajisai-expect-effects"></div></section>
 <section class="ajisai-case" id="standard-group" data-category="record"><h3>GROUP answers a Record from each key to the Vector of its values (LANG.RECORDS.STRUCTURE)</h3><pre class="ajisai-source">[ 'b' 'a' 'b' 'a' ] [ 1 2 3 4 ] GROUP</pre><pre class="ajisai-expect-result">[ 'b' 'a' ] [ [ 1/1 3/1 ] [ 2/1 4/1 ] ] RECORD</pre><div class="ajisai-expect-effects"></div></section>
 
-<!-- FORMAT is the one rounding boundary (LANG.VALUES.EXACT): a scalar
-     becomes decimal text at a stated digit count, a tie away from zero as
-     ROUND rounds, exact at every tier: an irrational's last digit is
-     decided, never guessed. -->
-
-<section class="ajisai-case" id="standard-format-ties-away-from-zero" data-category="text">
-  <h3>FORMAT renders decimal text at a stated precision, a tie away from zero like ROUND</h3>
-  <pre class="ajisai-source">1/3 5 FORMAT 5/2 0 FORMAT 7/2 0 FORMAT -1/8 2 FORMAT 5/2 ROUND</pre>
-  <pre class="ajisai-expect-result">'0.33333' '3' '4' '-0.13' 3/1</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
 <!-- UPPER and LOWER apply Unicode's default case mapping, locale-independent
      (LANG.VALUES.DISJOINT): the one table no definition over CHARS and JOIN
      could carry. -->
@@ -3396,85 +3343,6 @@ W</pre>
   <pre class="ajisai-source">42 UPPER</pre>
   <pre class="ajisai-expect-result"></pre>
   <pre class="ajisai-expect-error">UPPER: expected a String, got Scalar</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="standard-format-irrational" data-category="text">
-  <h3>FORMAT settles an irrational's last digit exactly</h3>
-  <pre class="ajisai-source">2 SQRT 3 FORMAT 2 SQRT 3 SQRT ADD 4 FORMAT</pre>
-  <pre class="ajisai-expect-result">'1.414' '3.1463'</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="standard-format-rejects-bad-count" data-category="text">
-  <h3>FORMAT refuses a digit count that is not a non-negative integer</h3>
-  <pre class="ajisai-source">1/3 -1 FORMAT</pre>
-  <pre class="ajisai-expect-result"></pre>
-  <pre class="ajisai-expect-error">expected a non-negative integer digit count</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<!-- JSON-DECODE lands each JSON kind on its own domain, numbers exact
-     (LANG.RECORDS.STRUCTURE, LANG.VALUES.EXACT); text that is not one JSON
-     value projects invalidEncoding. -->
-
-<section class="ajisai-case" id="standard-json-decode-object" data-category="text">
-  <h3>JSON-DECODE reads an object as a Record and an array as a Vector</h3>
-  <pre class="ajisai-source">'{"a": 1, "b": [true, null, "x"]}' JSON-DECODE</pre>
-  <pre class="ajisai-expect-result">[ 'a' 'b' ] [ 1/1 [ TRUE NIL 'x' ] ] RECORD</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="standard-json-decode-number-exact" data-category="text">
-  <h3>JSON-DECODE reads a number as the exact rational it spells</h3>
-  <pre class="ajisai-source">'0.1' JSON-DECODE 10 MUL 1 EQ '-2.5e1' JSON-DECODE</pre>
-  <pre class="ajisai-expect-result">TRUE -25/1</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="standard-json-decode-invalid-encoding" data-category="text">
-  <h3>JSON-DECODE projects invalidEncoding for text that is not one JSON value</h3>
-  <pre class="ajisai-source">'[1,' JSON-DECODE NIL-REASON</pre>
-  <pre class="ajisai-expect-result">'invalidEncoding'</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<!-- JSON-ENCODE writes only what JSON can spell exactly: a finite decimal
-     as a number, any other rational as its lexeme in a string, and no image
-     at all (domainMiss) for a Symbol or an irrational. -->
-
-<section class="ajisai-case" id="standard-json-encode-exact" data-category="text">
-  <h3>JSON-ENCODE writes a Record as an object, spelling finite decimals exactly</h3>
-  <pre class="ajisai-source">[ 'a' 'b' ] [ 1/4 [ TRUE NIL 'x' ] ] RECORD JSON-ENCODE</pre>
-  <pre class="ajisai-expect-result">'{"a":0.25,"b":[true,null,"x"]}'</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="standard-json-encode-lexeme-string" data-category="text">
-  <h3>JSON-ENCODE writes a rational with no finite decimal as its lexeme, never rounded</h3>
-  <pre class="ajisai-source">1/3 JSON-ENCODE 'J' BIND J J JSON-DECODE NUM</pre>
-  <pre class="ajisai-expect-result">'"1/3"' 1/3</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="standard-json-encode-no-image" data-category="text">
-  <h3>JSON-ENCODE projects domainMiss for a value with no JSON image</h3>
-  <pre class="ajisai-source">2 SQRT JSON-ENCODE NIL-REASON [ ADD ] 0 GET JSON-ENCODE NIL-REASON</pre>
-  <pre class="ajisai-expect-result">'domainMiss' 'domainMiss'</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="standard-json-round-trip" data-category="knowledgeOrder">
-  <h3>JSON-DECODE after JSON-ENCODE is the identity on the JSON image</h3>
-  <pre class="ajisai-source">[ 'a' 'b' ] [ 1/4 [ TRUE NIL 'x' ] ] RECORD 'R' BIND R R JSON-ENCODE JSON-DECODE EQ</pre>
-  <pre class="ajisai-expect-result">TRUE</pre>
-  <div class="ajisai-expect-effects"></div>
-</section>
-
-<section class="ajisai-case" id="standard-json-round-trip-lexeme" data-category="knowledgeOrder">
-  <h3>JSON-DECODE after JSON-ENCODE is not the identity for a number JSON cannot spell: a point over zero or a rational with no finite decimal comes back as its lexeme in a String, and NUM recovers the number (LANG.RECORDS.STRUCTURE)</h3>
-  <pre class="ajisai-source">[ 1/0 1/3 1/4 ] JSON-ENCODE JSON-DECODE [ 1/0 1/3 ] JSON-ENCODE JSON-DECODE NUM [ 1/0 1/3 ] EQ</pre>
-  <pre class="ajisai-expect-result">[ '1/0' '1/3' 1/4 ] TRUE</pre>
   <div class="ajisai-expect-effects"></div>
 </section>
 

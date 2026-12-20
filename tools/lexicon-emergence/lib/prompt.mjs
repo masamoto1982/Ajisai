@@ -87,7 +87,7 @@ export function subjectPrompt({ run, condition, generation, agent }, lexicon, fa
         const names = lexicon.entries.map((e) => `"${e.name}"`).join(', ');
         lines.push('To use them, pass their names in the `words` argument of `compute` or `check`, for example');
         lines.push(`\`words: [${names}]\`. The server defines them before your source, and the result's \`prelude\``);
-        lines.push('names each one it defined with its content digest.');
+        lines.push('names each one it defined with its definition.');
       } else {
         const names = lexicon.entries.map((e) => e.name).join(',');
         lines.push('To use them, name them with `--words` after the file, for example');

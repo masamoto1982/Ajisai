@@ -389,8 +389,7 @@ fn is_string_close_delimiter(c: char) -> bool {
 /// the digits written, plus the exponent's magnitude, since `1e5000` builds a
 /// 5001-digit integer from five characters. This, not the written length, is
 /// what the numeric-literal ceiling bounds (LANG.MACHINE.LIMITS), at every
-/// entry point that reads the numeric grammar — source, `NUM`, `JSON-DECODE`
-/// — because it is what decides how large an integer the parse builds.
+/// entry point that reads the numeric grammar — source and `NUM` — because it is what decides how large an integer the parse builds.
 /// Saturates rather than overflowing for an exponent no machine could build;
 /// a zero mantissa counts only its written digits, since zero is built at no
 /// scale.

@@ -78,6 +78,10 @@
         "WITHOUT": "[ 'x' 'y' ] [ 1 2 ] RECORD 'x' NIL PUT",
         "HAS?": "[ 'x' ] [ 1 ] RECORD 'x' GET NIL? NOT"
       }
+    },
+    {
+      "reason": "Handed to the host (2026-12-20, beta.36): Ajisai and Rikyu Builder complement each other, and a job the host does for every language it runs leaves the language. FORMAT was display, which Rikyu Builder does for every guest as a shape's decimal places; JSON-DECODE and JSON-ENCODE carried values across a boundary the host owns, and Rikyu Builder reads a JSON value typed into a shape as that value for every guest; DIGEST answered an identity the host keeps for itself. None is a phrase over what remains: each went with the job it did.",
+      "names": ["FORMAT", "JSON-DECODE", "JSON-ENCODE", "DIGEST"]
     }
   ]
 }

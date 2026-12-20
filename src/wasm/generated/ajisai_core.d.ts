@@ -179,6 +179,14 @@ export function agent_compute(source: string, step_limit?: number | null): Promi
 export function agent_infer_contracts(source: string): string;
 
 /**
+ * Benchmark hook for `scripts/bench/exact-bench-wasm.mjs`, untimed: run
+ * `source` as `bench_execute` does and answer its top value's display, the
+ * text `rust/examples/exact_bench.rs` reports natively, so the two builds'
+ * answers are compared whole.
+ */
+export function bench_answer(source: string): Promise<string>;
+
+/**
  * Benchmark hook for `scripts/bench/speed-bench-wasm.mjs`: run `source` on a fresh
  * interpreter with every priced ceiling lifted (`agent::unbounded_interpreter`,
  * the same one `rust/examples/speed_bench.rs` times natively) and answer the
@@ -240,6 +248,7 @@ export interface InitOutput {
     readonly ajisaiinterpreter_set_max_execution_steps: (a: number, b: number) => void;
     readonly ajisaiinterpreter_snapshot_stack: (a: number) => [number, number];
     readonly ajisaiinterpreter_user_words_source: (a: number) => [number, number];
+    readonly bench_answer: (a: number, b: number) => any;
     readonly bench_execute: (a: number, b: number) => any;
     readonly generated_kernel_runs: () => number;
     readonly init_panic_hook: () => void;

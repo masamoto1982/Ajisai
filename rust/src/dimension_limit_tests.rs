@@ -270,11 +270,9 @@ async fn a_value_built_past_the_nesting_ceiling_is_refused_not_aborted() {
 #[tokio::test]
 async fn generative_words_refuse_a_result_past_the_nesting_ceiling() {
     let axes = vec!["1"; 300].join(" ");
-    let deep_json = format!("'{}{}' JSON-DECODE", "[".repeat(300), "]".repeat(300));
     for (word, source, operands) in [
         ("FILL", format!("[ {axes} ] 7 FILL"), 2),
         ("RESHAPE", format!("[ 7 ] [ {axes} ] RESHAPE"), 2),
-        ("JSON-DECODE", deep_json, 1),
     ] {
         let mut interp = Interpreter::new();
         let err = interp.execute(&source).await.expect_err(&format!(
@@ -301,8 +299,8 @@ async fn generative_words_refuse_a_result_past_the_nesting_ceiling() {
 
 /// Text spelling a number too large to build meets the numeric-literal
 /// ceiling at every entry point that reads the numeric grammar, and is
-/// refused the same way at each: as source, by NUM and by JSON-DECODE, which
-/// leave the text where it was. Each used to spend minutes building
+/// refused the same way at each: as source and by NUM, which leaves the text
+/// where it was. Each used to spend minutes building
 /// `1e99999999`'s hundred-million-digit integer.
 #[tokio::test]
 async fn every_reader_of_the_numeric_grammar_meets_the_digit_ceiling() {
@@ -318,10 +316,7 @@ async fn every_reader_of_the_numeric_grammar_meets_the_digit_ceiling() {
             ..
         }
     ));
-    for (word, source) in [
-        ("NUM", "'1e99999999' NUM"),
-        ("JSON-DECODE", "'[1e99999999]' JSON-DECODE"),
-    ] {
+    for (word, source) in [("NUM", "'1e99999999' NUM")] {
         let mut interp = Interpreter::new();
         let err = interp
             .execute(source)

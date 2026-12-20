@@ -17,6 +17,7 @@ Specification: 1.0.0-beta.6.
 
 ### Changed
 
+- **`FORMAT`, `JSON-DECODE`, `JSON-ENCODE` and `DIGEST` are retired** (engine 1.0.0-beta.36), each an Unknown Word now; the host that runs Ajisai does those jobs. The result's `prelude` names each phrasebook Word with its `definition` (the `[ body ] 'NAME' DEF` line that ran) in place of a content `digest`, and a phrasebook no longer carries `#:digest` lines.
 - **A `#:contract` line declares counts with a signature.** `inputs=N` and `outputs=N` are retired; write one `any` per value taken and left (`#:contract DOUBLE any -> any field=closed`). `infer_contracts` suggests lines that way and a count finding reads `declared \`takes 2\` but inferred \`takes 1\``.
 - **A block built from data cannot run inside another.** `EXEC`, `MAP`, `FILTER`, `FOLD` and `SCAN` refuse, as `error:nestedDataBlock`, a block that is not written in the code running it while another such block runs. A block that copied itself and ran the copy used to be stopped only by `callDepth`; `[ 1 COLLECT [ 0 0 ] GET EXEC EXEC ] 1 COLLECT [ 0 0 ] GET EXEC EXEC` is now refused at its second run. Code that runs a block it is given, handed a block that does the same, is refused too; write it as Words.
 

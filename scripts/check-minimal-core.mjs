@@ -7,11 +7,11 @@ ADD MUL DIV FLOOR SQRT POW
 GET SLICE LENGTH CONCAT COLLECT RANGE FOLD MAP SHAPE RESHAPE FLATTEN DEPTH
 RECORD ENTRIES MERGE PUT
 CHARS JOIN NUM STR
-SELECT EXEC CONTRACT FAIL NIL NIL? NIL-REASON ABSENT BIND DEF DEL DIGEST PRINT
+SELECT EXEC CONTRACT FAIL NIL NIL? NIL-REASON ABSENT BIND DEF DEL PRINT
 DUP DROP SWAP OVER ROT IF EACH`.split(/\s+/));
 const STANDARD = new Set(`SUB ROUND MIN MAX GCD RATIO
 FILL SORT ORDER UNIQUE TALLY ZIP GROUP BSEARCH FILTER SCAN
-TRIM TOKENIZE SEARCH REPLACE UPPER LOWER FORMAT JSON-DECODE JSON-ENCODE`.split(/\s+/));
+TRIM TOKENIZE SEARCH REPLACE UPPER LOWER`.split(/\s+/));
 // The retired names live in spec/retired-words.json, the one representation
 // this gate and rust/tests/beta_removed_words.rs both read: this side asserts
 // none of them is canonical, the Rust side asserts the runtime does not
@@ -25,18 +25,16 @@ const OPERATIONAL_LAW_TEST = 'rust/tests/standard_operational_laws.rs';
 const DERIVATION_LAW_TEST = 'rust/tests/standard_derivation_laws.rs';
 const DERIVABLE = new Set(`SUB ROUND MIN MAX
 TRIM TOKENIZE`.split(/\s+/));
-// `FORMAT` and the JSON pair are Phase 6 of the vocabulary-100 work order:
-// `FORMAT` is the one rounding boundary (a FLOOR-and-STR spelling would
-// scatter it), and JSON nesting is input-dependent repetition no definition
-// can write, so all three are operational rather than derivable.
 // Phase 7 closes the number concept: `GCD` is input-dependent repetition
 // (Euclid) and `RATIO` reads representation the language otherwise hides;
 // both operational.
-const OPERATIONAL = new Set('FILTER SCAN FILL SORT ORDER UNIQUE TALLY ZIP GROUP BSEARCH SEARCH REPLACE FORMAT JSON-DECODE JSON-ENCODE GCD RATIO UPPER LOWER'.split(/\s+/));
+const OPERATIONAL = new Set('FILTER SCAN FILL SORT ORDER UNIQUE TALLY ZIP GROUP BSEARCH SEARCH REPLACE GCD RATIO UPPER LOWER'.split(/\s+/));
 
 // The order in which the vocabulary would give up Words, cheapest to lose first.
 //
-// The vocabulary is held at 79 (78 until BOTH retired with the three-valued
+// The vocabulary is held at 75 (79 until FORMAT, JSON-DECODE, JSON-ENCODE
+// and DIGEST were handed to the host in beta.36, the owner's call of
+// 2026-12-20; 78 until BOTH retired with the three-valued
 // truth domain, 2026-10; 77 until SLICE took the places of TAKE, DROP and
 // REVERSE and ENTRIES those of KEYS, VALUES, WITHOUT and HAS?, 2026-11; 72
 // until Forth's stack words DUP DROP SWAP OVER ROT, its conditional IF and
@@ -89,10 +87,10 @@ for (const name of setDifference(KERNEL, kernelWords)) fail(`${name}: missing Se
 for (const name of setDifference(kernelWords, KERNEL)) fail(`${name}: unexpected Semantic Kernel classification`);
 for (const name of setDifference(STANDARD, standardWords)) fail(`${name}: missing Standard classification`);
 for (const name of setDifference(standardWords, STANDARD)) fail(`${name}: unexpected Standard classification`);
-if (kernelWords.size !== 54) fail(`Semantic Kernel has ${kernelWords.size} Words; expected 54`);
-if (standardWords.size !== 25) fail(`Standard vocabulary has ${standardWords.size} Words; expected 25`);
+if (kernelWords.size !== 53) fail(`Semantic Kernel has ${kernelWords.size} Words; expected 53`);
+if (standardWords.size !== 22) fail(`Standard vocabulary has ${standardWords.size} Words; expected 22`);
 
-if (words.length !== 79) fail(`canonical inventory has ${words.length} Words; expected 79`);
+if (words.length !== 75) fail(`canonical inventory has ${words.length} Words; expected 75`);
 for (const name of REMOVED) if (wordNames.has(name)) fail(`${name}: removed Word remains canonical`);
 if (REMOVED.size !== REMOVED_LIST.length) fail('spec/retired-words.json names the same Word twice');
 

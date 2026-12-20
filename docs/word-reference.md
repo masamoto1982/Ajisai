@@ -3,7 +3,7 @@
 
 This reference is generated from [`spec/words.json`](../spec/words.json). Runtime catalogs are implementation-validation inputs, not documentation authorities.
 
-Canonical inventory: **79 Words**, of which **54** form the Semantic Kernel and **25** are Standard Words. Every entry below is an ordinary Core Word reached by its plain name; the tier is a design classification, and each Word carries the same contract detail regardless of it. Syntax surfaces are listed in [the generated manifest](word-manifest.json) and are not counted here.
+Canonical inventory: **75 Words**, of which **53** form the Semantic Kernel and **22** are Standard Words. Every entry below is an ordinary Core Word reached by its plain name; the tier is a design classification, and each Word carries the same contract detail regardless of it. Syntax surfaces are listed in [the generated manifest](word-manifest.json) and are not counted here.
 
 ## `TRUE`
 
@@ -211,7 +211,7 @@ The greatest integer not above the number: `7/3 FLOOR` is `2` and `-7/3 FLOOR` i
 
 ## `ROUND`
 
-The nearest integer, a tie going away from zero: `5/2 ROUND` is `3` and `-5/2 ROUND` is `-3`, element-wise over Vectors. FORMAT rounds its last digit the same way. Each of the two points over zero is its own rounding, as it is its own floor. A non-number is `nonNumeric`.
+The nearest integer, a tie going away from zero: `5/2 ROUND` is `3` and `-5/2 ROUND` is `-3`, element-wise over Vectors. Each of the two points over zero is its own rounding, as it is its own floor. A non-number is `nonNumeric`.
 
 - **Vocabulary tier:** Standard (`algorithm`)
 - **Family:** `knowledgeOrder`
@@ -853,7 +853,7 @@ Parse text as a number, by the same grammar a source literal is read with: `'3/4
 
 ## `STR`
 
-Write a Scalar, String or Boolean as the text that reads back as it: `42 STR` is `'42'`, `1/3 STR` is `'1/3'`, `1 0 DIV STR` is `'1/0'`, `TRUE STR` is `'TRUE'`. A Symbol is written as its bare name — `[ ADD ] 0 GET STR` is `'ADD'` — and that text is a String, not the Symbol: no Word turns it back into one, so a name held as text is never called (LANG.DICTIONARY.ACYCLIC). The operand is a leaf, so a Vector or Record lifts — `[ 1 2 ] STR` is `[ '1' '2' ]` — and STR is NUM's inverse element by element: `1/3 STR NUM` is `1/3`, as `x STR NUM` gives back every number with a lexeme. Text is the sealed numeric grammar's alphabet, so a number with no lexeme in it — an exact irrational such as 2 SQRT — has no faithful text and projects NIL(domainMiss), the reason JSON-ENCODE projects for a value with no JSON image, rather than answering with a rational look-alike. FORMAT renders a stated approximation when one is wanted.
+Write a Scalar, String or Boolean as the text that reads back as it: `42 STR` is `'42'`, `1/3 STR` is `'1/3'`, `1 0 DIV STR` is `'1/0'`, `TRUE STR` is `'TRUE'`. A Symbol is written as its bare name — `[ ADD ] 0 GET STR` is `'ADD'` — and that text is a String, not the Symbol: no Word turns it back into one, so a name held as text is never called (LANG.DICTIONARY.ACYCLIC). The operand is a leaf, so a Vector or Record lifts — `[ 1 2 ] STR` is `[ '1' '2' ]` — and STR is NUM's inverse element by element: `1/3 STR NUM` is `1/3`, as `x STR NUM` gives back every number with a lexeme. Text is the sealed numeric grammar's alphabet, so a number with no lexeme in it — an exact irrational such as 2 SQRT — has no faithful text and projects NIL(domainMiss), the reason SQRT projects outside its domain, rather than answering with a rational look-alike. A stated approximation is ROUND of the value scaled by a power of ten, which the host shows as a decimal.
 
 - **Vocabulary tier:** Semantic Kernel
 - **Family:** `text`
@@ -864,50 +864,6 @@ Write a Scalar, String or Boolean as the text that reads back as it: `42 STR` is
 - **Effects:** none
 - **Clauses:** `LANG.VALUES.DISJOINT`, `LANG.FAILURE.TRICHOTOMY`, `LANG.COLLECTIONS.LIFT`, `LANG.FAILURE.PROJECT`
 - **Syntax:** `42 STR`
-
-## `FORMAT`
-
-Render an exact scalar as decimal text with a stated number of digits after the point, rounding a tie away from zero exactly as `ROUND` does: `1/3 5 FORMAT` is `'0.33333'`, `5/2 0 FORMAT` is `'3'`, `2 SQRT 3 FORMAT` is `'1.414'`. This is the one place a value is rounded, and it is text that leaves it, never a number: arithmetic performs no rounding and `STR` refuses a number with no exact lexeme, so a program that wants a decimal approximation names its precision here, at the display boundary. No decimal lies at the two points over zero, so `1/0` and `0/0` project NIL(domainMiss) (LANG.VALUES.EXACT); STR writes their lexemes. The digit count is a non-negative integer (`invalidInteger` otherwise) and the value a scalar (`nonNumeric` otherwise). Every digit is decided exactly, an irrational's included, since the field's order never ties.
-
-- **Vocabulary tier:** Standard (`operational`)
-- **Family:** `text`
-- **Stack:** 2 input(s) → 1 output(s)
-- **Operands:** `leaf`, `leaf` (LANG.FAILURE.PASSTHROUGH)
-- **NIL policy:** `passthroughThenProject`; projection: noDecimalForValue → domainMiss
-- **Purity / determinism:** `pure` / `deterministic`
-- **Effects:** none
-- **Clauses:** `LANG.VALUES.EXACT`, `LANG.VALUES.DISJOINT`, `LANG.FAILURE.TRICHOTOMY`, `LANG.COLLECTIONS.LIFT`, `LANG.FAILURE.PROJECT`
-- **Syntax:** `1/3 5 FORMAT`
-- **ERROR conditions:** `nonNumeric`, `invalidInteger`, `shapeMismatch`
-
-## `JSON-DECODE`
-
-Read JSON text into a value: `'[1, 2]' JSON-DECODE` is `[ 1 2 ]`. An object becomes a Record keyed by its member names in order, an array a Vector, a string a String, a number the exact rational it spells (`'0.1' JSON-DECODE` is exactly `1/10`), `true`/`false` Booleans and `null` a NIL, except as an object member, which a `null` leaves out since a Record holds no NIL. Text that is not one JSON value — malformed, empty, trailing content, or an object naming one member twice — projects `invalidEncoding`, the reason `NUM` projects for text that spells no number. Nesting is bounded by the text rather than by any Word, so this Word cannot be written in the language, whose repetition is over a Vector that already exists; a value nested past the nesting ceiling, a number of more digits than the numeric-literal ceiling, or more members than the materialization ceiling admits is refused as ERROR(`resourceLimitExceeded`) by that ceiling's name, the outcome of every request past a host ceiling (LANG.MACHINE.LIMITS), never a value. A non-String operand is an ERROR (`nonText`).
-
-- **Vocabulary tier:** Standard (`algorithm`)
-- **Family:** `text`
-- **Stack:** 1 input(s) → 1 output(s)
-- **Operands:** `leaf` (LANG.FAILURE.PASSTHROUGH)
-- **NIL policy:** `passthroughThenProject`; projection: textIsNotJson → invalidEncoding
-- **Purity / determinism:** `pure` / `deterministic`
-- **Effects:** none
-- **Clauses:** `LANG.VALUES.DISJOINT`, `LANG.RECORDS.STRUCTURE`, `LANG.VALUES.EXACT`, `LANG.COLLECTIONS.LIFT`, `LANG.FAILURE.PROJECT`, `LANG.MACHINE.LIMITS`
-- **Syntax:** `'{"a": 1, "b": [true, null]}' JSON-DECODE`
-- **ERROR conditions:** `nonText`
-
-## `JSON-ENCODE`
-
-Write a value as JSON text, the inverse of `JSON-DECODE`: a Record with String keys becomes an object in key order, a Vector an array, a String a string, a Boolean `true`/`false`, a NIL `null`. A rational with a finite decimal spelling (a denominator of the form 2^a·5^b) is written as a JSON number exactly — `1/4` is `0.25` — and every other number is written as its Ajisai lexeme inside a string, `1/3` as `"1/3"` and `1/0` as `"1/0"`, so no digit is ever rounded away: the encoder is not a place a value silently loses precision. A value with no JSON image — a Symbol, an irrational, a Record with a non-String key — projects `domainMiss`. The round trip through `JSON-DECODE` is therefore not the identity for those numbers: JSON has no exact rational, so a number written as a lexeme comes back as that String, and `[ 1/3 1/4 ] JSON-ENCODE JSON-DECODE` is `[ '1/3' 1/4 ]` — a String in the first lane, where the sender must apply `NUM` to recover the number. Every other value with a JSON image comes back as it was given.
-
-- **Vocabulary tier:** Standard (`algorithm`)
-- **Family:** `text`
-- **Stack:** 1 input(s) → 1 output(s)
-- **Operands:** `element` (LANG.FAILURE.PASSTHROUGH)
-- **NIL policy:** `consumeNil`; projection: valueHasNoJsonImage → domainMiss
-- **Purity / determinism:** `pure` / `deterministic`
-- **Effects:** none
-- **Clauses:** `LANG.VALUES.DISJOINT`, `LANG.RECORDS.STRUCTURE`, `LANG.VALUES.EXACT`, `LANG.FAILURE.PROJECT`
-- **Syntax:** `[ 'a' ] [ 1 ] RECORD JSON-ENCODE`
 
 ## `DUP`
 
@@ -1139,20 +1095,6 @@ Delete a User Word from the dictionary: `[ 1 ] 'W' DEF 'W' DEL [ W ] 0 GET CONTR
 - **Clauses:** `LANG.DICTIONARY.RESOLUTION`, `LANG.DICTIONARY.MUTATION`
 - **Syntax:** `[ 1 ] 'W' DEF 'W' DEL`
 - **ERROR conditions:** `wordNotFound`, `protectedWord`, `nonText`, `definitionConflict`
-
-## `DIGEST`
-
-The content identity of a Word, or the digest of a value's denotation, as text: `8 SQRT DIGEST 2 SQRT 2 SQRT ADD DIGEST EQ` is `TRUE`. A Symbol naming a User Word answers that Word's content identity — the digest over its normalized definition and the identities of the Words it calls that the dictionary already keeps (LANG.DICTIONARY.MUTATION) — and a Symbol naming a Core Word answers the fixed identity of that sealed Word. Any other value, a Symbol naming nothing included, answers the digest of its denotation — a String too, even one that spells a Word's name, because a String is text: `'TWICE' DIGEST` is the digest of the text `TWICE`, and `[ TWICE ] 0 GET DIGEST` is the Word's identity. A value's digest therefore never changes when the dictionary does. For a Word's identity, write the Symbol: two values that `EQ` calls one value digest alike, however each was built, so `8 SQRT DIGEST` equals `2 SQRT 2 SQRT ADD DIGEST`, and a NIL digests by its reason. Equal digests mean one thing; unequal digests mean nothing.
-
-- **Vocabulary tier:** Semantic Kernel
-- **Family:** `dictionary`
-- **Stack:** 1 input(s) → 1 output(s)
-- **Operands:** `element` (LANG.FAILURE.PASSTHROUGH)
-- **NIL policy:** `consumeNil`; projection: none
-- **Purity / determinism:** `pure` / `stateRelative`
-- **Effects:** none
-- **Clauses:** `LANG.DICTIONARY.MUTATION`, `LANG.VALUES.DENOTATION`, `LANG.VALUES.EXACT`, `LANG.DICTIONARY.RESOLUTION`
-- **Syntax:** `[ ADD ] 0 GET DIGEST`
 
 ## `PRINT`
 

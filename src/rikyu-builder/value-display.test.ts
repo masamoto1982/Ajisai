@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GuestValue } from './guest-language';
-import { exactText, overZero, rationalOfFloat, showRational, showValue } from './value-display';
+import { LAYOUT_EQ_NOTATION, exactText, overZero, rationalOfFloat, showFixed, showRational, showValue } from './value-display';
 
 const num = (n: bigint | number, d: bigint | number = 1): GuestValue => ({ t: 'num', n: String(n), d: String(d) });
 
@@ -86,5 +86,28 @@ describe('the points over zero', () => {
         expect(overZero({ t: 'float', v: Infinity })).toBe('1/0');
         expect(overZero({ t: 'float', v: Number.NaN })).toBe('0/0');
         expect(overZero(num(3))).toBeNull();
+    });
+});
+
+describe('a shape\'s Decimal places', () => {
+    it('writes a number with that many digits, a tie away from zero, marked unless exact', () => {
+        expect(showFixed(1n, 3n, 2)).toBe('≈0.33');
+        expect(showFixed(2n, 3n, 2)).toBe('≈0.67');
+        expect(showFixed(1n, 4n, 2)).toBe('0.25');
+        expect(showFixed(1n, 8n, 2)).toBe('≈0.13');
+        expect(showFixed(-1n, 8n, 2)).toBe('≈-0.13');
+        expect(showFixed(-1n, 1000n, 2)).toBe('≈0.00');
+        expect(showFixed(5n, 2n, 0)).toBe('≈3');
+        expect(showFixed(12345n, 1n, 2)).toBe('12345.00');
+        expect(showFixed(1n, 0n, 2)).toBe('1/0');
+        expect(showFixed(0n, 0n, 2)).toBe('0/0');
+    });
+
+    it('applies to floats, exact irrationals and the numbers inside a List, never to the value', () => {
+        expect(showValue({ t: 'float', v: 0.1 }, { places: 3 })).toBe('0.100');
+        expect(showValue({ t: 'real', sign: '', exponent: 0, digits: '14142135623730950' }, { places: 3 })).toBe('≈1.414');
+        expect(showValue({ t: 'real', sign: '-', exponent: -3, digits: '12345678901234567' }, { places: 2 })).toBe('≈0.00');
+        expect(showValue({ t: 'list', items: [num(1, 2), num(1, 3)] }, { places: 1 })).toBe(LAYOUT_EQ_NOTATION.list(['0.5', '≈0.3']));
+        expect(showValue(num(1, 3), { places: null })).toBe('≈0.3333333333');
     });
 });

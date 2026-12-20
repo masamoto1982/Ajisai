@@ -128,30 +128,30 @@ async function gradeGeneration(ajisai, dir, conditionName, generation) {
 /**
  * The cli route's log of what a subject ran: how many calls, how many named
  * inherited Words, and whether each such call's `prelude` was the lexicon by
- * content (lexicon-digests.json). Null for a subject with no log.
+ * content (lexicon-definitions.json). Null for a subject with no log.
  */
 function auditCalls(dir, agent) {
   const log = new URL(`calls/${agent}.jsonl`, dir);
   if (!existsSync(log)) return null;
   const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
-  const digestsUrl = new URL('lexicon-digests.json', dir);
-  const digests = new Map(existsSync(digestsUrl) ? Object.entries(readJson(digestsUrl)) : []);
+  const definitionsUrl = new URL('lexicon-definitions.json', dir);
+  const definitions = new Map(existsSync(definitionsUrl) ? Object.entries(readJson(definitionsUrl)) : []);
   const withWords = calls.filter((c) => c.words?.length);
   return {
     total: calls.length,
     withWords: withWords.length,
-    preludeMismatches: withWords.filter((c) => c.prelude && !preludeMatches(c.prelude, digests)).length,
+    preludeMismatches: withWords.filter((c) => c.prelude && !preludeMatches(c.prelude, definitions)).length,
   };
 }
 
-/** Write a generation's phrasebook and expected digests, once; the path, or null with no lexicon. */
+/** Write a generation's phrasebook and expected definitions, once; the path, or null with no lexicon. */
 async function prepareGeneration(ajisai, dir) {
   const lexicon = lexiconOf(dir);
   if (lexicon.entries.length === 0) return null;
   const phrasebook = fileURLToPath(new URL('phrasebook.ajisai', dir));
   if (!existsSync(phrasebook)) {
-    const { digests } = await writeLexiconPhrasebook(ajisai, lexicon, phrasebook);
-    writeJson(new URL('lexicon-digests.json', dir), Object.fromEntries(digests));
+    const { definitions } = await writeLexiconPhrasebook(ajisai, lexicon, phrasebook);
+    writeJson(new URL('lexicon-definitions.json', dir), Object.fromEntries(definitions));
   }
   return phrasebook;
 }
@@ -176,13 +176,13 @@ async function runGeneration(ajisai, harness, runName, conditionName, generation
   const lexicon = lexiconOf(dir);
   // Subjects reach the inherited Words through the server's `words` argument,
   // from a phrasebook file written for this generation, and every result names
-  // what it defined with its digest (lexicon-digests.json records the
-  // expected ones). A generation with no lexicon runs on the plain server.
+  // what it defined with its definition (lexicon-definitions.json records
+  // the expected ones). A generation with no lexicon runs on the plain server.
   let subjectAjisai = ajisai;
   if (lexicon.entries.length > 0) {
     const phrasebook = fileURLToPath(new URL('phrasebook.ajisai', dir));
-    const { digests } = await writeLexiconPhrasebook(ajisai, lexicon, phrasebook);
-    writeJson(new URL('lexicon-digests.json', dir), Object.fromEntries(digests));
+    const { definitions } = await writeLexiconPhrasebook(ajisai, lexicon, phrasebook);
+    writeJson(new URL('lexicon-definitions.json', dir), Object.fromEntries(definitions));
     subjectAjisai = await connect({ phrasebook });
   }
   try {

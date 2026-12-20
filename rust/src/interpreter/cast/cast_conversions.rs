@@ -131,8 +131,7 @@ fn convert_value_to_string(val: &Value) -> Result<Value> {
 
     // No lexeme exists, so there is no text to answer with. The value is
     // well-formed and outside what text can spell, so `STR` projects
-    // `domainMiss` — the reason `JSON-ENCODE` projects for a value with no JSON
-    // image; `invalidEncoding` belongs to the reading direction, text that
+    // `domainMiss`, as `SQRT` does outside its domain; `invalidEncoding` belongs to the reading direction, text that
     // spells nothing. A program that wants a rational stand-in writes one out —
     // `10000 MUL ROUND 10000 DIV` — where the denominator is the caller's
     // choice and the approximation is visible in the source.

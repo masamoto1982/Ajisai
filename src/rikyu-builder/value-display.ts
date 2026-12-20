@@ -168,6 +168,48 @@ export const rationalOfFloat = (v: number): [bigint, bigint] => {
     return [n, 1n << BigInt(shift)];
 };
 
+/**
+ * `n / d` with exactly `places` digits after the point, a tie away from
+ * zero, marked `≈` unless that is the number exactly (`1/3` at two places
+ * is `≈0.33`, `1/4` is `0.25`). The two points over zero have no decimal
+ * and are written as themselves.
+ */
+export const showFixed = (numerator: bigint, denominator: bigint, places: number): string => {
+    if (denominator === 0n) return showRational(numerator, denominator);
+    const negative = numerator < 0n !== denominator < 0n;
+    const scaled = abs(numerator) * pow10(places);
+    const d = abs(denominator);
+    let kept = scaled / d;
+    const rest = scaled % d;
+    if (rest * 2n >= d) kept += 1n;
+    const sign = negative && kept !== 0n ? '-' : '';
+    return `${rest === 0n ? '' : '≈'}${sign}${spell(kept, places)}`;
+};
+
+/** An exact irrational, given by its sign, exponent and leading digits, at `places` digits after the point. */
+const fixedReal = (sign: string, exponent: number | null, digits: string, places: number): string => {
+    const count = exponent === null ? 0 : exponent + 1 + places;
+    const kept = count <= 0 ? (count === 0 && Number(digits[0] ?? '0') >= 5 ? 1n : 0n) : roundDigits(digits, count);
+    return `≈${kept === 0n ? '' : sign}${spell(kept, places)}`;
+};
+
+const showNumberAt = (value: GuestValue, places: number): string | null => {
+    switch (value.t) {
+        case 'num':
+            return showFixed(BigInt(value.n), BigInt(value.d), places);
+        case 'float': {
+            const [n, d] = Number.isFinite(value.v) && Number(value.v.toPrecision(FLOAT_DIGITS)) === value.v
+                ? rationalOfDecimal(String(value.v))
+                : rationalOfFloat(value.v);
+            return showFixed(n, d, places);
+        }
+        case 'real':
+            return fixedReal(value.sign, value.exponent, value.digits, places);
+        default:
+            return null;
+    }
+};
+
 const showNumber = (value: GuestValue, significant: number): string | null => {
     switch (value.t) {
         case 'num':
@@ -204,10 +246,15 @@ export const LAYOUT_EQ_NOTATION: Notation = {
 /** Ajisai's notation for writing a value into a formula: Rikyu Builder's own. */
 export const AJISAI_NOTATION: Notation = LAYOUT_EQ_NOTATION;
 
-/** How a value is written: its notation, and the most significant digits an approximation may have. */
+/**
+ * How a value is written: its notation, the most significant digits an
+ * approximation may have, and, given, how many digits a number has after
+ * the point (a shape's Decimal places), in place of the rule above.
+ */
 export interface ShowOptions {
     readonly notation?: Notation;
     readonly significant?: number;
+    readonly places?: number | null;
 }
 
 /** A value inside a List or Record: a String in quotes, as a program writes it. */
@@ -228,7 +275,9 @@ export const showValue = (value: GuestValue, options: ShowOptions = {}): string 
         const time = timeText(value);
         if (time !== null) return time;
     }
-    const number = showNumber(value, options.significant ?? SIGNIFICANT);
+    const number = options.places != null
+        ? showNumberAt(value, options.places)
+        : showNumber(value, options.significant ?? SIGNIFICANT);
     if (number !== null) return number;
     switch (value.t) {
         case 'str':

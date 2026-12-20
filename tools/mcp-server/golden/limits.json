@@ -234,7 +234,7 @@
           "/message": "nestingDepth of 257 exceeds the limit of 256"
         }
       },
-      "note": "Each FOLD step wraps the accumulator one level deeper, so 255 steps over `[ ]` reach 256 and succeed and the 256th reaches 257 and is refused by name. Every walk over a value descends one native frame per level, so before this ceiling a program that nested a value a few thousand deep aborted the process instead of failing. A literal written that deep is refused the same way, and so is a generative Word asked for a result that deep (FILL or RESHAPE with that many axes, JSON-DECODE of text nested that deep), by the same name and before building, as it refuses a count past `materializedElements`."
+      "note": "Each FOLD step wraps the accumulator one level deeper, so 255 steps over `[ ]` reach 256 and succeed and the 256th reaches 257 and is refused by name. Every walk over a value descends one native frame per level, so before this ceiling a program that nested a value a few thousand deep aborted the process instead of failing. A literal written that deep is refused the same way, and so is a generative Word asked for a result that deep (FILL or RESHAPE with that many axes), by the same name and before building, as it refuses a count past `materializedElements`."
     },
     "callDepth": {
       "coverage": "boundary",
