@@ -1487,15 +1487,18 @@ export interface Sheet {
  * (140/99 is √2 to within 0.004%), standing wide or high.
  */
 /**
- * Copies of `chosen` (some of `cards`, the cards of one sheet), as a drawing
- * program's Duplicate makes them: the same outline, size, style and
+ * Copies of `chosen` (some of `cards`, the cards of one sheet, or shapes
+ * copied earlier from any sheet, for Paste), as a drawing program's
+ * Duplicate makes them: the same outline, size, style and
  * contents, laid out as the originals are among themselves, moved together
  * to the nearest place on the grid where no copy lies over a shape and all
  * of them stay on `page`. A copy keeps a square's room from every shape
- * when it can, and touches one only when nothing roomier is left. Each is
- * named after its original (`price` → `price1`, `shape3` → `shape4`: the
- * first number free), apart from `named` (every card of the workbook),
- * `reserved` (the sheets' names) and what `taken` says the language uses.
+ * when it can, and touches one only when nothing roomier is left. A copy
+ * keeps its original's name where no card of `named` (every card of the
+ * workbook) has it, as when a cut shape is pasted back; else it is named
+ * after its original (`price` → `price1`, `shape3` → `shape4`: the first
+ * number free), apart from `named`, `reserved` (the sheets' names) and
+ * what `taken` says the language uses.
  * A copied formula is the same text, so it reads what its original read.
  * Where no copy fits clear of every shape, the copies lie over what is
  * there, a square or more off the originals. Null only when the group is too
@@ -1551,7 +1554,11 @@ export const duplicateCards = (
         }
         const stem = card.name.replace(/[0-9]+$/u, '').slice(0, MAX_NAME - 4) || 'shape';
         const refused = [...reserved];
-        let name = freshCardName([...named, ...copies], stem, refused);
+        const upper = card.name.toUpperCase();
+        // A copy whose original is gone (a cut shape pasted back) keeps its name, where nothing else has it.
+        const free = ![...named, ...copies].some((other) => !other.line && other.name.toUpperCase() === upper)
+            && !reserved.some((each) => each.toUpperCase() === upper) && !taken(card.name);
+        let name = free ? card.name : freshCardName([...named, ...copies], stem, refused);
         while (taken(name)) {
             refused.push(name);
             name = freshCardName([...named, ...copies], stem, refused);

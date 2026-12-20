@@ -615,6 +615,18 @@ describe('duplicating shapes', () => {
         expect(copies[0]!.name).toBe('shape5');
     });
 
+    it('keeps the name of a shape pasted where nothing has it, as a cut shape pasted back, and puts it where it stood', () => {
+        const price = at(32, 32, 4, 12, 'price');
+        const other = at(0, 0, 1, 1, 'qty');
+        const [copy] = duplicateCards([other], [price], makeId, page, [other])!;
+        expect(copy!.name).toBe('price');
+        expect({ x: copy!.x, y: copy!.y }).toEqual({ x: 32, y: 32 });
+        // A name taken anywhere in the book, by a sheet, or by the language, is not kept.
+        expect(duplicateCards([], [price], makeId, page, [at(0, 0, 1, 1, 'PRICE')])![0]!.name).toBe('price1');
+        expect(duplicateCards([], [price], makeId, page, [], ['Price'])![0]!.name).toBe('price1');
+        expect(duplicateCards([], [price], makeId, page, [], [], (name) => name === 'price')![0]!.name).toBe('price1');
+    });
+
     it('keeps the layout of several shapes, never lies over a shape, and names each copy apart', () => {
         const a = at(32, 32, 4, 12, 'a');
         const b = at(32 + 12 * SQUARE, 32, 4, 12, 'b');
