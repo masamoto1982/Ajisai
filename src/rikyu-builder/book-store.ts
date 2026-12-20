@@ -1,5 +1,5 @@
-// Where Rikyu Builder keeps its workbook between visits (spec/gui-semantics.md,
-// Sheet): a store of its own, apart from any language's session, so the
+// Where Rikyu Builder keeps its workbook between visits (src/rikyu-builder/SPECIFICATION.md):
+// a store of its own, apart from any language's session, so the
 // workbook is saved alone and Rikyu Builder can stand apart from Ajisai.
 //
 // On the web it is the IndexedDB database `RikyuBuilderDB`, named apart from
@@ -94,21 +94,6 @@ export const createFileBookStore = (files: AppDataFiles): BookStore => ({
         await files.write(BOOK_FILE, JSON.stringify(stored, null, 2));
     }
 });
-
-/**
- * The workbook to open: the one the store keeps, or, when it keeps none, the
- * one saved before Rikyu Builder had a store of its own (`earlier`, handed
- * over by the app it was saved with), which is then kept in the store. A
- * workbook already in the store is never written over by an earlier one.
- * `carried` says whether the earlier one was kept now.
- */
-export const openBook = async (store: BookStore, earlier: unknown): Promise<{ book: unknown; carried: boolean }> => {
-    const kept = await store.load();
-    if (kept !== null && kept !== undefined) return { book: kept, carried: false };
-    if (earlier === null || earlier === undefined) return { book: null, carried: false };
-    await store.save(earlier);
-    return { book: earlier, carried: true };
-};
 
 /** How long after a change the workbook is saved, so a drag is saved once, not at every square. */
 const SAVE_DELAY_MS = 400;

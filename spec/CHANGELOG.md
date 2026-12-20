@@ -15,6 +15,14 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.35
+
+- **breaking** Presentation Profile — Rikyu Builder is specified apart (`src/rikyu-builder/SPECIFICATION.md`), and the Sheet's text leaves this specification; what Ajisai answers it is the new Guest language paragraph. Rikyu Builder's changes no longer move Ajisai's specification version. (2026-12-20)
+- **breaking** Presentation Profile — The Ajisai editor's User Words are the workbook's Ajisai shared code: opening the editor reads them from it, and a run, a delete or Reset that changes them writes them back as one undoable change of the workbook. The session keeps nothing of its own (the stack starts empty on every visit), the Example Words are gone, and so are the Dictionary's Export and Import (the workbook is saved and opened whole).
+- **breaking** Presentation Profile — The Stack writes a typed Word's result as any number (`1433/20`, not `71.65`), and a formula's value no longer carries its type's digits to Rikyu Builder, whose own display already writes such a number as a decimal.
+- **breaking** Presentation Profile — Rikyu Builder's common functions and its dates and times are no longer part of the interpreter: Rikyu Builder's Ajisai adapter gives them to every formula as Words written in Ajisai, and the interpreter knows no host's Words of its own (a host passes its Words beside the shared code). No formula's answer changes.
+- **breaking** LANG.AUTHORITY.FREEDOM — The identity clause no longer cites the Playground's import deduplication, which is gone; what equal identities allow a reader to conclude is unchanged.
+
 ## 1.0.0-beta.34
 
 - **compatible** Presentation Profile — In Rikyu Builder a press on a chosen line's end dot moves nothing, neither the line nor the shape under it (a drag on one stretched the line's box as a shape's handle does, until let go).

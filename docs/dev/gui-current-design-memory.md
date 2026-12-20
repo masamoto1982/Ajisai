@@ -65,9 +65,10 @@ This note captures the current Ajisai web-playground GUI behavior for reference.
 - GUI implemented as modular TS components under `src/gui/`.
 - The entry module (`src/entry/entry-common.ts`) waits for the DOM through the platform's `runtime.onReady` and starts the splash, labels and WASM/GUI initialization; the web/Tauri difference lives in the `src/platform/` adapter it goes through, not in separate entry files.
 - Worker manager used for parallel execution and abort handling.
-- Persistence/file I/O go through `src/platform/` adapters:
-  - Web: IndexedDB + browser file APIs (`src/platform/web.ts`); Rikyu Builder keeps its workbook apart, in `RikyuBuilderDB` (`src/rikyu-builder/book-store.ts`)
-  - Tauri: app-data JSON persistence + native dialogs/fs (`src/platform/tauri.ts`); the adapter interfaces and runtime detection are in `src/platform/index.ts`
+- The Ajisai session keeps nothing between visits: its User Words are the workbook's Ajisai shared code (read when the editor opens, written back when they change), and Rikyu Builder keeps the workbook in `RikyuBuilderDB` (`src/rikyu-builder/book-store.ts`).
+- File I/O goes through `src/platform/` adapters:
+  - Web: browser file APIs (`src/platform/web.ts`)
+  - Tauri: native dialogs/fs and the workbook's app-data file (`src/platform/tauri.ts`); the adapter interfaces and runtime detection are in `src/platform/index.ts`
 - No service worker / offline-mode integration in the web app entrypoint.
 - GUI behaviour is tested with vitest (`src/gui/*.test.ts`) against fake interpreters, and by Playwright runs against the dev server during review; there is no in-app test runner.
 

@@ -1332,18 +1332,6 @@ footer {
     padding: var(--space-sm);
 }
 
-.vocabulary-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-xs);
-
-    @media (width <= 768px) {
-        & .btn {
-            min-height: 2.75rem;
-        }
-    }
-}
-
 #copy-output-btn {
     @media (width <= 768px) {
         min-height: 2.75rem;
@@ -1481,7 +1469,7 @@ footer {
     }
 }
 
-/* ── The Sheet (spec/gui-semantics.md, Sheet) ─────────────────────────────
+/* ── The Sheet (src/rikyu-builder/SPECIFICATION.md) ─────────────────────────────
    Shapes on a canvas, as on a drawing program's page, under a style
    toolbar: the app Rikyu Builder. It is the page the Playground opens on; the Ajisai
    editor (the four surfaces) is opened by the header's Ajisai editor button

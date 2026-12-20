@@ -35,25 +35,8 @@ const EXAMPLE_NAMES = new Set([
   'EXAMPLE', 'AUDIOLIB', 'DICT@WORD', 'EXAMPLE@ADD10', 'EXAMPLE@GREET', 'AUDIOLIB@GREET',
   // literal string contents shown on the stack
   'TEST', "T'ES'T", 'AB', 'CD',
-  // cell addresses in the Sheet's formulas (spec/gui-semantics.md, Sheet),
-  // and the key that edits a cell
-  'B2', 'B3', 'F2',
-  // the name a Rikyu Builder state's Next value reads for the input used
-  // (spec/gui-semantics.md, Sheet): Rikyu Builder's own, not a Word
-  'TRIGGER',
   // the element name a Reference EACH example binds
   'E',
-  // Rikyu Builder's common functions, given to every guest language as Words or
-  // functions by its adapter, not Core (spec/gui-semantics.md, Sheet), and a
-  // column named in their example
-  'CELL', 'COALESCE', 'PRESSED', 'CHOOSE', 'C',
-  // Rikyu Builder's date and time functions, common functions as the four above
-  // are, and the one time zone named without a place (spec/gui-semantics.md, Sheet)
-  'AS-DATE', 'AS-TIME', 'AS-DATETIME', 'TIME-PARTS', 'TO-DATETIME', 'TO-TIMESTAMP',
-  'ADD-SECONDS', 'ADD-DAYS', 'ADD-MONTHS', 'SECONDS-BETWEEN', 'DAYS-BETWEEN', 'DAY-OF-WEEK', 'UTC',
-  // the random number a Rikyu Builder state's Next value reads (spec/gui-semantics.md,
-  // Sheet): Rikyu Builder's own, not a Word
-  'RANDOM',
   // placeholder names, introduced by the Vector clause to show that `[ FOO ]`
   // holds the text FOO whether or not FOO is a defined Word
   'FOO', 'BAR',

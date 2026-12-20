@@ -1,0 +1,113 @@
+// Rikyu Builder's common functions and dates and times as Ajisai Words
+// (`common.ajisai`, `time.ajisai`), run by the real interpreter: the same
+// cases `src/guests/lua/lua-guest.test.ts` and
+// `src/rikyu-builder/time-values.test.ts` check, so every guest agrees.
+
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import * as wasm from '../../wasm/generated/ajisai_core.js';
+import type { AjisaiInterpreter } from '../../wasm-interpreter-types';
+import type { GuestValue } from '../../rikyu-builder/guest-language';
+import { ajisaiGuest } from './ajisai-guest';
+
+wasm.initSync({ module: readFileSync(new URL('../../wasm/generated/ajisai_core_bg.wasm', import.meta.url)) });
+
+const guest = ajisaiGuest(new wasm.AjisaiInterpreter() as unknown as AjisaiInterpreter);
+
+/** New York's offsets around 2023's two changes (as the browser gives them). */
+const NEW_YORK = "{ zone: 'America/New_York' from: [ -2208988800 1678604400 1699164000 ] offset: [ -18000 -14400 -18000 ] }";
+const TOKYO = "{ zone: 'Asia/Tokyo' from: [ -2208988800 ] offset: [ 32400 ] }";
+
+/** What a formula leaves, as Ajisai writes it exactly, or its error. */
+const shown = (text: string): string => {
+    const result = guest.evaluate(text.replace('NY', NEW_YORK).replace('TOKYO', TOKYO), {}) as GuestValue | { error: string };
+    return 'error' in result ? `error: ${result.error}` : (result.exact ?? '');
+};
+
+describe('the common functions', () => {
+    it('are given to every formula, counting from 0', () => {
+        const board = '[ [ 1 2 ] [ 3 4 ] ]';
+        expect(shown(`${board} 1 0 CELL`)).toBe('3/1');
+        for (const outside of ['-1 0', '0 -1', '2 0', '0 2']) expect(shown(`${board} ${outside} CELL`)).toBe('NIL');
+        expect(shown('NIL 9 COALESCE')).toBe('9/1');
+        expect(shown('4 9 COALESCE')).toBe('4/1');
+        expect(shown("{ held: [ ] pressed: [ 'ArrowUp' ] } 'ArrowUp' PRESSED")).toBe('TRUE');
+        expect(shown("{ held: [ 'ArrowUp' ] pressed: [ ] } 'ArrowUp' PRESSED")).toBe('FALSE');
+        expect(shown('FALSE [ 1 2 3 ] [ 9 ] CHOOSE')).toBe('[ 9/1 ]');
+        expect(guest.reserved('cell')).toBe(true);
+    });
+
+    it('stay beside a workbook\'s shared code, and when it cannot be used', () => {
+        expect(guest.setLibrary?.("[ 2 MUL ] 'TWICE' DEF")).toBeNull();
+        expect(shown('NIL 2 COALESCE TWICE')).toBe('4/1');
+        expect(guest.setLibrary?.('1 NOSUCH')).toMatch(/^Shared code line 1:/);
+        expect(shown('NIL 2 COALESCE')).toBe('2/1');
+        expect(guest.setLibrary?.('')).toBeNull();
+    });
+});
+
+describe('dates and times', () => {
+    it('are made from their parts and give them back', () => {
+        expect(shown('[ 2023 12 2 ] AS-DATE')).toBe("[ 'date' ] [ 19693/1 ] RECORD");
+        expect(shown('[ 1970 1 1 ] AS-DATE TIME-PARTS')).toBe('[ 1970/1 1/1 1/1 ]');
+        expect(shown('[ 1969 12 31 23 59 30 ] AS-DATETIME TIME-PARTS')).toBe('[ 1969/1 12/1 31/1 23/1 59/1 30/1 ]');
+        expect(shown('[ 12 30 1/3 ] AS-TIME TIME-PARTS')).toBe('[ 12/1 30/1 1/3 ]');
+        expect(shown('[ 2023 12 2 ] AS-DATE [ 9 0 ] AS-TIME 2 COLLECT AS-DATETIME TIME-PARTS')).toBe('[ 2023/1 12/1 2/1 9/1 0/1 0/1 ]');
+        expect(shown('[ 2023 12 2 18 0 0 ] AS-DATETIME AS-DATE TIME-PARTS')).toBe('[ 2023/1 12/1 2/1 ]');
+        expect(shown('[ 2023 12 2 18 0 0 ] AS-DATETIME AS-TIME TIME-PARTS')).toBe('[ 18/1 0/1 0/1 ]');
+        expect(shown('[ 2024 2 29 ] AS-DATE DAY-OF-WEEK')).toBe('4/1');
+        expect(shown('NIL AS-DATE')).toBe('NIL');
+    });
+
+    it('refuse a part out of its range', () => {
+        expect(shown('[ 2023 2 29 ] AS-DATE')).toBe('error: that month has no such day');
+        expect(shown('[ 2023 13 1 ] AS-DATE')).toBe('error: a month is from 1 to 12');
+        expect(shown('[ 24 0 ] AS-TIME')).toBe('error: an hour is from 0 to 23');
+    });
+
+    it('turn an instant into a datetime and back through a time zone', () => {
+        expect(shown('{ timestamp: 1701486000 } TOKYO TO-DATETIME TIME-PARTS')).toBe('[ 2023/1 12/1 2/1 12/1 0/1 0/1 ]');
+        expect(shown('[ 2023 12 2 12 0 0 ] AS-DATETIME TOKYO TO-TIMESTAMP')).toBe("[ 'timestamp' ] [ 1701486000/1 ] RECORD");
+        expect(shown('[ 2023 12 2 ] AS-DATE TOKYO TO-TIMESTAMP')).toBe("[ 'timestamp' ] [ 1701442800/1 ] RECORD");
+        // A time the clocks skip names the instant as long after the change as it is written after it.
+        expect(shown('[ 2023 3 12 2 30 0 ] AS-DATETIME NY TO-TIMESTAMP')).toBe("[ 'timestamp' ] [ 1678606200/1 ] RECORD");
+        // A time the clocks pass twice names the earlier instant.
+        expect(shown('[ 2023 11 5 1 30 0 ] AS-DATETIME NY TO-TIMESTAMP')).toBe("[ 'timestamp' ] [ 1699162200/1 ] RECORD");
+        expect(shown('{ timestamp: 1699165800 } NY TO-DATETIME TIME-PARTS')).toBe('[ 2023/1 11/1 5/1 1/1 30/1 0/1 ]');
+        // An instant keeps any fraction of a second.
+        expect(shown('{ timestamp: 1/3 } TOKYO TO-DATETIME TIME-PARTS')).toBe('[ 1970/1 1/1 1/1 9/1 0/1 1/3 ]');
+    });
+
+    it('never read a timestamp as a calendar without a time zone', () => {
+        for (const text of [
+            '{ timestamp: 0 } TIME-PARTS',
+            '{ timestamp: 0 } AS-DATE',
+            '{ timestamp: 0 } DAY-OF-WEEK',
+            '{ timestamp: 0 } 1 ADD-MONTHS'
+        ]) {
+            expect(shown(text)).toMatch(/^error: a timestamp is an instant and has no date or hour until a time zone names it/);
+        }
+        expect(shown('{ timestamp: 0 } 1 ADD-DAYS')).toMatch(/^error: a day is not always 86400 seconds/);
+        expect(shown('{ timestamp: 0 } { datetime: 0 } SECONDS-BETWEEN')).toMatch(/^error: a timestamp and a datetime/);
+        expect(shown("{ timestamp: 0 } 'Asia/Tokyo' TO-DATETIME"))
+            .toBe('error: TO-DATETIME needs a time zone: a shape where one is typed, such as Asia/Tokyo, UTC or +09:00');
+    });
+
+    it('move and measure', () => {
+        expect(shown('[ 2024 1 31 ] AS-DATE 1 ADD-MONTHS TIME-PARTS')).toBe('[ 2024/1 2/1 29/1 ]');
+        expect(shown('[ 2024 1 31 10 0 0 ] AS-DATETIME -13 ADD-MONTHS TIME-PARTS')).toBe('[ 2022/1 12/1 31/1 10/1 0/1 0/1 ]');
+        expect(shown('[ 2023 12 31 ] AS-DATE 1 ADD-DAYS TIME-PARTS')).toBe('[ 2024/1 1/1 1/1 ]');
+        expect(shown('{ time: 80000 } 10000 ADD-SECONDS TIME-PARTS')).toBe('[ 1/1 0/1 0/1 ]');
+        expect(shown('{ timestamp: 5 } 1/2 ADD-SECONDS')).toBe("[ 'timestamp' ] [ 11/2 ] RECORD");
+        expect(shown('{ timestamp: 5 } { timestamp: 7/2 } SECONDS-BETWEEN')).toBe('-3/2');
+        expect(shown('[ 2023 1 1 ] AS-DATE [ 2024 1 1 ] AS-DATE DAYS-BETWEEN')).toBe('365/1');
+    });
+
+    it('are reserved names', () => {
+        for (const name of ['as-date', 'to-datetime', 'to-timestamp', 'time-parts', 'add-months', 'seconds-between', 'day-of-week']) {
+            expect(guest.reserved(name)).toBe(true);
+        }
+        expect(guest.reserved('date')).toBe(false);
+        expect(guest.reserved('time')).toBe(false);
+    });
+});

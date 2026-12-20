@@ -820,7 +820,7 @@ describe('boards', () => {
     const num = (n: number): GuestValue => ({ t: 'num', n: String(n), d: '1' });
     const list = (...items: GuestValue[]): GuestValue => ({ t: 'list', items });
     const str = (v: string): GuestValue => ({ t: 'str', v });
-    const show = (value: GuestValue): string => showValue(value, undefined, { notation: AJISAI_NOTATION });
+    const show = (value: GuestValue): string => showValue(value, { notation: AJISAI_NOTATION });
 
     it('draws a List of rows as squares: 1 to 9 and colour names fill, 0, FALSE and NIL leave empty, the rest is written', () => {
         const grid = boardGrid(list(list(num(0), num(1), num(9)), list(str('red'), str('♔')), list({ t: 'bool', v: false }, { t: 'nil' }, num(12))), show);
@@ -858,7 +858,7 @@ describe('board squares with a fill and a text', () => {
     it('reads a Record as a square\'s fill, text and text colour', () => {
         const key = (v: string): GuestValue => ({ t: 'str', v });
         const record = (...entries: [string, GuestValue][]): GuestValue => ({ t: 'record', entries: entries.map(([k, v]) => [key(k), v] as const) });
-        const show = (value: GuestValue): string => showValue(value, undefined, { notation: AJISAI_NOTATION });
+        const show = (value: GuestValue): string => showValue(value, { notation: AJISAI_NOTATION });
         const grid = boardGrid({ t: 'list', items: [record(['text', key('♙')], ['fill', key('yellow')]), record(['fill', { t: 'num', n: '2', d: '1' }], ['color', key('white')]), record(['size', key('x')])] }, show);
         expect(grid?.squares[0]).toEqual([
             { fill: 'orange-2', text: '♙' },

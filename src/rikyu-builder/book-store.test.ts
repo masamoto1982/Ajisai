@@ -5,56 +5,13 @@ import { describe, expect, it } from 'vitest';
 import {
     BOOK_FILE,
     createFileBookStore,
-    openBook,
     readWorkbookFile,
     toWorkbookFile,
     WORKBOOK_FILE_FORMAT,
-    type AppDataFiles,
-    type BookStore
+    type AppDataFiles
 } from './book-store';
 
-const memoryStore = (kept: unknown = null): BookStore & { saved: unknown[] } => {
-    const saved: unknown[] = [];
-    let book = kept;
-    return {
-        saved,
-        load: async () => book,
-        save: async (next) => {
-            saved.push(next);
-            book = next;
-        }
-    };
-};
-
 const BOOK = { grid: 8, sheets: [{ name: 'Sheet1', orientation: 'landscape', cards: [] }], active: 0 };
-const EARLIER = { grid: 8, sheets: [{ name: 'Old', orientation: 'landscape', cards: [] }], active: 0 };
-
-describe('openBook', () => {
-    it('opens the workbook the store keeps, and never writes the earlier one over it', async () => {
-        const store = memoryStore(BOOK);
-        await expect(openBook(store, EARLIER)).resolves.toEqual({ book: BOOK, carried: false });
-        expect(store.saved).toEqual([]);
-    });
-
-    it('carries the earlier workbook into a store that keeps none', async () => {
-        const store = memoryStore();
-        await expect(openBook(store, EARLIER)).resolves.toEqual({ book: EARLIER, carried: true });
-        expect(store.saved).toEqual([EARLIER]);
-        // Opened again, it is the store's.
-        await expect(openBook(store, undefined)).resolves.toEqual({ book: EARLIER, carried: false });
-    });
-
-    it('opens nothing on a first visit', async () => {
-        const store = memoryStore();
-        await expect(openBook(store, undefined)).resolves.toEqual({ book: null, carried: false });
-        expect(store.saved).toEqual([]);
-    });
-
-    it('fails, keeping nothing, when the store cannot keep the earlier workbook', async () => {
-        const store: BookStore = { load: async () => null, save: async () => { throw new Error('quota'); } };
-        await expect(openBook(store, EARLIER)).rejects.toThrow('quota');
-    });
-});
 
 describe('createFileBookStore', () => {
     const files = (initial: string | null): AppDataFiles & { text: string | null; names: string[] } => {

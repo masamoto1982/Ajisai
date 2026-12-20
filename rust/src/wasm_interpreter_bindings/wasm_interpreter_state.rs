@@ -7,47 +7,22 @@ use wasm_bindgen::prelude::*;
 impl AjisaiInterpreter {
     #[wasm_bindgen]
     pub fn collect_stack(&self) -> JsValue {
-        let scales = self.interpreter.stack_display_scales();
-        if scales.iter().all(Option::is_none) {
-            return stack_to_js(self.interpreter.get_stack().as_slice());
-        }
-        let view = crate::agent::stack_view::stack_view_json_with_scales(
-            self.interpreter.get_stack().as_slice(),
-            &scales,
-        );
-        js_sys::JSON::parse(&view.to_string()).expect("serde_json writes valid JSON")
+        stack_to_js(self.interpreter.get_stack().as_slice())
     }
 
-    /// The digits after the point each stack slot is written with, bottom
-    /// first, `null` where none: how typed Words' results read on the Stack,
-    /// carried with the stack snapshot between interpreters.
+    /// The User dictionary as the program that defines it, each Word after
+    /// the Words it calls: what a host keeps the session's Words as.
     #[wasm_bindgen]
-    pub fn stack_display_scales(&self) -> JsValue {
-        let array = js_sys::Array::new();
-        for scale in self.interpreter.stack_display_scales() {
-            array.push(&scale.map_or(JsValue::NULL, |s| JsValue::from(s)));
-        }
-        array.into()
+    pub fn user_words_source(&self) -> String {
+        self.interpreter.user_words_source()
     }
 
-    /// Restore what [`Self::stack_display_scales`] read, onto the stack as it
-    /// stands now. Anything but an array of small integers and nulls is read
-    /// as no hints.
+    /// Replace the User dictionary with the Words `code` defines, the stack
+    /// left as it is. Why `code` cannot be used, or null; then the
+    /// dictionary is as it was.
     #[wasm_bindgen]
-    pub fn set_stack_display_scales(&mut self, scales: JsValue) {
-        let read: Vec<Option<u8>> = js_sys::Array::try_from(scales)
-            .map(|array| {
-                array
-                    .iter()
-                    .map(|item| {
-                        item.as_f64()
-                            .filter(|n| n.fract() == 0.0 && (0.0..=18.0).contains(n))
-                            .map(|n| n as u8)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        self.interpreter.set_stack_display_scales(&read);
+    pub fn replace_user_words(&mut self, code: &str) -> Option<String> {
+        self.interpreter.replace_user_words_from_source(code).err()
     }
 
     #[wasm_bindgen]
@@ -70,23 +45,6 @@ impl AjisaiInterpreter {
             js_array.push(&item);
         }
 
-        js_array.into()
-    }
-
-    /// Content identity of each user word, as `[name, id]` pairs. The host
-    /// uses these to deduplicate identical definitions on import and to key
-    /// shared word groups by content rather than by name.
-    #[wasm_bindgen]
-    pub fn collect_word_identities(&self) -> JsValue {
-        let js_array = js_sys::Array::new();
-        for name in sorted_user_word_names(&self.interpreter) {
-            if let Some(id) = self.interpreter.word_identity(name) {
-                let item = js_sys::Array::new();
-                item.push(&name.clone().into());
-                item.push(&id.clone().into());
-                js_array.push(&item);
-            }
-        }
         js_array.into()
     }
 

@@ -28,17 +28,11 @@ export class AjisaiInterpreter {
     collect_core_words_info(): any;
     collect_stack(): any;
     collect_user_words_info(): any;
-    /**
-     * Content identity of each user word, as `[name, id]` pairs. The host
-     * uses these to deduplicate identical definitions on import and to key
-     * shared word groups by content rather than by name.
-     */
-    collect_word_identities(): any;
     execute(code: string): Promise<any>;
     /**
      * The one value `text` leaves, given `values` (JSON: each written name
      * to its value in the shared form), worked out apart from the session:
-     * the value in the shared form with `own`, `exact` and `scale`, or
+     * the value in the shared form with `own` and `exact`, or
      * `{ error }`.
      */
     guest_evaluate(text: string, values: string): any;
@@ -58,12 +52,13 @@ export class AjisaiInterpreter {
      */
     guest_reserved(name: string): boolean;
     /**
-     * Sets the workbook's shared code: the Words every formula may call,
-     * besides the Core, and the only ones (the session's dictionary is the
-     * Ajisai editor's). Why it cannot be used, or null; shared code that
-     * cannot be used defines nothing.
+     * Sets the Words every formula may call besides the Core, and the only
+     * ones (the session's dictionary is the Ajisai editor's): `host_words`,
+     * the host's own (Rikyu Builder's common functions), then `code`, the
+     * workbook's shared code. Why they cannot be used, or null; shared code
+     * that cannot be used defines nothing, and the host's Words stay.
      */
-    guest_set_library(code: string): string | undefined;
+    guest_set_library(host_words: string, code: string): string | undefined;
     /**
      * The resource ceilings this interpreter is actually running under, as
      * JSON, under the same names every other Ajisai host publishes them by —
@@ -87,6 +82,12 @@ export class AjisaiInterpreter {
      */
     lookup_word_description(name: string): any;
     constructor();
+    /**
+     * Replace the User dictionary with the Words `code` defines, the stack
+     * left as it is. Why `code` cannot be used, or null; then the
+     * dictionary is as it was.
+     */
+    replace_user_words(code: string): string | undefined;
     reset(): any;
     /**
      * Answer the host's lookup of `name` against the current dictionary.
@@ -139,12 +140,6 @@ export class AjisaiInterpreter {
      */
     set_max_execution_steps(steps: number): void;
     /**
-     * Restore what [`Self::stack_display_scales`] read, onto the stack as it
-     * stands now. Anything but an array of small integers and nulls is read
-     * as no hints.
-     */
-    set_stack_display_scales(scales: any): void;
-    /**
      * The one stack format persistence accepts (LANG.OBSERVATION.FIREWALL). Unlike
      * `collect_stack`, which serializes the *observation* wire format (a
      * CodeBlock shows as `nil`, an ExactScalar as a marked rational
@@ -157,11 +152,10 @@ export class AjisaiInterpreter {
      */
     snapshot_stack(): string;
     /**
-     * The digits after the point each stack slot is written with, bottom
-     * first, `null` where none: how typed Words' results read on the Stack,
-     * carried with the stack snapshot between interpreters.
+     * The User dictionary as the program that defines it, each Word after
+     * the Words it calls: what a host keeps the session's Words as.
      */
-    stack_display_scales(): any;
+    user_words_source(): string;
 }
 
 /**
@@ -228,25 +222,24 @@ export interface InitOutput {
     readonly ajisaiinterpreter_collect_core_words_info: (a: number) => any;
     readonly ajisaiinterpreter_collect_stack: (a: number) => any;
     readonly ajisaiinterpreter_collect_user_words_info: (a: number) => any;
-    readonly ajisaiinterpreter_collect_word_identities: (a: number) => any;
     readonly ajisaiinterpreter_execute: (a: number, b: number, c: number) => any;
     readonly ajisaiinterpreter_guest_evaluate: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly ajisaiinterpreter_guest_read: (a: number, b: number, c: number) => any;
     readonly ajisaiinterpreter_guest_rename: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly ajisaiinterpreter_guest_reserved: (a: number, b: number, c: number) => number;
-    readonly ajisaiinterpreter_guest_set_library: (a: number, b: number, c: number) => [number, number];
+    readonly ajisaiinterpreter_guest_set_library: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly ajisaiinterpreter_host_profile: (a: number) => [number, number];
     readonly ajisaiinterpreter_lookup_word_definition: (a: number, b: number, c: number) => any;
     readonly ajisaiinterpreter_lookup_word_description: (a: number, b: number, c: number) => any;
     readonly ajisaiinterpreter_new: () => number;
+    readonly ajisaiinterpreter_replace_user_words: (a: number, b: number, c: number) => [number, number];
     readonly ajisaiinterpreter_reset: (a: number) => any;
     readonly ajisaiinterpreter_resolve_host_lookup: (a: number, b: number, c: number) => any;
     readonly ajisaiinterpreter_restore_stack_snapshot: (a: number, b: number, c: number) => [number, number];
     readonly ajisaiinterpreter_restore_user_words: (a: number, b: any) => [number, number, number];
     readonly ajisaiinterpreter_set_max_execution_steps: (a: number, b: number) => void;
-    readonly ajisaiinterpreter_set_stack_display_scales: (a: number, b: any) => void;
     readonly ajisaiinterpreter_snapshot_stack: (a: number) => [number, number];
-    readonly ajisaiinterpreter_stack_display_scales: (a: number) => any;
+    readonly ajisaiinterpreter_user_words_source: (a: number) => [number, number];
     readonly bench_execute: (a: number, b: number) => any;
     readonly generated_kernel_runs: () => number;
     readonly init_panic_hook: () => void;

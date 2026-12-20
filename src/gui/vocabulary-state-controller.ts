@@ -203,7 +203,8 @@ export interface VocabularyCallbacks {
     readonly onBackgroundClick?: () => void;
     readonly onBackgroundDoubleClick?: () => void;
     readonly onUpdateDisplays?: () => void;
-    readonly onSaveState?: () => Promise<void>;
+    // The User dictionary changed: the host keeps it.
+    readonly onWordsChanged?: () => void;
     readonly showInfo?: (text: string, append: boolean) => void;
     readonly showError?: (error: Error) => void;
     // Takes the delete in turn with runs, so a run in flight cannot undo it.
@@ -288,7 +289,7 @@ export const createVocabularyManager = (
     elements: VocabularyElements,
     callbacks: VocabularyCallbacks
 ): VocabularyManager => {
-    const { onWordClick, onBackgroundClick, onBackgroundDoubleClick, onUpdateDisplays, onSaveState, showInfo, showError } = callbacks;
+    const { onWordClick, onBackgroundClick, onBackgroundDoubleClick, onUpdateDisplays, onWordsChanged, showInfo, showError } = callbacks;
     const runExclusive = callbacks.runExclusive ?? (<T>(task: () => Promise<T>) => task());
     let activeContextWordName: string | null = null;
 
@@ -381,7 +382,7 @@ export const createVocabularyManager = (
             }
 
             onUpdateDisplays?.();
-            await onSaveState?.();
+            onWordsChanged?.();
             showInfo?.(`Word '${wordName}' deleted`, true);
         } catch (error) {
             showError?.(toError(error));

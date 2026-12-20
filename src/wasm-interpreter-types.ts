@@ -47,9 +47,6 @@ export interface AjisaiInterpreter {
     reset(): ExecuteResult;
     collect_stack(): Value[];
     collect_user_words_info(): UserWordInfo[];
-    // Content identity per user word (LANG.AUTHORITY.FREEDOM), as
-    // `[name, id]` pairs.
-    collect_word_identities(): Array<[name: string, id: string]>;
     collect_core_words_info(): CoreWordInfo[];
     lookup_word_definition(name: string): string | null;
     // See `UserWord.description`.
@@ -80,8 +77,6 @@ export interface AjisaiInterpreter {
     // How typed Words' results read on the Stack (`71.65` for a `dec2`): the
     // digits after the point per slot, bottom first, `null` where none. It
     // travels beside the stack snapshot, which carries values only.
-    stack_display_scales(): (number | null)[];
-    set_stack_display_scales(scales: unknown): void;
     // Discard every value on the stack, leaving the dictionary and the rest of
     // the session untouched. Clearing values is a host action, not a language
     // one — no Word does it — so it lives here rather than in the vocabulary.
@@ -101,8 +96,8 @@ export interface AjisaiInterpreter {
     // side ignores non-positive values and falls back to its own
     // `DEFAULT_MAX_EXECUTION_STEPS`.
     set_max_execution_steps(steps: number): void;
-    // Ajisai as Rikyu Builder's guest language (spec/gui-semantics.md, Sheet;
-    // `src/gui/ajisai-guest.ts`). `guest_read`: the names a formula refers
+    // Ajisai as Rikyu Builder's guest language (spec/gui-semantics.md, Guest language;
+    // `src/guests/ajisai/ajisai-guest.ts`). `guest_read`: the names a formula refers
     // to that no Word defines, and whether it is plain words.
     guest_read(text: string): { names: string[]; plain: boolean } | { error: string };
     // A formula's one value, given each name's value (JSON, in the shared
@@ -113,9 +108,16 @@ export interface AjisaiInterpreter {
     guest_rename(text: string, replacements: string): string;
     // Whether a Word has `name`, or it is not one word of Ajisai.
     guest_reserved(name: string): boolean;
-    // The workbook's shared code: the Words formulas call besides the Core
-    // (and the only ones). Why it cannot be used, or undefined.
-    guest_set_library(code: string): string | undefined;
+    // The User dictionary as the program that defines it, and the
+    // dictionary replaced by the Words such a program defines (why it cannot
+    // be, or undefined; the dictionary then stays as it was). The stack is
+    // left alone.
+    user_words_source(): string;
+    replace_user_words(code: string): string | undefined;
+    // The Words formulas call besides the Core (and the only ones): the
+    // host's own, then the workbook's shared code. Why they cannot be used,
+    // or undefined.
+    guest_set_library(hostWords: string, code: string): string | undefined;
 
 }
 
@@ -231,8 +233,6 @@ export interface ExecuteResult {
     /** On an OK result, the execution steps the run used and its ceiling. */
     executionSteps?: number;
     stepLimit?: number;
-    // Beside it, how typed Words' results read (`stack_display_scales`).
-    stackDisplayScales?: (number | null)[];
     userWords?: UserWord[];
     /**
      * On an ERROR result, the Words the failed run defined or deleted before it
@@ -266,12 +266,6 @@ export interface Value {
      * `value` then holds only the leading elements.
      */
     truncated?: TruncatedVector;
-    /**
-     * On a number in `collect_stack`'s view that a typed Word left: the digits
-     * after the point its type writes it with (`int` 0, `decS` S).
-     * Presentation only.
-     */
-    displayScale?: number;
 }
 
 export interface TruncatedVector {

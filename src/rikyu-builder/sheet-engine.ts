@@ -1,4 +1,4 @@
-// How Rikyu Builder works a workbook out (spec/gui-semantics.md, Sheet), the
+// How Rikyu Builder works a workbook out (src/rikyu-builder/SPECIFICATION.md), the
 // same whatever language its formulas are written in: each formula is read
 // by its guest language for the names it refers to; a name that is a
 // shape's (or `Sheet1.price`, a shape through its sheet) is a reference;
@@ -139,8 +139,8 @@ export interface Worked {
  * What the guest says a formula refers to, and which names it keeps for
  * itself, is remembered by text until `reset`.
  *
- * Shapes are worked out the same either way (spec/gui-semantics.md,
- * Sheet): a guest's answer depends only on the text and the values it is
+ * Shapes are worked out the same either way (src/rikyu-builder/SPECIFICATION.md):
+ * a guest's answer depends only on the text and the values it is
  * given, and on its library, which `reset` is told of.
  */
 export class SheetEngine {

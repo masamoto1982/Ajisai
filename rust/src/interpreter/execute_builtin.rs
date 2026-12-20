@@ -121,10 +121,6 @@ impl Interpreter {
 
         if let (Ok(()), Some(sig)) = (&result, &typed) {
             result = self.check_typed_outputs(name.as_str(), sig, depth_before);
-            if result.is_ok() {
-                let base = depth_before.saturating_sub(sig.inputs.len());
-                self.note_display_hints(base, &sig.outputs);
-            }
         }
 
         self.call_depth -= 1;

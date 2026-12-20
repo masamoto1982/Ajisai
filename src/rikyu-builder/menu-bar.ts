@@ -1,4 +1,4 @@
-// The Sheet's pop-up menus (spec/gui-semantics.md, Sheet): a list of
+// The Sheet's pop-up menus (src/rikyu-builder/SPECIFICATION.md): a list of
 // commands opened from a sheet's tab or by a right-click on the canvas. It
 // closes on a command, a click elsewhere or Escape, and the arrow keys walk
 // its items. An item may open a side menu, or a panel of choices, beside it,

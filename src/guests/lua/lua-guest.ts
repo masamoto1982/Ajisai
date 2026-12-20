@@ -1,4 +1,4 @@
-// Lua as Rikyu Builder's guest language (spec/gui-semantics.md, Sheet): the
+// Lua as Rikyu Builder's guest language (src/rikyu-builder/SPECIFICATION.md): the
 // four calls `src/rikyu-builder/guest-language.ts` asks of any language,
 // answered by Lua 5.4 itself, compiled to WebAssembly by wasmoon. A formula
 // is a Lua expression (`price * qty`) or a chunk that returns its value.

@@ -1,4 +1,4 @@
-// The Sheet (spec/gui-semantics.md, Sheet): a canvas on which cards stand
+// The Sheet (src/rikyu-builder/SPECIFICATION.md): a canvas on which cards stand
 // where the author puts them, as shapes do in a drawing program. A card is
 // one cell, shaped by its handles on an unseen grid, holding a value or an
 // Ajisai formula, and what the canvas shows is what the cards are: there is
@@ -136,7 +136,7 @@ import { createHistory } from './card-history';
 import { readWorkbookFile, toWorkbookFile } from './book-store';
 import { playSound, playTone } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
-import { showPopupMenu, type MenuEntry, type SideMenu } from '../gui/menu-bar';
+import { showPopupMenu, type MenuEntry, type SideMenu } from './menu-bar';
 import {
     ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
     onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, dropLooseLines, toPixels, turnCards, ungroupCards, withGroups,
@@ -163,8 +163,14 @@ export interface CardCanvasCallbacks {
 }
 
 export interface CardCanvas {
-    /** Work every card out again: the dictionary its formulas call changed. */
-    readonly refresh: () => void;
+    /** The workbook's shared code in the language named. */
+    readonly library: (language: string) => string;
+    /**
+     * Sets it, as a sheet's back does (one change, undone as any is), from
+     * where else it is written, such as the language's own editor; why it
+     * cannot be used, or null.
+     */
+    readonly setLibrary: (language: string, code: string) => string | null;
     readonly save: () => SavedBook;
     /** The workbook kept from before; none kept (a first visit) starts with one sheet of one blank card. */
     readonly restore: (saved: unknown) => void;
@@ -609,7 +615,7 @@ export const createCardCanvas = (
         shown.textContent = text;
         if (number && text.startsWith('≈')) {
             for (let significant = 9; significant >= 3 && shown.scrollWidth > shown.clientWidth; significant -= 1) {
-                text = showValue(value, undefined, { significant });
+                text = showValue(value, { significant });
                 shown.textContent = text;
             }
         }
@@ -3866,7 +3872,7 @@ export const createCardCanvas = (
     const makeKind = (kind: InputKind): void => {
         const cards = chosenCards();
         // Written into a formula, so in the formulas' language.
-        const show = (value: GuestValue): string => showValue(value, undefined, { notation: notation() });
+        const show = (value: GuestValue): string => showValue(value, { notation: notation() });
         const valueOf = (card: Card): GuestValue | undefined => values.get(card.id)?.value;
         if (!setInputKind(cards, kind, valueOf, (value) => formulaOf(value, notation(), show))) return;
         for (const card of cards) unpainted.add(card.id);
@@ -4992,7 +4998,18 @@ export const createCardCanvas = (
     }
 
     return {
-        refresh: () => recomputeAll(),
+        library: (name) => libraries.get(name) ?? '',
+        setLibrary: (name, code) => {
+            if ((libraries.get(name) ?? '') === code) return null;
+            libraries.set(name, code);
+            const problem = applyLibrary(name);
+            // A sheet's back left showing shows the code as it is now.
+            const field = document.getElementById('sheet-back-shared-code');
+            if (field instanceof HTMLTextAreaElement && guest().name === name) field.value = code;
+            onChanged();
+            recomputeAll();
+            return problem;
+        },
         save: saveWorkbook,
         restore: (saved) => load(saved)
     };

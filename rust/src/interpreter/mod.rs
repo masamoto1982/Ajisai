@@ -19,6 +19,7 @@ mod dense_kernels_tests;
 mod dense_quotient_tests;
 #[cfg(test)]
 mod dense_slice_route_tests;
+mod dictionary_source;
 pub(crate) mod engine;
 #[cfg(test)]
 mod error_message_format_tests;
@@ -47,8 +48,6 @@ mod fused_block_wide;
 pub mod guest;
 #[cfg(test)]
 mod guest_tests;
-#[cfg(test)]
-mod guest_time_tests;
 #[cfg(any(test, feature = "wasm"))]
 pub mod guest_value;
 pub mod higher_order;
@@ -136,7 +135,6 @@ mod work_meter_calibration_tests;
 
 mod resolve_word;
 
-mod display_hints;
 mod execution_loop;
 #[cfg(test)]
 mod execution_step_parity_tests;

@@ -86,7 +86,7 @@ end
 -- { datetime = s }, { date = n } and { time = s }, none holding a time zone;
 -- a time zone is a value of its own, read from a shape, given to each
 -- conversion between an instant and a calendar's name for it. The same
--- arithmetic as the Ajisai Words (rust/src/interpreter/guest_time.ajisai).
+-- arithmetic as the Ajisai Words (src/guests/ajisai/time.ajisai).
 local KINDS = { timestamp = true, datetime = true, date = true, time = true }
 local DAY = 86400
 local NO_CIVIL = "a timestamp is an instant and has no date or hour until a time zone names it: turn it into a datetime first with to_datetime and a time zone"

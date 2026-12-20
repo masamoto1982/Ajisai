@@ -1,5 +1,5 @@
-// The sounds a conditional-style rule may play (spec/gui-semantics.md,
-// Sheet): short tones made on the spot with the Web Audio API, so the app
+// The sounds a conditional-style rule may play (src/rikyu-builder/SPECIFICATION.md):
+// short tones made on the spot with the Web Audio API, so the app
 // carries no sound files and owes no one a license for them. Each is soft
 // and under half a second, one for each hue's meaning in the design
 // language: notice (blue) a rising pair, done (green) a rising three,

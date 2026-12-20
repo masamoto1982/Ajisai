@@ -42,7 +42,8 @@ export default [
   {
     // Rikyu Builder knows no one language: it reaches its formulas' language
     // only through the guest it is handed (src/rikyu-builder/guest-language.ts),
-    // so that it can later stand apart from Ajisai and host others.
+    // and imports nothing of the Ajisai editor (src/gui/) or the platform,
+    // so that it can stand apart from Ajisai and host others.
     files: ['src/rikyu-builder/**/*.ts'],
     rules: {
       'no-restricted-imports': [
@@ -50,8 +51,8 @@ export default [
         {
           patterns: [
             {
-              group: ['**/wasm-interpreter-types', '**/wasm/**', '**/workers/**', '**/ajisai-guest', '**/guests/**', 'wasmoon', '**/gui/gui-application'],
-              message: 'Rikyu Builder reaches a formula language only through the GuestLanguage it is handed.',
+              group: ['**/wasm-interpreter-types', '**/wasm/**', '**/workers/**', '**/ajisai-guest', '**/guests/**', 'wasmoon', '**/gui/**', '**/platform/**'],
+              message: 'Rikyu Builder reaches a formula language only through the GuestLanguage it is handed, and the Ajisai editor and the platform only through what src/gui/gui-application.ts hands it.',
             },
           ],
         },

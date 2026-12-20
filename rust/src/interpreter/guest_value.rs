@@ -1,5 +1,5 @@
 //! Values as they cross into and out of Rikyu Builder (spec/gui-semantics.md,
-//! Sheet), in the form every guest language shares: JSON tagged by `t`.
+//! Guest language), in the form every guest language shares: JSON tagged by `t`.
 //!
 //! A number Ajisai holds exactly crosses as its numerator and denominator
 //! (`num`); an exact irrational as its sign, decimal exponent and leading
@@ -236,9 +236,8 @@ pub fn references_from(json: &str) -> Result<Vec<(String, Value)>, String> {
 }
 
 /// `value` in the shared form, with what Rikyu Builder shows beside it: its
-/// lossless form, how Ajisai writes it exactly, and the digits a typed
-/// Word's type writes its numbers with.
-pub fn result_of(value: &Value, scale: Option<u8>) -> Json {
+/// lossless form and how Ajisai writes it exactly.
+pub fn result_of(value: &Value) -> Json {
     let mut json = to_guest(value);
     if let Some(object) = json.as_object_mut() {
         object.insert(
@@ -248,9 +247,6 @@ pub fn result_of(value: &Value, scale: Option<u8>) -> Json {
             ))),
         );
         object.insert("exact".to_string(), Json::String(value.to_string()));
-        if let Some(scale) = scale {
-            object.insert("scale".to_string(), json!(scale));
-        }
     }
     json
 }

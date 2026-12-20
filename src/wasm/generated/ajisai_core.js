@@ -68,16 +68,6 @@ export class AjisaiInterpreter {
         return ret;
     }
     /**
-     * Content identity of each user word, as `[name, id]` pairs. The host
-     * uses these to deduplicate identical definitions on import and to key
-     * shared word groups by content rather than by name.
-     * @returns {any}
-     */
-    collect_word_identities() {
-        const ret = wasm.ajisaiinterpreter_collect_word_identities(this.__wbg_ptr);
-        return ret;
-    }
-    /**
      * @param {string} code
      * @returns {Promise<any>}
      */
@@ -90,7 +80,7 @@ export class AjisaiInterpreter {
     /**
      * The one value `text` leaves, given `values` (JSON: each written name
      * to its value in the shared form), worked out apart from the session:
-     * the value in the shared form with `own`, `exact` and `scale`, or
+     * the value in the shared form with `own` and `exact`, or
      * `{ error }`.
      * @param {string} text
      * @param {string} values
@@ -152,23 +142,27 @@ export class AjisaiInterpreter {
         return ret !== 0;
     }
     /**
-     * Sets the workbook's shared code: the Words every formula may call,
-     * besides the Core, and the only ones (the session's dictionary is the
-     * Ajisai editor's). Why it cannot be used, or null; shared code that
-     * cannot be used defines nothing.
+     * Sets the Words every formula may call besides the Core, and the only
+     * ones (the session's dictionary is the Ajisai editor's): `host_words`,
+     * the host's own (Rikyu Builder's common functions), then `code`, the
+     * workbook's shared code. Why they cannot be used, or null; shared code
+     * that cannot be used defines nothing, and the host's Words stay.
+     * @param {string} host_words
      * @param {string} code
      * @returns {string | undefined}
      */
-    guest_set_library(code) {
-        const ptr0 = passStringToWasm0(code, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    guest_set_library(host_words, code) {
+        const ptr0 = passStringToWasm0(host_words, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.ajisaiinterpreter_guest_set_library(this.__wbg_ptr, ptr0, len0);
-        let v2;
+        const ptr1 = passStringToWasm0(code, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.ajisaiinterpreter_guest_set_library(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        let v3;
         if (ret[0] !== 0) {
-            v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+            v3 = getStringFromWasm0(ret[0], ret[1]).slice();
             wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         }
-        return v2;
+        return v3;
     }
     /**
      * The resource ceilings this interpreter is actually running under, as
@@ -225,6 +219,24 @@ export class AjisaiInterpreter {
         this.__wbg_ptr = ret;
         AjisaiInterpreterFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+    /**
+     * Replace the User dictionary with the Words `code` defines, the stack
+     * left as it is. Why `code` cannot be used, or null; then the
+     * dictionary is as it was.
+     * @param {string} code
+     * @returns {string | undefined}
+     */
+    replace_user_words(code) {
+        const ptr0 = passStringToWasm0(code, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.ajisaiinterpreter_replace_user_words(this.__wbg_ptr, ptr0, len0);
+        let v2;
+        if (ret[0] !== 0) {
+            v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+            wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        }
+        return v2;
     }
     /**
      * @returns {any}
@@ -310,15 +322,6 @@ export class AjisaiInterpreter {
         wasm.ajisaiinterpreter_set_max_execution_steps(this.__wbg_ptr, steps);
     }
     /**
-     * Restore what [`Self::stack_display_scales`] read, onto the stack as it
-     * stands now. Anything but an array of small integers and nulls is read
-     * as no hints.
-     * @param {any} scales
-     */
-    set_stack_display_scales(scales) {
-        wasm.ajisaiinterpreter_set_stack_display_scales(this.__wbg_ptr, scales);
-    }
-    /**
      * The one stack format persistence accepts (LANG.OBSERVATION.FIREWALL). Unlike
      * `collect_stack`, which serializes the *observation* wire format (a
      * CodeBlock shows as `nil`, an ExactScalar as a marked rational
@@ -343,14 +346,21 @@ export class AjisaiInterpreter {
         }
     }
     /**
-     * The digits after the point each stack slot is written with, bottom
-     * first, `null` where none: how typed Words' results read on the Stack,
-     * carried with the stack snapshot between interpreters.
-     * @returns {any}
+     * The User dictionary as the program that defines it, each Word after
+     * the Words it calls: what a host keeps the session's Words as.
+     * @returns {string}
      */
-    stack_display_scales() {
-        const ret = wasm.ajisaiinterpreter_stack_display_scales(this.__wbg_ptr);
-        return ret;
+    user_words_source() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.ajisaiinterpreter_user_words_source(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
     }
 }
 if (Symbol.dispose) AjisaiInterpreter.prototype[Symbol.dispose] = AjisaiInterpreter.prototype.free;

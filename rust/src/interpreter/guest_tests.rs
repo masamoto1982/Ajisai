@@ -22,7 +22,7 @@ fn evaluate(interp: &Interpreter, text: &str, values: &[(&str, Value)]) -> Resul
         .map(|(name, value)| (name.to_uppercase(), value.clone()))
         .collect();
     let mut scratch = interp.scratch();
-    Interpreter::evaluate_formula(&mut scratch, text, &references).map(|(value, _)| value)
+    Interpreter::evaluate_formula(&mut scratch, text, &references)
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn an_irrational_crosses_with_its_leading_digits_cut() {
 #[test]
 fn a_value_ajisai_made_comes_back_whole() {
     let root = session("2 SQRT").get_stack()[0].clone();
-    let crossed = result_of(&root, None);
+    let crossed = result_of(&root);
     assert_eq!(crossed["exact"], json!(root.to_string()));
     assert_eq!(from_guest(&crossed).unwrap(), root);
 }
@@ -217,21 +217,6 @@ fn references_are_read_by_name_ignoring_case() {
 }
 
 #[test]
-fn a_typed_words_value_carries_its_types_digits() {
-    let interp = session(
-        "#:contract PRICE -> dec2\n[ [ 1.25 3 ] 0 [ ADD ] FOLD 3 MUL 7 ADD 59 ADD ] 'PRICE' DEF\n[ 71.65 ] 'RAW' DEF",
-    );
-    let mut scratch = interp.scratch();
-    let (value, scale) =
-        Interpreter::evaluate_formula(&mut scratch, "PRICE", &HashMap::new()).unwrap();
-    assert_eq!((value.to_string().as_str(), scale), ("315/4", Some(2)));
-    let crossed = result_of(&value, scale);
-    assert_eq!(crossed["scale"], json!(2));
-    let (_, scale) = Interpreter::evaluate_formula(&mut scratch, "RAW", &HashMap::new()).unwrap();
-    assert_eq!(scale, None);
-}
-
-#[test]
 fn an_unknown_word_is_named_as_the_formula_writes_it() {
     let interp = session("");
     let message = evaluate(&interp, "Sheet2.cost 2 MUL", &[]).unwrap_err();
@@ -246,13 +231,17 @@ fn an_unknown_word_is_named_as_the_formula_writes_it() {
 fn library_evaluate(library: &Library, text: &str) -> Result<Value, String> {
     let mut scratch = library.words().scratch();
     Interpreter::evaluate_formula_in(&mut scratch, text, &HashMap::new(), Some(library))
-        .map(|(value, _)| value)
 }
 
 #[test]
 fn shared_code_defines_the_words_formulas_call() {
     let session = Interpreter::new();
-    let library = Library::load("[ 2 MUL ] 'TWICE' DEF\n[ [ 1 2 ] ] 'PAIR' DEF", &session).unwrap();
+    let library = Library::load(
+        "",
+        "[ 2 MUL ] 'TWICE' DEF\n[ [ 1 2 ] ] 'PAIR' DEF",
+        &session,
+    )
+    .unwrap();
     assert_eq!(
         library_evaluate(&library, "21 TWICE").unwrap(),
         Value::from_int(42)
@@ -268,7 +257,7 @@ fn shared_code_defines_the_words_formulas_call() {
 #[test]
 fn a_formula_does_not_see_the_session_words() {
     let session = session("[ 3 MUL ] 'THRICE' DEF");
-    let library = Library::load("", &session).unwrap();
+    let library = Library::load("", "", &session).unwrap();
     assert!(library_evaluate(&library, "2 THRICE")
         .unwrap_err()
         .contains("THRICE"));
@@ -277,7 +266,7 @@ fn a_formula_does_not_see_the_session_words() {
 #[test]
 fn shared_code_that_fails_names_its_line() {
     let session = Interpreter::new();
-    let error = Library::load("[ 2 MUL ] 'TWICE' DEF\n\n1 NOSUCH", &session)
+    let error = Library::load("", "[ 2 MUL ] 'TWICE' DEF\n\n1 NOSUCH", &session)
         .err()
         .unwrap();
     assert!(error.starts_with("Shared code line 3:"), "{error}");
@@ -286,7 +275,7 @@ fn shared_code_that_fails_names_its_line() {
 #[test]
 fn shared_code_that_leaves_values_is_refused() {
     let session = Interpreter::new();
-    let error = Library::load("1 2", &session).err().unwrap();
+    let error = Library::load("", "1 2", &session).err().unwrap();
     assert_eq!(
         error,
         "Shared code defines Words and leaves nothing; it leaves 2 values"
@@ -297,6 +286,7 @@ fn shared_code_that_leaves_values_is_refused() {
 fn a_failure_inside_a_shared_word_names_where_it_is_defined() {
     let session = Interpreter::new();
     let library = Library::load(
+        "",
         "[ 2 MUL ] 'TWICE' DEF\n\n[ 'x' GET ]\n  'FIELD' DEF\n[ FIELD TWICE ] 'OUTER' DEF",
         &session,
     )
@@ -306,33 +296,27 @@ fn a_failure_inside_a_shared_word_names_where_it_is_defined() {
 }
 
 #[test]
-fn every_workbook_has_rikyu_builders_common_functions() {
-    let library = Library::empty();
-    let shown = |text: &str| library_evaluate(&library, text).unwrap().to_string();
-    let board = "[ [ 1 2 ] [ 3 4 ] ]";
-    assert_eq!(shown(&format!("{board} 1 0 CELL")), "3/1");
-    for outside in ["-1 0", "0 -1", "2 0", "0 2"] {
-        assert_eq!(
-            shown(&format!("{board} {outside} CELL")),
-            "NIL",
-            "{outside}"
-        );
-    }
-    assert_eq!(shown("NIL 9 COALESCE"), "9/1");
-    assert_eq!(shown("4 9 COALESCE"), "4/1");
+fn the_hosts_words_come_before_the_shared_code_and_are_reserved() {
+    let host = "[ OVER NIL? ROT ROT SWAP SELECT ] 'COALESCE' DEF";
+    let library = Library::load(host, "[ 2 MUL ] 'TWICE' DEF", &Interpreter::new()).unwrap();
     assert_eq!(
-        shown("{ held: [ ] pressed: [ 'ArrowUp' ] } 'ArrowUp' PRESSED"),
-        "TRUE"
-    );
-    assert_eq!(
-        shown("{ held: [ 'ArrowUp' ] pressed: [ ] } 'ArrowUp' PRESSED"),
-        "FALSE"
-    );
-    assert_eq!(shown("FALSE [ 1 2 3 ] [ 9 ] CHOOSE"), "[ 9/1 ]");
-    assert!(library.words().is_reserved_name("cell"));
-    let shared = Library::load("[ 2 MUL ] 'TWICE' DEF", &Interpreter::new()).unwrap();
-    assert_eq!(
-        library_evaluate(&shared, "NIL 2 COALESCE TWICE").unwrap(),
+        library_evaluate(&library, "NIL 2 COALESCE TWICE").unwrap(),
         Value::from_int(4)
     );
+    assert!(library.words().is_reserved_name("coalesce"));
+    // Ajisai has no host's Words of its own.
+    assert!(!Library::empty().words().is_reserved_name("coalesce"));
+    // A failure inside a host's Word is not laid at the shared code's door.
+    let error = library_evaluate(&library, "NIL COALESCE").unwrap_err();
+    assert!(!error.starts_with("Shared code"), "{error}");
+}
+
+#[test]
+fn host_words_that_fail_are_named_as_the_hosts() {
+    let error = Library::load("1 NOSUCH", "", &Interpreter::new())
+        .err()
+        .unwrap();
+    assert!(error.starts_with("The host's Words:"), "{error}");
+    let error = Library::host("1", &Interpreter::new()).err().unwrap();
+    assert_eq!(error, "The host's Words define Words and leave nothing");
 }
