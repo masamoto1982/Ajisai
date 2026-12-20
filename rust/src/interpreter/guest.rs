@@ -1,4 +1,4 @@
-//! Ajisai as a guest language of Rikyu Builder (spec/gui-semantics.md, Sheet).
+//! Ajisai as a guest language of Rikyu Builder (spec/gui-semantics.md, Guest language).
 //!
 //! Rikyu Builder keeps everything a sheet is — its shapes' names, the order
 //! they are worked out in, circular references, labels and how a value is
@@ -145,7 +145,7 @@ impl Interpreter {
     }
 }
 
-/// The Words a host's formulas may call (spec/gui-semantics.md, Sheet): the
+/// The Words a host's formulas may call (spec/gui-semantics.md, Guest language): the
 /// host's own Words, which every formula is given whatever the workbook
 /// (Rikyu Builder's common functions, written in Ajisai by its Ajisai
 /// adapter), and a workbook's shared code, kept with the workbook rather

@@ -1,4 +1,4 @@
-// How Rikyu Builder writes a shape's value (spec/gui-semantics.md, Sheet), the
+// How Rikyu Builder writes a shape's value (src/rikyu-builder/SPECIFICATION.md), the
 // same whatever language worked it out. The text is either exactly the
 // value or starts with `≈`: a number whose denominator has no prime factor
 // but 2 and 5 is written as its decimal in full while that takes at most

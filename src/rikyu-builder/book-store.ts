@@ -1,5 +1,5 @@
-// Where Rikyu Builder keeps its workbook between visits (spec/gui-semantics.md,
-// Sheet): a store of its own, apart from any language's session, so the
+// Where Rikyu Builder keeps its workbook between visits (src/rikyu-builder/SPECIFICATION.md):
+// a store of its own, apart from any language's session, so the
 // workbook is saved alone and Rikyu Builder can stand apart from Ajisai.
 //
 // On the web it is the IndexedDB database `RikyuBuilderDB`, named apart from

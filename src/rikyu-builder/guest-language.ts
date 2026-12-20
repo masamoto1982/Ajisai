@@ -1,5 +1,5 @@
 // What Rikyu Builder asks of the language its formulas are written in
-// (spec/gui-semantics.md, Sheet). Rikyu Builder keeps everything a sheet is —
+// (src/rikyu-builder/SPECIFICATION.md). Rikyu Builder keeps everything a sheet is —
 // its shapes' names, the order they are worked out in, circular references,
 // labels, and how a value is written — the same whatever the language; a
 // guest language answers the four things only it can, and its values cross

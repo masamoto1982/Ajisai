@@ -1,4 +1,4 @@
-// Rikyu Builder, the app (spec/gui-semantics.md, Sheet): its page, its
+// Rikyu Builder, the app (src/rikyu-builder/SPECIFICATION.md): its page, its
 // title, the workbook it keeps in a store of its own and the canvas that
 // shows it. It is handed the languages its formulas may be written in and
 // the editor of each, if it has one, and knows none of them: Ajisai is one

@@ -1,4 +1,4 @@
-// Undo and redo for the Sheet (spec/gui-semantics.md, Sheet): the workbook's
+// Undo and redo for the Sheet (src/rikyu-builder/SPECIFICATION.md): the workbook's
 // states, oldest first, each as it is saved, and where the workbook stands
 // among them. A change records the state it leaves; undo and redo step back
 // and forth; a change after an undo drops the states ahead of it.

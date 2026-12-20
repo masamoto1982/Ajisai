@@ -1469,7 +1469,7 @@ footer {
     }
 }
 
-/* ── The Sheet (spec/gui-semantics.md, Sheet) ─────────────────────────────
+/* ── The Sheet (src/rikyu-builder/SPECIFICATION.md) ─────────────────────────────
    Shapes on a canvas, as on a drawing program's page, under a style
    toolbar: the app Rikyu Builder. It is the page the Playground opens on; the Ajisai
    editor (the four surfaces) is opened by the header's Ajisai editor button

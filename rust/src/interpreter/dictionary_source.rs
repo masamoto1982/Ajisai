@@ -1,5 +1,5 @@
 //! The User dictionary as source text, and back (spec/gui-semantics.md,
-//! Sheet).
+//! Guest language).
 //!
 //! A host that keeps the Words a session defines somewhere of its own, as
 //! Rikyu Builder keeps them in a workbook's shared code, reads them out as

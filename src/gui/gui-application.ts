@@ -470,7 +470,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         };
 
         // The User dictionary is the workbook's Ajisai shared code
-        // (spec/gui-semantics.md, Sheet): read in each time the editor is
+        // (spec/gui-semantics.md, Editing affordances): read in each time the editor is
         // opened, and written back whenever a run, a delete or Reset changes
         // it, so the Words the editor writes are the ones the formulas call,
         // kept with the workbook. Only the stack is the session's own, and
@@ -513,8 +513,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             runExclusive: (task) => executionController.runExclusive(task)
         });
 
-        // The Sheet is the page the Playground opens on (spec/gui-semantics.md,
-        // Sheet): the app Rikyu Builder (src/rikyu-builder/app.ts), for which
+        // The Sheet is the page the Playground opens on: the app Rikyu Builder (src/rikyu-builder/app.ts), for which
         // Ajisai is one language. The Ajisai editor — Input, Output, Stack
         // and Dictionary, where the Words its formulas call are written — is
         // opened by the header's Ajisai editor button and left by Back to

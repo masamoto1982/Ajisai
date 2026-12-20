@@ -1,5 +1,5 @@
-// Drawing a shape's outline beyond the stock outlines (spec/gui-semantics.md,
-// Sheet): an outline of any form, as one made by turning a shape, by joining
+// Drawing a shape's outline beyond the stock outlines (src/rikyu-builder/SPECIFICATION.md):
+// an outline of any form, as one made by turning a shape, by joining
 // shapes laid over one another, or by a line drawn round and closed; lines,
 // which may run from shape to shape; and the geometry they all rest on.
 //

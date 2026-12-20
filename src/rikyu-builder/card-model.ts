@@ -1,4 +1,4 @@
-// The Sheet's cards (spec/gui-semantics.md, Sheet): each card is one named
+// The Sheet's cards (src/rikyu-builder/SPECIFICATION.md): each card is one named
 // cell, a rectangle of grid paper the author shapes by its handles, holding
 // a value or a formula written in the workbook's guest language. Cards
 // stand on the canvas as shapes do in a drawing program, on a grid of the

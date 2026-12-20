@@ -1,5 +1,5 @@
 //! Values as they cross into and out of Rikyu Builder (spec/gui-semantics.md,
-//! Sheet), in the form every guest language shares: JSON tagged by `t`.
+//! Guest language), in the form every guest language shares: JSON tagged by `t`.
 //!
 //! A number Ajisai holds exactly crosses as its numerator and denominator
 //! (`num`); an exact irrational as its sign, decimal exponent and leading

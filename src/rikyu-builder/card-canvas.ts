@@ -1,4 +1,4 @@
-// The Sheet (spec/gui-semantics.md, Sheet): a canvas on which cards stand
+// The Sheet (src/rikyu-builder/SPECIFICATION.md): a canvas on which cards stand
 // where the author puts them, as shapes do in a drawing program. A card is
 // one cell, shaped by its handles on an unseen grid, holding a value or an
 // Ajisai formula, and what the canvas shows is what the cards are: there is
