@@ -83,66 +83,14 @@ async fn test_redefinition_rebinds_the_single_user_entry() {
     );
 }
 
-/// Identical content yields one identity regardless of name (the basis for
-/// automatic deduplication on import).
-#[tokio::test]
-async fn test_identical_content_shares_identity() {
-    let mut interp = Interpreter::new();
-    interp.execute("[ [ 1 ] ] 'LEAF' DEF").await.unwrap();
-    interp.execute("[ [ 1 ] ] 'LEED' DEF").await.unwrap();
-    interp.execute("[ [ 2 ] ] 'OTHER' DEF").await.unwrap();
-    interp.rebuild_dependencies().unwrap();
-
-    let a_leaf = interp.word_identity("LEAF").cloned();
-    let b_leed = interp.word_identity("LEED").cloned();
-    let b_other = interp.word_identity("OTHER").cloned();
-    assert!(a_leaf.is_some(), "identity should be computed");
-    assert_eq!(a_leaf, b_leed, "identical bodies must share an identity");
-    assert_ne!(a_leaf, b_other, "different bodies must differ");
-}
-
-/// A word's identity depends on the content of its dependency, not on the
-/// dependency's name. Two words that call differently-named but identical
-/// helpers share an identity.
-#[tokio::test]
-async fn test_identity_is_name_independent() {
-    let mut interp = Interpreter::new();
-    interp.execute("[ [ 1 ] ] 'LEAF' DEF").await.unwrap();
-    interp.execute("[ LEAF ] 'USE-LEAF' DEF").await.unwrap();
-    interp.execute("[ [ 1 ] ] 'LEED' DEF").await.unwrap();
-    interp.execute("[ LEED ] 'USE-LEED' DEF").await.unwrap();
-
-    let a_use = interp.word_identity("USE-LEAF").cloned();
-    let b_use = interp.word_identity("USE-LEED").cloned();
-    assert!(a_use.is_some());
-    assert_eq!(
-        a_use, b_use,
-        "callers of identical helpers must share an identity regardless of the helper's name"
-    );
-}
-
-// `test_recursive_identity_is_stable` pinned that a self-recursive word's
-// identity hashed its self-cycle reproducibly. LANG.DICTIONARY.ACYCLIC's DEF-time
-// acyclicity check now refuses `[ REC ] 'REC' DEF` outright, so no word's
-// dependency graph can contain a cycle for `word_identity`'s cycle-hashing
-// path to see; that path (Section 8.6) is unreachable but kept rather than
-// torn out, matching this codebase's convention for a retired path (see
-// e.g. `NilReason::EmptySequence`).
-
 /// A name resolves when the body runs, so a word that names one defined
 /// later calls it from then on: the later definition makes the existing
-/// word depend on it, and the caller's identity changes with what it
-/// calls (LANG.DICTIONARY.MUTATION). Dependencies used to be fixed at
-/// definition time, which let `DEL` delete a word another still called
-/// and gave two callers of different words one identity.
+/// word depend on it (LANG.DICTIONARY.MUTATION), and `DEL` refuses to
+/// delete a word another still calls.
 #[tokio::test]
 async fn a_later_definition_of_a_named_word_becomes_a_dependency() {
     let mut interp = Interpreter::new();
     interp.execute("[ MISSING ] 'CALLER' DEF").await.unwrap();
-    let before = interp
-        .word_identity("CALLER")
-        .cloned()
-        .expect("identity should be computed for caller");
     assert!(interp.collect_dependents("MISSING").is_empty());
 
     interp.execute("[ [ 1 ] ] 'MISSING' DEF").await.unwrap();
@@ -159,15 +107,6 @@ async fn a_later_definition_of_a_named_word_becomes_a_dependency() {
             .is_some_and(|def| def.dependencies.contains("MISSING")),
         "the caller's own dependency set records it too"
     );
-    let after = interp
-        .word_identity("CALLER")
-        .cloned()
-        .expect("identity should remain computed for caller");
-    assert_ne!(
-        before, after,
-        "the caller's identity now includes what it calls"
-    );
-
     let refused = interp.execute("'MISSING' DEL").await;
     assert!(
         refused.is_err(),
@@ -180,74 +119,21 @@ async fn a_later_definition_of_a_named_word_becomes_a_dependency() {
         .expect("the caller still runs");
 }
 
-/// Content store: textually identical bodies defined under different names
-/// share a single stored body in memory rather than being duplicated.
+/// A bulk restore defers the referrer scan; the one rebuild at the end
+/// records every edge the per-word scans would have.
 #[tokio::test]
-async fn test_identical_bodies_share_one_stored_body() {
+async fn a_deferred_restore_records_its_edges_at_the_rebuild() {
     let mut interp = Interpreter::new();
+    interp.defer_dictionary_rebuild = true;
+    interp.execute("[ LEAF ] 'CALLER' DEF").await.unwrap();
     interp.execute("[ [ 1 ] ] 'LEAF' DEF").await.unwrap();
-    interp.execute("[ [ 1 ] ] 'TWIN' DEF").await.unwrap();
-    interp.execute("[ [ 2 ] ] 'OTHER' DEF").await.unwrap();
-
-    let a_leaf = interp.user_words["LEAF"].body.clone();
-    let b_twin = interp.user_words["TWIN"].body.clone();
-    let b_other = interp.user_words["OTHER"].body.clone();
-
-    assert!(
-        std::sync::Arc::ptr_eq(&a_leaf, &b_twin),
-        "identical bodies must share one interned stored body"
-    );
-    assert!(
-        !std::sync::Arc::ptr_eq(&a_leaf, &b_other),
-        "different bodies must not share a stored body"
-    );
-}
-
-/// Deferring identity recomputation during a bulk operation skips per-word
-/// recomputes; a single recompute at the end (here via rebuild) restores
-/// correctness. This is what makes import O(N) rather than O(N^2).
-#[tokio::test]
-async fn test_deferred_identity_recompute() {
-    let mut interp = Interpreter::new();
-
-    interp.defer_identity_recompute = true;
-    interp.execute("[ [ 1 ] ] 'LEAF' DEF").await.unwrap();
-    assert!(
-        interp.word_identity("LEAF").is_none(),
-        "identity recompute should be deferred"
-    );
-
-    interp.defer_identity_recompute = false;
+    assert!(interp.collect_dependents("LEAF").is_empty());
+    interp.defer_dictionary_rebuild = false;
     interp.rebuild_dependencies().unwrap();
-    assert!(
-        interp.word_identity("LEAF").is_some(),
-        "identity should be computed once after the batch"
-    );
-}
-
-/// Section 8.6 content store: bodies orphaned by a redefine are reclaimed,
-/// while bodies still shared by a live definition are kept.
-#[tokio::test]
-async fn test_body_store_gc() {
-    let mut interp = Interpreter::new();
-    interp.execute("[ [ 1 ] ] 'X' DEF").await.unwrap();
-    assert_eq!(interp.body_store.len(), 1);
-
-    // An identical body under another name shares one store entry.
-    interp.execute("[ [ 1 ] ] 'Y' DEF").await.unwrap();
     assert_eq!(
-        interp.body_store.len(),
-        1,
-        "identical bodies share one entry"
+        interp.collect_dependents("LEAF"),
+        ["CALLER".to_string()].into_iter().collect()
     );
-
-    // Redefining X keeps [1] (still used by Y) and adds [9].
-    interp.execute("[ [ 9 ] ] 'X' DEF").await.unwrap();
-    assert_eq!(interp.body_store.len(), 2, "shared [1] kept, [9] added");
-
-    // Redefining Y away orphans [1]; it is reclaimed, leaving [9] and [8].
-    interp.execute("[ [ 8 ] ] 'Y' DEF").await.unwrap();
-    assert_eq!(interp.body_store.len(), 2, "orphaned [1] reclaimed");
 }
 
 #[tokio::test]

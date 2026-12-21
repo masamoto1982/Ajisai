@@ -19,8 +19,7 @@
 //! second name space is where the name lives and how long: a binding belongs to
 //! the frame that made it, LANG.SOURCE.FRAME's frame and no other, and it is
 //! gone when that frame is. Nothing outside can see it, so no Word's meaning
-//! depends on its caller, and content identity is untouched because a binding
-//! name is text in the body like every other name.
+//! depends on its caller.
 
 use crate::error::{AjisaiError, Result};
 use crate::types::{Name, Value};

@@ -216,7 +216,7 @@ pub(crate) fn op_def_inner(interp: &mut Interpreter, name: &str, tokens: &[Token
     // stack effect, the one its callers were written against. A word's own
     // self-reference does not lock it: see `collect_external_dependents`.
     if interp.user_words.contains_key(&upper_name) {
-        let dependents = if interp.defer_identity_recompute {
+        let dependents = if interp.defer_dictionary_rebuild {
             // A bulk restore rebuilds the reverse index once at the end
             // (`rebuild_dependencies`), so the bodies' references answer here.
             interp
@@ -299,21 +299,7 @@ pub(crate) fn op_def_inner(interp: &mut Interpreter, name: &str, tokens: &[Token
         }
     }
 
-    // Content store: share one stored body across textually identical
-    // definitions so copying a word group does not duplicate its code. A
-    // stored body is shared only when it is these very tokens: the key is a
-    // digest, and a body carrying a value whole keys it by a value digest
-    // that does not separate every pair of algebraic values.
-    let body_key = crate::interpreter::word_identity::body_content_key(tokens);
-    let body: Arc<[Token]> = match interp.body_store.get(&body_key) {
-        Some(shared) if shared[..] == tokens[..] => shared.clone(),
-        Some(_) => tokens.into(),
-        None => {
-            let arc: Arc<[Token]> = tokens.into();
-            interp.body_store.insert(body_key, arc.clone());
-            arc
-        }
-    };
+    let body: Arc<[Token]> = tokens.into();
 
     for dep_name in &new_dependencies {
         interp
@@ -343,16 +329,14 @@ pub(crate) fn op_def_inner(interp: &mut Interpreter, name: &str, tokens: &[Token
     // A bulk restore (`restore_user_word_definitions`) defers everything a
     // single DEF does for the dictionary as a whole: the referrer scan below
     // is a pass over every word, so running it per restored word made the
-    // restore quadratic, and `rebuild_dependencies` derives every edge, every
-    // identity and the epoch once at the end anyway. `recompute_word_identities`
-    // and `gc_body_store` already stand down under the same flag.
-    if !interp.defer_identity_recompute {
+    // restore quadratic, and `rebuild_dependencies` derives every edge and
+    // the epoch once at the end anyway.
+    if !interp.defer_dictionary_rebuild {
         // A name resolves at call time against the dictionary as it is then,
         // so a word written before this one and naming it calls it from now
         // on: that word depends on this one. Its `text_references` kept the
         // name while it resolved to nothing; the dependency and the reverse
         // edge are recorded now, or `DEL` would delete a word still called
-        // and the caller's identity would not see what it calls
         // (LANG.DICTIONARY.MUTATION).
         let referrers: Vec<String> = interp
             .user_words
@@ -372,16 +356,13 @@ pub(crate) fn op_def_inner(interp: &mut Interpreter, name: &str, tokens: &[Token
                 .or_default()
                 .insert(referrer);
         }
-
-        interp.recompute_word_identities();
-        interp.gc_body_store();
     }
     interp
         .output_buffer
         .push_str(&format!("Defined word: {}\n", upper_name));
     interp.dictionary_changes_this_run.push(upper_name.clone());
 
-    if !interp.defer_identity_recompute {
+    if !interp.defer_dictionary_rebuild {
         interp.bump_dictionary_epoch();
     }
     Ok(())
@@ -478,8 +459,6 @@ fn delete_named(interp: &mut Interpreter, val: &Value) -> Result<()> {
         .dictionary_changes_this_run
         .push(word_name.to_string());
 
-    interp.recompute_word_identities();
-    interp.gc_body_store();
     interp.bump_dictionary_epoch();
     Ok(())
 }

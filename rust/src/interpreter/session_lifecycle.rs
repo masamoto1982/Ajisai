@@ -54,14 +54,13 @@ impl Interpreter {
     {
         let mut skipped = Vec::new();
 
-        // Defer the whole-dictionary work a DEF does — the referrer scan, the
-        // identity recomputation, the body-store sweep and the epoch bump —
-        // during the bulk restore, and do each once below via
+        // Defer the whole-dictionary work a DEF does — the referrer scan and
+        // the epoch bump — during the bulk restore, and do each once below via
         // `rebuild_dependencies`. Per restored word that work is a pass over
         // every word, so running it inline made the restore O(N^2). The flag
         // is always cleared, even on error, so later interactive definitions
         // do it inline again.
-        self.defer_identity_recompute = true;
+        self.defer_dictionary_rebuild = true;
         for (name, definition, description) in words {
             if definition.is_empty() {
                 continue;
@@ -71,7 +70,7 @@ impl Interpreter {
                 Err(reason) => skipped.push(SkippedRestore { name, reason }),
             }
         }
-        self.defer_identity_recompute = false;
+        self.defer_dictionary_rebuild = false;
 
         self.rebuild_dependencies()?;
         Ok(skipped)
@@ -109,9 +108,7 @@ impl Interpreter {
         self.data_block_running = false;
         self.source_spans.clear();
         self.current_source_span = None;
-        self.word_identities.clear();
-        self.body_store.clear();
-        self.defer_identity_recompute = false;
+        self.defer_dictionary_rebuild = false;
         self.next_registration_order = 1;
         self.failed_word = None;
         self.innermost_failed_user_word = None;

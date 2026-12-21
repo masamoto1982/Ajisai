@@ -313,7 +313,7 @@ impl NumberLiteral {
     }
 
     /// [`Self::parsed`] as an `Option`, for the callers that decline rather than
-    /// report — contract inference and the word identity's token encoding.
+    /// report — contract inference.
     pub(crate) fn value(&self) -> Option<Fraction> {
         self.parsed().ok()
     }

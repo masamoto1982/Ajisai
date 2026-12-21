@@ -12,7 +12,7 @@
 // Two digests, because the specification has two kinds of source:
 //
 //   definitionalDigest — the machine-read sources (grammar, vocabulary,
-//     outcomes, termination, identity, retired names, host protocol), with
+//     outcomes, termination, retired names, host protocol), with
 //     their prose keys removed. A change here changes what some program does
 //     or what a host receives, so it always takes a new version.
 //   normativeDigest — the two prose sources, language-semantics.md and
@@ -31,7 +31,6 @@ export const DEFINITIONAL_SOURCES = [
   'spec/words.json',
   'spec/outcomes.json',
   'spec/termination.json',
-  'spec/identity.json',
   'spec/retired-words.json',
   'spec/host-protocol.schema.json',
 ];

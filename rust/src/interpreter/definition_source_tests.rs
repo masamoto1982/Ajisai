@@ -44,8 +44,8 @@ async fn a_record_carried_whole_is_kept_as_the_source_that_builds_it() {
         "5/1"
     );
     assert_eq!(
-        interp.word_identity("W"),
-        fresh.word_identity("W"),
+        definition_text(&fresh, "W"),
+        text,
         "the same source is the same Word in every session"
     );
 }
@@ -151,8 +151,8 @@ async fn a_value_carried_whole_through_exec_is_written_as_source() {
         .await
         .unwrap();
     assert_eq!(
-        interp.word_identity("X"),
-        direct.word_identity("X"),
+        definition_text(&interp, "X"),
+        definition_text(&direct, "X"),
         "the route to DEF is not part of the definition"
     );
 

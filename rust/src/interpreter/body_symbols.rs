@@ -5,9 +5,8 @@
 //! whole as a `Token::Value` — a Record, most often — and a Symbol inside it
 //! is a name the body holds just as surely: `R 'k' GET EXEC` runs it. Reading
 //! only the top-level Symbols let a Word reach itself through a Record its
-//! body carried, past the DEF-time acyclicity check (LANG.DICTIONARY.ACYCLIC),
-//! and let its content identity ignore the Words those names resolve to
-//! (spec/identity.json). Every reader of "the names a body holds" goes
+//! body carried, past the DEF-time acyclicity check (LANG.DICTIONARY.ACYCLIC).
+//! Every reader of "the names a body holds" goes
 //! through this one walk, so they cannot disagree about it again.
 
 use crate::types::{Token, Value};
