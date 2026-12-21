@@ -222,7 +222,15 @@ const ICONS = {
     textColor: '<path d="M6 18L12 4l6 14M8.5 13h7"/>',
     textSize: '<path d="M3 19l5-12 5 12M4.7 15h6.6"/><path d="M14 19l3.5-8 3.5 8M15.2 16.5h4.6"/>',
     pin: '<path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/>',
-    drawLine: '<path d="M4 20c3-8 6-2 9-9s5-5 7-7"/>'
+    drawLine: '<path d="M4 20c3-8 6-2 9-9s5-5 7-7"/>',
+    // A sheet's back: its page standing wide or high, and what is done to it.
+    landscape: '<rect x="3" y="6.5" width="18" height="11" rx="1"/>',
+    portrait: '<rect x="6.5" y="3" width="11" height="18" rx="1"/>',
+    trash: '<path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+    expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
+    print: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="1"/><path d="M7 14h10v7H7z"/>',
+    save: '<path d="M12 4v11M7 10l5 5 5-5M4 20h16"/>',
+    open: '<path d="M3 6h6l2 2h10v11H3z"/>'
 } as const;
 
 /** How Decimal places names a choice. */
@@ -230,6 +238,25 @@ const placesName = (places: number | null): string =>
     places === null ? 'Automatic' : places === 1 ? '1 place' : `${places} places`;
 
 const SVG = 'http://www.w3.org/2000/svg';
+
+/**
+ * A button on a sheet's back: its icon and its word, the word hidden on a
+ * phone (where the icon stands alone, named for assistive technology and in
+ * its tooltip) so the back fits a narrow page without crowding.
+ */
+const backButton = (label: string, paths: string, title = label, className = '', shown = label): HTMLButtonElement => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `btn sheet-back-btn${className ? ` ${className}` : ''}`;
+    button.title = title;
+    button.setAttribute('aria-label', label);
+    button.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+    const word = document.createElement('span');
+    word.className = 'sheet-back-word';
+    word.textContent = shown;
+    button.append(word);
+    return button;
+};
 
 /** A tool drawn as an icon, named for assistive technology and in its tooltip. */
 const iconButton = (label: string, title: string, paths: string): HTMLButtonElement => {
@@ -4497,7 +4524,7 @@ export const createCardCanvas = (
         const name = written.name;
         const code = (): string => libraries.get(name) ?? '';
         const box = el('div', 'sheet-back-shared');
-        const label = el('label', 'sheet-back-label', `Shared code (${name})`);
+        const label = el('label', 'sheet-back-label', 'Shared code');
         const field = el('textarea', 'sheet-back-code');
         field.id = 'sheet-back-shared-code';
         label.htmlFor = field.id;
@@ -4505,13 +4532,14 @@ export const createCardCanvas = (
         field.autocomplete = 'off';
         field.rows = 8;
         field.value = code();
+        field.title = `Every ${name} formula, on any sheet written in ${name}, may use what this defines; it reads no shape`;
         field.placeholder = name === 'Lua'
             ? `PIECES = {K = '♔', Q = '♕'}\nfunction twice(n) return n * 2 end`
             : `[ 2 MUL ] 'TWICE' DEF\n[ [ 'O' 'I' 'T' ] ] 'PIECES' DEF`;
         const status = el('p', 'sheet-back-note');
         const paint = (problem: string | null): void => {
             status.classList.toggle('is-error', problem !== null);
-            status.textContent = problem ?? `Every ${name} formula, on any sheet written in ${name}, may use what this defines; it reads no shape. Ctrl+Enter or leaving the field puts it in`;
+            status.textContent = problem ?? `For every ${name} sheet. Applied on leaving the field or Ctrl+Enter`;
         };
         paint(code().trim() === '' ? null : written.setLibrary?.(code()) ?? null);
         const commit = (): void => {
@@ -4529,15 +4557,14 @@ export const createCardCanvas = (
             }
             event.stopPropagation();
         });
-        const large = el('button', 'btn sheet-back-btn', 'Large editor');
-        large.type = 'button';
+        const large = backButton('Large editor', ICONS.expand, `Open the shared code (${name}) in a large editor`, '', 'Enlarge');
         large.addEventListener('click', () => {
             openCodeEditor(`Shared code (${name})`, code(), (text) => {
                 field.value = text;
                 commit();
             }, () => (code().trim() === '' ? null : written.setLibrary?.(code()) ?? null));
         });
-        const head = el('div', 'sheet-back-row');
+        const head = el('div', 'sheet-back-shared-head');
         head.append(label, large);
         box.append(head, field, status);
         return box;
@@ -4586,7 +4613,8 @@ export const createCardCanvas = (
         followFormulaBar(surface);
         const shown = sheet();
         const back = el('div', 'sheet-back');
-        const where = el('p', 'sheet-back-where', `Sheet ${active + 1} of ${sheets.length}`);
+        const where = el('p', 'sheet-back-where', `${active + 1} / ${sheets.length}`);
+        where.title = `Sheet ${active + 1} of ${sheets.length}`;
         const name = el('input', 'sheet-back-name');
         name.value = shown.name;
         name.spellcheck = false;
@@ -4618,28 +4646,31 @@ export const createCardCanvas = (
             }
         });
         name.addEventListener('blur', () => commit());
-        const choice = (label: string, pressed: boolean, run: () => void): HTMLButtonElement => {
-            const button = el('button', 'btn sheet-back-btn', label);
+        const choice = (label: string, pressed: boolean, run: () => void, icon?: string): HTMLButtonElement => {
+            const button = icon ? backButton(label, icon) : el('button', 'btn sheet-back-btn', label);
             button.type = 'button';
             button.setAttribute('aria-pressed', String(pressed));
             button.addEventListener('click', run);
             return button;
         };
-        const standing = el('div', 'sheet-back-row');
-        standing.setAttribute('role', 'group');
-        standing.setAttribute('aria-label', 'Page');
-        standing.append(
-            choice('Landscape', shown.orientation === 'landscape', () => turnPage('landscape')),
-            choice('Portrait', shown.orientation === 'portrait', () => turnPage('portrait'))
+        // Each choice is a row of the same form: what it is about, then its buttons.
+        const setting = (label: string, ...choices: HTMLElement[]): HTMLElement => {
+            const row = el('div', 'sheet-back-setting');
+            const buttons = el('div', 'sheet-back-choices');
+            buttons.setAttribute('role', 'group');
+            buttons.setAttribute('aria-label', label);
+            buttons.append(...choices);
+            row.append(el('span', 'sheet-back-label', label), buttons);
+            return row;
+        };
+        const standing = setting('Page',
+            choice('Landscape', shown.orientation === 'landscape', () => turnPage('landscape'), ICONS.landscape),
+            choice('Portrait', shown.orientation === 'portrait', () => turnPage('portrait'), ICONS.portrait)
         );
         // Each sheet's own language, chosen on its back: sheets of one workbook may be written in different ones.
-        const written = el('div', 'sheet-back-row');
-        written.setAttribute('role', 'group');
-        written.setAttribute('aria-label', `${shown.name}'s formulas are written in`);
-        written.title = `The language ${shown.name}'s formulas are written in; other sheets keep theirs`;
-        written.append(el('span', 'sheet-back-label', 'Formulas in'));
+        const tongues: HTMLButtonElement[] = [];
         for (const name of languages.names) {
-            written.append(choice(name, name === languageOf(shown), () => {
+            tongues.push(choice(name, name === languageOf(shown), () => {
                 if (name === languageOf(shown) || starting !== null) return;
                 const before = errorCount(values, extraValues).total;
                 const change = (): void => {
@@ -4664,6 +4695,8 @@ export const createCardCanvas = (
                 });
             }));
         }
+        const written = setting('Language', ...tongues);
+        written.title = `The language ${shown.name}'s formulas are written in; other sheets keep theirs`;
         const credited = guest().credit;
         const credit = credited ? el('p', 'sheet-back-credit') : null;
         if (credit && credited) {
@@ -4677,25 +4710,27 @@ export const createCardCanvas = (
         // definitions every formula may use, which read no shape.
         const shared = guest().setLibrary ? sharedCode() : null;
         const actions = el('div', 'sheet-back-row');
-        const print = el('button', 'btn sheet-back-btn', 'Print…');
-        print.type = 'button';
+        const print = backButton('Print…', ICONS.print, 'Print this sheet', '', 'Print');
         print.addEventListener('click', () => window.print());
         actions.append(print);
         if (callbacks.files) actions.append(...workbookFileButtons(callbacks.files));
-        // Turn back over at the top-left corner, Delete sheet at the
-        // top-right, apart from the rest and from each other.
-        const over = el('button', 'btn sheet-back-btn sheet-back-over', 'Turn back over');
-        over.type = 'button';
+        // A bar along the back's top: Turn back over at its start, which
+        // sheet this is in the middle, Delete sheet at its end, apart from
+        // the rest and from each other, and nothing at the foot, where a
+        // phone's keyboard may cover it.
+        const over = backButton('Turn back over', ICONS.flip, 'Turn back over (Escape)', 'sheet-back-over', 'Turn over');
         // While a language starts, the back waits for it: the button says so and is pressed after.
         if (starting !== null) {
             over.disabled = true;
-            over.textContent = `Starting ${starting}…`;
+            over.title = `Starting ${starting}…`;
+            over.querySelector('.sheet-back-word')!.textContent = `Starting ${starting}…`;
         }
         over.addEventListener('click', () => flip(false));
+        const bar = el('div', 'sheet-back-bar');
+        bar.append(over, where, sheets.length > 1 ? holdToDelete() : el('span', 'sheet-back-spacer'));
         const panel = el('div', 'sheet-back-panel');
-        panel.append(where, name, standing, written, ...(shared ? [shared] : []), ...(credit ? [credit] : []), actions);
-        back.append(panel, over);
-        if (sheets.length > 1) back.append(holdToDelete());
+        panel.append(name, standing, written, ...(shared ? [shared] : []), ...(credit ? [credit] : []), actions);
+        back.append(bar, panel);
         return back;
     }
 
@@ -4705,15 +4740,13 @@ export const createCardCanvas = (
      * workbook is opened when the app starts: nothing before it to undo.
      */
     function workbookFileButtons(files: WorkbookFiles): HTMLButtonElement[] {
-        const save = el('button', 'btn sheet-back-btn', 'Save workbook…');
-        save.type = 'button';
+        const save = backButton('Save workbook…', ICONS.save, 'Save the whole workbook, every sheet, to a file', '', 'Save');
         save.addEventListener('click', () => {
             files.save('workbook.json', toWorkbookFile(saveWorkbook()))
                 .then((saved) => say(`Workbook saved as ${saved.filename}.`))
                 .catch((error: unknown) => say(`The workbook could not be saved: ${error instanceof Error ? error.message : String(error)}`));
         });
-        const open = el('button', 'btn sheet-back-btn', 'Open workbook…');
-        open.type = 'button';
+        const open = backButton('Open workbook…', ICONS.open, 'Open a workbook file in place of this one', '', 'Open');
         open.addEventListener('click', () => {
             files.open()
                 .then((opened) => {
@@ -4741,9 +4774,7 @@ export const createCardCanvas = (
      * once full, asks before deleting; a click alone says to hold it.
      */
     function holdToDelete(): HTMLButtonElement {
-        const button = el('button', 'btn sheet-back-btn sheet-back-delete', 'Delete sheet');
-        button.type = 'button';
-        button.title = 'Hold to delete this sheet';
+        const button = backButton('Delete sheet', ICONS.trash, 'Hold to delete this sheet', 'sheet-back-delete', 'Delete');
         button.style.setProperty('--hold', `${HOLD_TO_DELETE}ms`);
         let timer = 0;
         let held = false;
