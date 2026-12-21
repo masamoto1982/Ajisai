@@ -533,6 +533,8 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             }
         };
         const { bookStore, fileIO } = getPlatform();
+        const editorBtn = requireElement('#editor-btn', HTMLButtonElement);
+        const ajisaiEditorTitle = editorBtn.title;
         const rikyuBuilder = createRikyuBuilder({
             page: elements.sheetPage,
             canvasRoot: requireElement('#sheet-canvas', HTMLElement),
@@ -545,11 +547,24 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                 open: () => fileIO.openJsonFile()
             },
             runExclusive: (task) => executionController.runExclusive(task),
-            showError
+            showError,
+            // The header's editor button is the shown sheet's language's
+            // editor: Ajisai's own, or, for a language with none of its own,
+            // its shared code in the large editor.
+            onLanguageShown: (language) => {
+                requireElement('#editor-btn-name', HTMLElement).textContent = `${language} editor`;
+                editorBtn.title = language === ajisai.name
+                    ? ajisaiEditorTitle
+                    : `Open the ${language} editor: the workbook's shared ${language} code, which every ${language} formula may use, in a large editor`;
+            }
         });
         canvas = rikyuBuilder.canvas;
         elements.sheetBtn.addEventListener('click', () => rikyuBuilder.show());
-        requireElement('#editor-btn', HTMLButtonElement).addEventListener('click', () => {
+        editorBtn.addEventListener('click', () => {
+            if (rikyuBuilder.canvas.language() !== ajisai.name) {
+                rikyuBuilder.canvas.openSharedCode();
+                return;
+            }
             rikyuBuilder.show(ajisai.name);
             void readWorkbookWords();
         });

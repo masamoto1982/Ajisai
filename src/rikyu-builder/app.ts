@@ -25,6 +25,8 @@ export interface RikyuBuilderOptions {
     readonly files: WorkbookFiles;
     readonly runExclusive: <T>(task: () => Promise<T>) => Promise<T>;
     readonly showError: (error: Error) => void;
+    /** The shown sheet's language changed: the header's editor button follows it. */
+    readonly onLanguageShown?: (language: string) => void;
 }
 
 export interface RikyuBuilder {
@@ -52,7 +54,8 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
         languages: options.languages,
         onChanged: () => { if (bookOpened) bookSaver.request(); },
         files: options.files,
-        runExclusive: options.runExclusive
+        runExclusive: options.runExclusive,
+        onLanguageShown: (language) => options.onLanguageShown?.(language)
     });
     const shown = canvas;
 
