@@ -1531,6 +1531,20 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         }
     }
 
+    /* The badge under the title, in line with its first letter, so the
+       title, the badge and the buttons never crowd one another. */
+    .app-brand-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0;
+        min-width: 0;
+
+        & .version {
+            margin-left: calc(28px + 0.4rem);
+            padding-block: 0;
+        }
+    }
+
     .header-actions {
         gap: var(--space-3xs);
 

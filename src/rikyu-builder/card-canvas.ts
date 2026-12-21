@@ -161,9 +161,18 @@ export interface CardCanvasCallbacks {
     readonly runExclusive: <T>(task: () => Promise<T>) => Promise<T>;
     /** The languages a workbook may be written in; without it, only the guest the canvas is made with. */
     readonly languages?: GuestCatalog;
+    /**
+     * The shown sheet's language changed, by turning to another sheet or by
+     * choosing another on its back: the header's editor button follows it.
+     */
+    readonly onLanguageShown?: (language: string) => void;
 }
 
 export interface CardCanvas {
+    /** The language the shown sheet's formulas are written in. */
+    readonly language: () => string;
+    /** Opens the shown sheet's language's shared code in the large editor, for a language with no editor of its own. */
+    readonly openSharedCode: () => void;
     /** The workbook's shared code in the language named. */
     readonly library: (language: string) => string;
     /**
@@ -1294,7 +1303,16 @@ export const createCardCanvas = (
         overlaps.replaceChildren(...parts);
     };
 
+    let languageShown: string | null = null;
+    /** Tells the app when the shown sheet's language is another than last told. */
+    const noteLanguage = (): void => {
+        const now = languageOf(sheet());
+        if (now === languageShown) return;
+        languageShown = now;
+        callbacks.onLanguageShown?.(now);
+    };
     const draw = (): void => {
+        noteLanguage();
         // The formula bar works on shapes, so it has no work, and is not
         // shown, while a sheet's back is; the back fits the desk left.
         root.classList.toggle('shows-back', flipped);
@@ -4518,6 +4536,38 @@ export const createCardCanvas = (
         field.focus();
     }
 
+    /**
+     * The shown sheet's language's shared code in the large editor; what it
+     * applies goes in as the back's field puts it in (`apply`), or else as
+     * one change of the workbook.
+     */
+    function openSharedEditor(apply?: (text: string) => void): void {
+        const written = guest();
+        const name = written.name;
+        if (!written.setLibrary) {
+            say(`${name} keeps no shared code.`);
+            return;
+        }
+        const code = (): string => libraries.get(name) ?? '';
+        openCodeEditor(`Shared code (${name})`, code(), apply ?? ((text) => {
+            const problem = setSharedCode(name, text);
+            if (problem !== null) say(problem);
+        }), () => (code().trim() === '' ? null : written.setLibrary?.(code()) ?? null));
+    }
+
+    /** Sets the shared code of the language named, as one change of the workbook; why it cannot be used, or null. */
+    function setSharedCode(name: string, code: string): string | null {
+        if ((libraries.get(name) ?? '') === code) return null;
+        libraries.set(name, code);
+        const problem = applyLibrary(name);
+        // A sheet's back left showing shows the code as it is now.
+        const field = document.getElementById('sheet-back-shared-code');
+        if (field instanceof HTMLTextAreaElement && guest().name === name) field.value = code;
+        onChanged();
+        recomputeAll();
+        return problem;
+    }
+
     /** The shared code's field on a sheet's back: the code of the sheet's language, with whether it can be read. */
     function sharedCode(): HTMLElement {
         const written = guest();
@@ -4558,12 +4608,10 @@ export const createCardCanvas = (
             event.stopPropagation();
         });
         const large = backButton('Large editor', ICONS.expand, `Open the shared code (${name}) in a large editor`, '', 'Enlarge');
-        large.addEventListener('click', () => {
-            openCodeEditor(`Shared code (${name})`, code(), (text) => {
-                field.value = text;
-                commit();
-            }, () => (code().trim() === '' ? null : written.setLibrary?.(code()) ?? null));
-        });
+        large.addEventListener('click', () => openSharedEditor((text) => {
+            field.value = text;
+            commit();
+        }));
         const head = el('div', 'sheet-back-shared-head');
         head.append(label, large);
         box.append(head, field, status);
@@ -4676,6 +4724,7 @@ export const createCardCanvas = (
                 const change = (): void => {
                     startLanguages([name], () => {
                         shown.language = name;
+                        noteLanguage();
                         linked = null;
                         changed();
                         recompute(announceLanguage(shown, before));
@@ -5042,18 +5091,10 @@ export const createCardCanvas = (
     }
 
     return {
+        language: () => languageOf(sheet()),
+        openSharedCode: () => openSharedEditor(),
         library: (name) => libraries.get(name) ?? '',
-        setLibrary: (name, code) => {
-            if ((libraries.get(name) ?? '') === code) return null;
-            libraries.set(name, code);
-            const problem = applyLibrary(name);
-            // A sheet's back left showing shows the code as it is now.
-            const field = document.getElementById('sheet-back-shared-code');
-            if (field instanceof HTMLTextAreaElement && guest().name === name) field.value = code;
-            onChanged();
-            recomputeAll();
-            return problem;
-        },
+        setLibrary: setSharedCode,
         save: saveWorkbook,
         restore: (saved) => load(saved)
     };
