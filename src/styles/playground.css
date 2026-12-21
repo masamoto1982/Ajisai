@@ -1549,9 +1549,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
         /* Its top edge meets the title's line, its bottom edge the badge's
            foot: the title and the badge stand between its two edges. */
-        --title-line: calc(1.15rem * 1.15);
-        --badge-height: 1.125rem;
-        --brand-gap: 0.2rem;
+        /* The title leads and the badge, a subscript to it, follows: 24px
+           against 11px, so which is the main one is never in doubt. */
+        --title-line: calc(1.5rem * 1.15);
+        --badge-height: 0.875rem;
+        --brand-gap: 0.15rem;
         row-gap: var(--brand-gap);
 
         & .logo,
@@ -1565,6 +1567,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         & h1 {
             grid-row: 1;
             grid-column: 2;
+            font-size: 1.5rem;
             line-height: var(--title-line);
         }
 
@@ -1575,6 +1578,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
             box-sizing: border-box;
             height: var(--badge-height);
             padding-block: 0;
+            padding-inline: 0.3rem;
+            font-size: 0.6875rem;
             line-height: calc(var(--badge-height) - 2px);
         }
     }
