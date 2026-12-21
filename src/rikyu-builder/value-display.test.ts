@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GuestValue } from './guest-language';
-import { LAYOUT_EQ_NOTATION, exactText, overZero, rationalOfFloat, showFixed, showRational, showValue } from './value-display';
+import { RIKYU_BUILDER_NOTATION, exactText, overZero, rationalOfFloat, showFixed, showRational, showValue } from './value-display';
 
 const num = (n: bigint | number, d: bigint | number = 1): GuestValue => ({ t: 'num', n: String(n), d: String(d) });
 
@@ -107,7 +107,7 @@ describe('a shape\'s Decimal places', () => {
         expect(showValue({ t: 'float', v: 0.1 }, { places: 3 })).toBe('0.100');
         expect(showValue({ t: 'real', sign: '', exponent: 0, digits: '14142135623730950' }, { places: 3 })).toBe('≈1.414');
         expect(showValue({ t: 'real', sign: '-', exponent: -3, digits: '12345678901234567' }, { places: 2 })).toBe('≈0.00');
-        expect(showValue({ t: 'list', items: [num(1, 2), num(1, 3)] }, { places: 1 })).toBe(LAYOUT_EQ_NOTATION.list(['0.5', '≈0.3']));
+        expect(showValue({ t: 'list', items: [num(1, 2), num(1, 3)] }, { places: 1 })).toBe(RIKYU_BUILDER_NOTATION.list(['0.5', '≈0.3']));
         expect(showValue(num(1, 3), { places: null })).toBe('≈0.3333333333');
     });
 });

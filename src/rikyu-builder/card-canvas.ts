@@ -25,7 +25,7 @@ import {
     type Effect,
     type EffectItem
 } from './effects';
-import { AJISAI_NOTATION, LAYOUT_EQ_NOTATION, exactText, isNumber, overZero, showFixed, showValue } from './value-display';
+import { AJISAI_NOTATION, RIKYU_BUILDER_NOTATION, exactText, isNumber, overZero, showFixed, showValue } from './value-display';
 import {
     alignCards,
     arrangeOnPage,
@@ -656,7 +656,7 @@ export const createCardCanvas = (
         const shown = drive?.shown ?? isShown(card, extraValues.get(card.id));
         element?.classList.toggle('is-hidden', !shown);
         if (element) {
-            element.title = shown ? '' : drive?.shown === false ? 'Hidden by an effect' : `Hidden: ${card.showWhen?.trim() ?? ''} is not ${LAYOUT_EQ_NOTATION.true}`;
+            element.title = shown ? '' : drive?.shown === false ? 'Hidden by an effect' : `Hidden: ${card.showWhen?.trim() ?? ''} is not ${RIKYU_BUILDER_NOTATION.true}`;
             element.style.opacity = drive?.opacity !== undefined && shown ? String(drive.opacity) : '';
         }
         // A shape whose effects cannot drive what they name (an error, a value the part cannot take, two drivers that disagree) is marked.
@@ -747,7 +747,7 @@ export const createCardCanvas = (
         const box = el('span', `card-check${checked ? ' is-checked' : ''}`);
         box.setAttribute('role', 'checkbox');
         box.setAttribute('aria-checked', String(checked));
-        box.title = checked ? `${LAYOUT_EQ_NOTATION.true}: click to untick` : `${LAYOUT_EQ_NOTATION.false}: click to tick`;
+        box.title = checked ? `${RIKYU_BUILDER_NOTATION.true}: click to untick` : `${RIKYU_BUILDER_NOTATION.false}: click to tick`;
         if (checked) {
             const svg = document.createElementNS(SVG, 'svg');
             svg.setAttribute('viewBox', '0 0 16 16');
@@ -2253,7 +2253,7 @@ export const createCardCanvas = (
         const driving = driven.drives.get(clock.id)?.running;
         if (driving !== undefined) {
             const by = [...(connections().get(clock.id)?.drivenBy ?? [])].map((id) => anyCard(id)?.name).filter(Boolean).join(', ');
-            say(`${clock.name} ${driving ? 'runs' : 'is stopped'} by an effect${by ? ` of ${by}` : ''}: it ${driving ? 'runs' : 'stays stopped'} while that effect's formula gives ${driving ? LAYOUT_EQ_NOTATION.true : LAYOUT_EQ_NOTATION.false}`);
+            say(`${clock.name} ${driving ? 'runs' : 'is stopped'} by an effect${by ? ` of ${by}` : ''}: it ${driving ? 'runs' : 'stays stopped'} while that effect's formula gives ${driving ? RIKYU_BUILDER_NOTATION.true : RIKYU_BUILDER_NOTATION.false}`);
             return;
         }
         if (runs.has(clock.id)) stopClock(clock);
@@ -3405,7 +3405,7 @@ export const createCardCanvas = (
         const render = (): void => {
             panel.replaceChildren();
             statuses.length = 0;
-            const note = el('p', 'canvas-rules-note', `The first rule whose formula gives ${LAYOUT_EQ_NOTATION.true} styles ${card.name}, and a rule's sound plays each time its formula turns ${LAYOUT_EQ_NOTATION.true}; a formula reads its value as ${card.name}`);
+            const note = el('p', 'canvas-rules-note', `The first rule whose formula gives ${RIKYU_BUILDER_NOTATION.true} styles ${card.name}, and a rule's sound plays each time its formula turns ${RIKYU_BUILDER_NOTATION.true}; a formula reads its value as ${card.name}`);
             panel.append(note);
             const rules = card.rules ?? [];
             rules.forEach((rule, index) => {
@@ -3460,7 +3460,7 @@ export const createCardCanvas = (
                     button.type = 'button';
                     button.append(sound ? speakerIcon() : el('span', undefined, 'None'));
                     if (sound) button.append(el('span', undefined, RULE_SOUND_NAMES[sound]));
-                    button.title = sound ? `Play ${RULE_SOUND_NAMES[sound].toLowerCase()} when it turns ${LAYOUT_EQ_NOTATION.true}` : 'Play no sound';
+                    button.title = sound ? `Play ${RULE_SOUND_NAMES[sound].toLowerCase()} when it turns ${RIKYU_BUILDER_NOTATION.true}` : 'Play no sound';
                     button.setAttribute('aria-pressed', String(rule.sound === sound));
                     button.addEventListener('click', () => {
                         if (sound) playSound(sound);
@@ -3626,7 +3626,7 @@ export const createCardCanvas = (
         });
         const fields = el('div', 'canvas-check-fields');
         fields.append(input, status, remove);
-        panel.append(el('p', 'canvas-rules-note', `${card.name} is shown while this formula gives ${LAYOUT_EQ_NOTATION.true}; hidden, it stays faint here to be chosen, and is not printed`), fields);
+        panel.append(el('p', 'canvas-rules-note', `${card.name} is shown while this formula gives ${RIKYU_BUILDER_NOTATION.true}; hidden, it stays faint here to be chosen, and is not printed`), fields);
         paintStatus();
         return panel;
     };
@@ -3649,12 +3649,12 @@ export const createCardCanvas = (
                 const result = results?.get(effectExtra(index));
                 const problem = (driven.problems.get(card.id) ?? []).find((text) => text.startsWith(`Effect ${index + 1}`) || text.includes(` by ${card.name} `) || text.includes(` and ${card.name}`));
                 status.className = 'canvas-rule-status';
-                if (effect.when.trim() === '') status.textContent = `Write a formula giving ${EFFECT_ITEM_HINTS[effect.item]}; ${LAYOUT_EQ_NOTATION.nil} drives nothing`;
+                if (effect.when.trim() === '') status.textContent = `Write a formula giving ${EFFECT_ITEM_HINTS[effect.item]}; ${RIKYU_BUILDER_NOTATION.nil} drives nothing`;
                 else if (problem) {
                     status.textContent = problem.replace(/^Effect \d+ \([^)]*\): /u, '');
                     status.classList.add('is-error');
                 } else if (!result?.value) status.textContent = '';
-                else if (result.value.t === 'nil') status.textContent = `Now ${LAYOUT_EQ_NOTATION.nil}: drives nothing, so its own setting holds`;
+                else if (result.value.t === 'nil') status.textContent = `Now ${RIKYU_BUILDER_NOTATION.nil}: drives nothing, so its own setting holds`;
                 else {
                     status.textContent = `Now ${showValue(result.value)}: drives it`;
                     status.classList.add('is-on');
@@ -3678,7 +3678,7 @@ export const createCardCanvas = (
         const render = (): void => {
             panel.replaceChildren();
             statuses.length = 0;
-            panel.append(el('p', 'canvas-rules-note', `Each effect drives a part of a shape with its formula's value, for as long as it gives it; ${LAYOUT_EQ_NOTATION.nil} drives nothing, leaving the shape's own setting. Two effects giving one part different values are both set aside. Start over and Play sound happen once, as the formula turns from ${LAYOUT_EQ_NOTATION.false} to ${LAYOUT_EQ_NOTATION.true}; Sound, Pitch, Volume, Sound length, Timbre and Decay shape what Play sound plays`));
+            panel.append(el('p', 'canvas-rules-note', `Each effect drives a part of a shape with its formula's value, for as long as it gives it; ${RIKYU_BUILDER_NOTATION.nil} drives nothing, leaving the shape's own setting. Two effects giving one part different values are both set aside. Start over and Play sound happen once, as the formula turns from ${RIKYU_BUILDER_NOTATION.false} to ${RIKYU_BUILDER_NOTATION.true}; Sound, Pitch, Volume, Sound length, Timbre and Decay shape what Play sound plays`));
             const effects = card.effects ?? [];
             effects.forEach((effect, index) => {
                 const row = el('div', 'canvas-rule canvas-effect');
