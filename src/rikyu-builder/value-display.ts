@@ -232,7 +232,7 @@ const showNumber = (value: GuestValue, significant: number): string | null => {
  * It is also how Ajisai writes a value, so what a shape shows can be
  * written back into an Ajisai formula as it stands.
  */
-export const LAYOUT_EQ_NOTATION: Notation = {
+export const RIKYU_BUILDER_NOTATION: Notation = {
     nil: 'NIL',
     true: 'TRUE',
     false: 'FALSE',
@@ -244,7 +244,7 @@ export const LAYOUT_EQ_NOTATION: Notation = {
 };
 
 /** Ajisai's notation for writing a value into a formula: Rikyu Builder's own. */
-export const AJISAI_NOTATION: Notation = LAYOUT_EQ_NOTATION;
+export const AJISAI_NOTATION: Notation = RIKYU_BUILDER_NOTATION;
 
 /**
  * How a value is written: its notation, the most significant digits an
@@ -259,7 +259,7 @@ export interface ShowOptions {
 
 /** A value inside a List or Record: a String in quotes, as a program writes it. */
 const showInside = (value: GuestValue, options: ShowOptions): string =>
-    value.t === 'str' ? (options.notation ?? LAYOUT_EQ_NOTATION).quote(value.v) : showValue(value, options);
+    value.t === 'str' ? (options.notation ?? RIKYU_BUILDER_NOTATION).quote(value.v) : showValue(value, options);
 
 /**
  * `value` as a shape shows it: a String as its text, a number by the rule
@@ -270,7 +270,7 @@ const showInside = (value: GuestValue, options: ShowOptions): string =>
  * for writing a value into a formula in that language instead.
  */
 export const showValue = (value: GuestValue, options: ShowOptions = {}): string => {
-    const notation = options.notation ?? LAYOUT_EQ_NOTATION;
+    const notation = options.notation ?? RIKYU_BUILDER_NOTATION;
     if (value.t === 'record' && options.notation === undefined) {
         const time = timeText(value);
         if (time !== null) return time;
