@@ -148,6 +148,7 @@ import { holdVoice, playSound, playTone, soundingVoices } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { clampNotch, fractionOf, notchAt, readPadRange, rangeStep, rangeValue, readRange, type PadRange, type Range } from './range-input';
 import { showPopupMenu, type MenuEntry, type SideMenu } from './menu-bar';
+import { drawingPoint, paintDrawing, readDrawing, type Drawing } from './draw-items';
 import {
     ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
     onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, dropLooseLines, toPixels, turnCards, ungroupCards, withGroups,
@@ -1110,6 +1111,31 @@ export const createCardCanvas = (
         shown.replaceChildren(board);
     };
 
+    /**
+     * Draws `drawing`, `card`'s picture, over its whole box, its view
+     * stretched to fill it; what could not be drawn is said when pointed at.
+     */
+    const paintDrawingCell = (card: Card, cell: HTMLElement, shown: HTMLElement, drawing: Drawing): void => {
+        cell.classList.remove('is-number', 'is-over-zero');
+        if (drawing.problems.length > 0) cell.title = drawing.problems.join('\n');
+        else cell.removeAttribute('title');
+        const width = card.columns * SQUARE;
+        const height = card.rows * SQUARE;
+        const scale = window.devicePixelRatio || 1;
+        const canvas = shown.querySelector<HTMLCanvasElement>('canvas.card-drawing') ?? el('canvas', 'card-drawing');
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+        if (drawing.view) canvas.dataset.view = JSON.stringify(drawing.view);
+        else delete canvas.dataset.view;
+        const context = canvas.getContext('2d');
+        if (context) {
+            context.setTransform(scale, 0, 0, scale, 0, 0);
+            context.clearRect(0, 0, width, height);
+            paintDrawing(context, drawing, width, height);
+        }
+        if (canvas.parentElement !== shown) shown.replaceChildren(canvas);
+    };
+
     /** How the formulas' language writes NIL, a List and the truth values. */
     const notation = (): Notation => guest().notation ?? AJISAI_NOTATION;
 
@@ -1133,8 +1159,9 @@ export const createCardCanvas = (
             const result = card.cell?.kind === 'board' ? picture : values.get(card.id);
             cell.classList.toggle('is-error', result?.error !== undefined);
             cell.classList.remove('is-off-list');
-            const grid = picture?.value ? boardGrid(picture.value, (value) => showValue(value)) : null;
-            cell.classList.toggle('is-board', grid !== null);
+            const drawing = card.cell?.kind === 'board' && card.cell.drawing && picture?.value ? readDrawing(picture.value, (value) => showValue(value)) : null;
+            const grid = picture?.value && !card.cell?.drawing ? boardGrid(picture.value, (value) => showValue(value)) : null;
+            cell.classList.toggle('is-board', grid !== null || drawing !== null);
             cell.classList.toggle('is-keys', card.cell?.kind === 'keys');
             cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
             cell.classList.toggle('is-range', (isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') && result?.error === undefined);
@@ -1164,6 +1191,8 @@ export const createCardCanvas = (
                 cell.classList.remove('is-number', 'is-over-zero');
             } else if (grid) {
                 paintBoard(card, cell, shown, grid);
+            } else if (drawing) {
+                paintDrawingCell(card, cell, shown, drawing);
             } else if (card.cell.kind === 'text' || card.cell.kind === 'string') {
                 shown.textContent = card.cell.kind === 'text' ? card.cell.text.trim() : card.cell.text;
                 cell.removeAttribute('title');
@@ -1887,7 +1916,7 @@ export const createCardCanvas = (
         const kind = inputKind(card);
         formula.disabled = false;
         formulaBar.dataset.kind = kind;
-        fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : kind === 'checkbox' || kind === 'button' || kind === 'text' ? 'Aa'
+        fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : kind === 'drawing' ? '✎' : kind === 'checkbox' || kind === 'button' || kind === 'text' ? 'Aa'
             : kind === 'clock' ? '⏱' : kind === 'keys' ? '⌨' : kind === 'slider' || kind === 'knob' ? '↔' : kind === 'pad' ? '✛' : 'fx';
         const list = (...items: string[]): string => notation().list(items);
         formula.placeholder = kind === 'dropdown'
@@ -1901,6 +1930,8 @@ export const createCardCanvas = (
                 ? 'Characters, kept as typed: never a formula, a date or JSON'
             : kind === 'board' || kind === 'checkered'
                 ? `The picture, as a List of rows: ${list(list('1', '0'), list('0', '2'))}`
+            : kind === 'drawing'
+                ? 'What it draws: a List of rect, oval, path and text items, with fill, line, width and size'
                 : kind === 'state'
                     ? 'The start value; the shape menu\'s Next value says how it moves on'
                 : kind === 'clock'
@@ -2343,6 +2374,24 @@ export const createCardCanvas = (
         if (cell?.kind !== 'board' || !Number.isInteger(row) || !Number.isInteger(column)) return;
         const at = (n: number): GuestValue => ({ t: 'num', n: String(n), d: '1' });
         card.cell = { ...cell, pick: { t: 'list', items: [at(row), at(column)] } };
+        used(card, cell);
+    };
+
+    /** The point of the drawing `canvas`, `card`'s, that `event` presses, in the drawing's own units (its view, or the box's pixels). */
+    const drawingPointAt = (card: Card, canvas: HTMLCanvasElement, event: PointerEvent): GuestValue => {
+        const box = canvas.getBoundingClientRect();
+        const width = card.columns * SQUARE;
+        const height = card.rows * SQUARE;
+        const view = canvas.dataset.view ? (JSON.parse(canvas.dataset.view) as [number, number]) : null;
+        const x = ((event.clientX - box.left) / (box.width || 1)) * width;
+        const y = ((event.clientY - box.top) / (box.height || 1)) * height;
+        return drawingPoint(x, y, width, height, view);
+    };
+    /** Makes `point` a drawing's value, as a click there does. */
+    const pickPoint = (card: Card, point: GuestValue): void => {
+        const cell = card.cell;
+        if (cell?.kind !== 'board' || !cell.drawing) return;
+        card.cell = { ...cell, pick: point };
         used(card, cell);
     };
 
@@ -3288,8 +3337,11 @@ export const createCardCanvas = (
         // opens it, chosen or not; a press there that moves on moves the
         // shape as anywhere.
         const square = (event.target as HTMLElement).closest<HTMLElement>('.card-square');
+        // A click on a drawing makes the point clicked its value, in the drawing's own units.
+        const drawn = (event.target as HTMLElement).closest<HTMLCanvasElement>('.card-drawing');
+        const drawnAt = drawn ? drawingPointAt(card, drawn, event) : null;
         const control = (event.target as HTMLElement).closest('.card-check, .card-button, .card-clock-toggle') !== null || square !== null ||
-            card.cell?.kind === 'dropdown';
+            drawnAt !== null || card.cell?.kind === 'dropdown';
         if (selection?.cardId !== card.id) select({ cardId: card.id });
         if (card.locked && !control && event.pointerType !== 'touch') {
             // A shape fixed to the canvas stays put: a drag from it draws a
@@ -3312,6 +3364,7 @@ export const createCardCanvas = (
             moving?.(null);
             if (control && !travelled && !pressMenuShown && !longPressHeld) {
                 if (square) pickSquare(card, Number(square.dataset.row), Number(square.dataset.column));
+                else if (drawnAt) pickPoint(card, drawnAt);
                 else useInput(card);
             }
         });
@@ -4442,6 +4495,7 @@ export const createCardCanvas = (
         if (!setInputKind(cards, kind, valueOf, (value) => formulaOf(value, notation(), show))) return;
         for (const card of cards) unpainted.add(card.id);
         if (kind === 'dropdown') say('Write the options in the formula bar, as a List or the name of a shape holding one');
+        if (kind === 'drawing') say('Write what it draws in the formula bar: a List of items such as { rect: [ x y width height ] fill: \'blue\' }, oval, path [ x1 y1 x2 y2 … ] and text with at: [ x y ]; a List where a number goes draws one per element, and view: [ width height ] sets its units. A click makes the point its value, [x y]');
         if (kind === 'board' || kind === 'checkered') say('Write the picture in the formula bar, a List of rows: 1 to 9 or a colour name fill a square, 0 leaves it empty, other values are written in it. A click on a square makes it the value, [row column]');
         if (kind === 'button' || kind === 'checkbox') say(`Write the ${kind}'s label in the formula bar`);
         if (kind === 'text') say('What is typed in it stays characters, whatever the language: never a formula, a date or JSON');

@@ -3391,6 +3391,13 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     white-space: pre;
 }
 
+.card-drawing {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
 .card-board {
     display: grid;
     width: 100%;
