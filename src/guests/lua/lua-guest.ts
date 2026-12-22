@@ -92,6 +92,8 @@ export const luaMessage = (message: string, text: string): string => {
         return `${name} is not available in Rikyu Builder: ${OUTSIDE_WHY}`;
     }
     return message
+        // Lua names a byte beyond ASCII by its number (`near '<\230>'`).
+        .replace(/near '<\\[0-9]+>'/u, 'near a character Lua reads only inside quotes')
         .replace(/^formula:([0-9]+): /u, (_whole, line: string) => (text.includes('\n') ? `Line ${line}: ` : ''))
         .replace(/(?:Shared code: )?shared:([0-9]+): /gu, (_whole, line: string) => `Shared code line ${line}: `);
 };
@@ -132,7 +134,12 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
         ...(credit ? { credit } : {}),
         read: (text) => {
             const tokens = luaTokens(text);
-            const plain = tokens.length > 0 && tokens.every((token) => token.kind === 'name');
+            // Outside its strings and comments Lua is written in ASCII alone: a
+            // character beyond it there (`株式会社山田`, `東京都港区1-2-3`) makes
+            // the text words, not code. Its names are still read, so text whose
+            // first word names a shape (`price＊2`) stays a formula, in error.
+            const foreign = tokens.some((token) => token.kind === 'symbol' && token.text.charCodeAt(0) > 0x7f);
+            const plain = tokens.length > 0 && (foreign || tokens.every((token) => token.kind === 'name'));
             // Plain words are read as words even where they are not Lua (`Unit cost`).
             const problem = plain ? '' : check(text);
             if (problem !== '') return { error: luaMessage(problem, text) };
