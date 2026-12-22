@@ -61,6 +61,8 @@ import {
     squareTextSize,
     acceptedKeys,
     stateMovers,
+    reachedShapes,
+    movesByChange,
     clockRate,
     dueTicks,
     DEFAULT_KEYS,
@@ -670,6 +672,34 @@ describe('duplicating shapes', () => {
         expect(copy!.cell).toEqual({ kind: 'formula', text: 'price qty MUL' });
     });
 
+    it('points copies made together at each other, given the rules, and leaves other references as written', () => {
+        const a = at(0, 0, 4, 12, 'a1');
+        const b = at(0, 104, 4, 12, 'b1');
+        const sum = at(0, 208, 4, 12, 's1');
+        const k = at(48, 0, 4, 12, 'k');
+        setCardText(a, '1');
+        setCardText(b, '2');
+        setCardText(sum, 'a1 Sheet1.b1 ADD k ADD');
+        sum.showWhen = 's1 k ADD';
+        sum.next = 'b1';
+        sum.effects = [{ target: a.id, item: 'fill', when: 'k' }, { target: k.id, item: 'fill', when: 'a1' }] as unknown as Card['effects'];
+        const dest: Sheet = { id: 'sheet', name: 'Sheet1', orientation: 'landscape', cards: [a, b, sum, k] };
+        const copies = duplicateCards(dest.cards, [a, b, sum], makeId, page, dest.cards, [], () => false, { rules, from: 'Sheet1', dest })!;
+        expect(copies.map((copy) => copy.name)).toEqual(['a2', 'b2', 's2']);
+        const copy = copies[2]!;
+        expect(copy.cell?.text).toBe('a2 b2 ADD k ADD');
+        expect(copy.showWhen).toBe('s2 k ADD');
+        expect(copy.next).toBe('b2');
+        expect(copy.effects?.map((effect) => effect.target)).toEqual([copies[0]!.id, k.id]);
+        expect(copy.effects?.[1]?.when).toBe('a2');
+        // The originals are as they were.
+        expect(sum.cell?.text).toBe('a1 Sheet1.b1 ADD k ADD');
+        // Pasted from another sheet, a reference through that sheet names the copy too.
+        const there: Sheet = { id: 'sheet2', name: 'Sheet2', orientation: 'landscape', cards: [] };
+        const pasted = duplicateCards([], [a, b, sum], makeId, page, [...dest.cards], [], () => false, { rules, from: 'Sheet1', dest: there })!;
+        expect(pasted[2]!.cell?.text).toBe('a2 b2 ADD k ADD');
+    });
+
     it('answers null only when the copies cannot move on the page', () => {
         const big = at(0, 0, 99, 140);
         expect(duplicateCards([big], [big], makeId, page)).toBeNull();
@@ -1146,6 +1176,23 @@ describe('what moves a state on', () => {
         // A shape named TRIGGER is read as that shape.
         sheets[0]!.cards.push(shape('trigger', { kind: 'formula', text: '1' }));
         expect(stateMovers(['TRIGGER'], sheets[0]!, sheets)).toEqual({ any: false, inputs: [] });
+    });
+
+    it('reaches through formula shapes, stopping at inputs, states and text (waves)', () => {
+        const sheets = book();
+        sheets[0]!.cards.push(shape('g', { kind: 'formula', text: 'n Sheet2.tick agame' }), shape('h', { kind: 'formula', text: 'g' }), shape('label', { kind: 'text', text: 'clk' }));
+        const namesOf = (text: string): readonly string[] => rules.references(text)!.map((name) => name.toUpperCase());
+        const ids = (names: string[]): string[] => [...reachedShapes(names, sheets[0]!, sheets, namesOf)]
+            .map((id) => sheets.flatMap((sheet) => sheet.cards).find((card) => card.id === id)!.name).sort();
+        expect(ids(['H'])).toEqual(['agame', 'g', 'h', 'n', 'tick']);
+        // Text is not followed, nor is a state's start formula.
+        expect(ids(['LABEL', 'AGAME'])).toEqual(['agame', 'label']);
+        // Without the guest's reading, only the shapes named.
+        expect([...reachedShapes(['H'], sheets[0]!, sheets)].length).toBe(1);
+        // A state that reads no input, nor TRIGGER, moves by change; one that reads an input, by that input.
+        expect(movesByChange(['H', 'AGAME'], sheets[0]!, sheets)).toBe(true);
+        expect(movesByChange(['H', 'CLK'], sheets[0]!, sheets)).toBe(false);
+        expect(movesByChange(['TRIGGER'], sheets[0]!, sheets)).toBe(false);
     });
 });
 

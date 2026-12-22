@@ -3391,6 +3391,69 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     white-space: pre;
 }
 
+.card-cell.is-table .card-cell-value {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    align-self: stretch;
+}
+
+.card-table-wrap {
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    text-align: left;
+}
+
+.card-table {
+    border-collapse: collapse;
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.card-table-square {
+    min-width: 64px;
+    height: 22px;
+    padding: 0 6px;
+    border: 0.5px solid var(--color-border);
+    font-weight: normal;
+    text-align: left;
+}
+
+.card-table .is-head .card-table-square {
+    position: sticky;
+    top: 0;
+    background: oklch(96% 0 0);
+    font-weight: 600;
+}
+
+.card-table-square.is-number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.card-table-square.is-cursor {
+    outline: 2px solid oklch(55% 0.15 250);
+    outline-offset: -2px;
+}
+
+.card-table-editor {
+    width: 100%;
+    min-width: 60px;
+    border: none;
+    outline: none;
+    font: inherit;
+    background: transparent;
+}
+
+.card-drawing {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
 .card-board {
     display: grid;
     width: 100%;

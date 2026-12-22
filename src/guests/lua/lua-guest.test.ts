@@ -8,6 +8,7 @@ import { showValue } from '../../rikyu-builder/value-display';
 import { zoneValue } from '../../rikyu-builder/time-values';
 import { loadLuaGuest, luaLiteral } from './lua-guest';
 import { luaReferences, luaTokens } from './lua-lexer';
+import { readDrawing } from '../../rikyu-builder/draw-items';
 import { stateMovers, type Card, type Sheet } from '../../rikyu-builder/card-model';
 
 let lua: GuestLanguage;
@@ -240,6 +241,15 @@ describe('what moves a Lua state on', () => {
         expect(movers('step(game, TRIGGER, keys, RANDOM, clk)')).toEqual({ any: true, inputs: ['keys', 'clk'] });
         expect(movers('local k = keys\nreturn k.held[1] and game or game')).toEqual({ any: false, inputs: ['keys'] });
         expect(movers('game + 1')).toEqual({ any: false, inputs: [] });
+    });
+});
+
+describe('a drawing written in Lua', () => {
+    it('is a List of tables Rikyu Builder draws, Lists given where numbers go drawing one each', () => {
+        const drawing = readDrawing(value('{ {view = {42, 100}}, {rect = {{2, 12}, 100, 8, {-30, -60}}, fill = "blue"}, {text = "a", at = {1, 2}} }') as GuestValue, (each) => JSON.stringify(each))!;
+        expect(drawing.view).toEqual([42, 100]);
+        expect(drawing.problems).toEqual([]);
+        expect(drawing.items.map((item) => item.kind)).toEqual(['rect', 'rect', 'text']);
     });
 });
 

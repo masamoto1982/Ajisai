@@ -12,6 +12,7 @@ import { isGuestError, type FormulaRead, type GuestError, type GuestLanguage, ty
 import { jsonLiteral } from './json-values';
 import { padValue, rangeValue, readPadRange, readRange } from './range-input';
 import { timeLiteral } from './time-values';
+import { tableValue, type TableGrid } from './table-values';
 
 /** A shape as the engine reads it. */
 export interface EngineShape {
@@ -26,7 +27,7 @@ export interface EngineShape {
      * nothing.
      */
     readonly cell: {
-        readonly kind: 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob' | 'pad';
+        readonly kind: 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob' | 'pad' | 'table';
         readonly text: string;
         readonly checked?: boolean;
         readonly choice?: GuestValue | null;
@@ -42,6 +43,8 @@ export interface EngineShape {
         readonly ticks?: number;
         readonly keysHeld?: readonly string[];
         readonly keysPressed?: readonly string[];
+        /** A table's squares as typed, the first row naming the columns. */
+        readonly table?: TableGrid;
     } | null;
     /**
      * A state's: the seed of the random numbers its Next value draws
@@ -379,6 +382,7 @@ const cellKey = (shape: EngineShape): string => {
     if (cell.kind === 'clock') return `clock:${cell.ticks ?? 0}`;
     if (cell.kind === 'keys') return `keys:${JSON.stringify([cell.keysHeld ?? [], cell.keysPressed ?? []])}`;
     if (cell.kind === 'state' && cell.held !== undefined) return `held:${JSON.stringify(cell.held)}`;
+    if (cell.kind === 'table' && cell.text.trim() === '') return `table:${JSON.stringify(cell.table ?? [])}`;
     return `${cell.kind}:${cell.text}`;
 };
 
@@ -408,7 +412,7 @@ const plan = (
     // A state is worked out from its start formula until it moves on.
     // A slider or a knob is worked out from its range formula, when it has one.
     const formula = shape.cell?.kind === 'formula' || (shape.cell?.kind === 'state' && shape.cell.held === undefined) ||
-        ((shape.cell?.kind === 'slider' || shape.cell?.kind === 'knob' || shape.cell?.kind === 'pad') && shape.cell.text.trim() !== '');
+        ((shape.cell?.kind === 'slider' || shape.cell?.kind === 'knob' || shape.cell?.kind === 'pad' || shape.cell?.kind === 'table') && shape.cell.text.trim() !== '');
     if (!formula) return { reads: [], problem: null, gone: null };
     return readsOf(shape.cell!.text, shape.sheet, byName, sheets, guest, deleted);
 };
@@ -487,6 +491,8 @@ const workOut = (
         return 'problem' in range ? { error: range.problem } : { value: padValue(range, cell.notch ?? 0, cell.notchY ?? 0, cell.touching === true) };
     }
     if (cell.kind === 'state' && cell.held !== undefined) return { value: cell.held };
+    // A table typed into is the Record of its columns; one with a formula shows what the formula gives.
+    if (cell.kind === 'table' && cell.text.trim() === '') return { value: tableValue(cell.table ?? []) };
     return workOutText(cell.text, plan, byId, results, guest);
 };
 

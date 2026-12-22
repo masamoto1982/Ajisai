@@ -15,6 +15,7 @@ import type { EngineShape } from './sheet-engine';
 import { effectExtra, readEffects, saveEffects, type Effect, type SavedEffect } from './effects';
 import type { CardLine, Ring } from './drawing';
 import { defaultNotch } from './range-input';
+import { tableView, type TableGrid } from './table-values';
 
 /**
  * What a cell is: a formula (`120`, `'tea'`, `price qty MUL`), worked out by
@@ -25,7 +26,7 @@ import { defaultNotch } from './range-input';
  * value is TRUE or FALSE, or a dropdown, whose value is the element of a
  * List (its options, a formula) last chosen.
  */
-export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob' | 'pad';
+export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob' | 'pad' | 'table';
 
 /**
  * What a shape is to the person using it: a value typed in; an input set
@@ -34,10 +35,10 @@ export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' |
  * is the square last clicked); or a state, a value that is kept and moves
  * on to its next value each time an input its Next formula reads is used.
  */
-export type InputKind = 'value' | 'text' | 'checkbox' | 'dropdown' | 'button' | 'slider' | 'knob' | 'pad' | 'board' | 'checkered' | 'state' | 'clock' | 'keys';
-export const INPUT_KINDS: readonly InputKind[] = ['value', 'text', 'checkbox', 'dropdown', 'button', 'slider', 'knob', 'pad', 'board', 'checkered', 'state', 'clock', 'keys'];
+export type InputKind = 'value' | 'text' | 'checkbox' | 'dropdown' | 'button' | 'slider' | 'knob' | 'pad' | 'board' | 'checkered' | 'drawing' | 'table' | 'state' | 'clock' | 'keys';
+export const INPUT_KINDS: readonly InputKind[] = ['value', 'text', 'checkbox', 'dropdown', 'button', 'slider', 'knob', 'pad', 'board', 'checkered', 'drawing', 'table', 'state', 'clock', 'keys'];
 export const INPUT_KIND_NAMES: Readonly<Record<InputKind, string>> = {
-    value: 'Value', text: 'Text', checkbox: 'Checkbox', dropdown: 'Dropdown', button: 'Button', slider: 'Slider', knob: 'Knob', pad: 'XY pad', board: 'Board', checkered: 'Checkered board',
+    value: 'Value', text: 'Text', checkbox: 'Checkbox', dropdown: 'Dropdown', button: 'Button', slider: 'Slider', knob: 'Knob', pad: 'XY pad', board: 'Board', checkered: 'Checkered board', drawing: 'Drawing', table: 'Table',
     state: 'State', clock: 'Clock', keys: 'Keys'
 };
 
@@ -76,6 +77,10 @@ export interface CardCell {
     readonly pick?: GuestValue | null;
     /** A board's: whether every other square is shaded, as a chessboard's. */
     readonly checkered?: boolean;
+    /** A board's: whether its picture is a drawing (rects, ovals, paths and texts) rather than squares, its value the point last clicked. */
+    readonly drawing?: boolean;
+    /** A table's: its squares as typed, row by row, the first row naming the columns (its text, when not empty, is a formula whose value it shows instead). */
+    readonly table?: TableGrid;
     /** A state's: the value it has moved on to, as a plain value; none while it is its start formula's value. */
     readonly held?: GuestValue;
     /** A button's: how many times it has been pressed. */
@@ -685,15 +690,15 @@ export const setCardText = (card: Card, text: string, kind: CellKind = 'formula'
 /** What `card` is to the person using it. */
 export const inputKind = (card: Card): InputKind => {
     const kind = card.cell?.kind;
-    if (kind === 'board') return card.cell?.checkered ? 'checkered' : 'board';
+    if (kind === 'board') return card.cell?.drawing ? 'drawing' : card.cell?.checkered ? 'checkered' : 'board';
     // A Text shape holds characters alone, whatever is typed (a postcode, an account).
     if (kind === 'string') return 'text';
-    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' || kind === 'clock' || kind === 'keys' || kind === 'pad' || isRangeKind(kind) ? kind : 'value';
+    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' || kind === 'clock' || kind === 'keys' || kind === 'pad' || kind === 'table' || isRangeKind(kind) ? kind : 'value';
 };
 
-/** Whether `card` holds a formula it is worked out from, or draws with: a formula, a board's picture, a state's start. */
+/** Whether `card` holds a formula it is worked out from, or draws with: a formula, a board's picture, a state's start, a table's formula. */
 export const hasFormula = (card: Card): boolean =>
-    card.cell?.kind === 'formula' || card.cell?.kind === 'board' || card.cell?.kind === 'state';
+    card.cell?.kind === 'formula' || card.cell?.kind === 'board' || card.cell?.kind === 'state' || (card.cell?.kind === 'table' && card.cell.text.trim() !== '');
 
 /**
  * `value` as a value a shape keeps with it: its data and how its language
@@ -739,8 +744,10 @@ export const setInputKind = (
     for (const card of cards) {
         if (inputKind(card) === kind) continue;
         changed = true;
-        if (card.cell?.kind === 'board' && (kind === 'board' || kind === 'checkered')) {
-            card.cell = { ...card.cell, checkered: kind === 'checkered' };
+        if (card.cell?.kind === 'board' && (kind === 'board' || kind === 'checkered' || kind === 'drawing')) {
+            // A board made a drawing, or a drawing a board, keeps its picture; what was clicked is no longer a place on it.
+            const { drawing: _drawing, ...rest } = card.cell;
+            card.cell = { ...rest, checkered: kind === 'checkered', ...(kind === 'drawing' ? { drawing: true } : {}), ...(Boolean(card.cell.drawing) !== (kind === 'drawing') ? { pick: null } : {}) };
             continue;
         }
         // A slider made a knob, or a knob a slider, keeps its range and where it stands.
@@ -775,6 +782,9 @@ export const setInputKind = (
         else if (kind === 'slider' || kind === 'knob') card.cell = { kind, text: '', notch: defaultNotch(known) };
         else if (kind === 'pad') card.cell = { kind, text: '', notch: 0, notchY: 0 };
         else if (kind === 'board' || kind === 'checkered') card.cell = { kind: 'board', text, pick: null, checkered: kind === 'checkered' };
+        else if (kind === 'drawing') card.cell = { kind: 'board', text, pick: null, checkered: false, drawing: true };
+        // A value shown as a table keeps its formula; any other starts as an empty table to type into.
+        else if (kind === 'table') card.cell = formula !== null && known && tableView(known) ? { kind, text: formula, table: [] } : { kind, text: '', table: [['', ''], ['', '']] };
         else if (kind === 'state') card.cell = { kind, text };
         // A clock's formula is how many times a second it ticks; a keys shape's, the keys it takes.
         else if (kind === 'clock') card.cell = { kind, text: formula ?? '', ticks: 0 };
@@ -1318,7 +1328,7 @@ const textOf = (cell: unknown): string | undefined => {
 const kindOf = (cell: unknown): CellKind | undefined => {
     const kind = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).kind : undefined;
     return kind === 'formula' || kind === 'text' || kind === 'string' || kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'state' || kind === 'button' ||
-        kind === 'clock' || kind === 'keys' || kind === 'slider' || kind === 'knob' || kind === 'pad' ? kind : undefined;
+        kind === 'clock' || kind === 'keys' || kind === 'slider' || kind === 'knob' || kind === 'pad' || kind === 'table' ? kind : undefined;
 };
 
 /** A saved value read back as untrusted: the value if it is well formed, else null. */
@@ -1387,9 +1397,14 @@ const readSavedCell = (cell: unknown): CardCell | null => {
         const steps = (notch: unknown): number => typeof notch === 'number' && Number.isSafeInteger(notch) && notch >= 0 ? notch : 0;
         return { kind, text: text ?? '', notch: steps(saved.notch), notchY: steps(saved.notchY) };
     }
+    if (kind === 'table') {
+        const saved = (cell as Record<string, unknown>).table;
+        const grid = Array.isArray(saved) ? saved.filter(Array.isArray).map((row: unknown[]) => row.map((each) => (typeof each === 'string' ? each : ''))) : [];
+        return { kind, text: text ?? '', table: grid };
+    }
     if (kind === 'board') {
         const saved = cell as Record<string, unknown>;
-        return { kind, text: text ?? '', pick: readSavedValue(saved.pick), checkered: saved.checkered === true };
+        return { kind, text: text ?? '', pick: readSavedValue(saved.pick), checkered: saved.checkered === true, ...(saved.drawing === true ? { drawing: true } : {}) };
     }
     if (kind === 'state') {
         const saved = cell as Record<string, unknown>;
@@ -1566,7 +1581,15 @@ export const duplicateCards = (
     page: Rect,
     named: readonly Card[] = cards,
     reserved: readonly string[] = [],
-    taken: (name: string) => boolean = () => false
+    taken: (name: string) => boolean = () => false,
+    /**
+     * Given, the copies' formulas read each other: a reference to one of
+     * the shapes copied, from a formula of one of them written on the sheet
+     * named `from` (by its name alone, or through that sheet), names its
+     * copy instead, read on `dest`, and an effect that drives one drives
+     * its copy (`pointCopiesAtCopies`).
+     */
+    among?: { readonly rules: NameRules; readonly from: string; readonly dest: Sheet }
 ): Card[] | null => {
     if (chosen.length === 0) return null;
     const rects = chosen.map(cardRect);
@@ -1635,7 +1658,46 @@ export const duplicateCards = (
         const to = copy.line.to && copyOf.get(copy.line.to);
         copy.line = { points: copy.line.points, arrows: copy.line.arrows, ...(from ? { from } : {}), ...(to ? { to } : {}) };
     }
+    if (among) pointCopiesAtCopies(chosen, copies, copyOf, among.from, among.dest, among.rules);
     return copies.filter((copy) => !copy.line || (copy.line.from !== undefined && copy.line.to !== undefined));
+};
+
+/**
+ * Points the formulas of `copies`, made of `originals` (`copyOf` maps each
+ * original's id to its copy's), at one another, as a spreadsheet's
+ * relative references follow a block copied whole: each reference, in any
+ * formula of a copy (its contents, Next value, rules, Show when, validation
+ * and effects), that names one of the originals, by its name alone as
+ * written on the sheet named `from` or through that sheet, is written as
+ * that original's copy's name, read on `dest` where the copies stand; and an
+ * effect that drives an original drives its copy. A reference to a shape
+ * not copied is left as it is written.
+ */
+export const pointCopiesAtCopies = (
+    originals: readonly Card[],
+    copies: readonly Card[],
+    copyOf: ReadonlyMap<string, string>,
+    from: string,
+    dest: Sheet,
+    rules: NameRules
+): void => {
+    const byId = new Map(copies.map((copy) => [copy.id, copy]));
+    const names = new Map<string, string>();
+    for (const original of originals) {
+        const copy = byId.get(copyOf.get(original.id) ?? '');
+        if (copy && !original.line) names.set(original.name.toUpperCase(), copy.name);
+    }
+    if (names.size === 0) return;
+    rewriteFormulas([{ ...dest, cards: copies.filter((copy) => !copy.line) as Card[] }], rules, (written) => {
+        const { head, tail } = splitReference(written);
+        if (tail === null) return names.get(head.toUpperCase()) ?? null;
+        return head.toUpperCase() === from.toUpperCase() ? names.get(tail.toUpperCase()) ?? null : null;
+    });
+    for (const copy of copies) {
+        if (copy.effects?.some((effect) => copyOf.has(effect.target))) {
+            copy.effects = copy.effects.map((effect) => ({ ...effect, target: copyOf.get(effect.target) ?? effect.target }));
+        }
+    }
 };
 
 export type Orientation = 'landscape' | 'portrait';
@@ -1931,10 +1993,41 @@ export const namesTrigger = (names: readonly string[], reader: Sheet): boolean =
     !reader.cards.some((card) => card.name.toUpperCase() === TRIGGER) && names.some((name) => name.toUpperCase() === TRIGGER);
 
 /**
+ * The shapes a formula on `reader` that reads `names` reaches, by id: each
+ * shape it names, and, through each formula shape among them, every shape
+ * that formula reaches in turn, on any sheet. An input, a state or a text
+ * stops the way, its value being its own rather than worked out from
+ * others'. `namesOf` gives the names a formula on a sheet reads, null where
+ * it cannot be read; without it only the shapes named are reached.
+ */
+export const reachedShapes = (
+    names: readonly string[],
+    reader: Sheet,
+    sheets: readonly Sheet[],
+    namesOf?: (text: string, sheet: Sheet) => readonly string[] | null
+): Set<string> => {
+    const reached = new Set<string>();
+    const walk = (read: readonly string[], on: Sheet): void => {
+        for (const home of sheets) {
+            for (const card of home.cards) {
+                if (card.line || reached.has(card.id) || !namesReach(read, card, home, on)) continue;
+                reached.add(card.id);
+                if (!namesOf || card.cell?.kind !== 'formula') continue;
+                const further = namesOf(card.cell.text, home);
+                if (further) walk(further, home);
+            }
+        }
+    };
+    walk(names, reader);
+    return reached;
+};
+
+/**
  * What moves on a state on `reader` whose Next value reads `names`: every
  * input on its sheet when it reads TRIGGER (`any`), and the inputs it
  * reads, a clock and a keys shape among them, each named as the state's
- * sheet would write it. Nothing moves it when `any` is false and `inputs` is empty.
+ * sheet would write it. When `any` is false and `inputs` is empty, it moves
+ * by change instead (`movesByChange`).
  */
 export const stateMovers = (names: readonly string[], reader: Sheet, sheets: readonly Sheet[]): { any: boolean; inputs: string[] } => ({
     any: namesTrigger(names, reader),
@@ -1942,6 +2035,17 @@ export const stateMovers = (names: readonly string[], reader: Sheet, sheets: rea
         .filter((card) => movesStates(card) && namesReach(names, card, home, reader))
         .map((card) => (home === reader ? card.name : `${home.name}.${card.name}`)))
 });
+
+/**
+ * Whether a state on `reader` whose Next value reads `names` moves by
+ * change: it reads no input, nor TRIGGER, so it moves on, once in a use,
+ * when a shape it reaches (`reachedShapes`) changes in that use, in the
+ * wave after the change.
+ */
+export const movesByChange = (names: readonly string[], reader: Sheet, sheets: readonly Sheet[]): boolean => {
+    const { any, inputs } = stateMovers(names, reader, sheets);
+    return !any && inputs.length === 0;
+};
 
 // ── Clocks and keys ─────────────────────────────────────────────────────────
 

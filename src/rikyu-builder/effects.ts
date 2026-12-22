@@ -207,7 +207,8 @@ const pairOf = (value: GuestValue): [number, number] | null => {
     return a === null || b === null ? null : [a, b];
 };
 
-const colourOf = (value: GuestValue): CardColor | null => {
+/** The colour `value` names where a colour goes: a palette name, a hue, 1 to 9 as a board's, `#rrggbb` or `none`; null for anything else. */
+export const colourOf = (value: GuestValue): CardColor | null => {
     if (value.t !== 'str') return boardColour(value);
     const name = value.v.trim().toLowerCase();
     if (name === 'none' || isCardColor(name)) return name;
