@@ -15,6 +15,7 @@ import type { EngineShape } from './sheet-engine';
 import { effectExtra, readEffects, saveEffects, type Effect, type SavedEffect } from './effects';
 import type { CardLine, Ring } from './drawing';
 import { defaultNotch } from './range-input';
+import { tableView, type TableGrid } from './table-values';
 
 /**
  * What a cell is: a formula (`120`, `'tea'`, `price qty MUL`), worked out by
@@ -25,7 +26,7 @@ import { defaultNotch } from './range-input';
  * value is TRUE or FALSE, or a dropdown, whose value is the element of a
  * List (its options, a formula) last chosen.
  */
-export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob' | 'pad';
+export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob' | 'pad' | 'table';
 
 /**
  * What a shape is to the person using it: a value typed in; an input set
@@ -34,10 +35,10 @@ export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' |
  * is the square last clicked); or a state, a value that is kept and moves
  * on to its next value each time an input its Next formula reads is used.
  */
-export type InputKind = 'value' | 'text' | 'checkbox' | 'dropdown' | 'button' | 'slider' | 'knob' | 'pad' | 'board' | 'checkered' | 'drawing' | 'state' | 'clock' | 'keys';
-export const INPUT_KINDS: readonly InputKind[] = ['value', 'text', 'checkbox', 'dropdown', 'button', 'slider', 'knob', 'pad', 'board', 'checkered', 'drawing', 'state', 'clock', 'keys'];
+export type InputKind = 'value' | 'text' | 'checkbox' | 'dropdown' | 'button' | 'slider' | 'knob' | 'pad' | 'board' | 'checkered' | 'drawing' | 'table' | 'state' | 'clock' | 'keys';
+export const INPUT_KINDS: readonly InputKind[] = ['value', 'text', 'checkbox', 'dropdown', 'button', 'slider', 'knob', 'pad', 'board', 'checkered', 'drawing', 'table', 'state', 'clock', 'keys'];
 export const INPUT_KIND_NAMES: Readonly<Record<InputKind, string>> = {
-    value: 'Value', text: 'Text', checkbox: 'Checkbox', dropdown: 'Dropdown', button: 'Button', slider: 'Slider', knob: 'Knob', pad: 'XY pad', board: 'Board', checkered: 'Checkered board', drawing: 'Drawing',
+    value: 'Value', text: 'Text', checkbox: 'Checkbox', dropdown: 'Dropdown', button: 'Button', slider: 'Slider', knob: 'Knob', pad: 'XY pad', board: 'Board', checkered: 'Checkered board', drawing: 'Drawing', table: 'Table',
     state: 'State', clock: 'Clock', keys: 'Keys'
 };
 
@@ -78,6 +79,8 @@ export interface CardCell {
     readonly checkered?: boolean;
     /** A board's: whether its picture is a drawing (rects, ovals, paths and texts) rather than squares, its value the point last clicked. */
     readonly drawing?: boolean;
+    /** A table's: its squares as typed, row by row, the first row naming the columns (its text, when not empty, is a formula whose value it shows instead). */
+    readonly table?: TableGrid;
     /** A state's: the value it has moved on to, as a plain value; none while it is its start formula's value. */
     readonly held?: GuestValue;
     /** A button's: how many times it has been pressed. */
@@ -690,12 +693,12 @@ export const inputKind = (card: Card): InputKind => {
     if (kind === 'board') return card.cell?.drawing ? 'drawing' : card.cell?.checkered ? 'checkered' : 'board';
     // A Text shape holds characters alone, whatever is typed (a postcode, an account).
     if (kind === 'string') return 'text';
-    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' || kind === 'clock' || kind === 'keys' || kind === 'pad' || isRangeKind(kind) ? kind : 'value';
+    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' || kind === 'clock' || kind === 'keys' || kind === 'pad' || kind === 'table' || isRangeKind(kind) ? kind : 'value';
 };
 
-/** Whether `card` holds a formula it is worked out from, or draws with: a formula, a board's picture, a state's start. */
+/** Whether `card` holds a formula it is worked out from, or draws with: a formula, a board's picture, a state's start, a table's formula. */
 export const hasFormula = (card: Card): boolean =>
-    card.cell?.kind === 'formula' || card.cell?.kind === 'board' || card.cell?.kind === 'state';
+    card.cell?.kind === 'formula' || card.cell?.kind === 'board' || card.cell?.kind === 'state' || (card.cell?.kind === 'table' && card.cell.text.trim() !== '');
 
 /**
  * `value` as a value a shape keeps with it: its data and how its language
@@ -780,6 +783,8 @@ export const setInputKind = (
         else if (kind === 'pad') card.cell = { kind, text: '', notch: 0, notchY: 0 };
         else if (kind === 'board' || kind === 'checkered') card.cell = { kind: 'board', text, pick: null, checkered: kind === 'checkered' };
         else if (kind === 'drawing') card.cell = { kind: 'board', text, pick: null, checkered: false, drawing: true };
+        // A value shown as a table keeps its formula; any other starts as an empty table to type into.
+        else if (kind === 'table') card.cell = formula !== null && known && tableView(known) ? { kind, text: formula, table: [] } : { kind, text: '', table: [['', ''], ['', '']] };
         else if (kind === 'state') card.cell = { kind, text };
         // A clock's formula is how many times a second it ticks; a keys shape's, the keys it takes.
         else if (kind === 'clock') card.cell = { kind, text: formula ?? '', ticks: 0 };
@@ -1323,7 +1328,7 @@ const textOf = (cell: unknown): string | undefined => {
 const kindOf = (cell: unknown): CellKind | undefined => {
     const kind = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).kind : undefined;
     return kind === 'formula' || kind === 'text' || kind === 'string' || kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'state' || kind === 'button' ||
-        kind === 'clock' || kind === 'keys' || kind === 'slider' || kind === 'knob' || kind === 'pad' ? kind : undefined;
+        kind === 'clock' || kind === 'keys' || kind === 'slider' || kind === 'knob' || kind === 'pad' || kind === 'table' ? kind : undefined;
 };
 
 /** A saved value read back as untrusted: the value if it is well formed, else null. */
@@ -1391,6 +1396,11 @@ const readSavedCell = (cell: unknown): CardCell | null => {
         const saved = cell as Record<string, unknown>;
         const steps = (notch: unknown): number => typeof notch === 'number' && Number.isSafeInteger(notch) && notch >= 0 ? notch : 0;
         return { kind, text: text ?? '', notch: steps(saved.notch), notchY: steps(saved.notchY) };
+    }
+    if (kind === 'table') {
+        const saved = (cell as Record<string, unknown>).table;
+        const grid = Array.isArray(saved) ? saved.filter(Array.isArray).map((row: unknown[]) => row.map((each) => (typeof each === 'string' ? each : ''))) : [];
+        return { kind, text: text ?? '', table: grid };
     }
     if (kind === 'board') {
         const saved = cell as Record<string, unknown>;

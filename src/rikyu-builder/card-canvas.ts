@@ -149,6 +149,7 @@ import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { clampNotch, fractionOf, notchAt, readPadRange, rangeStep, rangeValue, readRange, type PadRange, type Range } from './range-input';
 import { showPopupMenu, type MenuEntry, type SideMenu } from './menu-bar';
 import { drawingPoint, paintDrawing, readDrawing, type Drawing } from './draw-items';
+import { parseDelimited, pasteInto, setSquare, tableView, type TableView } from './table-values';
 import {
     ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
     onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, dropLooseLines, toPixels, turnCards, ungroupCards, withGroups,
@@ -1136,6 +1137,121 @@ export const createCardCanvas = (
         if (canvas.parentElement !== shown) shown.replaceChildren(canvas);
     };
 
+    /** The square of a table chosen to type into (counted from 0, row 0 the columns' names), by the table's id. */
+    const tableCursors = new Map<string, { row: number; column: number }>();
+    const cursorOf = (card: Card): { row: number; column: number } => tableCursors.get(card.id) ?? { row: 0, column: 0 };
+    /**
+     * Draws `card` as a table: its squares as typed, with one empty row and
+     * column more to type into, the square chosen marked while it is
+     * selected; or, `view` given, the table a formula gave, to read only.
+     */
+    const paintTable = (card: Card, cell: HTMLElement, shown: HTMLElement, view: TableView | null): void => {
+        cell.classList.remove('is-number', 'is-over-zero');
+        cell.removeAttribute('title');
+        const grid = card.cell?.table ?? [];
+        const scrolled = shown.querySelector<HTMLElement>('.card-table-wrap');
+        const wrap = el('div', 'card-table-wrap');
+        const table = el('table', `card-table${view ? ' is-read-only' : ''}`);
+        const head = view ? [view.names] : grid.slice(0, 1);
+        const width = view ? view.names.length : Math.max(1, ...grid.map((row) => row.length)) + 1;
+        const height = view ? view.rows.length + 1 : Math.max(1, grid.length) + 1;
+        const cursor = selection?.cardId === card.id && !view ? cursorOf(card) : null;
+        for (let r = 0; r < height; r += 1) {
+            const row = el('tr', r === 0 ? 'is-head' : '');
+            for (let c = 0; c < width; c += 1) {
+                const text = view
+                    ? r === 0 ? view.names[c] ?? '' : (() => {
+                        const value = view.rows[r - 1]?.[c];
+                        return !value || value.t === 'nil' ? '' : value.t === 'str' ? value.v : showValue(value);
+                    })()
+                    : (r === 0 ? head[0]?.[c] : grid[r]?.[c]) ?? '';
+                const square = el(r === 0 ? 'th' : 'td', 'card-table-square', text);
+                square.dataset.row = String(r);
+                square.dataset.column = String(c);
+                if (view && r > 0 && view.rows[r - 1]?.[c]?.t === 'num') square.classList.add('is-number');
+                if (!view && /^[+-]?[\d,]*\.?\d+(?:[eE][+-]?\d+)?$/u.test(text.trim()) && r > 0) square.classList.add('is-number');
+                if (cursor && cursor.row === r && cursor.column === c) square.classList.add('is-cursor');
+                row.append(square);
+            }
+            table.append(row);
+        }
+        wrap.append(table);
+        shown.replaceChildren(wrap);
+        // Painted again, it keeps where it was scrolled to.
+        if (scrolled) {
+            wrap.scrollTop = scrolled.scrollTop;
+            wrap.scrollLeft = scrolled.scrollLeft;
+        }
+    };
+    /** Writes `text` into the square at `row` and `column` of the table `card`, a change undone as any is. */
+    const writeSquare = (card: Card, row: number, column: number, text: string): void => {
+        const cell = card.cell;
+        if (cell?.kind !== 'table') return;
+        if ((cell.table?.[row]?.[column] ?? '') === text) return;
+        card.cell = { ...cell, table: setSquare(cell.table ?? [], row, column, text) };
+        unpainted.add(card.id);
+        changedValue(card, cell);
+    };
+    /** Lays the rows of `text` (tab- or comma-separated) into the table `card` from its chosen square. */
+    const pasteSquares = (card: Card, text: string): void => {
+        const cell = card.cell;
+        if (cell?.kind !== 'table') return;
+        const rows = parseDelimited(text);
+        const { row, column } = cursorOf(card);
+        card.cell = { ...cell, table: pasteInto(cell.table ?? [], rows, row, column) };
+        unpainted.add(card.id);
+        changedValue(card, cell);
+        say(`Pasted ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} into ${card.name}.`);
+    };
+    /**
+     * Types into the chosen square of the table `card`, in place: Enter
+     * keeps it and goes down, Tab keeps it and goes right (Shift back),
+     * Escape leaves it as it was.
+     */
+    const editSquare = (card: Card, initial?: string): void => {
+        const { row, column } = cursorOf(card);
+        const square = surface.querySelector<HTMLElement>(`.card-cell[data-card="${CSS.escape(card.id)}"] .card-table-square[data-row="${row}"][data-column="${column}"]`);
+        if (!square) return;
+        const input = el('input', 'card-table-editor');
+        input.value = initial ?? card.cell?.table?.[row]?.[column] ?? '';
+        input.spellcheck = false;
+        input.autocomplete = 'off';
+        square.replaceChildren(input);
+        input.focus();
+        let finished = false;
+        const finish = (commit: boolean, move?: [number, number]): void => {
+            if (finished) return;
+            finished = true;
+            if (move) tableCursors.set(card.id, { row: Math.max(0, row + move[0]), column: Math.max(0, column + move[1]) });
+            if (commit) writeSquare(card, row, column, input.value);
+            unpainted.add(card.id);
+            paintValues(new Set([card.id]));
+            scroller.focus({ preventScroll: true });
+        };
+        input.addEventListener('keydown', (event) => {
+            if (event.isComposing) return;
+            event.stopPropagation();
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                finish(true, [1, 0]);
+            } else if (event.key === 'Tab') {
+                event.preventDefault();
+                finish(true, [0, event.shiftKey ? -1 : 1]);
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                finish(false);
+            }
+        });
+        input.addEventListener('blur', () => finish(true));
+    };
+    /** Moves the chosen square of the selected table `card` by `rows` and `columns`. */
+    const moveCursor = (card: Card, rows: number, columns: number): void => {
+        const { row, column } = cursorOf(card);
+        tableCursors.set(card.id, { row: Math.max(0, row + rows), column: Math.max(0, column + columns) });
+        unpainted.add(card.id);
+        paintValues(new Set([card.id]));
+    };
+
     /** How the formulas' language writes NIL, a List and the truth values. */
     const notation = (): Notation => guest().notation ?? AJISAI_NOTATION;
 
@@ -1162,6 +1278,7 @@ export const createCardCanvas = (
             const drawing = card.cell?.kind === 'board' && card.cell.drawing && picture?.value ? readDrawing(picture.value, (value) => showValue(value)) : null;
             const grid = picture?.value && !card.cell?.drawing ? boardGrid(picture.value, (value) => showValue(value)) : null;
             cell.classList.toggle('is-board', grid !== null || drawing !== null);
+            cell.classList.toggle('is-table', card.cell?.kind === 'table' && (card.cell.text.trim() === '' || (result?.value !== undefined && tableView(result.value) !== null)));
             cell.classList.toggle('is-keys', card.cell?.kind === 'keys');
             cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
             cell.classList.toggle('is-range', (isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') && result?.error === undefined);
@@ -1181,6 +1298,10 @@ export const createCardCanvas = (
                 paintClock(card, cell, shown, card.cell.ticks ?? 0);
             } else if (card.cell?.kind === 'keys') {
                 paintKeys(card, cell, shown, card.cell.keysHeld ?? []);
+            } else if (card.cell?.kind === 'table' && card.cell.text.trim() === '') {
+                paintTable(card, cell, shown, null);
+            } else if (card.cell?.kind === 'table' && result?.value !== undefined && tableView(result.value)) {
+                paintTable(card, cell, shown, tableView(result.value));
             } else if (!card.cell || !result) {
                 shown.textContent = '';
                 cell.removeAttribute('title');
@@ -1916,7 +2037,7 @@ export const createCardCanvas = (
         const kind = inputKind(card);
         formula.disabled = false;
         formulaBar.dataset.kind = kind;
-        fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : kind === 'drawing' ? '✎' : kind === 'checkbox' || kind === 'button' || kind === 'text' ? 'Aa'
+        fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : kind === 'drawing' ? '✎' : kind === 'table' ? '▤' : kind === 'checkbox' || kind === 'button' || kind === 'text' ? 'Aa'
             : kind === 'clock' ? '⏱' : kind === 'keys' ? '⌨' : kind === 'slider' || kind === 'knob' ? '↔' : kind === 'pad' ? '✛' : 'fx';
         const list = (...items: string[]): string => notation().list(items);
         formula.placeholder = kind === 'dropdown'
@@ -1932,6 +2053,8 @@ export const createCardCanvas = (
                 ? `The picture, as a List of rows: ${list(list('1', '0'), list('0', '2'))}`
             : kind === 'drawing'
                 ? 'What it draws: a List of rect, oval, path and text items, with fill, line, width and size'
+            : kind === 'table'
+                ? 'Type into its squares, or write a formula here to show its value as a table'
                 : kind === 'state'
                     ? 'The start value; the shape menu\'s Next value says how it moves on'
                 : kind === 'clock'
@@ -2066,6 +2189,14 @@ export const createCardCanvas = (
             card.cell = { ...card.cell!, text };
             unpainted.add(card.id);
             changed();
+            return;
+        }
+        // A table's text is a formula whose value it shows; its squares stay as typed.
+        if (card.cell?.kind === 'table') {
+            const before = card.cell;
+            card.cell = { ...card.cell, text };
+            unpainted.add(card.id);
+            changedValue(card, before);
             return;
         }
         // A Text shape keeps what is typed as its characters, empty or not.
@@ -2818,6 +2949,16 @@ export const createCardCanvas = (
             if (initial === undefined || initial === ' ') useInput(card);
             return;
         }
+        // A table is typed into square by square; one with a formula is written in the formula bar.
+        if (card.cell?.kind === 'table') {
+            if (card.cell.text.trim() !== '') {
+                formula.focus();
+                if (initial !== undefined && initial !== ' ') formula.value = initial;
+                return;
+            }
+            editSquare(card, initial);
+            return;
+        }
         // A slider's, a knob's or an XY pad's range is written in the formula bar.
         if (isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') {
             formula.focus();
@@ -3025,6 +3166,14 @@ export const createCardCanvas = (
             ArrowRight: [1, 0]
         };
         const move = moves[event.key];
+        // On a selected table typed into, the arrow keys choose its square, Tab too (Shift back).
+        const table = picked.size === 0 && selection ? selectedCard() : undefined;
+        if (table?.cell?.kind === 'table' && table.cell.text.trim() === '' && (move || event.key === 'Tab') && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            event.preventDefault();
+            if (move) moveCursor(table, move[1], move[0]);
+            else moveCursor(table, 0, event.shiftKey ? -1 : 1);
+            return;
+        }
         if (move && (selection || picked.size > 0)) {
             event.preventDefault();
             nudge(move[0], move[1]);
@@ -3337,6 +3486,13 @@ export const createCardCanvas = (
         // opens it, chosen or not; a press there that moves on moves the
         // shape as anywhere.
         const square = (event.target as HTMLElement).closest<HTMLElement>('.card-square');
+        // A press on a table's square chooses it to type into.
+        const tableSquare = (event.target as HTMLElement).closest<HTMLElement>('.card-table-square');
+        if (tableSquare && card.cell?.kind === 'table' && card.cell.text.trim() === '' && !(event.target as HTMLElement).closest('.card-table-editor')) {
+            tableCursors.set(card.id, { row: Number(tableSquare.dataset.row), column: Number(tableSquare.dataset.column) });
+            unpainted.add(card.id);
+        }
+        if ((event.target as HTMLElement).closest('.card-table-editor')) return;
         // A click on a drawing makes the point clicked its value, in the drawing's own units.
         const drawn = (event.target as HTMLElement).closest<HTMLCanvasElement>('.card-drawing');
         const drawnAt = drawn ? drawingPointAt(card, drawn, event) : null;
@@ -4495,6 +4651,7 @@ export const createCardCanvas = (
         if (!setInputKind(cards, kind, valueOf, (value) => formulaOf(value, notation(), show))) return;
         for (const card of cards) unpainted.add(card.id);
         if (kind === 'dropdown') say('Write the options in the formula bar, as a List or the name of a shape holding one');
+        if (kind === 'table') say('Type into its squares: the first row names the columns, and its value is a Record of its columns. Paste rows copied from a spreadsheet or drop a CSV file to fill it; a formula in the formula bar shows its value as a table instead');
         if (kind === 'drawing') say('Write what it draws in the formula bar: a List of items such as { rect: [ x y width height ] fill: \'blue\' }, oval, path [ x1 y1 x2 y2 … ] and text with at: [ x y ]; a List where a number goes draws one per element, and view: [ width height ] sets its units. A click makes the point its value, [x y]');
         if (kind === 'board' || kind === 'checkered') say('Write the picture in the formula bar, a List of rows: 1 to 9 or a colour name fill a square, 0 leaves it empty, other values are written in it. A click on a square makes it the value, [row column]');
         if (kind === 'button' || kind === 'checkbox') say(`Write the ${kind}'s label in the formula bar`);
@@ -5519,6 +5676,28 @@ export const createCardCanvas = (
     };
 
     /**
+     * Makes a new table holding `rows` (a CSV file's), its top-left at
+     * `point`, 12 squares wide a column and 3 high a row, as far as the
+     * page allows.
+     */
+    const placeTable = (rows: string[][], point: { x: number; y: number }, filename: string): void => {
+        const card = newCardAt([], makeId(), point, 4, bookCards(sheets), sheetNames(sheets));
+        if (!card) return;
+        const columns = Math.max(1, ...rows.map((row) => row.length)) + 1;
+        const area = page();
+        const across = Math.min(columns * 12, Math.floor((area.x + area.width - card.x) / SQUARE));
+        const down = Math.min((rows.length + 1) * 3, Math.floor((area.y + area.height - card.y) / SQUARE));
+        if (across < 1 || down < 1) {
+            say('There is no room for the table there: it would run past the page\'s edge.');
+            return;
+        }
+        resizeCard(card, down, across);
+        card.cell = { kind: 'table', text: '', table: rows };
+        placeNew(card);
+        say(`${filename} is the table ${card.name}: ${Math.max(0, rows.length - 1)} rows of ${Math.max(1, ...rows.map((row) => row.length))} columns.`);
+    };
+
+    /**
      * Makes a new rectangle holding `image`, its top-left at `point` on the
      * canvas (or where a new shape would go), sized in the picture's
      * proportions, unless it would run past the page.
@@ -5546,12 +5725,17 @@ export const createCardCanvas = (
         if (flipped || files.length === 0) return;
         event.preventDefault();
         const file = files.find((each) => each.type === 'image/png');
-        if (!file) {
-            say('Only PNG images can be used');
-            return;
-        }
         const box = surface.getBoundingClientRect();
         const point = { x: event.clientX - box.left, y: event.clientY - box.top };
+        const csv = files.find((each) => /\.(csv|tsv)$/iu.test(each.name) || each.type === 'text/csv');
+        if (!file && csv) {
+            void csv.text().then((text) => placeTable(parseDelimited(text), point, csv.name));
+            return;
+        }
+        if (!file) {
+            say('Only PNG images and CSV files can be used');
+            return;
+        }
         void readPicture(file).then((read) => {
             if (typeof read === 'string') say(read);
             else placeImage(read, point);
@@ -5581,6 +5765,13 @@ export const createCardCanvas = (
         if (!file) {
             // The shapes copied here, while the system clipboard still holds what was copied with them.
             const text = event.clipboardData?.getData('text/plain') ?? '';
+            // Text pasted on a selected table fills it from its chosen square, as a spreadsheet's paste does.
+            const table = picked.size === 0 && selection ? selectedCard() : undefined;
+            if (table?.cell?.kind === 'table' && table.cell.text.trim() === '' && !drawMode && !editor && text !== '' && text !== clipboardText) {
+                event.preventDefault();
+                pasteSquares(table, text);
+                return;
+            }
             if (clipboard.length === 0 || drawMode || editor || (text !== clipboardText && text !== '')) return;
             event.preventDefault();
             pasteCards();
