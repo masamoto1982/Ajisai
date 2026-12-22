@@ -133,6 +133,12 @@ async fn a_mistaken_domain_points_to_the_word_meant() {
         join.starts_with("JOIN: expected a Vector, got String — JOIN reads one Vector"),
         "{join}"
     );
+    // A name inside [ ] stays a name: the hint points to { }.
+    let symbol = diagnosis("'a' 'Y' BIND [ Y 'b' ] JOIN").await;
+    assert!(
+        symbol.contains("got Symbol at index 0 — a name inside [ ] stays a name; { } gathers"),
+        "{symbol}"
+    );
 }
 
 #[tokio::test]
