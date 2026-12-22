@@ -413,3 +413,29 @@ describe('a language for each sheet', () => {
         expect(again.results.get('total')?.error).toBeDefined();
     });
 });
+
+describe('sliders and knobs', () => {
+    it('is the value at its notch, within the range its formula gives, read from other shapes', () => {
+        const top: EngineShape = { id: 't', name: 'top', sheet: 'Sheet1', cell: { kind: 'formula', text: '10' } };
+        // The toy has no Lists: a range is read from a shape whose value is one, so a list shape stands in.
+        const fader: EngineShape = { id: 'f', name: 'fader', sheet: 'Sheet1', cell: { kind: 'slider', text: '', notch: 30 } };
+        const knob: EngineShape = { id: 'k', name: 'dial', sheet: 'Sheet1', cell: { kind: 'knob', text: 'top', notch: 3 } };
+        const reader: EngineShape = { id: 'r', name: 'twice', sheet: 'Sheet1', cell: { kind: 'formula', text: 'fader 2 MUL' } };
+        const results = evaluateShapes([top, fader, knob, reader], toy);
+        expect(results.get('f')).toEqual({ value: { t: 'num', n: '30', d: '1' } });
+        expect(results.get('r')).toEqual({ value: { t: 'num', n: '60', d: '1' } });
+        // 10 is no List: the knob says what its range must be.
+        expect(results.get('k')?.error).toMatch(/List of numbers/u);
+    });
+
+    it('works a slider out again when its notch moves, and nothing else changed', () => {
+        const engine = new SheetEngine(toy);
+        const fader = (notch: number): EngineShape => ({ id: 'f', name: 'fader', sheet: 'Sheet1', cell: { kind: 'slider', text: '', notch } });
+        const reader: EngineShape = { id: 'r', name: 'twice', sheet: 'Sheet1', cell: { kind: 'formula', text: 'fader 2 MUL' } };
+        engine.update([fader(1), reader]);
+        const worked = engine.update([fader(4), reader]);
+        expect(worked.results.get('r')).toEqual({ value: { t: 'num', n: '8', d: '1' } });
+        expect([...worked.changed].sort()).toEqual(['f', 'r']);
+    });
+});
+

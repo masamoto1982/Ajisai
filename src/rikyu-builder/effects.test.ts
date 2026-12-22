@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GuestValue } from './guest-language';
 import { newCard, newSheet, readSavedBook, saveBook, SQUARE, type Card } from './card-model';
-import { driveShapes, drivenCard, drivenOrder, effectExtra, noteHz, readDrive, risingEdges, toneOf, type Effect } from './effects';
+import { driveShapes, drivenCard, drivenOrder, effectExtra, noteHz, readDrive, risingEdges, toneOf, voiceOf, type Effect } from './effects';
 
 let ids = 0;
 const makeId = (): string => `e${(ids += 1)}`;
@@ -139,6 +139,32 @@ describe('sound effects', () => {
         expect(toneOf({ sound: 'done', volume: 0.5, timbre: 'square', decay: 'linear' }))
             .toEqual({ preset: 'done', volume: 0.5, wave: 'square', decay: 'linear' });
         expect(toneOf({ pitch: 440, length: 1 })).toEqual({ hz: 440, length: 1 });
+    });
+});
+
+describe('held sounds', () => {
+    it('reads Sound on as a level, and the parts that shape a held sound', () => {
+        expect(readDrive('soundOn', bool(true))).toEqual({ soundOn: true });
+        expect(readDrive('soundOn', num(0))).toEqual({ soundOn: false });
+        expect(readDrive('soundOn', NIL)).toBeNull();
+        expect(readDrive('attack', num(0))).toEqual({ attack: 0 });
+        expect(readDrive('release', num(11))).toHaveProperty('problem');
+        expect(readDrive('filter', num(2000))).toEqual({ filter: 2000 });
+        expect(readDrive('filter', num(10))).toHaveProperty('problem');
+        expect(readDrive('resonance', num(5))).toEqual({ resonance: 5 });
+        expect(readDrive('resonance', num(31))).toHaveProperty('problem');
+    });
+
+    it('sounds only while Sound on is TRUE, at A4 with nothing else driven', () => {
+        expect(voiceOf(undefined)).toBeNull();
+        expect(voiceOf({ soundOn: false, pitch: 300 })).toBeNull();
+        expect(voiceOf({ soundOn: true })).toEqual({ hz: 440, volume: 1, wave: 'sine', attack: 0.01, release: 0.05 });
+        expect(voiceOf({ soundOn: true, pitch: 220, volume: 0.5, timbre: 'sawtooth', attack: 0.1, release: 1, filter: 800, resonance: 8 }))
+            .toEqual({ hz: 220, volume: 0.5, wave: 'sawtooth', attack: 0.1, release: 1, filter: 800, resonance: 8 });
+    });
+
+    it('lets Play sound take an attack and a filter too', () => {
+        expect(toneOf({ pitch: 440, attack: 0.2, filter: 900, resonance: 2 })).toEqual({ hz: 440, attack: 0.2, filter: 900, resonance: 2 });
     });
 });
 
