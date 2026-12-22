@@ -177,7 +177,7 @@ describe('a state in a Lua workbook', () => {
         const next = 'local _=B\nlocal g=G\nif g==nil then error("g nil") end\nreturn {n=g.n+1}';
         const board: EngineShape = { id: 'b', name: 'B', sheet: 'Sheet1', cell: { kind: 'board', text: '', pick: { t: 'list', items: [num('1'), num('1')] } } };
         const state: EngineShape = { id: 'g', name: 'G', sheet: 'Sheet1', cell: { kind: 'state', text: 'return {n=5}' }, extras: [['next', next]] };
-        const { extras } = new SheetEngine(lua).update([board, state]);
+        const { extras } = new SheetEngine(lua).update([board, state], {}, new Set(['g']));
         expect(extras.get('g')!.get('next')!.value).toMatchObject({ t: 'record', entries: [[{ t: 'str', v: 'n' }, { t: 'num', n: '6' }]] });
     });
 });

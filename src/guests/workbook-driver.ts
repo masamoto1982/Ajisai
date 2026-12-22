@@ -50,9 +50,9 @@ export class Workbook {
         this.work();
     }
 
-    private work(): void {
+    private work(next?: ReadonlySet<string>): void {
         const globals: Record<string, GuestValue> = { [TRIGGER]: this.trigger === null ? { t: 'nil' } : { t: 'str', v: this.trigger } };
-        const worked = this.engine.update(engineShapes(this.sheets), globals);
+        const worked = this.engine.update(engineShapes(this.sheets), globals, next);
         this.results = worked.results;
         this.extras = worked.extras;
     }
@@ -91,14 +91,16 @@ export class Workbook {
 
     private used(input: Card): void {
         this.trigger = input.name;
-        this.work();
         const home = this.sheets.find((sheet) => sheet.cards.includes(input))!;
-        for (const reader of this.sheets) for (const card of reader.cards) {
-            const cell = card.cell;
-            if (cell?.kind !== 'state' || !card.next) continue;
+        const movers = this.sheets.flatMap((reader) => reader.cards.filter((card) => {
+            if (card.cell?.kind !== 'state' || !card.next) return false;
             const read = this.guest.read(card.next);
-            if (isGuestError(read)) continue;
-            if (!namesReach(read.names, input, home, reader) && !(reader === home && namesTrigger(read.names, reader))) continue;
+            return !isGuestError(read) && (namesReach(read.names, input, home, reader) || (reader === home && namesTrigger(read.names, reader)));
+        }));
+        // Only the Next values of the states about to move on are worked out.
+        this.work(new Set(movers.map((card) => card.id)));
+        for (const card of movers) {
+            const cell = card.cell!;
             const result = this.extras.get(card.id)?.get(NEXT_EXTRA);
             if (!result || result.error !== undefined) throw new Error(`${card.name}'s Next value: ${result?.error ?? 'not worked out'}`);
             card.cell = { ...cell, held: plainValue(result.value), ...(isSeed(result.seed) ? { seed: result.seed } : {}) };
