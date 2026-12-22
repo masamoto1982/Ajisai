@@ -694,6 +694,30 @@ describe('inputs: checkboxes and dropdowns', () => {
         expect(pick.cell).toBeNull();
     });
 
+    it('makes a shape Text, its characters kept whatever was typed, saved, read back and made a value again (R4)', () => {
+        const postcode = blank();
+        const bank = blank([postcode]);
+        const ticked = blank([postcode, bank]);
+        setCardText(postcode, '100-0001');
+        setCardText(bank, 'みずほ銀行 本店 (普) 1234567', 'text');
+        setCardText(ticked, 'TRUE');
+        setInputKind([ticked], 'checkbox', () => ({ t: 'bool', v: true }), write);
+        expect(setInputKind([postcode, bank, ticked], 'text', () => ({ t: 'num', n: '99', d: '1' }), write)).toBe(true);
+        // The formula's own text, not what it worked out to; an input's value as written.
+        expect([postcode.cell, bank.cell, ticked.cell]).toEqual([
+            { kind: 'string', text: '100-0001' }, { kind: 'string', text: 'みずほ銀行 本店 (普) 1234567' }, { kind: 'string', text: '99' }
+        ]);
+        expect(inputKind(postcode)).toBe('text');
+        // Saved and read back, an empty Text shape staying one.
+        ticked.cell = { kind: 'string', text: '' };
+        const back = readSavedCards(saveCards([postcode, bank, ticked]), makeId);
+        expect(back.map((card) => card.cell)).toEqual([postcode.cell, bank.cell, { kind: 'string', text: '' }]);
+        expect(engineShapes(oneSheet(...back)).map((shape) => shape.cell?.kind)).toEqual(['string', 'string', 'string']);
+        // Made a value again: a String written as a formula.
+        setInputKind([postcode], 'value', () => undefined, write);
+        expect(postcode.cell).toEqual({ kind: 'formula', text: "'100-0001'" });
+    });
+
     it('keeps a value without any guest\'s own form, and tells values alike however kept', () => {
         expect(plainValue({ t: 'list', items: [three] })).toEqual({ t: 'list', items: [{ t: 'num', n: '3', d: '1', exact: '3' }] });
         expect(sameValue(three, { t: 'num', n: '3', d: '1' })).toBe(true);

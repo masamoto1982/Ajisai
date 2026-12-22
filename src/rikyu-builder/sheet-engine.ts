@@ -25,7 +25,7 @@ export interface EngineShape {
      * nothing.
      */
     readonly cell: {
-        readonly kind: 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys';
+        readonly kind: 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys';
         readonly text: string;
         readonly checked?: boolean;
         readonly choice?: GuestValue | null;
@@ -458,6 +458,8 @@ const workOut = (
     if (plan.problem !== null) return { error: plan.problem };
     const { cell } = shape;
     if (!cell) return { value: NIL };
+    // A Text shape is its characters as typed, never a date, a JSON value or a formula; empty, NIL as any empty shape.
+    if (cell.kind === 'string') return { value: cell.text === '' ? NIL : { t: 'str', v: cell.text } };
     if (cell.kind === 'text') return { value: timeLiteral(cell.text) ?? jsonLiteral(cell.text) ?? { t: 'str', v: cell.text.trim() } };
     if (cell.kind === 'checkbox') return { value: { t: 'bool', v: cell.checked === true } };
     if (cell.kind === 'dropdown') return { value: cell.choice ?? NIL };
