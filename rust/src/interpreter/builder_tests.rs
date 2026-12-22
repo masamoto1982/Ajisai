@@ -61,6 +61,26 @@ fn a_builder_written_wrongly_is_refused_as_writing() {
 }
 
 #[test]
+fn a_key_whose_code_takes_values_it_did_not_make_says_so_with_no_huge_count() {
+    // The code after c: takes the values of a: and b:.
+    let earlier = refused("{ a: 1 b: 2 c: ADD }");
+    assert!(
+        earlier.contains("the code after c: used the value of a key before it"),
+        "{earlier}"
+    );
+    // A key written after code that took a value from before the `{`.
+    let before = refused("1 2 { DROP a: 5 6 }");
+    assert!(
+        before.contains("took 1 value(s) from before its '{'"),
+        "{before}"
+    );
+    for message in [earlier, before] {
+        assert!(!message.contains("4294967"), "{message}");
+        assert!(!message.contains("18446744"), "{message}");
+    }
+}
+
+#[test]
 fn a_builder_spelling_names_no_word_and_no_binding() {
     for name in ["{", "}", "board:"] {
         assert!(refused(&format!("[ 1 ] '{name}' DEF")).contains("not a name"));

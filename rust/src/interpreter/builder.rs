@@ -117,11 +117,20 @@ impl Interpreter {
             self.stack.push(Value::from_vector_promoted(values));
             return Ok(());
         }
-        let mut starts: Vec<usize> = builder
-            .keys
-            .iter()
-            .map(|(_, at)| at - builder.base)
-            .collect();
+        // Where each key's value starts among the values made; a key written
+        // after code that took values from before the `{` stands below it.
+        let mut starts: Vec<usize> = Vec::with_capacity(builder.keys.len() + 1);
+        for (_, at) in &builder.keys {
+            let Some(start) = at.checked_sub(builder.base) else {
+                let error = malformed(format!(
+                    "The code inside {{ }} took {} value(s) from before its '{{'; it may use only what it makes",
+                    builder.base - at
+                ));
+                self.stack.extend(values);
+                return Err(error);
+            };
+            starts.push(start);
+        }
         starts.push(values.len());
         if starts[0] > 0 {
             let error = malformed(format!(
@@ -132,14 +141,18 @@ impl Interpreter {
             return Err(error);
         }
         for (index, (key, _)) in builder.keys.iter().enumerate() {
-            let count = starts[index + 1] - starts[index];
-            if count != 1 {
-                let error = malformed(format!(
+            let error = match starts[index + 1].checked_sub(starts[index]) {
+                Some(1) => continue,
+                Some(count) => malformed(format!(
                     "In {{ }} each key takes one value; {key}: is given {count}"
-                ));
-                self.stack.extend(values);
-                return Err(error);
-            }
+                )),
+                // The code after this key took values made for the keys before it.
+                None => malformed(format!(
+                    "In {{ }} each key takes one value made after it; the code after {key}: used the value of a key before it"
+                )),
+            };
+            self.stack.extend(values);
+            return Err(error);
         }
         let mut seen = std::collections::HashSet::new();
         if let Some((key, _)) = builder
