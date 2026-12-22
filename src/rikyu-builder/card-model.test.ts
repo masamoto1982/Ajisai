@@ -511,6 +511,9 @@ describe('a shape\'s style', () => {
             .toEqual({ ...DEFAULT_STYLE, fill: 'none', lineStyle: 'dotted', textSize: 4, font: 'serif' });
         expect(readStyle({ fill: '#ABCDEF' }).fill).toBe(DEFAULT_STYLE.fill);
         expect(readStyle('x')).toEqual(DEFAULT_STYLE);
+        // Digit grouping is off unless saved on.
+        expect(readStyle({ grouping: true }).grouping).toBe(true);
+        expect(readStyle({ grouping: 'yes' }).grouping).toBe(false);
     });
 
     it('draws dashes in proportion to the line\'s width', () => {

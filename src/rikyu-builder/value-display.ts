@@ -255,7 +255,22 @@ export interface ShowOptions {
     readonly notation?: Notation;
     readonly significant?: number;
     readonly places?: number | null;
+    readonly grouping?: boolean;
 }
+
+/**
+ * `text`, a number as written above, with a comma between every three
+ * digits before the point (`≈-1234567.5` → `≈-1,234,567.5`), as a shape
+ * with Digit grouping writes it. The two points over zero, an exponent
+ * and the digits after the point are left as they are.
+ */
+export const groupDigits = (text: string): string => {
+    if (text.endsWith('/0')) return text;
+    const match = /^(≈?-?)(\d+)(.*)$/su.exec(text);
+    if (match === null) return text;
+    const [, sign = '', whole = '', rest = ''] = match;
+    return `${sign}${whole.replace(/\B(?=(\d{3})+$)/gu, ',')}${rest}`;
+};
 
 /** A value inside a List or Record: a String in quotes, as a program writes it. */
 const showInside = (value: GuestValue, options: ShowOptions): string =>
@@ -278,7 +293,7 @@ export const showValue = (value: GuestValue, options: ShowOptions = {}): string 
     const number = options.places != null
         ? showNumberAt(value, options.places)
         : showNumber(value, options.significant ?? SIGNIFICANT);
-    if (number !== null) return number;
+    if (number !== null) return options.grouping === true ? groupDigits(number) : number;
     switch (value.t) {
         case 'str':
             return value.v;
