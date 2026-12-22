@@ -1006,8 +1006,8 @@ export const createCardCanvas = (
                 cell.classList.remove('is-number', 'is-over-zero');
             } else if (grid) {
                 paintBoard(card, cell, shown, grid);
-            } else if (card.cell.kind === 'text') {
-                shown.textContent = card.cell.text.trim();
+            } else if (card.cell.kind === 'text' || card.cell.kind === 'string') {
+                shown.textContent = card.cell.kind === 'text' ? card.cell.text.trim() : card.cell.text;
                 cell.removeAttribute('title');
                 cell.classList.remove('is-number', 'is-over-zero');
             } else {
@@ -1729,7 +1729,7 @@ export const createCardCanvas = (
         const kind = inputKind(card);
         formula.disabled = false;
         formulaBar.dataset.kind = kind;
-        fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : kind === 'checkbox' || kind === 'button' ? 'Aa'
+        fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : kind === 'checkbox' || kind === 'button' || kind === 'text' ? 'Aa'
             : kind === 'clock' ? '⏱' : kind === 'keys' ? '⌨' : 'fx';
         const list = (...items: string[]): string => notation().list(items);
         formula.placeholder = kind === 'dropdown'
@@ -1739,6 +1739,8 @@ export const createCardCanvas = (
                 ? card.name
             : kind === 'checkbox'
                 ? `The ${kind}'s label, as words (it is not worked out)`
+            : kind === 'text'
+                ? 'Characters, kept as typed: never a formula, a date or JSON'
             : kind === 'board' || kind === 'checkered'
                 ? `The picture, as a List of rows: ${list(list('1', '0'), list('0', '2'))}`
                 : kind === 'state'
@@ -1825,7 +1827,7 @@ export const createCardCanvas = (
         }
         // The formula bar: names as 仮身, only at rest.
         formulaKashin.replaceChildren();
-        const text = card && card.cell && card.cell.kind !== 'text' && card.cell.kind !== 'checkbox' && card.cell.kind !== 'button' ? card.cell.text : '';
+        const text = card && card.cell && card.cell.kind !== 'text' && card.cell.kind !== 'string' && card.cell.kind !== 'checkbox' && card.cell.kind !== 'button' ? card.cell.text : '';
         const read = text && card && document.activeElement !== formula && !text.includes('\n') ? guestOf(sheetOf(card)).read(text) : null;
         const names = read && !isGuestError(read) ? read.names : [];
         const parts = names.length > 0 ? formulaParts(text, names) : [];
@@ -1871,6 +1873,14 @@ export const createCardCanvas = (
             card.cell = { ...card.cell, text };
             unpainted.add(card.id);
             changed();
+            return;
+        }
+        // A Text shape keeps what is typed as its characters, empty or not.
+        if (card.cell?.kind === 'string') {
+            const before = card.cell;
+            card.cell = { kind: 'string', text };
+            unpainted.add(card.id);
+            changedValue(card, before);
             return;
         }
         // A new start formula starts the state over.
@@ -2590,7 +2600,8 @@ export const createCardCanvas = (
      */
     const deleteKey = (): void => {
         const card = picked.size === 0 && selection ? selectedCard() : undefined;
-        if (card && !card.line && inputKind(card) === 'value' && card.cell && card.cell.text.trim() !== '') {
+        const kind = card && !card.line ? inputKind(card) : null;
+        if (card && (kind === 'value' || kind === 'text') && card.cell && card.cell.text.trim() !== '') {
             clearSelected();
             return;
         }
@@ -4042,6 +4053,7 @@ export const createCardCanvas = (
         if (kind === 'dropdown') say('Write the options in the formula bar, as a List or the name of a shape holding one');
         if (kind === 'board' || kind === 'checkered') say('Write the picture in the formula bar, a List of rows: 1 to 9 or a colour name fill a square, 0 leaves it empty, other values are written in it. A click on a square makes it the value, [row column]');
         if (kind === 'button' || kind === 'checkbox') say(`Write the ${kind}'s label in the formula bar`);
+        if (kind === 'text') say('What is typed in it stays characters, whatever the language: never a formula, a date or JSON');
         if (kind === 'state') say('Write the start value in the formula bar, and how it moves on under Next value in the shape menu');
         if (kind === 'clock') say(`Write how many times a second it ticks in the formula bar (${DEFAULT_RATE} when empty); click it to start or stop it`);
         if (kind === 'keys') say('Write the keys it takes in the formula bar, as a List of key names (the arrows and Space when empty)');

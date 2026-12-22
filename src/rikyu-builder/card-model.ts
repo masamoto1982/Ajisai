@@ -24,7 +24,7 @@ import type { CardLine, Ring } from './drawing';
  * value is TRUE or FALSE, or a dropdown, whose value is the element of a
  * List (its options, a formula) last chosen.
  */
-export type CellKind = 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys';
+export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys';
 
 /**
  * What a shape is to the person using it: a value typed in; an input set
@@ -33,10 +33,10 @@ export type CellKind = 'formula' | 'text' | 'checkbox' | 'dropdown' | 'board' | 
  * is the square last clicked); or a state, a value that is kept and moves
  * on to its next value each time an input its Next formula reads is used.
  */
-export type InputKind = 'value' | 'checkbox' | 'dropdown' | 'button' | 'board' | 'checkered' | 'state' | 'clock' | 'keys';
-export const INPUT_KINDS: readonly InputKind[] = ['value', 'checkbox', 'dropdown', 'button', 'board', 'checkered', 'state', 'clock', 'keys'];
+export type InputKind = 'value' | 'text' | 'checkbox' | 'dropdown' | 'button' | 'board' | 'checkered' | 'state' | 'clock' | 'keys';
+export const INPUT_KINDS: readonly InputKind[] = ['value', 'text', 'checkbox', 'dropdown', 'button', 'board', 'checkered', 'state', 'clock', 'keys'];
 export const INPUT_KIND_NAMES: Readonly<Record<InputKind, string>> = {
-    value: 'Value', checkbox: 'Checkbox', dropdown: 'Dropdown', button: 'Button', board: 'Board', checkered: 'Checkered board', state: 'State',
+    value: 'Value', text: 'Text', checkbox: 'Checkbox', dropdown: 'Dropdown', button: 'Button', board: 'Board', checkered: 'Checkered board', state: 'State',
     clock: 'Clock', keys: 'Keys'
 };
 
@@ -674,6 +674,8 @@ export const setCardText = (card: Card, text: string, kind: CellKind = 'formula'
 export const inputKind = (card: Card): InputKind => {
     const kind = card.cell?.kind;
     if (kind === 'board') return card.cell?.checkered ? 'checkered' : 'board';
+    // A Text shape holds characters alone, whatever is typed (a postcode, an account).
+    if (kind === 'string') return 'text';
     return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' || kind === 'clock' || kind === 'keys' ? kind : 'value';
 };
 
@@ -740,10 +742,17 @@ export const setInputKind = (
         const formula = hasFormula(card) ? card.cell!.text : null;
         const value = valueOf(card);
         const known = value !== undefined && value.t !== 'nil' ? plainValue(value) : null;
-        const text = formula ?? (card.cell?.kind === 'text' ? write({ t: 'str', v: card.cell.text.trim() }) : known ? write(known) : '');
+        const typed = card.cell?.kind === 'text' || card.cell?.kind === 'string';
+        if (kind === 'text') {
+            // What was typed stays as the characters it is: a formula's own text (`100-0001`, not 99), text as it is, an input's value as written.
+            const characters = card.cell?.kind === 'formula' || typed ? card.cell!.text : known ? (known.t === 'str' ? known.v : write(known)) : '';
+            card.cell = { kind: 'string', text: characters };
+            continue;
+        }
+        const text = formula ?? (typed ? write({ t: 'str', v: card.cell!.text.trim() }) : known ? write(known) : '');
         if (kind === 'checkbox') card.cell = { kind, text: '', checked: known?.t === 'bool' && known.v };
         // A button's label is only what is typed: with none, it shows its name, which the formula bar shows faintly as a hint.
-        else if (kind === 'button') card.cell = { kind, text: card.cell?.kind === 'text' ? card.cell.text.trim() : '', presses: 0 };
+        else if (kind === 'button') card.cell = { kind, text: typed ? card.cell!.text.trim() : '', presses: 0 };
         else if (kind === 'dropdown') card.cell = { kind, text: '', choice: known };
         else if (kind === 'board' || kind === 'checkered') card.cell = { kind: 'board', text, pick: null, checkered: kind === 'checkered' };
         else if (kind === 'state') card.cell = { kind, text };
@@ -1287,7 +1296,7 @@ const textOf = (cell: unknown): string | undefined => {
 /** A saved cell's kind, when it was saved with one of today's. */
 const kindOf = (cell: unknown): CellKind | undefined => {
     const kind = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).kind : undefined;
-    return kind === 'formula' || kind === 'text' || kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'state' || kind === 'button' ||
+    return kind === 'formula' || kind === 'text' || kind === 'string' || kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'state' || kind === 'button' ||
         kind === 'clock' || kind === 'keys' ? kind : undefined;
 };
 
@@ -1359,6 +1368,8 @@ const readSavedCell = (cell: unknown): CardCell | null => {
     }
     if (kind === 'clock') return { kind, text: text ?? '', ticks: 0 };
     if (kind === 'keys') return { kind, text: text ?? '', keysHeld: [], keysPressed: [] };
+    // A Text shape stays one even while empty.
+    if (kind === 'string') return { kind, text: text ?? '' };
     return text !== undefined && text.trim() !== '' ? { kind: kind ?? 'formula', text } : null;
 };
 
