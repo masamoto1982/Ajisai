@@ -52,6 +52,8 @@ import {
     engineShapes,
     formulaOf,
     inputKind,
+    movesStates,
+    RANGE_EXTRA,
     plainValue,
     readSavedValue,
     sameValue,
@@ -931,6 +933,32 @@ describe('buttons', () => {
         card.name = 'ChessReset';
         setInputKind([card], 'button', () => undefined, () => '');
         expect(card.cell).toEqual({ kind: 'button', text: '', presses: 0 });
+    });
+});
+
+describe('sliders and knobs', () => {
+    it('makes a value a slider at its whole number, a knob keeping its range and notch, saved and read back', () => {
+        const card = blank();
+        card.cell = { kind: 'formula', text: '42' };
+        setInputKind([card], 'slider', () => ({ t: 'num', n: '42', d: '1' }), () => '');
+        expect(card.cell).toEqual({ kind: 'slider', text: '', notch: 42 });
+        card.cell = { ...card.cell, text: '[ 0 1 1/100 ]', notch: 7 };
+        setInputKind([card], 'knob', () => undefined, () => '');
+        expect(card.cell).toEqual({ kind: 'knob', text: '[ 0 1 1/100 ]', notch: 7 });
+        expect(inputKind(card)).toBe('knob');
+        expect(movesStates(card)).toBe(true);
+        const saved = saveCards([card]);
+        expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
+        expect(readSavedCards([{ name: 'k', cell: { kind: 'slider', text: '', notch: -2 } }], makeId)[0]!.cell).toEqual({ kind: 'slider', text: '', notch: 0 });
+    });
+
+    it('works its range out beside its value, and gives a value back as a formula when made a value again', () => {
+        const card = blank();
+        card.name = 'vol';
+        card.cell = { kind: 'slider', text: '[ 0 10 ]', notch: 3 };
+        expect(engineShapes(oneSheet(card))[0]!.extras).toEqual([[RANGE_EXTRA, '[ 0 10 ]']]);
+        setInputKind([card], 'value', () => ({ t: 'num', n: '3', d: '1' }), () => '3');
+        expect(card.cell).toEqual({ kind: 'formula', text: '3' });
     });
 });
 

@@ -95,6 +95,8 @@ import {
     stateMovers,
     RATE_EXTRA,
     ACCEPT_EXTRA,
+    RANGE_EXTRA,
+    isRangeKind,
     acceptedKeys,
     clockRate,
     dueTicks,
@@ -138,6 +140,7 @@ import { createHistory } from './card-history';
 import { readWorkbookFile, toWorkbookFile } from './book-store';
 import { playSound, playTone } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
+import { clampNotch, fractionOf, notchAt, rangeStep, rangeValue, readRange, type Range } from './range-input';
 import { showPopupMenu, type MenuEntry, type SideMenu } from './menu-bar';
 import {
     ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
@@ -220,6 +223,8 @@ const el = <K extends keyof HTMLElementTagNameMap>(
 
 /** How far, in pixels, a press must travel before it moves the card it took. */
 const MOVE_THRESHOLD = 4;
+/** How far, in pixels, a drag up or down turns a knob through its whole range. */
+const KNOB_TRAVEL = 200;
 
 // Tool icons, drawn as strokes in the text colour (24 × 24).
 const ICONS = {
@@ -847,6 +852,80 @@ export const createCardCanvas = (
         cell.removeAttribute('title');
     };
 
+    /** A slider's or a knob's range, from its formula (0 to 100 by 1 when it has none). */
+    const rangeOf = (card: Card): Range | { problem: string } =>
+        readRange(card.cell && card.cell.text.trim() !== '' ? extraValues.get(card.id)?.get(RANGE_EXTRA) ?? { error: 'not worked out yet' } : undefined);
+
+    /** A point `turn` of the way round a knob's sweep (0 its least, 1 its greatest), on a circle of radius `r` about its centre. */
+    const knobPoint = (turn: number, r: number): string => {
+        // The sweep runs clockwise through 270 degrees, from bottom left to bottom right, open at the bottom.
+        const angle = ((135 + 270 * turn) * Math.PI) / 180;
+        return `${(50 + r * Math.cos(angle)).toFixed(2)} ${(50 + r * Math.sin(angle)).toFixed(2)}`;
+    };
+
+    /**
+     * Draws a slider or a knob in `shown`: its range's sweep, the part up to
+     * where it stands in the blue of what can be operated, and its value as
+     * any value is written. A slider lies across when the shape is wider
+     * than it is tall, else upright; a knob turns through 270 degrees.
+     */
+    const paintRange = (card: Card, cell: HTMLElement, shown: HTMLElement, value: GuestValue): void => {
+        const range = rangeOf(card);
+        if ('problem' in range) {
+            cell.classList.add('is-error');
+            shown.textContent = '!';
+            cell.title = range.problem;
+            return;
+        }
+        const notch = clampNotch(range, card.cell?.notch ?? 0);
+        const at = fractionOf(range, notch);
+        const knob = card.cell?.kind === 'knob';
+        const across = !knob && card.columns >= card.rows;
+        const control = el('span', `card-range ${knob ? 'is-knob' : `is-slider ${across ? 'is-across' : 'is-upright'}`}`);
+        control.style.setProperty('--at', String(at));
+        const text = el('span', 'card-range-value');
+        paintValue(cell, text, value, card.style);
+        const least = showValue(rangeValue(range, 0), { places: card.style.places, grouping: card.style.grouping });
+        const greatest = showValue(rangeValue(range, range.steps), { places: card.style.places, grouping: card.style.grouping });
+        control.setAttribute('role', 'slider');
+        control.setAttribute('aria-label', card.name);
+        control.setAttribute('aria-valuemin', '0');
+        control.setAttribute('aria-valuemax', String(range.steps));
+        control.setAttribute('aria-valuenow', String(notch));
+        control.setAttribute('aria-valuetext', text.textContent ?? '');
+        if (!knob) control.setAttribute('aria-orientation', across ? 'horizontal' : 'vertical');
+        if (knob) {
+            const svg = document.createElementNS(SVG, 'svg');
+            svg.setAttribute('viewBox', '0 0 100 100');
+            svg.setAttribute('aria-hidden', 'true');
+            svg.classList.add('card-knob');
+            const arc = (from: number, to: number, className: string): SVGPathElement => {
+                const path = document.createElementNS(SVG, 'path');
+                path.setAttribute('d', `M ${knobPoint(from, 40)} A 40 40 0 ${(to - from) * 270 > 180 ? 1 : 0} 1 ${knobPoint(to, 40)}`);
+                path.classList.add(className);
+                return path;
+            };
+            const face = document.createElementNS(SVG, 'circle');
+            face.setAttribute('cx', '50');
+            face.setAttribute('cy', '50');
+            face.setAttribute('r', '46');
+            face.classList.add('card-knob-face');
+            svg.append(face, arc(0, 1, 'card-knob-sweep'));
+            if (at > 0) svg.append(arc(0, at, 'card-knob-fill'));
+            const pointer = document.createElementNS(SVG, 'path');
+            pointer.setAttribute('d', `M ${knobPoint(at, 18)} L ${knobPoint(at, 31)}`);
+            pointer.classList.add('card-knob-pointer');
+            svg.append(pointer);
+            control.append(svg, text);
+        } else {
+            const track = el('span', 'card-range-track');
+            track.append(el('span', 'card-range-fill'), el('span', 'card-range-thumb'));
+            control.append(track, text);
+        }
+        shown.replaceChildren(control);
+        cell.title = `${least} to ${greatest}${range.steps > 0 ? `, by ${showValue(rangeStep(range))}` : ''}: ${knob ? 'drag up or down to turn it' : 'drag it'}, or use the arrow keys`;
+    };
+
     /**
      * Draws a clock in `shown`: its count of ticks, and the key that starts
      * or stops it; the ticks it dropped, late, since it started, if any.
@@ -986,6 +1065,7 @@ export const createCardCanvas = (
             cell.classList.toggle('is-board', grid !== null);
             cell.classList.toggle('is-keys', card.cell?.kind === 'keys');
             cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
+            cell.classList.toggle('is-range', isRangeKind(card.cell?.kind) && result?.error === undefined);
             if (card.cell?.kind !== 'clock') cell.classList.remove('is-running');
             paintLook(card, cell);
             if (card.cell?.kind === 'checkbox' && result?.error === undefined) {
@@ -994,6 +1074,8 @@ export const createCardCanvas = (
                 paintButton(cell, shown, card.cell.text.trim() || card.name, card.cell.presses ?? 0);
             } else if (card.cell?.kind === 'dropdown' && result?.error === undefined) {
                 paintDropdown(card, cell, shown);
+            } else if (isRangeKind(card.cell?.kind) && result?.value !== undefined) {
+                paintRange(card, cell, shown, result.value);
             } else if (card.cell?.kind === 'clock') {
                 paintClock(card, cell, shown, card.cell.ticks ?? 0);
             } else if (card.cell?.kind === 'keys') {
@@ -1732,7 +1814,7 @@ export const createCardCanvas = (
         formula.disabled = false;
         formulaBar.dataset.kind = kind;
         fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : kind === 'checkbox' || kind === 'button' || kind === 'text' ? 'Aa'
-            : kind === 'clock' ? '⏱' : kind === 'keys' ? '⌨' : 'fx';
+            : kind === 'clock' ? '⏱' : kind === 'keys' ? '⌨' : kind === 'slider' || kind === 'knob' ? '↔' : 'fx';
         const list = (...items: string[]): string => notation().list(items);
         formula.placeholder = kind === 'dropdown'
             ? `The options, as a List: ${list(notation().quote('tea'), notation().quote('coffee'))}, or a shape holding one`
@@ -1749,6 +1831,8 @@ export const createCardCanvas = (
                     ? 'The start value; the shape menu\'s Next value says how it moves on'
                 : kind === 'clock'
                     ? `How many times a second it ticks (${DEFAULT_RATE} when empty)`
+                : kind === 'slider' || kind === 'knob'
+                    ? `The range, as a List: ${list('0', '100')}, or ${list('0', '1', '0.01')} with a step (0 to 100 by 1 when empty)`
                 : kind === 'keys'
                     ? `The keys it takes, as a List: ${list(notation().quote('ArrowLeft'), notation().quote('KeyZ'))} (the arrows and Space when empty)`
                     : FORMULA_PLACEHOLDER;
@@ -1871,8 +1955,8 @@ export const createCardCanvas = (
         if ((card.cell?.text ?? '') === text) return;
         // A checkbox's or a button's text is its label, words not worked out.
         if (card.cell?.kind === 'checkbox' || card.cell?.kind === 'button' || card.cell?.kind === 'dropdown' || card.cell?.kind === 'board' ||
-            card.cell?.kind === 'clock' || card.cell?.kind === 'keys') {
-            card.cell = { ...card.cell, text };
+            card.cell?.kind === 'clock' || card.cell?.kind === 'keys' || isRangeKind(card.cell?.kind)) {
+            card.cell = { ...card.cell!, text };
             unpainted.add(card.id);
             changed();
             return;
@@ -2126,6 +2210,31 @@ export const createCardCanvas = (
         if (cell?.kind !== 'button') return;
         card.cell = { ...cell, presses: (cell.presses ?? 0) + 1 };
         used(card, cell);
+    };
+
+    /**
+     * Stands a slider or a knob at `notch`, kept within its range, and works
+     * the shapes out at once, so what reads it follows a drag; nothing is
+     * recorded. Whether it moved.
+     */
+    const standAt = (card: Card, notch: number): boolean => {
+        const cell = card.cell;
+        const range = rangeOf(card);
+        if (!cell || !isRangeKind(cell.kind) || 'problem' in range) return false;
+        const next = clampNotch(range, notch);
+        if (next === (cell.notch ?? 0)) return false;
+        card.cell = { ...cell, notch: next };
+        unpainted.add(card.id);
+        recompute();
+        return true;
+    };
+
+    /** Moves a slider or a knob as a key does, `to` the notch it gives (from the notch it stands at and the range's steps): one use. */
+    const stepRange = (card: Card, to: (notch: number, steps: number) => number): void => {
+        const before = card.cell;
+        const range = rangeOf(card);
+        if (!before || !isRangeKind(before.kind) || 'problem' in range) return;
+        if (standAt(card, to(clampNotch(range, before.notch ?? 0), range.steps))) used(card, before);
     };
 
     /** Makes the square at `row` and `column` (counted from 1) a board's value, as a click on it does. */
@@ -2502,6 +2611,12 @@ export const createCardCanvas = (
             if (initial === undefined || initial === ' ') useInput(card);
             return;
         }
+        // A slider's or a knob's range is written in the formula bar.
+        if (isRangeKind(card.cell?.kind)) {
+            formula.focus();
+            if (initial !== undefined && initial !== ' ') formula.value = initial;
+            return;
+        }
         // A clock's and a keys shape's formula is written in the formula bar; Enter or Space starts or stops a clock.
         if (card.cell?.kind === 'clock' || card.cell?.kind === 'keys') {
             if (initial === undefined || initial === ' ') {
@@ -2582,6 +2697,14 @@ export const createCardCanvas = (
             changedValue(card, cell);
             return;
         }
+        // A slider or a knob goes back to the least value of its range.
+        if (cell && isRangeKind(cell.kind)) {
+            if (!cell.notch) return;
+            card.cell = { ...cell, notch: 0 };
+            unpainted.add(card.id);
+            changedValue(card, cell);
+            return;
+        }
         if (cell?.kind === 'board') {
             if (!cell.pick) return;
             card.cell = { ...cell, pick: null };
@@ -2651,6 +2774,28 @@ export const createCardCanvas = (
         }
         if (editor || event.target !== scroller) return;
         if (event.ctrlKey || event.metaKey || event.altKey) return;
+        // A slider or a knob selected alone takes the arrow keys, as a slider
+        // does anywhere: one step, ten with Page Up and Page Down, an end with
+        // Home and End. Chosen with a box, it is moved by them as any shape.
+        const ranged = selection && picked.size === 0 ? selectedCard() : undefined;
+        if (ranged && isRangeKind(ranged.cell?.kind)) {
+            const keys: Record<string, (notch: number, steps: number) => number> = {
+                ArrowUp: (notch) => notch + 1,
+                ArrowRight: (notch) => notch + 1,
+                ArrowDown: (notch) => notch - 1,
+                ArrowLeft: (notch) => notch - 1,
+                PageUp: (notch) => notch + 10,
+                PageDown: (notch) => notch - 10,
+                Home: () => 0,
+                End: (_notch, steps) => steps
+            };
+            const to = keys[event.key];
+            if (to) {
+                event.preventDefault();
+                stepRange(ranged, to);
+                return;
+            }
+        }
         const moves: Record<string, [number, number]> = {
             ArrowUp: [0, -1],
             ArrowDown: [0, 1],
@@ -2902,6 +3047,33 @@ export const createCardCanvas = (
             });
             return;
         }
+        // A slider or a knob is set by a drag on it, chosen or not, and not
+        // moved: a slider stands where it is pressed and follows the pointer;
+        // a knob turns as the pointer goes up or down, its whole range over
+        // KNOB_TRAVEL pixels. The press, the drag and the letting go are one
+        // use. The shape itself is moved from its margin, or chosen with a box.
+        const rangeControl = (event.target as HTMLElement).closest<HTMLElement>('.card-range');
+        if (rangeControl && isRangeKind(card.cell?.kind)) {
+            const before = card.cell;
+            const range = rangeOf(card);
+            const track = rangeControl.querySelector('.card-range-track')?.getBoundingClientRect();
+            const across = rangeControl.classList.contains('is-across');
+            if (selection?.cardId !== card.id) select({ cardId: card.id });
+            if ('problem' in range) return;
+            const from = clampNotch(range, before!.notch ?? 0);
+            const place = (at: PointerEvent): number => {
+                if (!track) return from + Math.round(((event.clientY - at.clientY) / KNOB_TRAVEL) * range.steps);
+                const along = across ? (at.clientX - track.left) / track.width : (track.bottom - at.clientY) / track.height;
+                return notchAt(range, Math.min(Math.max(along, 0), 1));
+            };
+            if (track) standAt(card, place(event));
+            follow(event, (move) => {
+                standAt(card, place(move));
+            }, () => {
+                if (card.cell !== before) used(card, before);
+            });
+            return;
+        }
         // A click on a checkbox's box ticks it, and anywhere on a dropdown
         // opens it, chosen or not; a press there that moves on moves the
         // shape as anywhere.
@@ -3034,7 +3206,7 @@ export const createCardCanvas = (
             return;
         }
         // A double-click on an input's own control has used it twice already.
-        if ((event.target as HTMLElement).closest('.card-check, .card-drop, .card-button, .card-square') || cellUnder(event.clientX, event.clientY)?.card.cell?.kind === 'dropdown') return;
+        if ((event.target as HTMLElement).closest('.card-check, .card-drop, .card-button, .card-square, .card-range') || cellUnder(event.clientX, event.clientY)?.card.cell?.kind === 'dropdown') return;
         if (cellUnder(event.clientX, event.clientY)) startEdit();
     });
 
@@ -3923,7 +4095,7 @@ export const createCardCanvas = (
                 status.textContent = `The formula has an error: ${result.error}`;
                 status.classList.add('is-error');
             } else if (!anyInput && inputs.length === 0) {
-                status.textContent = `It reads no checkbox, dropdown, button, board, clock or keys, nor ${TRIGGER}, so nothing moves it on`;
+                status.textContent = `It reads no checkbox, dropdown, button, slider, knob, board, clock or keys, nor ${TRIGGER}, so nothing moves it on`;
                 status.classList.add('is-error');
             } else {
                 const next = result ? showValue(result.value) : '…';
@@ -3990,7 +4162,7 @@ export const createCardCanvas = (
         // While the panel is open its state's Next value is worked out, to show what it would move on to.
         nextEdited = { id: card.id, open: panel };
         recompute(paintStatus);
-        panel.append(el('p', 'canvas-rules-note', `Each time a checkbox, dropdown, button or board this formula reads is used, a clock it reads ticks, or a key of keys it reads is pressed or let go, ${card.name} becomes what it gives; it reads ${card.name} as it was, ${TRIGGER} as the name of the input used (reading ${TRIGGER}, any input on its sheet moves it), and RANDOM, a number from its Random seed. Ctrl+Enter puts it in`), fields);
+        panel.append(el('p', 'canvas-rules-note', `Each time a checkbox, dropdown, button, slider, knob or board this formula reads is used, a clock it reads ticks, or a key of keys it reads is pressed or let go, ${card.name} becomes what it gives; it reads ${card.name} as it was, ${TRIGGER} as the name of the input used (reading ${TRIGGER}, any input on its sheet moves it), and RANDOM, a number from its Random seed. Ctrl+Enter puts it in`), fields);
         paintStatus();
         return panel;
     };
@@ -4058,6 +4230,7 @@ export const createCardCanvas = (
         if (kind === 'text') say('What is typed in it stays characters, whatever the language: never a formula, a date or JSON');
         if (kind === 'state') say('Write the start value in the formula bar, and how it moves on under Next value in the shape menu');
         if (kind === 'clock') say(`Write how many times a second it ticks in the formula bar (${DEFAULT_RATE} when empty); click it to start or stop it`);
+        if (kind === 'slider' || kind === 'knob') say(`Write the range in the formula bar, as a List of the least value, the greatest and the step (0 to 100 by 1 when empty); ${kind === 'knob' ? 'drag it up or down to turn it' : 'drag it to set it'}`);
         if (kind === 'keys') say('Write the keys it takes in the formula bar, as a List of key names (the arrows and Space when empty)');
         draw();
         changed();

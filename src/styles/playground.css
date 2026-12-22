@@ -3101,6 +3101,169 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* A slider or a knob fills its shape, but a margin by which the shape is
+   taken and moved: the sweep of its range in light grey, the part up to
+   where it stands in the deep blue of what can be operated, and its value. */
+.card-cell.is-range .card-text {
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    padding: 6px;
+}
+
+.card-cell.is-range .card-cell-value {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+}
+
+.card-range {
+    --at: 0;
+
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+
+    &.is-upright {
+        flex-direction: column-reverse;
+        justify-content: center;
+    }
+
+    /* A knob is turned on its dial alone: beside it the shape is taken, as anywhere. */
+    &.is-knob {
+        justify-content: center;
+        pointer-events: none;
+    }
+}
+
+.card-range-value {
+    flex: none;
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    .is-knob & {
+        position: absolute;
+        inset: 50% 0 auto;
+        transform: translateY(-50%);
+        text-align: center;
+        font-size: 0.85em;
+    }
+}
+
+.card-range-track {
+    position: relative;
+    flex: 1 1 auto;
+    align-self: stretch;
+    min-width: 0;
+    min-height: 0;
+
+    .is-across & {
+        margin-inline: 7px;
+    }
+
+    .is-upright & {
+        margin-block: 7px;
+    }
+
+    &::before {
+        position: absolute;
+        content: "";
+        border-radius: 2px;
+        background: oklch(0.9 0 0);
+    }
+
+    .is-across &::before {
+        inset: calc(50% - 2px) 0 auto;
+        height: 4px;
+    }
+
+    .is-upright &::before {
+        inset: 0 calc(50% - 2px);
+        width: 4px;
+    }
+}
+
+.card-range-fill {
+    position: absolute;
+    border-radius: 2px;
+    background: oklch(0.44 0.13 262.2);
+
+    .is-across & {
+        top: calc(50% - 2px);
+        left: 0;
+        width: calc(var(--at) * 100%);
+        height: 4px;
+    }
+
+    .is-upright & {
+        bottom: 0;
+        left: calc(50% - 2px);
+        width: 4px;
+        height: calc(var(--at) * 100%);
+    }
+}
+
+.card-range-thumb {
+    position: absolute;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border: 2px solid oklch(0.44 0.13 262.2);
+    border-radius: 50%;
+    background: oklch(1 0 0);
+
+    .is-across & {
+        top: calc(50% - 7px);
+        left: calc(var(--at) * 100% - 7px);
+    }
+
+    .is-upright & {
+        bottom: calc(var(--at) * 100% - 7px);
+        left: calc(50% - 7px);
+    }
+}
+
+.card-knob {
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+    aspect-ratio: 1;
+    fill: none;
+    stroke-linecap: round;
+    cursor: ns-resize;
+    pointer-events: visiblePainted;
+
+    /* The whole dial takes the press, not its strokes alone. */
+    & .card-knob-face {
+        fill: transparent;
+        stroke: none;
+    }
+}
+
+.card-knob-sweep {
+    stroke: oklch(0.9 0 0);
+    stroke-width: 8;
+}
+
+.card-knob-fill {
+    stroke: oklch(0.44 0.13 262.2);
+    stroke-width: 8;
+}
+
+.card-knob-pointer {
+    stroke: oklch(0.44 0.13 262.2);
+    stroke-width: 5;
+}
+
 /* A clock: the key that starts or stops it, in the deep blue of what can
    be operated, then its count of ticks; the ticks dropped late, faint. */
 .card-cell.is-clock .card-cell-value {

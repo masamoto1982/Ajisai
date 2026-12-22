@@ -14,6 +14,7 @@ import type { GuestValue, Notation } from './guest-language';
 import type { EngineShape } from './sheet-engine';
 import { effectExtra, readEffects, saveEffects, type Effect, type SavedEffect } from './effects';
 import type { CardLine, Ring } from './drawing';
+import { defaultNotch } from './range-input';
 
 /**
  * What a cell is: a formula (`120`, `'tea'`, `price qty MUL`), worked out by
@@ -24,7 +25,7 @@ import type { CardLine, Ring } from './drawing';
  * value is TRUE or FALSE, or a dropdown, whose value is the element of a
  * List (its options, a formula) last chosen.
  */
-export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys';
+export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob';
 
 /**
  * What a shape is to the person using it: a value typed in; an input set
@@ -33,12 +34,15 @@ export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' |
  * is the square last clicked); or a state, a value that is kept and moves
  * on to its next value each time an input its Next formula reads is used.
  */
-export type InputKind = 'value' | 'text' | 'checkbox' | 'dropdown' | 'button' | 'board' | 'checkered' | 'state' | 'clock' | 'keys';
-export const INPUT_KINDS: readonly InputKind[] = ['value', 'text', 'checkbox', 'dropdown', 'button', 'board', 'checkered', 'state', 'clock', 'keys'];
+export type InputKind = 'value' | 'text' | 'checkbox' | 'dropdown' | 'button' | 'slider' | 'knob' | 'board' | 'checkered' | 'state' | 'clock' | 'keys';
+export const INPUT_KINDS: readonly InputKind[] = ['value', 'text', 'checkbox', 'dropdown', 'button', 'slider', 'knob', 'board', 'checkered', 'state', 'clock', 'keys'];
 export const INPUT_KIND_NAMES: Readonly<Record<InputKind, string>> = {
-    value: 'Value', text: 'Text', checkbox: 'Checkbox', dropdown: 'Dropdown', button: 'Button', board: 'Board', checkered: 'Checkered board', state: 'State',
-    clock: 'Clock', keys: 'Keys'
+    value: 'Value', text: 'Text', checkbox: 'Checkbox', dropdown: 'Dropdown', button: 'Button', slider: 'Slider', knob: 'Knob', board: 'Board', checkered: 'Checkered board',
+    state: 'State', clock: 'Clock', keys: 'Keys'
 };
+
+/** Whether `kind` is a slider or a knob: a number within a range, set by a drag. */
+export const isRangeKind = (kind: CellKind | undefined): kind is 'slider' | 'knob' => kind === 'slider' || kind === 'knob';
 
 /** The name a state's Next value reads to learn which input moved it. */
 export const TRIGGER = 'TRIGGER';
@@ -76,6 +80,8 @@ export interface CardCell {
     readonly held?: GuestValue;
     /** A button's: how many times it has been pressed. */
     readonly presses?: number;
+    /** A slider's or a knob's: how many steps above the least value of its range it stands (its text is the range's formula). */
+    readonly notch?: number;
     /** A state's: where its random numbers go on from, as it moved on to `held`; its start seed until it first moves. */
     readonly seed?: number;
     /** A clock's: how many times it has ticked since it started; 0 when made or read back. */
@@ -194,6 +200,8 @@ export const NEXT_EXTRA = 'next';
 export const RATE_EXTRA = 'rate';
 /** What a keys shape's formula, the keys it takes, is worked out for. */
 export const ACCEPT_EXTRA = 'accept';
+/** The name a slider's or a knob's range is worked out under, beside its value. */
+export const RANGE_EXTRA = 'range';
 
 /** What the engine is told of a shape's Show when formula. */
 export const SHOW_EXTRA = 'show';
@@ -676,7 +684,7 @@ export const inputKind = (card: Card): InputKind => {
     if (kind === 'board') return card.cell?.checkered ? 'checkered' : 'board';
     // A Text shape holds characters alone, whatever is typed (a postcode, an account).
     if (kind === 'string') return 'text';
-    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' || kind === 'clock' || kind === 'keys' ? kind : 'value';
+    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' || kind === 'clock' || kind === 'keys' || isRangeKind(kind) ? kind : 'value';
 };
 
 /** Whether `card` holds a formula it is worked out from, or draws with: a formula, a board's picture, a state's start. */
@@ -731,6 +739,11 @@ export const setInputKind = (
             card.cell = { ...card.cell, checkered: kind === 'checkered' };
             continue;
         }
+        // A slider made a knob, or a knob a slider, keeps its range and where it stands.
+        if (isRangeKind(card.cell?.kind) && (kind === 'slider' || kind === 'knob')) {
+            card.cell = { ...card.cell!, kind };
+            continue;
+        }
         if (kind !== 'state') {
             delete card.next;
             delete card.seed;
@@ -754,6 +767,8 @@ export const setInputKind = (
         // A button's label is only what is typed: with none, it shows its name, which the formula bar shows faintly as a hint.
         else if (kind === 'button') card.cell = { kind, text: typed ? card.cell!.text.trim() : '', presses: 0 };
         else if (kind === 'dropdown') card.cell = { kind, text: '', choice: known };
+        // A slider's or a knob's range is 0 to 100 until one is written: a whole number within it stays where it is.
+        else if (kind === 'slider' || kind === 'knob') card.cell = { kind, text: '', notch: defaultNotch(known) };
         else if (kind === 'board' || kind === 'checkered') card.cell = { kind: 'board', text, pick: null, checkered: kind === 'checkered' };
         else if (kind === 'state') card.cell = { kind, text };
         // A clock's formula is how many times a second it ticks; a keys shape's, the keys it takes.
@@ -912,7 +927,7 @@ const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Re
                 card.effects = card.effects.map((effect) => ({ ...effect, when: renamed(effect.when) }));
             }
             const cell = card.cell;
-            if (!cell || (!hasFormula(card) && cell.kind !== 'dropdown' && cell.kind !== 'clock' && cell.kind !== 'keys')) continue;
+            if (!cell || (!hasFormula(card) && cell.kind !== 'dropdown' && cell.kind !== 'clock' && cell.kind !== 'keys' && !isRangeKind(cell.kind))) continue;
             const text = renamed(cell.text);
             if (text !== cell.text) card.cell = { ...cell, text };
         }
@@ -1297,7 +1312,7 @@ const textOf = (cell: unknown): string | undefined => {
 const kindOf = (cell: unknown): CellKind | undefined => {
     const kind = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).kind : undefined;
     return kind === 'formula' || kind === 'text' || kind === 'string' || kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'state' || kind === 'button' ||
-        kind === 'clock' || kind === 'keys' ? kind : undefined;
+        kind === 'clock' || kind === 'keys' || kind === 'slider' || kind === 'knob' ? kind : undefined;
 };
 
 /** A saved value read back as untrusted: the value if it is well formed, else null. */
@@ -1357,6 +1372,10 @@ const readSavedCell = (cell: unknown): CardCell | null => {
         return { kind, text: text ?? '', presses: typeof presses === 'number' && Number.isSafeInteger(presses) && presses >= 0 ? presses : 0 };
     }
     if (kind === 'dropdown') return { kind, text: text ?? '', choice: readSavedValue((cell as Record<string, unknown>).choice) };
+    if (kind === 'slider' || kind === 'knob') {
+        const notch = (cell as Record<string, unknown>).notch;
+        return { kind, text: text ?? '', notch: typeof notch === 'number' && Number.isSafeInteger(notch) && notch >= 0 ? notch : 0 };
+    }
     if (kind === 'board') {
         const saved = cell as Record<string, unknown>;
         return { kind, text: text ?? '', pick: readSavedValue(saved.pick), checkered: saved.checkered === true };
@@ -1854,6 +1873,8 @@ export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
         if (card.cell?.kind === 'state' && card.next && card.next.trim() !== '') extras.push([NEXT_EXTRA, card.next]);
         if (card.cell?.kind === 'clock' && card.cell.text.trim() !== '') extras.push([RATE_EXTRA, card.cell.text]);
         if (card.cell?.kind === 'keys' && card.cell.text.trim() !== '') extras.push([ACCEPT_EXTRA, card.cell.text]);
+        // A slider's or a knob's range, drawn with it (its value is worked out from the same formula).
+        if (isRangeKind(card.cell?.kind) && card.cell!.text.trim() !== '') extras.push([RANGE_EXTRA, card.cell!.text]);
         (card.rules ?? []).forEach((rule, index) => {
             if (rule.when.trim() !== '') extras.push([ruleExtra(index), rule.when]);
         });
@@ -1881,7 +1902,7 @@ export const dropdownOptions = (result: { readonly value?: GuestValue; readonly 
 /** Whether `card` is an input whose use moves on the states reading it: a person's, or a clock's tick, or a key. */
 export const movesStates = (card: Card): boolean => {
     const kind = card.cell?.kind;
-    return kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'button' || kind === 'clock' || kind === 'keys';
+    return kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'button' || kind === 'clock' || kind === 'keys' || isRangeKind(kind);
 };
 
 /** Whether the names `names`, read in a formula on `reader`, refer to `card`, standing on `home`: by its name alone from its own sheet, or through its sheet from any. */
