@@ -61,6 +61,8 @@ import {
     squareTextSize,
     acceptedKeys,
     stateMovers,
+    reachedShapes,
+    movesByChange,
     clockRate,
     dueTicks,
     DEFAULT_KEYS,
@@ -1146,6 +1148,23 @@ describe('what moves a state on', () => {
         // A shape named TRIGGER is read as that shape.
         sheets[0]!.cards.push(shape('trigger', { kind: 'formula', text: '1' }));
         expect(stateMovers(['TRIGGER'], sheets[0]!, sheets)).toEqual({ any: false, inputs: [] });
+    });
+
+    it('reaches through formula shapes, stopping at inputs, states and text (waves)', () => {
+        const sheets = book();
+        sheets[0]!.cards.push(shape('g', { kind: 'formula', text: 'n Sheet2.tick agame' }), shape('h', { kind: 'formula', text: 'g' }), shape('label', { kind: 'text', text: 'clk' }));
+        const namesOf = (text: string): readonly string[] => rules.references(text)!.map((name) => name.toUpperCase());
+        const ids = (names: string[]): string[] => [...reachedShapes(names, sheets[0]!, sheets, namesOf)]
+            .map((id) => sheets.flatMap((sheet) => sheet.cards).find((card) => card.id === id)!.name).sort();
+        expect(ids(['H'])).toEqual(['agame', 'g', 'h', 'n', 'tick']);
+        // Text is not followed, nor is a state's start formula.
+        expect(ids(['LABEL', 'AGAME'])).toEqual(['agame', 'label']);
+        // Without the guest's reading, only the shapes named.
+        expect([...reachedShapes(['H'], sheets[0]!, sheets)].length).toBe(1);
+        // A state that reads no input, nor TRIGGER, moves by change; one that reads an input, by that input.
+        expect(movesByChange(['H', 'AGAME'], sheets[0]!, sheets)).toBe(true);
+        expect(movesByChange(['H', 'CLK'], sheets[0]!, sheets)).toBe(false);
+        expect(movesByChange(['TRIGGER'], sheets[0]!, sheets)).toBe(false);
     });
 });
 

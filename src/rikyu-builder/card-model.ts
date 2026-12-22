@@ -1931,10 +1931,41 @@ export const namesTrigger = (names: readonly string[], reader: Sheet): boolean =
     !reader.cards.some((card) => card.name.toUpperCase() === TRIGGER) && names.some((name) => name.toUpperCase() === TRIGGER);
 
 /**
+ * The shapes a formula on `reader` that reads `names` reaches, by id: each
+ * shape it names, and, through each formula shape among them, every shape
+ * that formula reaches in turn, on any sheet. An input, a state or a text
+ * stops the way, its value being its own rather than worked out from
+ * others'. `namesOf` gives the names a formula on a sheet reads, null where
+ * it cannot be read; without it only the shapes named are reached.
+ */
+export const reachedShapes = (
+    names: readonly string[],
+    reader: Sheet,
+    sheets: readonly Sheet[],
+    namesOf?: (text: string, sheet: Sheet) => readonly string[] | null
+): Set<string> => {
+    const reached = new Set<string>();
+    const walk = (read: readonly string[], on: Sheet): void => {
+        for (const home of sheets) {
+            for (const card of home.cards) {
+                if (card.line || reached.has(card.id) || !namesReach(read, card, home, on)) continue;
+                reached.add(card.id);
+                if (!namesOf || card.cell?.kind !== 'formula') continue;
+                const further = namesOf(card.cell.text, home);
+                if (further) walk(further, home);
+            }
+        }
+    };
+    walk(names, reader);
+    return reached;
+};
+
+/**
  * What moves on a state on `reader` whose Next value reads `names`: every
  * input on its sheet when it reads TRIGGER (`any`), and the inputs it
  * reads, a clock and a keys shape among them, each named as the state's
- * sheet would write it. Nothing moves it when `any` is false and `inputs` is empty.
+ * sheet would write it. When `any` is false and `inputs` is empty, it moves
+ * by change instead (`movesByChange`).
  */
 export const stateMovers = (names: readonly string[], reader: Sheet, sheets: readonly Sheet[]): { any: boolean; inputs: string[] } => ({
     any: namesTrigger(names, reader),
@@ -1942,6 +1973,17 @@ export const stateMovers = (names: readonly string[], reader: Sheet, sheets: rea
         .filter((card) => movesStates(card) && namesReach(names, card, home, reader))
         .map((card) => (home === reader ? card.name : `${home.name}.${card.name}`)))
 });
+
+/**
+ * Whether a state on `reader` whose Next value reads `names` moves by
+ * change: it reads no input, nor TRIGGER, so it moves on, once in a use,
+ * when a shape it reaches (`reachedShapes`) changes in that use, in the
+ * wave after the change.
+ */
+export const movesByChange = (names: readonly string[], reader: Sheet, sheets: readonly Sheet[]): boolean => {
+    const { any, inputs } = stateMovers(names, reader, sheets);
+    return !any && inputs.length === 0;
+};
 
 // ── Clocks and keys ─────────────────────────────────────────────────────────
 

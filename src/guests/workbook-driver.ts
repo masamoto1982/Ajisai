@@ -8,11 +8,14 @@ import { showValue } from '../rikyu-builder/value-display';
 import {
     engineShapes,
     isSeed,
+    movesByChange,
     namesReach,
     namesTrigger,
+    reachedShapes,
     NEXT_EXTRA,
     plainValue,
     readSavedBook,
+    sameValue,
     saveBook,
     setCardText,
     TRIGGER,
@@ -24,8 +27,9 @@ import {
 /**
  * A workbook used as the canvas uses it (`card-canvas.ts`): text typed into
  * a shape decided once as text or a formula, an input used moving on every
- * state whose Next value reads it (or TRIGGER on its sheet), each from the
- * values as they stood after the use.
+ * state whose Next value reaches it (or reads TRIGGER on its sheet), each
+ * from the values as they stood after the use, and then, in waves, the
+ * states that read a state that changed.
  */
 export class Workbook {
     sheets: Sheet[];
@@ -34,6 +38,8 @@ export class Workbook {
     private trigger: string | null = null;
     private results = new Map<string, ShapeResult>();
     private extras = new Map<string, ReadonlyMap<string, ShapeResult>>();
+
+    private readonly rules: NameRules;
 
     constructor(saved: unknown, private readonly guest: GuestLanguage) {
         const rules: NameRules = {
@@ -45,6 +51,7 @@ export class Workbook {
             reserved: (name) => guest.reserved(name),
             isPlainText: (text, names) => isPlainText(text, names, guest)
         };
+        this.rules = rules;
         this.sheets = readSavedBook(saved, () => `card-${(this.ids += 1)}`, rules).sheets;
         this.engine = new SheetEngine(guest);
         this.work();
@@ -89,21 +96,57 @@ export class Workbook {
         this.used(card);
     }
 
+    /** The shapes `state`'s Next value reaches, directly or through formula shapes. */
+    private reachOf(state: Card): Set<string> {
+        const reader = this.sheets.find((sheet) => sheet.cards.includes(state))!;
+        const names = this.rules.references(state.next!, reader);
+        return names ? reachedShapes(names, reader, this.sheets, (text, sheet) => this.rules.references(text, sheet)) : new Set();
+    }
+
+    /**
+     * Moves states on after `input`'s use, as the canvas does: first those
+     * whose Next value reads it (or TRIGGER on its sheet), then, wave by
+     * wave, the states that read no input and have not moved yet whose Next
+     * value reaches a shape that changed in the wave before.
+     */
     private used(input: Card): void {
         this.trigger = input.name;
         const home = this.sheets.find((sheet) => sheet.cards.includes(input))!;
-        const movers = this.sheets.flatMap((reader) => reader.cards.filter((card) => {
-            if (card.cell?.kind !== 'state' || !card.next) return false;
-            const read = this.guest.read(card.next);
-            return !isGuestError(read) && (namesReach(read.names, input, home, reader) || (reader === home && namesTrigger(read.names, reader)));
-        }));
-        // Only the Next values of the states about to move on are worked out.
-        this.work(new Set(movers.map((card) => card.id)));
-        for (const card of movers) {
-            const cell = card.cell!;
-            const result = this.extras.get(card.id)?.get(NEXT_EXTRA);
-            if (!result || result.error !== undefined) throw new Error(`${card.name}'s Next value: ${result?.error ?? 'not worked out'}`);
-            card.cell = { ...cell, held: plainValue(result.value), ...(isSeed(result.seed) ? { seed: result.seed } : {}) };
+        const sheetOf = (card: Card): Sheet => this.sheets.find((sheet) => sheet.cards.includes(card))!;
+        const namesOf = (card: Card): readonly string[] => this.rules.references(card.next!, sheetOf(card)) ?? [];
+        const states = this.sheets.flatMap((reader) => reader.cards.filter((card) => card.cell?.kind === 'state' && card.next));
+        const changing = states.filter((card) => movesByChange(namesOf(card), sheetOf(card), this.sheets));
+        let wave = states.filter((card) => {
+            const reader = sheetOf(card);
+            return namesReach(namesOf(card), input, home, reader) || (reader === home && namesTrigger(namesOf(card), reader));
+        });
+        const done = new Set<string>();
+        let before = this.results;
+        let first = true;
+        for (;;) {
+            // Only the Next values of the states about to move on are worked out.
+            this.work(new Set(wave.map((card) => card.id)));
+            if (!first || wave.length > 0) {
+                for (const card of wave) {
+                    const cell = card.cell!;
+                    const result = this.extras.get(card.id)?.get(NEXT_EXTRA);
+                    if (!result || result.error !== undefined) throw new Error(`${card.name}'s Next value: ${result?.error ?? 'not worked out'}`);
+                    card.cell = { ...cell, held: plainValue(result.value), ...(isSeed(result.seed) ? { seed: result.seed } : {}) };
+                    done.add(card.id);
+                }
+            }
+            first = false;
+            const waiting = changing.filter((card) => !done.has(card.id));
+            if (waiting.length === 0) break;
+            this.work();
+            const after = this.results;
+            const changed = new Set([...after].filter(([id, now]) => {
+                const was = before.get(id);
+                return !was || (was.error !== undefined || now.error !== undefined ? was.error !== now.error : !sameValue(plainValue(was.value), plainValue(now.value)));
+            }).map(([id]) => id));
+            before = after;
+            wave = waiting.filter((card) => [...this.reachOf(card)].some((id) => changed.has(id)));
+            if (wave.length === 0) break;
         }
         this.work();
     }
