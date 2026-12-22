@@ -31,6 +31,13 @@ describe('slider ranges in each language', () => {
         expect(fine?.value).toMatchObject({ t: 'float', v: 0.75 });
     });
 
+    it('steps a Lua range of short decimals as written, so 0.7 equals 0.7 (G-01)', () => {
+        const rel: EngineShape = { id: 'r', name: 'same', sheet: 'Sheet1', cell: { kind: 'formula', text: 'fader == 0.7' } };
+        const results = evaluateShapes([slider('{0, 2, 0.01}', 70), rel], guests.Lua);
+        expect(results.get('f')?.value).toMatchObject({ t: 'float', v: 0.7 });
+        expect(results.get('r')?.value).toMatchObject({ t: 'bool', v: true });
+    });
+
     it('takes the range from another shape', () => {
         const top: EngineShape = { id: 't', name: 'top', sheet: 'Sheet1', cell: { kind: 'formula', text: '[ 20 8000 10 ]' } };
         const knob: EngineShape = { id: 'k', name: 'cutoff', sheet: 'Sheet1', cell: { kind: 'knob', text: 'top', notch: 3 } };

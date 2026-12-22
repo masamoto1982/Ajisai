@@ -8,7 +8,9 @@
 // it, the shortest decimal that reads back as that float, while that takes
 // at most fifteen significant digits; else rounded to fifteen and marked
 // (`≈518.4` for 518.4000000000001). Lists, records, NIL and truth values
-// are written in the notation of the language the formulas are in. Nothing
+// are written in Rikyu Builder's own notation (RIKYU_BUILDER_NOTATION), the
+// same in a sheet of any language, as the specification says; a value
+// written into a formula is written in that formula's language. Nothing
 // here is part of the value: what a formula reads is the value itself.
 
 import type { GuestValue, Notation } from './guest-language';

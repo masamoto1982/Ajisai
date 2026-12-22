@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GuestValue } from './guest-language';
-import { clampNotch, defaultNotch, fractionOf, notchAt, padValue, rangeStep, rangeValue, readPadRange, readRange, type Range } from './range-input';
+import { clampNotch, decimalOf, defaultNotch, fractionOf, notchAt, padValue, rangeStep, rangeValue, readPadRange, readRange, type Range } from './range-input';
 
 const n = (num: number | string, d: number | string = 1): GuestValue => ({ t: 'num', n: String(num), d: String(d) });
 const f = (v: number): GuestValue => ({ t: 'float', v });
@@ -91,3 +91,41 @@ describe('XY pad ranges', () => {
         expect(readPadRange({ value: { t: 'str', v: 'x' } })).toHaveProperty('problem');
     });
 });
+
+describe('float ranges written as short decimals (G-01)', () => {
+    const all = (range: Range): number[] => Array.from({ length: range.steps + 1 }, (_, k) => {
+        const value = rangeValue(range, k);
+        if (value.t !== 'float') throw new Error('not a float');
+        return value.v;
+    });
+
+    it('steps {0, 2, 0.01} as the decimals they are, every one of its 201 values the float that decimal names', () => {
+        const range = read(list(f(0), f(2), f(0.01)));
+        expect(range.steps).toBe(200);
+        all(range).forEach((v, k) => expect(String(v)).toBe(String(Number((k / 100).toFixed(2)))));
+        expect(rangeValue(range, 70)).toEqual(f(0.7));
+    });
+
+    it('steps {0, 10, 0.001} to 10 without drifting', () => {
+        const range = read(list(f(0), f(10), f(0.001)));
+        expect(range.steps).toBe(10000);
+        all(range).forEach((v, k) => expect(v).toBe(Number((k / 1000).toFixed(3))));
+    });
+
+    it('keeps a float of many digits, as 1/3, in floating point, so its greatest value is still 1', () => {
+        const range = read(list(f(0), f(1), f(1 / 3)));
+        expect(range.steps).toBe(3);
+        expect(rangeValue(range, 3)).toEqual(f(1));
+        expect(decimalOf(1 / 3)).toBeNull();
+        expect(decimalOf(0.7)).toEqual({ n: 7n, d: 10n });
+        expect(decimalOf(1e-7)).toEqual({ n: 1n, d: 10000000n });
+        expect(decimalOf(-2.5)).toEqual({ n: -5n, d: 2n });
+    });
+
+    it('steps an XY pad\'s decimal ranges the same way', () => {
+        const pad = readPadRange(list(f(0), f(2), f(0.01)));
+        if ('problem' in pad) throw new Error(pad.problem);
+        expect(padValue(pad, 57, 35, false)).toMatchObject({ entries: [[{ t: 'str', v: 'x' }, f(0.57)], [{ t: 'str', v: 'y' }, f(0.35)], expect.anything()] });
+    });
+});
+
