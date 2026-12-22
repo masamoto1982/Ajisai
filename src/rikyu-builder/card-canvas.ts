@@ -20,7 +20,10 @@ import {
     EFFECT_ITEMS,
     effectExtra,
     risingEdges,
+    SOUND_ITEMS,
     toneOf,
+    voiceOf,
+    type Drive,
     type Driven,
     type Effect,
     type EffectItem
@@ -138,7 +141,7 @@ import {
 } from './card-model';
 import { createHistory } from './card-history';
 import { readWorkbookFile, toWorkbookFile } from './book-store';
-import { playSound, playTone } from './rule-sounds';
+import { holdVoice, playSound, playTone, soundingVoices } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { clampNotch, fractionOf, notchAt, readPadRange, rangeStep, rangeValue, readRange, type PadRange, type Range } from './range-input';
 import { showPopupMenu, type MenuEntry, type SideMenu } from './menu-bar';
@@ -762,7 +765,9 @@ export const createCardCanvas = (
     const applyEffects = (): void => {
         const before = driven;
         driven = driveShapes(bookCards(sheets), extraValues);
-        const key = (each: Driven): string => JSON.stringify([[...each.drives], [...each.problems]]);
+        // What is only heard is not drawn: a knob turning a pitch redraws nothing.
+        const seen = (drive: Drive): Drive => Object.fromEntries(Object.entries(drive).filter(([item]) => !SOUND_ITEMS.has(item as EffectItem))) as Drive;
+        const key = (each: Driven): string => JSON.stringify([[...each.drives].map(([id, drive]) => [id, seen(drive)]), [...each.problems]]);
         if (key(before) !== key(driven)) {
             for (const id of [...before.problems.keys(), ...driven.problems.keys()]) unpainted.add(id);
             draw();
@@ -782,6 +787,23 @@ export const createCardCanvas = (
             recompute();
         }
         driveClocks();
+        driveVoices();
+    };
+    /**
+     * Sounds each shape whose Sound on is driven TRUE, as its sound parts
+     * are driven now, and lets go every other that sounds: Sound on is a
+     * level, held while TRUE, and NIL drives nothing, so a shape not driven
+     * TRUE is silent.
+     */
+    const driveVoices = (): void => {
+        const on = new Set<string>();
+        for (const [id, drive] of driven.drives) {
+            const voice = voiceOf(drive);
+            if (!voice) continue;
+            on.add(id);
+            holdVoice(id, voice);
+        }
+        for (const id of soundingVoices()) if (!on.has(id)) holdVoice(id, null);
     };
     /**
      * Starts each clock whose running is driven TRUE, and stops each driven
@@ -4104,7 +4126,7 @@ export const createCardCanvas = (
         const render = (): void => {
             panel.replaceChildren();
             statuses.length = 0;
-            panel.append(el('p', 'canvas-rules-note', `Each effect drives a part of a shape with its formula's value, for as long as it gives it; ${RIKYU_BUILDER_NOTATION.nil} drives nothing, leaving the shape's own setting. Two effects giving one part different values are both set aside. Start over and Play sound happen once, as the formula turns from ${RIKYU_BUILDER_NOTATION.false} to ${RIKYU_BUILDER_NOTATION.true}; Sound, Pitch, Volume, Sound length, Timbre and Decay shape what Play sound plays`));
+            panel.append(el('p', 'canvas-rules-note', `Each effect drives a part of a shape with its formula's value, for as long as it gives it; ${RIKYU_BUILDER_NOTATION.nil} drives nothing, leaving the shape's own setting. Two effects giving one part different values are both set aside. Start over and Play sound happen once, as the formula turns from ${RIKYU_BUILDER_NOTATION.false} to ${RIKYU_BUILDER_NOTATION.true}; Sound on sounds for as long as it is ${RIKYU_BUILDER_NOTATION.true}, following its Pitch, Volume, Timbre, Filter and Resonance as they change; Sound, Pitch, Volume, Sound length, Timbre, Decay, Attack, Filter and Resonance shape what Play sound plays, Release how a held sound fades`));
             const effects = card.effects ?? [];
             effects.forEach((effect, index) => {
                 const row = el('div', 'canvas-rule canvas-effect');

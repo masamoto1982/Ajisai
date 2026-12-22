@@ -21,7 +21,7 @@
  */
 
 import type { GuestValue, Notation } from './guest-language';
-import { DECAYS, TIMBRES, type Decay, type ToneSpec } from './rule-sounds';
+import { DECAYS, TIMBRES, VOICE_ATTACK, VOICE_HZ, VOICE_RELEASE, type Decay, type ToneSpec, type VoiceSpec } from './rule-sounds';
 import {
     boardColour,
     type Card,
@@ -45,7 +45,7 @@ export const EFFECT_ITEMS = [
     'position', 'size', 'outline', 'fill', 'image', 'line', 'lineWidth',
     'textColor', 'textSize', 'bold', 'font', 'textPosition',
     'shown', 'opacity', 'front', 'running', 'startOver',
-    'play', 'sound', 'pitch', 'volume', 'length', 'timbre', 'decay'
+    'play', 'soundOn', 'sound', 'pitch', 'volume', 'length', 'timbre', 'decay', 'attack', 'release', 'filter', 'resonance'
 ] as const;
 export type EffectItem = (typeof EFFECT_ITEMS)[number];
 
@@ -55,7 +55,8 @@ export const EFFECT_ITEM_NAMES: Readonly<Record<EffectItem, string>> = {
     line: 'Line colour', lineWidth: 'Line width', textColor: 'Text colour', textSize: 'Text size',
     bold: 'Bold text', font: 'Font', textPosition: 'Text position', shown: 'Shown', opacity: 'Opacity',
     front: 'In front', running: 'Clock running', startOver: 'Start over',
-    play: 'Play sound', sound: 'Sound', pitch: 'Pitch', volume: 'Volume', length: 'Sound length', timbre: 'Timbre', decay: 'Decay'
+    play: 'Play sound', soundOn: 'Sound on', sound: 'Sound', pitch: 'Pitch', volume: 'Volume', length: 'Sound length', timbre: 'Timbre', decay: 'Decay',
+    attack: 'Attack', release: 'Release', filter: 'Filter', resonance: 'Resonance'
 };
 /**
  * What each part takes, as a noun phrase that reads after "takes" and
@@ -86,7 +87,12 @@ export const EFFECT_ITEM_HINTS: Readonly<Record<EffectItem, string>> = {
     volume: '0 (silent) to 1 (as loud as the four sounds)',
     length: 'seconds, up to 10',
     timbre: 'the name sine, triangle, square or sawtooth',
-    decay: 'the name linear or exponential'
+    decay: 'the name linear or exponential',
+    soundOn: 'TRUE (the shape sounds for as long as the value stays TRUE, at its Pitch, A4 when none) or FALSE',
+    attack: 'seconds a sound takes to rise, up to 10',
+    release: 'seconds a held sound takes to fade once let go, up to 10',
+    filter: 'hertz above which the sound is cut, 20 to 20000',
+    resonance: '0 (none) to 30: how much the filter rings at its hertz'
 };
 
 /** An example formula for each part, its Strings written by `quote`, the language's way. */
@@ -110,6 +116,10 @@ export const effectExample = (item: EffectItem, notation: Notation): string => {
         case 'length': return '0.3';
         case 'timbre': return quote('square');
         case 'decay': return quote('linear');
+        case 'attack': return '0.05';
+        case 'release': return '0.3';
+        case 'filter': return '2000';
+        case 'resonance': return '5';
         default: return notation.true;
     }
 };
@@ -158,6 +168,12 @@ export interface Drive {
     readonly length?: number;
     readonly timbre?: OscillatorType;
     readonly decay?: Decay;
+    /** A level: whether the shape's held sound sounds. */
+    readonly soundOn?: boolean;
+    readonly attack?: number;
+    readonly release?: number;
+    readonly filter?: number;
+    readonly resonance?: number;
 }
 
 // ── Reading a signal ────────────────────────────────────────────────────────
@@ -214,8 +230,26 @@ export const toneOf = (drive: Drive | undefined): ToneSpec => ({
     ...(drive?.length !== undefined ? { length: drive.length } : {}),
     ...(drive?.volume !== undefined ? { volume: drive.volume } : {}),
     ...(drive?.timbre !== undefined ? { wave: drive.timbre } : {}),
-    ...(drive?.decay !== undefined ? { decay: drive.decay } : {})
+    ...(drive?.decay !== undefined ? { decay: drive.decay } : {}),
+    ...(drive?.attack !== undefined ? { attack: drive.attack } : {}),
+    ...(drive?.filter !== undefined ? { filter: drive.filter } : {}),
+    ...(drive?.resonance !== undefined ? { resonance: drive.resonance } : {})
 });
+
+/** The held sound a shape makes while its Sound on is driven TRUE, as its effects drive it; null while it is not. */
+export const voiceOf = (drive: Drive | undefined): VoiceSpec | null =>
+    drive?.soundOn !== true ? null : {
+        hz: drive.pitch ?? VOICE_HZ,
+        volume: drive.volume ?? 1,
+        wave: drive.timbre ?? 'sine',
+        attack: drive.attack ?? VOICE_ATTACK,
+        release: drive.release ?? VOICE_RELEASE,
+        ...(drive.filter !== undefined ? { filter: drive.filter } : {}),
+        ...(drive.resonance !== undefined ? { resonance: drive.resonance } : {})
+    };
+
+/** The parts that only make sound: what they drive is heard, never drawn. */
+export const SOUND_ITEMS: ReadonlySet<EffectItem> = new Set(['play', 'soundOn', 'sound', 'pitch', 'volume', 'length', 'timbre', 'decay', 'attack', 'release', 'filter', 'resonance']);
 
 const ACROSS_WORDS: Readonly<Record<string, AlignAcross>> = { left: 'left', centre: 'center', center: 'center', right: 'right' };
 const DOWN_WORDS: Readonly<Record<string, AlignDown>> = { top: 'top', middle: 'middle', bottom: 'bottom' };
@@ -309,6 +343,19 @@ export const readDrive = (item: EffectItem, value: GuestValue): Drive | { proble
             const name = value.t === 'str' ? value.v.trim().toLowerCase() : '';
             return (DECAYS as readonly string[]).includes(name) ? { decay: name as Decay } : wrong;
         }
+        case 'attack':
+        case 'release': {
+            const n = numberOf(value);
+            return n === null || n < 0 || n > 10 ? wrong : { [item]: n };
+        }
+        case 'filter': {
+            const n = numberOf(value);
+            return n === null || n < 20 || n > 20000 ? wrong : { filter: n };
+        }
+        case 'resonance': {
+            const n = numberOf(value);
+            return n === null || n < 0 || n > 30 ? wrong : { resonance: n };
+        }
         case 'startOver':
         case 'play': {
             // A truth, or a count that grows (a button's presses, a clock's ticks): each rise fires.
@@ -319,6 +366,7 @@ export const readDrive = (item: EffectItem, value: GuestValue): Drive | { proble
         case 'bold':
         case 'shown':
         case 'front':
+        case 'soundOn':
         case 'running': {
             const truth = truthOf(value);
             return truth === null ? wrong : { [item]: truth };
