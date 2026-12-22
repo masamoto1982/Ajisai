@@ -123,6 +123,7 @@ import {
     INPUT_KINDS,
     plainValue,
     sameValue,
+    squareTextSize,
     setInputKind,
     type InputKind,
     savedLibraries,
@@ -900,14 +901,15 @@ export const createCardCanvas = (
         const board = el('div', `card-board${card.cell?.checkered ? ' is-checkered' : ''}`);
         board.style.gridTemplateColumns = `repeat(${grid.columns}, 1fr)`;
         board.style.gridTemplateRows = `repeat(${grid.rows}, 1fr)`;
-        const square = Math.min((card.columns * SQUARE) / grid.columns, (card.rows * SQUARE) / grid.rows);
-        board.style.fontSize = `${Math.max(6, Math.round(square * 0.72))}px`;
+        // Each square's own width and height: a wide, low square writes its text as large as its height allows.
+        const across = (card.columns * SQUARE) / grid.columns;
+        const down = (card.rows * SQUARE) / grid.rows;
+        board.style.fontSize = `${squareTextSize(across, down, 'M')}px`;
         grid.squares.forEach((row, r) =>
             row.forEach((each, c) => {
                 const part = el('span', `card-square${(r + c) % 2 === 1 ? ' is-dark' : ''}`, each.text);
-                // A longer text is set smaller, so the whole of it can be read in its square.
-                const length = [...each.text].length;
-                if (length > 1) part.style.fontSize = `${Math.max(6, Math.round(Math.min(square * 0.72, (square * 0.9) / (length * 0.62))))}px`;
+                // A longer or wider text is set smaller, so the whole of it can be read in its square.
+                if (each.text !== '') part.style.fontSize = `${squareTextSize(across, down, each.text)}px`;
                 if (each.color) part.style.color = cssColor(each.color);
                 part.dataset.row = String(r + 1);
                 part.dataset.column = String(c + 1);

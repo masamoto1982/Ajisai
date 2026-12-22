@@ -56,6 +56,7 @@ import {
     readSavedValue,
     sameValue,
     setInputKind,
+    squareTextSize,
     acceptedKeys,
     stateMovers,
     clockRate,
@@ -105,6 +106,23 @@ const blank = (cards: Card[] = [], rows = 5, columns = 5): Card => {
     resizeCard(card, rows, columns);
     return card;
 };
+
+describe('the text of a board square', () => {
+    it('is as large as a wide, low square\'s height allows, and a square\'s as before (R5)', () => {
+        const before = (side: number, text: string): number => {
+            const length = [...text].length;
+            return Math.max(6, Math.round(length > 1 ? Math.min(side * 0.72, (side * 0.9) / (length * 0.62)) : side * 0.72));
+        };
+        for (const side of [24, 40, 96]) for (const text of ['K', '12', 'Queen', 'abcdefghijklm']) expect(squareTextSize(side, side, text)).toBe(before(side, text));
+        // 147 by 24, 13 characters: 16 pixels, where it was 6.
+        expect(squareTextSize(147, 24, 'abcdefghijklm')).toBe(16);
+        expect(before(24, 'abcdefghijklm')).toBe(6);
+        // Full-width characters are counted wider than half-width ones.
+        expect(squareTextSize(147, 24, '株式会社山田商店本店')).toBeLessThan(squareTextSize(147, 24, 'abcdefghij'));
+        expect(squareTextSize(147, 24, '株式会社山田商店本店')).toBe(13);
+        expect(squareTextSize(40, 40, '王')).toBe(29);
+    });
+});
 
 describe('a card is one cell', () => {
     it('holds one text, empty when blank, and keeps its shape within bounds', () => {
