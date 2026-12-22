@@ -2590,7 +2590,8 @@ export const createCardCanvas = (
      */
     const deleteKey = (): void => {
         const card = picked.size === 0 && selection ? selectedCard() : undefined;
-        if (card && !card.line && inputKind(card) === 'value' && card.cell && card.cell.text.trim() !== '') {
+        const kind = card && !card.line ? inputKind(card) : null;
+        if (card && (kind === 'value' || kind === 'text') && card.cell && card.cell.text.trim() !== '') {
             clearSelected();
             return;
         }
