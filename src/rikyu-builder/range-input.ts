@@ -23,7 +23,14 @@ interface Fraction {
 /** A range read: its least value, its step, and how many steps it holds above the least. */
 export type Range =
     | { readonly exact: true; readonly min: Fraction; readonly step: Fraction; readonly steps: number }
-    | { readonly exact: false; readonly min: number; readonly step: number; readonly steps: number };
+    | {
+        readonly exact: false;
+        readonly min: number;
+        readonly step: number;
+        readonly steps: number;
+        /** The least value and the step as the decimals they were written as, when each is a short one: the values are worked out from these. */
+        readonly decimal?: { readonly min: Fraction; readonly step: Fraction };
+    };
 
 const gcd = (a: bigint, b: bigint): bigint => {
     let x = a < 0n ? -a : a;
@@ -37,6 +44,38 @@ const reduced = (n: bigint, d: bigint): Fraction => {
     const g = gcd(n, d) || 1n;
     return { n: (sign * n) / g, d: (sign * d) / g };
 };
+
+/**
+ * A float as the decimal it is written as at its shortest (`0.7` is 7/10,
+ * not the binary fraction a hair above it), when that decimal has at most
+ * 12 significant digits; null otherwise (1/3 as a float has 16, and is
+ * worked out in floating point, so that 3 steps of it still reach 1).
+ */
+export const decimalOf = (v: number): Fraction | null => {
+    const m = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/u.exec(String(v));
+    if (!m) return null;
+    const digits = (m[2]! + (m[3] ?? '')).replace(/^0+/u, '');
+    if (digits.replace(/0+$/u, '').length > 12) return null;
+    const e = Number(m[4] ?? 0) - (m[3]?.length ?? 0);
+    if (Math.abs(e) > 15) return null;
+    const n = BigInt(m[1]! + (digits || '0'));
+    return e < 0 ? reduced(n, 10n ** BigInt(-e)) : reduced(n * 10n ** BigInt(e), 1n);
+};
+
+/** A range of exact bounds and step: its least value, its step (1 when none) and its count of whole steps, or why there is none. */
+const exactRange = (min: Fraction, max: Fraction, step: Fraction | undefined): { min: Fraction; step: Fraction; steps: number } | { problem: string } => {
+    const by = step ?? { n: 1n, d: 1n };
+    if (by.n <= 0n) return { problem: 'The step must be more than 0' };
+    if (max.n * min.d < min.n * max.d) return { problem: 'The greatest value must not be less than the least' };
+    // How many whole steps fit between the two: ((max - min) / step), rounded down.
+    const span = reduced(max.n * min.d - min.n * max.d, max.d * min.d);
+    const steps = (span.n * by.d) / (span.d * by.n);
+    if (steps > BigInt(MAX_STEPS)) return { problem: `The range holds more than ${MAX_STEPS.toLocaleString('en')} steps: take a larger step` };
+    return { min, step: by, steps: Number(steps) };
+};
+
+/** `min + k × step`, exactly. */
+const exactAt = (min: Fraction, step: Fraction, k: number): Fraction => reduced(min.n * step.d + BigInt(k) * step.n * min.d, min.d * step.d);
 
 const PROBLEM = 'The range must be a List of numbers: [min max] or [min max step]';
 
@@ -54,14 +93,19 @@ export const readRange = (result?: { readonly value?: GuestValue; readonly error
     const exact = items.every((item) => item.t === 'num');
     if (exact) {
         const [min, max, step] = items.map((item) => item.t === 'num' ? reduced(BigInt(item.n), BigInt(item.d)) : { n: 0n, d: 1n }) as Fraction[];
-        const by = step ?? { n: 1n, d: 1n };
-        if (by.n <= 0n) return { problem: 'The step must be more than 0' };
-        if (max!.n * min!.d < min!.n * max!.d) return { problem: 'The greatest value must not be less than the least' };
-        // How many whole steps fit between the two: ((max - min) / step), rounded down.
-        const span = reduced(max!.n * min!.d - min!.n * max!.d, max!.d * min!.d);
-        const steps = (span.n * by.d) / (span.d * by.n);
-        if (steps > BigInt(MAX_STEPS)) return { problem: `The range holds more than ${MAX_STEPS.toLocaleString('en')} steps: take a larger step` };
-        return { exact: true, min: min!, step: by, steps: Number(steps) };
+        const range = exactRange(min!, max!, step);
+        return 'problem' in range ? range : { exact: true, ...range };
+    }
+    // Floats written as short decimals are counted and stepped as those
+    // decimals, and each value made a float once, at the end: 0.01 seventy
+    // times is 0.7, as written, not the float a hair above it.
+    const decimals = items.map((item) => item.t === 'num' ? reduced(BigInt(item.n), BigInt(item.d)) : item.t === 'float' && Number.isFinite(item.v) ? decimalOf(item.v) : null);
+    if (decimals.every((each) => each !== null)) {
+        const [min, max, step] = decimals as Fraction[];
+        const range = exactRange(min!, max!, step);
+        if ('problem' in range) return range;
+        const float = (each: Fraction): number => Number(each.n) / Number(each.d);
+        return { exact: false, min: float(range.min), step: float(range.step), steps: range.steps, decimal: { min: range.min, step: range.step } };
     }
     const [min, max, step = 1] = items.map((item) => item.t === 'float' ? item.v : Number(item.t === 'num' ? Number(item.n) / Number(item.d) : NaN));
     if (![min, max, step].every(Number.isFinite)) return { problem: PROBLEM };
@@ -80,9 +124,15 @@ export const clampNotch = (range: Range, notch: number): number =>
 /** The value at `notch`: `min + notch × step`, the notch kept within the range. */
 export const rangeValue = (range: Range, notch: number): GuestValue => {
     const k = clampNotch(range, notch);
-    if (!range.exact) return { t: 'float', v: range.min + k * range.step };
-    const { min, step } = range;
-    const value = reduced(min.n * step.d + BigInt(k) * step.n * min.d, min.d * step.d);
+    if (!range.exact) {
+        if (!range.decimal) return { t: 'float', v: range.min + k * range.step };
+        const value = exactAt(range.decimal.min, range.decimal.step, k);
+        // Two whole numbers a float holds exactly divide to the float nearest their quotient.
+        const safe = (n: bigint): boolean => (n < 0n ? -n : n) <= BigInt(Number.MAX_SAFE_INTEGER);
+        if (safe(value.n) && safe(value.d)) return { t: 'float', v: Number(value.n) / Number(value.d) };
+        return { t: 'float', v: range.min + k * range.step };
+    }
+    const value = exactAt(range.min, range.step, k);
     return { t: 'num', n: String(value.n), d: String(value.d) };
 };
 
