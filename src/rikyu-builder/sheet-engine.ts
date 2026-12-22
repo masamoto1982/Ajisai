@@ -100,6 +100,10 @@ interface Plan {
 
 const NIL: GuestValue = { t: 'nil' };
 
+/** What a state's Next value is worked out for, among a shape's extra formulas. */
+const NEXT = 'next';
+const NONE: ReadonlySet<string> = new Set();
+
 /** How the engine finds a shape: by its sheet's name and its own, ignoring case (a point is in neither). */
 const shapeKey = (sheet: string, name: string): string => `${sheet}.${name}`.toUpperCase();
 
@@ -186,8 +190,13 @@ export class SheetEngine {
      * stopped it, by shape id, and the ids of the shapes whose result is not
      * the one they had before. A shape whose result is unchanged keeps the
      * very result object it had.
+     *
+     * A state's Next value is worked out only for the states `next` names
+     * (by id): those about to move on, and one whose Next value is being
+     * edited. Every other state's is left alone, however large the values it
+     * reads, so a change no state moves on from costs nothing there.
      */
-    update(shapes: readonly EngineShape[], globals: Readonly<Record<string, GuestValue>> = {}): Worked {
+    update(shapes: readonly EngineShape[], globals: Readonly<Record<string, GuestValue>> = {}, next: ReadonlySet<string> = NONE): Worked {
         const guestOf = (sheet: string): GuestLanguage => this.cachedGuest(this.guestFor(sheet));
         // What decides a shape's value: its cell and the language it is written in.
         const cellOf = (shape: EngineShape): string => `${guestOf(shape.sheet).name}\u0000${cellKey(shape)}`;
@@ -271,12 +280,14 @@ export class SheetEngine {
             const shown = new Map<string, ShapeResult>();
             const guest = guestOf(shape.sheet);
             for (const [purpose, written] of shape.extras) {
+                // A Next value not asked for is not worked out, nor kept: worked out later, it starts afresh.
+                if (purpose === NEXT && !next.has(shape.id)) continue;
                 const text = written;
                 const keyed = `${guest.name}\u0000${written}`;
                 // Only a state's Next value reads the workbook's own values
                 // (TRIGGER), and its random numbers, which its seed decides.
-                const next = purpose === 'next';
-                const stream = next ? randomStream(shape.seed ?? 1) : null;
+                const isNext = purpose === NEXT;
+                const stream = isNext ? randomStream(shape.seed ?? 1) : null;
                 const own = stream ? new Map([...globalValues, [RANDOM, exactFraction(stream.draw())]]) : undefined;
                 const extraPlan = readsOf(text, shape.sheet, byName, sheets, guest, this.gone, own, false);
                 const was = before?.get(purpose);
@@ -285,10 +296,10 @@ export class SheetEngine {
                 let result = fresh ? workOutText(text, extraPlan, byId, results, guest, own, stream) : was.result;
                 if (was && fresh && sameResult(was.result, result)) result = was.result;
                 if (!was || result !== was.result) changed.add(shape.id);
-                mine.set(purpose, { text: keyed, plan: extraPlan, result, ...(next ? { seed: shape.seed } : {}) });
+                mine.set(purpose, { text: keyed, plan: extraPlan, result, ...(isNext ? { seed: shape.seed } : {}) });
                 shown.set(purpose, result);
             }
-            if (before && [...before.keys()].some((purpose) => !mine.has(purpose))) changed.add(shape.id);
+            if (before && [...before.keys()].some((purpose) => purpose !== NEXT && !mine.has(purpose))) changed.add(shape.id);
             keptExtras.set(shape.id, mine);
             extras.set(shape.id, shown);
         }
