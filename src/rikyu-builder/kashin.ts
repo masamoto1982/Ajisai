@@ -28,7 +28,7 @@ export interface Connections {
 export const shapeFormulas = (card: Card): string[] => {
     const texts: string[] = [];
     const cell = card.cell;
-    if (cell && cell.kind !== 'text' && cell.kind !== 'checkbox' && cell.kind !== 'button') texts.push(cell.text);
+    if (cell && cell.kind !== 'text' && cell.kind !== 'string' && cell.kind !== 'checkbox' && cell.kind !== 'button') texts.push(cell.text);
     for (const rule of card.rules ?? []) texts.push(rule.when);
     if (card.check) texts.push(card.check.when);
     if (card.showWhen) texts.push(card.showWhen);
