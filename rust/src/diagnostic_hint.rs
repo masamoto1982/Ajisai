@@ -216,6 +216,8 @@ pub(crate) const FOREIGN_IDIOMS: &[(&str, &str, &str)] = &[
 pub(crate) const MISTAKEN_DOMAIN: &[(&str, &str, &str, &str)] = &[
     ("CONCAT", "nonVector", "String", "Strings are joined by JOIN over a Vector of them: `'a' 'b' 2 COLLECT JOIN`"),
     ("JOIN", "nonVector", "String", "JOIN reads one Vector of Strings and takes no separator; put it between the parts first: `[ 'a' 'b' ] [ 'E' BIND ', ' E 2 COLLECT ] MAP FLATTEN [ 1 NIL ] SLICE JOIN`"),
+    // A name written inside [ ] stays a name (a Symbol): the value it names is gathered by { }.
+    ("JOIN", "nonText", "Symbol", "a name inside [ ] stays a name; { } gathers the value it names: `'2026' 'Y' BIND { Y '年' } JOIN`"),
     ("GET", "nonContainer", "String", "a String is not a Vector of characters; take them with CHARS first: `'abc' CHARS 1 GET`"),
     ("LENGTH", "nonVector", "String", "a String is not a Vector of characters; take them with CHARS first: `'abc' CHARS LENGTH`"),
     // A number in truth position: Forth's flags are numbers, Ajisai's truth

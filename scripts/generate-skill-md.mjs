@@ -187,6 +187,21 @@ const canonicalExamples = [
   { title: 'Sorting is a plain Core word', code: '[ 3 1 2 ] SORT' },
   { title: 'Exact square root takes a bare scalar', code: '2 SQRT' },
   { title: 'A value used twice is named with BIND', code: "5 'N' BIND N N 1 ADD" },
+  {
+    id: 'builder-list',
+    title: '{ } gathers computed values',
+    code: "5 'N' BIND { N 1 }",
+  },
+  {
+    id: 'builder-record',
+    title: 'With keys, { } builds a Record',
+    code: '{ x: 1 y: 2 }',
+  },
+  {
+    id: 'dot-key',
+    title: '.a.b reads keys inward',
+    code: "{ a: { b: 1 } } 'R' BIND R .a.b",
+  },
 ];
 
 // `#:contract` declarations: the one feature README's "Why Ajisai" leads
@@ -269,6 +284,18 @@ const silentMistakes = [
     wrong: '[ 1 2 3 ] [ 1 ] [ 9 ] PUT',
     right: '[ 1 2 3 ] 1 9 PUT',
     fix: 'PUT and GET take an *element*, not a one-element vector holding it: `[ 9 ]` is that vector, so it is stored as one. Write a scalar bare (§2) and this cannot happen; a one-element vector is a vector, everywhere, and no error says so.',
+  },
+  {
+    title: 'A name in [ ] for its value',
+    wrong: "5 'N' BIND [ N 1 ]",
+    right: "5 'N' BIND { N 1 }",
+    fix: '`[ ]` keeps `N` as a name; `{ }` gathers its value (§2).',
+  },
+  {
+    title: 'FILTER against NIL drops all',
+    wrong: "NIL 'K' BIND [ 1 2 ] [ K EQ NOT ] FILTER",
+    right: "NIL 'K' BIND K NIL? [ [ 1 2 ] ] [ [ 1 2 ] [ K EQ NOT ] FILTER ] IF",
+    fix: 'EQ with NIL is UNKNOWN, so is NOT; FILTER keeps only TRUE, as in SQL. Ask `K NIL?` first.',
   },
 ];
 
@@ -481,6 +508,7 @@ Read the JSON in this order (contract: docs/dev/agent-cli-output-contract.md):
 - A scalar is written bare: \`${canonicalExampleCode('scalar')}\`, \`${canonicalExampleCode('div')}\`. Data lives in vectors: \`[ 1 2 3 ]\`, and vectors nest for ragged and grouped data. \`[ 42 ]\` is a one-element *vector*, not another way to write 42 — arithmetic broadcasts it like a scalar, but a Word that takes an *element* (\`PUT\`, \`GET\`, \`RECONCILE\`) stores or reads the vector itself, and nothing errors (§7). Write scalars bare and the question never arises.
 - Strings: \`'single quotes'\` (a value domain of its own, not a vector of codepoints). Booleans: \`TRUE\` / \`FALSE\`, with a NIL read as UNKNOWN — SQL's three-valued logic. Absence: \`NIL\`.
 - Code blocks are quoted programs passed to MAP / FILTER / FOLD / DEF, written as an ordinary Vector (§6) — there is no separate block bracket. \`IF\` runs one of two blocks written before it; SELECT takes values, not code.
+- \`[ ]\` is data as written: a name inside stays a name (a Symbol). \`{ }\` is values as computed, gathered into a List: \`${canonicalExampleCode('builder-list')}\`; with keys, a Record: \`${canonicalExampleCode('builder-record')}\`. \`.a.b\` reads keys inward: \`${canonicalExampleCode('dot-key')}\`.
 - Named data is a Record, built by \`RECORD\` from a Vector of keys and a Vector of values: \`${canonicalExampleCode('record-basic')}\`. It is not a Vector and is never code. It displays as \`${canonicalExampleDisplay('record-basic')}\` — the keys, the values and the Word that joins them, which is also valid source that rebuilds it.
 - Define a user word with a body Vector, then a \`'NAME'\` string, then \`DEF\`, then call \`NAME\`: \`${canonicalExampleCode('def-basic')}\` (§6). Words are case-insensitive (canonicalized to upper case).
 - Declare a user word's contract on a \`#:contract\` comment line — \`#:contract DOUBLE 1 -> 1 field=closed\` — and \`check\` verifies it against the body before anything runs; \`compute\` runs the same check first and refuses a program whose declaration is violated (§2a).
@@ -579,7 +607,7 @@ ${renderCanonicalExamples()}
 
 ${renderCommonErrors()}
 
-These raise. The next one does not — it succeeds and answers something other
+These raise. The next ones do not — each succeeds and answers something other
 than it looks like it answers, which is the harder kind to notice:
 
 ${renderSilentMistakes()}
