@@ -47,6 +47,18 @@ describe('reading a Lua formula', () => {
         expect(isPlainText('price * 2', new Set(['PRICE']), lua)).toBe(false);
     });
 
+    it('takes text with characters beyond ASCII outside quotes for words, leaving quoted text and comments code (L2)', () => {
+        for (const words of ['株式会社山田', '東京都港区1-2-3', 'みずほ銀行 本店 (普) 1234567']) {
+            expect(lua.read(words)).toMatchObject({ plain: true });
+            expect(isPlainText(words, new Set(['PRICE']), lua)).toBe(true);
+        }
+        expect(lua.read('"山田".."様"')).toEqual({ names: [], plain: false });
+        expect(lua.read('price * 2 -- 単価の2倍')).toEqual({ names: ['price'], plain: false });
+        // Its first word a shape's name: a formula, which says what is wrong.
+        expect(isPlainText('price＊2', new Set(['PRICE']), lua)).toBe(false);
+        expect(shown('price＊2', { price: num('3') })).toBe("error: syntax error near a character Lua reads only inside quotes");
+    });
+
     it('splits concatenation from a field', () => {
         expect(luaReferences(luaTokens('a..b')).map(({ head, field }) => [head.text, field?.text ?? null])).toEqual([['a', null], ['b', null]]);
     });
