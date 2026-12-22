@@ -24,15 +24,13 @@ beforeAll(async () => {
     guests = { Ajisai: ajisaiGuest(new wasm.AjisaiInterpreter() as unknown as AjisaiInterpreter), Lua: await loadLuaGuest() };
 });
 
-/** A name as a person types it into a value shape in each language. */
-const typedName = (language: 'Ajisai' | 'Lua', name: string): string => (language === 'Lua' ? `"${name}"` : name);
 
 /** The workbook in `language`, used from empty: two customers registered, an estimate issued for the second, an invoice made from it. */
 const used = (language: 'Ajisai' | 'Lua'): Workbook => {
     const book = new Workbook(fixture(language), guests[language]);
-    book.type('Clients.newName', typedName(language, '株式会社山田'));
+    book.type('Clients.newName', '株式会社山田');
     book.press('Clients.register');
-    book.type('Clients.newName', typedName(language, '合同会社佐藤'));
+    book.type('Clients.newName', '合同会社佐藤');
     book.press('Clients.register');
     book.choose('Quote.customer', 1);
     book.press('Quote.issue');
