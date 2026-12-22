@@ -962,6 +962,18 @@ describe('sliders and knobs', () => {
     });
 });
 
+describe('XY pads', () => {
+    it('makes a shape an XY pad at its least values, saved without whether it is pressed', () => {
+        const card = blank();
+        setInputKind([card], 'pad', () => undefined, () => '');
+        expect(card.cell).toEqual({ kind: 'pad', text: '', notch: 0, notchY: 0 });
+        expect(movesStates(card)).toBe(true);
+        card.cell = { ...card.cell!, text: '[ 0 1 0.01 ]', notch: 4, notchY: 9, touching: true };
+        const read = readSavedCards(JSON.parse(JSON.stringify(saveCards([card]))), makeId)[0]!;
+        expect(read.cell).toEqual({ kind: 'pad', text: '[ 0 1 0.01 ]', notch: 4, notchY: 9 });
+    });
+});
+
 describe('background images', () => {
     const src = 'data:image/png;base64,iVBORw0KGgo=';
 

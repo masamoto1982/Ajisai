@@ -3264,6 +3264,53 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     stroke-width: 5;
 }
 
+/* An XY pad: a field with a faint cross through its middle, and a dot
+   where it stands, filled while pressed; its value small in a corner. */
+.card-range.is-pad {
+    --x: 0;
+    --y: 0;
+
+    cursor: default;
+}
+
+.card-pad-area {
+    position: relative;
+    flex: 1 1 auto;
+    align-self: stretch;
+    border-radius: 4px;
+    background:
+        linear-gradient(oklch(0.9 0 0), oklch(0.9 0 0)) center / 1px 100% no-repeat,
+        linear-gradient(oklch(0.9 0 0), oklch(0.9 0 0)) center / 100% 1px no-repeat,
+        oklch(0.98 0 0);
+    cursor: crosshair;
+}
+
+.card-pad-dot {
+    position: absolute;
+    left: calc(var(--x) * (100% - 14px));
+    bottom: calc(var(--y) * (100% - 14px));
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border: 2px solid oklch(0.44 0.13 262.2);
+    border-radius: 50%;
+    background: oklch(1 0 0);
+
+    .is-touching & {
+        background: oklch(0.44 0.13 262.2);
+    }
+}
+
+.card-pad-value {
+    position: absolute;
+    right: 4px;
+    bottom: 2px;
+    color: var(--color-text-light);
+    font-size: 0.7em;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+
 /* A clock: the key that starts or stops it, in the deep blue of what can
    be operated, then its count of ticks; the ticks dropped late, faint. */
 .card-cell.is-clock .card-cell-value {

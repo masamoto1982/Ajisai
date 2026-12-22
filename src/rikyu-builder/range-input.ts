@@ -102,3 +102,39 @@ export const defaultNotch = (value: GuestValue | null): number => {
 /** The step of `range`, as a value. */
 export const rangeStep = (range: Range): GuestValue =>
     range.exact ? { t: 'num', n: String(range.step.n), d: String(range.step.d) } : { t: 'float', v: range.step };
+
+// ── XY pads ─────────────────────────────────────────────────────────────────
+// An XY pad is two ranges at right angles: across (x) and up (y), each kept
+// as a notch. Its range formula gives both one range, `[0 1 0.01]`, or each
+// its own, `[[20 8000 10] [0 1 0.01]]`. Its value is a Record
+// `{x, y, held}`, `held` TRUE while it is pressed, as a keys shape's value
+// says which keys are held.
+
+/** An XY pad's two ranges. */
+export interface PadRange {
+    readonly x: Range;
+    readonly y: Range;
+}
+
+/** What the range formula's `result` gives an XY pad, or why it gives none; no result at all is 0 to 100 by 1 both ways. */
+export const readPadRange = (result?: { readonly value?: GuestValue; readonly error?: string }): PadRange | { problem: string } => {
+    const items = result?.value?.t === 'list' ? result.value.items : [];
+    if (items.length === 2 && items.every((item) => item.t === 'list')) {
+        const x = readRange({ value: items[0]! });
+        const y = readRange({ value: items[1]! });
+        if ('problem' in x) return { problem: `Across: ${x.problem}` };
+        if ('problem' in y) return { problem: `Up: ${y.problem}` };
+        return { x, y };
+    }
+    const both = readRange(result);
+    if ('problem' in both) return { problem: `${both.problem}, or a List of two such Lists, across and up` };
+    return { x: both, y: both };
+};
+
+const key = (name: string): GuestValue => ({ t: 'str', v: name });
+
+/** An XY pad's value: `{x, y, held}`, each notch kept within its range. */
+export const padValue = (range: PadRange, x: number, y: number, held: boolean): GuestValue => ({
+    t: 'record',
+    entries: [[key('x'), rangeValue(range.x, x)], [key('y'), rangeValue(range.y, y)], [key('held'), { t: 'bool', v: held }]]
+});

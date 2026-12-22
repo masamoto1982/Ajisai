@@ -37,3 +37,21 @@ describe('slider ranges in each language', () => {
         expect(evaluateShapes([top, knob], guests.Ajisai).get('k')).toEqual({ value: { t: 'num', n: '50', d: '1' } });
     });
 });
+
+describe('XY pads in each language', () => {
+    const pad = (text: string): EngineShape => ({ id: 'p', name: 'pad', sheet: 'Sheet1', cell: { kind: 'pad', text, notch: 30, notchY: 5, touching: true } });
+
+    it('is a Record {x, y, held} that a formula reads by its keys', () => {
+        const x: EngineShape = { id: 'x', name: 'across', sheet: 'Sheet1', cell: { kind: 'formula', text: "pad 'x' GET" } };
+        const held: EngineShape = { id: 'h', name: 'down', sheet: 'Sheet1', cell: { kind: 'formula', text: "pad 'held' GET" } };
+        const results = evaluateShapes([pad('[ [ 20 8000 10 ] [ 0 1 0.01 ] ]'), x, held], guests.Ajisai);
+        expect(results.get('x')?.value).toMatchObject({ t: 'num', n: '320', d: '1' });
+        expect(results.get('h')?.value).toMatchObject({ t: 'bool', v: true });
+    });
+
+    it('reads in Lua as a table', () => {
+        const y: EngineShape = { id: 'y', name: 'up', sheet: 'Sheet1', cell: { kind: 'formula', text: 'pad.y * 2' } };
+        const results = evaluateShapes([pad('{0, 10}'), y], guests.Lua);
+        expect(results.get('y')?.value).toMatchObject({ t: 'num', n: '10', d: '1' });
+    });
+});

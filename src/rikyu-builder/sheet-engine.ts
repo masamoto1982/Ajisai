@@ -10,7 +10,7 @@
 
 import { isGuestError, type FormulaRead, type GuestError, type GuestLanguage, type GuestValue } from './guest-language';
 import { jsonLiteral } from './json-values';
-import { rangeValue, readRange } from './range-input';
+import { padValue, rangeValue, readPadRange, readRange } from './range-input';
 import { timeLiteral } from './time-values';
 
 /** A shape as the engine reads it. */
@@ -26,7 +26,7 @@ export interface EngineShape {
      * nothing.
      */
     readonly cell: {
-        readonly kind: 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob';
+        readonly kind: 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob' | 'pad';
         readonly text: string;
         readonly checked?: boolean;
         readonly choice?: GuestValue | null;
@@ -35,6 +35,10 @@ export interface EngineShape {
         readonly presses?: number;
         /** A slider's or a knob's: how many steps above its least value it stands. */
         readonly notch?: number;
+        /** An XY pad's: how many steps above its least value it stands up (its notch is across). */
+        readonly notchY?: number;
+        /** An XY pad's: whether it is pressed now. */
+        readonly touching?: boolean;
         readonly ticks?: number;
         readonly keysHeld?: readonly string[];
         readonly keysPressed?: readonly string[];
@@ -371,6 +375,7 @@ const cellKey = (shape: EngineShape): string => {
     if (cell.kind === 'board') return `board:${JSON.stringify(cell.pick ?? null)}`;
     if (cell.kind === 'button') return `button:${cell.presses ?? 0}`;
     if (cell.kind === 'slider' || cell.kind === 'knob') return `range:${cell.notch ?? 0}:${cell.text}`;
+    if (cell.kind === 'pad') return `pad:${cell.notch ?? 0}:${cell.notchY ?? 0}:${cell.touching === true}:${cell.text}`;
     if (cell.kind === 'clock') return `clock:${cell.ticks ?? 0}`;
     if (cell.kind === 'keys') return `keys:${JSON.stringify([cell.keysHeld ?? [], cell.keysPressed ?? []])}`;
     if (cell.kind === 'state' && cell.held !== undefined) return `held:${JSON.stringify(cell.held)}`;
@@ -403,7 +408,7 @@ const plan = (
     // A state is worked out from its start formula until it moves on.
     // A slider or a knob is worked out from its range formula, when it has one.
     const formula = shape.cell?.kind === 'formula' || (shape.cell?.kind === 'state' && shape.cell.held === undefined) ||
-        ((shape.cell?.kind === 'slider' || shape.cell?.kind === 'knob') && shape.cell.text.trim() !== '');
+        ((shape.cell?.kind === 'slider' || shape.cell?.kind === 'knob' || shape.cell?.kind === 'pad') && shape.cell.text.trim() !== '');
     if (!formula) return { reads: [], problem: null, gone: null };
     return readsOf(shape.cell!.text, shape.sheet, byName, sheets, guest, deleted);
 };
@@ -476,6 +481,10 @@ const workOut = (
     if (cell.kind === 'slider' || cell.kind === 'knob') {
         const range = readRange(cell.text.trim() === '' ? undefined : workOutText(cell.text, plan, byId, results, guest));
         return 'problem' in range ? { error: range.problem } : { value: rangeValue(range, cell.notch ?? 0) };
+    }
+    if (cell.kind === 'pad') {
+        const range = readPadRange(cell.text.trim() === '' ? undefined : workOutText(cell.text, plan, byId, results, guest));
+        return 'problem' in range ? { error: range.problem } : { value: padValue(range, cell.notch ?? 0, cell.notchY ?? 0, cell.touching === true) };
     }
     if (cell.kind === 'state' && cell.held !== undefined) return { value: cell.held };
     return workOutText(cell.text, plan, byId, results, guest);

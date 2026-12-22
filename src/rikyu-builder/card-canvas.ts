@@ -140,7 +140,7 @@ import { createHistory } from './card-history';
 import { readWorkbookFile, toWorkbookFile } from './book-store';
 import { playSound, playTone } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
-import { clampNotch, fractionOf, notchAt, rangeStep, rangeValue, readRange, type Range } from './range-input';
+import { clampNotch, fractionOf, notchAt, readPadRange, rangeStep, rangeValue, readRange, type PadRange, type Range } from './range-input';
 import { showPopupMenu, type MenuEntry, type SideMenu } from './menu-bar';
 import {
     ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
@@ -225,6 +225,8 @@ const el = <K extends keyof HTMLElementTagNameMap>(
 const MOVE_THRESHOLD = 4;
 /** How far, in pixels, a drag up or down turns a knob through its whole range. */
 const KNOB_TRAVEL = 200;
+/** An XY pad's dot, across, in pixels (as the stylesheet draws it). */
+const PAD_DOT = 14;
 
 // Tool icons, drawn as strokes in the text colour (24 × 24).
 const ICONS = {
@@ -856,6 +858,42 @@ export const createCardCanvas = (
     const rangeOf = (card: Card): Range | { problem: string } =>
         readRange(card.cell && card.cell.text.trim() !== '' ? extraValues.get(card.id)?.get(RANGE_EXTRA) ?? { error: 'not worked out yet' } : undefined);
 
+    /** An XY pad's ranges, from its formula (0 to 100 by 1 both ways when it has none). */
+    const padRangeOf = (card: Card): PadRange | { problem: string } =>
+        readPadRange(card.cell && card.cell.text.trim() !== '' ? extraValues.get(card.id)?.get(RANGE_EXTRA) ?? { error: 'not worked out yet' } : undefined);
+
+    /**
+     * Draws an XY pad in `shown`: a field with a faint cross through its
+     * middle and a dot where it stands, across and up, in the blue of what
+     * can be operated, filled while it is pressed; its value, x and y,
+     * written small in a corner.
+     */
+    const paintPad = (card: Card, cell: HTMLElement, shown: HTMLElement): void => {
+        cell.classList.remove('is-number', 'is-over-zero');
+        const range = padRangeOf(card);
+        if ('problem' in range) {
+            cell.classList.add('is-error');
+            shown.textContent = '!';
+            cell.title = range.problem;
+            return;
+        }
+        const x = clampNotch(range.x, card.cell?.notch ?? 0);
+        const y = clampNotch(range.y, card.cell?.notchY ?? 0);
+        const pad = el('span', `card-range is-pad${card.cell?.touching ? ' is-touching' : ''}`);
+        pad.style.setProperty('--x', String(fractionOf(range.x, x)));
+        pad.style.setProperty('--y', String(fractionOf(range.y, y)));
+        const show = (value: GuestValue): string => showValue(value, { places: card.style.places, grouping: card.style.grouping });
+        const text = `${show(rangeValue(range.x, x))}, ${show(rangeValue(range.y, y))}`;
+        const area = el('span', 'card-pad-area');
+        area.append(el('span', 'card-pad-dot'));
+        pad.append(area, el('span', 'card-pad-value', text));
+        pad.setAttribute('role', 'slider');
+        pad.setAttribute('aria-label', card.name);
+        pad.setAttribute('aria-valuetext', `x ${text.replace(', ', ', y ')}`);
+        shown.replaceChildren(pad);
+        cell.title = `Across ${show(rangeValue(range.x, 0))} to ${show(rangeValue(range.x, range.x.steps))}, up ${show(rangeValue(range.y, 0))} to ${show(rangeValue(range.y, range.y.steps))}: drag on it, or use the arrow keys`;
+    };
+
     /** A point `turn` of the way round a knob's sweep (0 its least, 1 its greatest), on a circle of radius `r` about its centre. */
     const knobPoint = (turn: number, r: number): string => {
         // The sweep runs clockwise through 270 degrees, from bottom left to bottom right, open at the bottom.
@@ -1065,7 +1103,7 @@ export const createCardCanvas = (
             cell.classList.toggle('is-board', grid !== null);
             cell.classList.toggle('is-keys', card.cell?.kind === 'keys');
             cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
-            cell.classList.toggle('is-range', isRangeKind(card.cell?.kind) && result?.error === undefined);
+            cell.classList.toggle('is-range', (isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') && result?.error === undefined);
             if (card.cell?.kind !== 'clock') cell.classList.remove('is-running');
             paintLook(card, cell);
             if (card.cell?.kind === 'checkbox' && result?.error === undefined) {
@@ -1076,6 +1114,8 @@ export const createCardCanvas = (
                 paintDropdown(card, cell, shown);
             } else if (isRangeKind(card.cell?.kind) && result?.value !== undefined) {
                 paintRange(card, cell, shown, result.value);
+            } else if (card.cell?.kind === 'pad' && result?.value !== undefined) {
+                paintPad(card, cell, shown);
             } else if (card.cell?.kind === 'clock') {
                 paintClock(card, cell, shown, card.cell.ticks ?? 0);
             } else if (card.cell?.kind === 'keys') {
@@ -1814,7 +1854,7 @@ export const createCardCanvas = (
         formula.disabled = false;
         formulaBar.dataset.kind = kind;
         fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : kind === 'checkbox' || kind === 'button' || kind === 'text' ? 'Aa'
-            : kind === 'clock' ? '⏱' : kind === 'keys' ? '⌨' : kind === 'slider' || kind === 'knob' ? '↔' : 'fx';
+            : kind === 'clock' ? '⏱' : kind === 'keys' ? '⌨' : kind === 'slider' || kind === 'knob' ? '↔' : kind === 'pad' ? '✛' : 'fx';
         const list = (...items: string[]): string => notation().list(items);
         formula.placeholder = kind === 'dropdown'
             ? `The options, as a List: ${list(notation().quote('tea'), notation().quote('coffee'))}, or a shape holding one`
@@ -1833,6 +1873,8 @@ export const createCardCanvas = (
                     ? `How many times a second it ticks (${DEFAULT_RATE} when empty)`
                 : kind === 'slider' || kind === 'knob'
                     ? `The range, as a List: ${list('0', '100')}, or ${list('0', '1', '0.01')} with a step (0 to 100 by 1 when empty)`
+                : kind === 'pad'
+                    ? `The range, both ways: ${list('0', '1', '0.01')}, or across and up: ${list(list('20', '8000', '10'), list('0', '1', '0.01'))} (0 to 100 by 1 when empty)`
                 : kind === 'keys'
                     ? `The keys it takes, as a List: ${list(notation().quote('ArrowLeft'), notation().quote('KeyZ'))} (the arrows and Space when empty)`
                     : FORMULA_PLACEHOLDER;
@@ -1955,7 +1997,7 @@ export const createCardCanvas = (
         if ((card.cell?.text ?? '') === text) return;
         // A checkbox's or a button's text is its label, words not worked out.
         if (card.cell?.kind === 'checkbox' || card.cell?.kind === 'button' || card.cell?.kind === 'dropdown' || card.cell?.kind === 'board' ||
-            card.cell?.kind === 'clock' || card.cell?.kind === 'keys' || isRangeKind(card.cell?.kind)) {
+            card.cell?.kind === 'clock' || card.cell?.kind === 'keys' || isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') {
             card.cell = { ...card.cell!, text };
             unpainted.add(card.id);
             changed();
@@ -2235,6 +2277,24 @@ export const createCardCanvas = (
         const range = rangeOf(card);
         if (!before || !isRangeKind(before.kind) || 'problem' in range) return;
         if (standAt(card, to(clampNotch(range, before.notch ?? 0), range.steps))) used(card, before);
+    };
+
+    /**
+     * Stands an XY pad at `x` across and `y` up, each kept within its
+     * range, pressed or not, and works the shapes out at once, as a
+     * slider's drag does; nothing is recorded. Whether it changed.
+     */
+    const padAt = (card: Card, x: number, y: number, touching: boolean): boolean => {
+        const cell = card.cell;
+        const range = padRangeOf(card);
+        if (cell?.kind !== 'pad' || 'problem' in range) return false;
+        const across = clampNotch(range.x, x);
+        const up = clampNotch(range.y, y);
+        if (across === (cell.notch ?? 0) && up === (cell.notchY ?? 0) && touching === (cell.touching === true)) return false;
+        card.cell = { ...cell, notch: across, notchY: up, touching };
+        unpainted.add(card.id);
+        recompute();
+        return true;
     };
 
     /** Makes the square at `row` and `column` (counted from 1) a board's value, as a click on it does. */
@@ -2611,8 +2671,8 @@ export const createCardCanvas = (
             if (initial === undefined || initial === ' ') useInput(card);
             return;
         }
-        // A slider's or a knob's range is written in the formula bar.
-        if (isRangeKind(card.cell?.kind)) {
+        // A slider's, a knob's or an XY pad's range is written in the formula bar.
+        if (isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') {
             formula.focus();
             if (initial !== undefined && initial !== ' ') formula.value = initial;
             return;
@@ -2698,9 +2758,9 @@ export const createCardCanvas = (
             return;
         }
         // A slider or a knob goes back to the least value of its range.
-        if (cell && isRangeKind(cell.kind)) {
-            if (!cell.notch) return;
-            card.cell = { ...cell, notch: 0 };
+        if (cell && (isRangeKind(cell.kind) || cell.kind === 'pad')) {
+            if (!cell.notch && !cell.notchY) return;
+            card.cell = cell.kind === 'pad' ? { ...cell, notch: 0, notchY: 0 } : { ...cell, notch: 0 };
             unpainted.add(card.id);
             changedValue(card, cell);
             return;
@@ -2793,6 +2853,21 @@ export const createCardCanvas = (
             if (to) {
                 event.preventDefault();
                 stepRange(ranged, to);
+                return;
+            }
+        }
+        // An XY pad selected alone takes the arrow keys, one step across or up.
+        if (ranged?.cell?.kind === 'pad') {
+            const steps: Record<string, [number, number]> = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+            const step = steps[event.key];
+            if (step) {
+                event.preventDefault();
+                const before = ranged.cell;
+                const range = padRangeOf(ranged);
+                if ('problem' in range) return;
+                const x = clampNotch(range.x, before.notch ?? 0) + step[0];
+                const y = clampNotch(range.y, before.notchY ?? 0) + step[1];
+                if (padAt(ranged, x, y, false)) used(ranged, before);
                 return;
             }
         }
@@ -3052,6 +3127,30 @@ export const createCardCanvas = (
         // a knob turns as the pointer goes up or down, its whole range over
         // KNOB_TRAVEL pixels. The press, the drag and the letting go are one
         // use. The shape itself is moved from its margin, or chosen with a box.
+        // An XY pad is pressed and dragged on its field: it stands where it
+        // is pressed, follows the pointer, and is held while pressed.
+        const padArea = (event.target as HTMLElement).closest<HTMLElement>('.card-pad-area');
+        if (padArea && card.cell?.kind === 'pad') {
+            const before = card.cell;
+            const range = padRangeOf(card);
+            const field = padArea.getBoundingClientRect();
+            if (selection?.cardId !== card.id) select({ cardId: card.id });
+            if ('problem' in range) return;
+            const place = (at: PointerEvent, touching: boolean): void => {
+                const along = (to: number): number => Math.min(Math.max(to, 0), 1);
+                // The dot's middle runs from half a dot in from one edge to half a dot in from the other.
+                const inset = PAD_DOT / 2;
+                padAt(card, notchAt(range.x, along((at.clientX - field.left - inset) / Math.max(field.width - PAD_DOT, 1))),
+                    notchAt(range.y, along((field.bottom - inset - at.clientY) / Math.max(field.height - PAD_DOT, 1))), touching);
+            };
+            place(event, true);
+            follow(event, (move) => place(move, true), () => {
+                const cell = card.cell;
+                if (cell?.kind === 'pad') padAt(card, cell.notch ?? 0, cell.notchY ?? 0, false);
+                if (card.cell?.notch !== before.notch || card.cell?.notchY !== before.notchY) used(card, before);
+            });
+            return;
+        }
         const rangeControl = (event.target as HTMLElement).closest<HTMLElement>('.card-range');
         if (rangeControl && isRangeKind(card.cell?.kind)) {
             const before = card.cell;
@@ -4095,7 +4194,7 @@ export const createCardCanvas = (
                 status.textContent = `The formula has an error: ${result.error}`;
                 status.classList.add('is-error');
             } else if (!anyInput && inputs.length === 0) {
-                status.textContent = `It reads no checkbox, dropdown, button, slider, knob, board, clock or keys, nor ${TRIGGER}, so nothing moves it on`;
+                status.textContent = `It reads no checkbox, dropdown, button, slider, knob, XY pad, board, clock or keys, nor ${TRIGGER}, so nothing moves it on`;
                 status.classList.add('is-error');
             } else {
                 const next = result ? showValue(result.value) : '…';
@@ -4162,7 +4261,7 @@ export const createCardCanvas = (
         // While the panel is open its state's Next value is worked out, to show what it would move on to.
         nextEdited = { id: card.id, open: panel };
         recompute(paintStatus);
-        panel.append(el('p', 'canvas-rules-note', `Each time a checkbox, dropdown, button, slider, knob or board this formula reads is used, a clock it reads ticks, or a key of keys it reads is pressed or let go, ${card.name} becomes what it gives; it reads ${card.name} as it was, ${TRIGGER} as the name of the input used (reading ${TRIGGER}, any input on its sheet moves it), and RANDOM, a number from its Random seed. Ctrl+Enter puts it in`), fields);
+        panel.append(el('p', 'canvas-rules-note', `Each time a checkbox, dropdown, button, slider, knob, XY pad or board this formula reads is used, a clock it reads ticks, or a key of keys it reads is pressed or let go, ${card.name} becomes what it gives; it reads ${card.name} as it was, ${TRIGGER} as the name of the input used (reading ${TRIGGER}, any input on its sheet moves it), and RANDOM, a number from its Random seed. Ctrl+Enter puts it in`), fields);
         paintStatus();
         return panel;
     };
@@ -4231,6 +4330,7 @@ export const createCardCanvas = (
         if (kind === 'state') say('Write the start value in the formula bar, and how it moves on under Next value in the shape menu');
         if (kind === 'clock') say(`Write how many times a second it ticks in the formula bar (${DEFAULT_RATE} when empty); click it to start or stop it`);
         if (kind === 'slider' || kind === 'knob') say(`Write the range in the formula bar, as a List of the least value, the greatest and the step (0 to 100 by 1 when empty); ${kind === 'knob' ? 'drag it up or down to turn it' : 'drag it to set it'}`);
+        if (kind === 'pad') say('Write the range in the formula bar, one for both ways or a List of two, across and up (0 to 100 by 1 when empty). Its value is {x, y, held}, held TRUE while it is pressed');
         if (kind === 'keys') say('Write the keys it takes in the formula bar, as a List of key names (the arrows and Space when empty)');
         draw();
         changed();

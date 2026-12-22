@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GuestValue } from './guest-language';
-import { clampNotch, defaultNotch, fractionOf, notchAt, rangeStep, rangeValue, readRange, type Range } from './range-input';
+import { clampNotch, defaultNotch, fractionOf, notchAt, padValue, rangeStep, rangeValue, readPadRange, readRange, type Range } from './range-input';
 
 const n = (num: number | string, d: number | string = 1): GuestValue => ({ t: 'num', n: String(num), d: String(d) });
 const f = (v: number): GuestValue => ({ t: 'float', v });
@@ -67,5 +67,27 @@ describe('slider and knob ranges', () => {
         expect(defaultNotch(n(1, 2))).toBe(0);
         expect(defaultNotch(n(101))).toBe(0);
         expect(defaultNotch(null)).toBe(0);
+    });
+});
+
+describe('XY pad ranges', () => {
+    it('gives both ways one range, or each its own, and its value as {x, y, held}', () => {
+        const one = readPadRange(list(n(0), n(10)));
+        if ('problem' in one) throw new Error(one.problem);
+        expect(one.x).toEqual(one.y);
+        const two = readPadRange(list({ t: 'list', items: [n(20), n(8000), n(10)] }, { t: 'list', items: [n(0), n(1), n(1, 100)] }));
+        if ('problem' in two) throw new Error(two.problem);
+        expect(padValue(two, 3, 50, true)).toEqual({
+            t: 'record',
+            entries: [[{ t: 'str', v: 'x' }, n(50)], [{ t: 'str', v: 'y' }, n(1, 2)], [{ t: 'str', v: 'held' }, { t: 'bool', v: true }]]
+        });
+        const empty = readPadRange();
+        if ('problem' in empty) throw new Error(empty.problem);
+        expect(empty.x.steps).toBe(100);
+    });
+
+    it('says which way a range is wrong', () => {
+        expect(readPadRange(list({ t: 'list', items: [n(0), n(1)] }, { t: 'list', items: [n(1), n(0)] }))).toEqual({ problem: 'Up: The greatest value must not be less than the least' });
+        expect(readPadRange({ value: { t: 'str', v: 'x' } })).toHaveProperty('problem');
     });
 });
