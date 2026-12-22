@@ -25,7 +25,7 @@ import {
     type Effect,
     type EffectItem
 } from './effects';
-import { AJISAI_NOTATION, RIKYU_BUILDER_NOTATION, exactText, isNumber, overZero, showFixed, showValue } from './value-display';
+import { AJISAI_NOTATION, RIKYU_BUILDER_NOTATION, exactText, groupDigits, isNumber, overZero, showFixed, showValue } from './value-display';
 import {
     alignCards,
     arrangeOnPage,
@@ -646,18 +646,21 @@ export const createCardCanvas = (
     /**
      * Writes a formula's value on its cell. A number too wide for its shape
      * is written with fewer significant digits, down to three, rather than
-     * cut, unless the shape's Decimal places fix how many digits it has; one
+     * cut, unless the shape's Decimal places fix how many digits it has,
+     * with commas between every three digits before the point when the
+     * shape's Digit grouping is on; one
      * of the two points over zero (1/0, 0/0) is marked, and says what it is
      * when pointed at.
      */
-    const paintValue = (cell: HTMLElement, shown: HTMLElement, value: GuestValue, places: number | null = null): void => {
-        let text = showValue(value, { places });
+    const paintValue = (cell: HTMLElement, shown: HTMLElement, value: GuestValue, style: CardStyle): void => {
+        const { places, grouping } = style;
+        let text = showValue(value, { places, grouping });
         const number = isNumber(value);
         cell.classList.toggle('is-number', number);
         shown.textContent = text;
         if (number && places === null && text.startsWith('≈')) {
             for (let significant = 9; significant >= 3 && shown.scrollWidth > shown.clientWidth; significant -= 1) {
-                text = showValue(value, { significant });
+                text = showValue(value, { significant, grouping });
                 shown.textContent = text;
             }
         }
@@ -862,7 +865,7 @@ export const createCardCanvas = (
     const paintDropdown = (card: Card, cell: HTMLElement, shown: HTMLElement): void => {
         const choice = card.cell?.choice ?? null;
         const value = el('span', 'card-drop-value');
-        if (choice) paintValue(cell, value, choice, card.style.places);
+        if (choice) paintValue(cell, value, choice, card.style);
         else {
             cell.classList.remove('is-number', 'is-over-zero');
             cell.removeAttribute('title');
@@ -972,7 +975,7 @@ export const createCardCanvas = (
                 cell.removeAttribute('title');
                 cell.classList.remove('is-number', 'is-over-zero');
             } else {
-                paintValue(cell, shown, result.value, card.style.places);
+                paintValue(cell, shown, result.value, card.style);
             }
         }
         paintFormulaBar();
@@ -1569,6 +1572,13 @@ export const createCardCanvas = (
                 side: choicePanel('Decimal places', 'is-list', [null, ...DECIMAL_PLACES].map((places) => {
                     const row = el('span', 'canvas-choice-row', `${placesName(places)} · ${places === null ? '1/3 → ≈0.3333333333' : `1/3 → ${showFixed(1n, 3n, places)}`}`);
                     return { content: row, title: placesName(places), chosen: style.places === places, run: () => restyle('places', places) };
+                }))
+            },
+            {
+                label: 'Digit grouping', icon: text('#,#', 'menu-font-icon'), detail: text(style.grouping ? 'On' : 'Off'),
+                side: choicePanel('Digit grouping', 'is-list', [false, true].map((grouping) => {
+                    const row = el('span', 'canvas-choice-row', `${grouping ? 'On' : 'Off'} · 1234567.5 → ${grouping ? groupDigits('1234567.5') : '1234567.5'}`);
+                    return { content: row, title: grouping ? 'On' : 'Off', chosen: style.grouping === grouping, run: () => restyle('grouping', grouping) };
                 }))
             },
             {

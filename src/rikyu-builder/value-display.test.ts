@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GuestValue } from './guest-language';
-import { RIKYU_BUILDER_NOTATION, exactText, overZero, rationalOfFloat, showFixed, showRational, showValue } from './value-display';
+import { RIKYU_BUILDER_NOTATION, exactText, groupDigits, overZero, rationalOfFloat, showFixed, showRational, showValue } from './value-display';
 
 const num = (n: bigint | number, d: bigint | number = 1): GuestValue => ({ t: 'num', n: String(n), d: String(d) });
 
@@ -109,5 +109,21 @@ describe('a shape\'s Decimal places', () => {
         expect(showValue({ t: 'real', sign: '-', exponent: -3, digits: '12345678901234567' }, { places: 2 })).toBe('≈0.00');
         expect(showValue({ t: 'list', items: [num(1, 2), num(1, 3)] }, { places: 1 })).toBe(RIKYU_BUILDER_NOTATION.list(['0.5', '≈0.3']));
         expect(showValue(num(1, 3), { places: null })).toBe('≈0.3333333333');
+    });
+});
+
+describe('digit grouping', () => {
+    it('puts a comma between every three digits before the point, and nowhere else', () => {
+        expect(showValue(num(1234567, 1), { grouping: true })).toBe('1,234,567');
+        expect(showValue(num(-12345675, 10), { grouping: true })).toBe('-1,234,567.5');
+        expect(showValue(num(1000000, 3), { grouping: true, places: 2 })).toBe('≈333,333.33');
+        expect(showValue(num(999, 1), { grouping: true })).toBe('999');
+        expect(showValue(num(1, 3), { grouping: true })).toBe('≈0.3333333333');
+        expect(groupDigits('≈1.2676506e30')).toBe('≈1.2676506e30');
+        expect(showValue(num(1, 0), { grouping: true })).toBe('1/0');
+        expect(showValue({ t: 'list', items: [num(12000, 1), { t: 'str', v: '12000' }] }, { grouping: true }))
+            .toBe(RIKYU_BUILDER_NOTATION.list(['12,000', "'12000'"]));
+        expect(showValue({ t: 'str', v: '1234567' }, { grouping: true })).toBe('1234567');
+        expect(showValue(num(1234567, 1))).toBe('1234567');
     });
 });

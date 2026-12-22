@@ -602,6 +602,8 @@ export interface CardStyle {
     readonly textSize: TextSize;
     readonly font: CardFont;
     readonly places: number | null;
+    /** Whether the shape writes a comma between every three digits before the point; only the writing changes. */
+    readonly grouping: boolean;
 }
 
 /** A new shape's style: white paper, a hairline grey edge, small dark monospaced text. */
@@ -613,7 +615,8 @@ export const DEFAULT_STYLE: CardStyle = {
     textColor: 'black',
     textSize: 1,
     font: 'mono',
-    places: null
+    places: null,
+    grouping: false
 };
 
 /** A saved style read back as untrusted: each well-formed part kept, the rest the default's. */
@@ -630,7 +633,8 @@ export const readStyle = (value: unknown): CardStyle => {
         textColor: pick('textColor', (v) => isCardColor(v) && v !== 'none'),
         textSize: pick('textSize', (v) => (TEXT_SIZES as readonly unknown[]).includes(v)),
         font: pick('font', (v) => (FONTS as readonly unknown[]).includes(v)),
-        places: pick('places', (v) => v === null || (DECIMAL_PLACES as readonly unknown[]).includes(v))
+        places: pick('places', (v) => v === null || (DECIMAL_PLACES as readonly unknown[]).includes(v)),
+        grouping: pick('grouping', (v) => typeof v === 'boolean')
     };
 };
 
