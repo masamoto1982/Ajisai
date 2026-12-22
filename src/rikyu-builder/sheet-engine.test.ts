@@ -271,6 +271,17 @@ describe('working only what a change reaches', () => {
 });
 
 describe('inputs and extra formulas', () => {
+    it('reads a Text shape as its characters as typed, never a date, JSON or a formula (R4)', () => {
+        const at = (id: string, name: string, cell: EngineShape['cell']): EngineShape => ({ id, name, sheet: 'Sheet1', cell });
+        const results = evaluateShapes([
+            at('a', 'zip', { kind: 'string', text: '100-0001' }), at('b', 'day', { kind: 'string', text: '2023-12-02' }),
+            at('c', 'json', { kind: 'string', text: ' [1, 2] ' }), at('d', 'none', { kind: 'string', text: '' })
+        ], toy);
+        expect(['a', 'b', 'c', 'd'].map((id) => results.get(id)!.value)).toEqual([
+            { t: 'str', v: '100-0001' }, { t: 'str', v: '2023-12-02' }, { t: 'str', v: ' [1, 2] ' }, { t: 'nil' }
+        ]);
+    });
+
     it('reads a checkbox as a truth value and a dropdown as its choice, NIL before one is made', () => {
         const box: EngineShape = { id: 'box', name: 'done', sheet: 'Sheet1', cell: { kind: 'checkbox', text: '', checked: true } };
         const pick: EngineShape = { id: 'pick', name: 'size', sheet: 'Sheet1', cell: { kind: 'dropdown', text: '', choice: { t: 'num', n: '3', d: '1' } } };
