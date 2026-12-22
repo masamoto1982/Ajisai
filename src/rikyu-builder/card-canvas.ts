@@ -19,6 +19,7 @@ import {
     EFFECT_ITEM_NAMES,
     EFFECT_ITEMS,
     effectExtra,
+    numberOf,
     risingEdges,
     SOUND_ITEMS,
     toneOf,
@@ -913,7 +914,7 @@ export const createCardCanvas = (
         pad.setAttribute('aria-label', card.name);
         pad.setAttribute('aria-valuetext', `x ${text.replace(', ', ', y ')}`);
         shown.replaceChildren(pad);
-        cell.title = `Across ${show(rangeValue(range.x, 0))} to ${show(rangeValue(range.x, range.x.steps))}, up ${show(rangeValue(range.y, 0))} to ${show(rangeValue(range.y, range.y.steps))}: drag on it, or use the arrow keys`;
+        cell.title = `${card.name}: across ${show(rangeValue(range.x, 0))} to ${show(rangeValue(range.x, range.x.steps))}, up ${show(rangeValue(range.y, 0))} to ${show(rangeValue(range.y, range.y.steps))}: drag on it, or use the arrow keys`;
     };
 
     /** A point `turn` of the way round a knob's sweep (0 its least, 1 its greatest), on a circle of radius `r` about its centre. */
@@ -945,8 +946,17 @@ export const createCardCanvas = (
         control.style.setProperty('--at', String(at));
         const text = el('span', 'card-range-value');
         paintValue(cell, text, value, card.style);
-        const least = showValue(rangeValue(range, 0), { places: card.style.places, grouping: card.style.grouping });
-        const greatest = showValue(rangeValue(range, range.steps), { places: card.style.places, grouping: card.style.grouping });
+        const written = (at: number): string => showValue(rangeValue(range, at), { places: card.style.places, grouping: card.style.grouping });
+        const least = written(0);
+        const greatest = written(range.steps);
+        // A slider lying across keeps its value's room as wide as the widest
+        // its value is written (both ends, and the step in from each), so
+        // the groove never shortens under a drag and the thumb stays under
+        // the pointer; never more than half the slider, so a groove is left.
+        if (across) {
+            const widest = Math.max(...[0, 1, range.steps - 1, range.steps].filter((at) => at >= 0 && at <= range.steps).map((at) => [...written(at)].length));
+            text.style.minWidth = `min(${widest}ch, 50%)`;
+        }
         control.setAttribute('role', 'slider');
         control.setAttribute('aria-label', card.name);
         control.setAttribute('aria-valuemin', '0');
@@ -983,7 +993,7 @@ export const createCardCanvas = (
             control.append(track, text);
         }
         shown.replaceChildren(control);
-        cell.title = `${least} to ${greatest}${range.steps > 0 ? `, by ${showValue(rangeStep(range))}` : ''}: ${knob ? 'drag up or down to turn it' : 'drag it'}, or use the arrow keys`;
+        cell.title = `${card.name}: ${least} to ${greatest}${range.steps > 0 ? `, by ${showValue(rangeStep(range))}` : ''}: ${knob ? 'drag up or down on the dial to turn it, or from its edge to move it' : 'drag it'}, or use the arrow keys`;
     };
 
     /**
@@ -2926,7 +2936,13 @@ export const createCardCanvas = (
             select(null);
         } else if (event.key.length === 1) {
             event.preventDefault();
+            // A key a keys shape here takes, pressed with a value shape
+            // selected, writes in the shape, as any key does there; it is said
+            // why it was not played, and how to play.
+            const chosen = selectedCard();
+            const player = chosen && inputKind(chosen) === 'value' ? keysFor(event.code)[0] : undefined;
             startEdit(event.key);
+            if (player && chosen) say(`${player.name} is not listening while ${chosen.name} is selected: press Escape twice, then play`);
         } else if (event.isComposing || event.keyCode === 229) {
             // An input method starts composing on the selected shape: the shape
             // is opened for writing now, before the composition begins, so it
@@ -2948,15 +2964,20 @@ export const createCardCanvas = (
         return { x: event.clientX - box.left, y: event.clientY - box.top };
     };
 
-    /** Follows a press until it is let go: `move` for each move, `up` with whether it travelled past the threshold. */
+    /**
+     * Follows a press until it is let go: `move` for each move once it has
+     * gone `threshold` pixels (a hand's tremor on a click moves nothing), `up`
+     * with whether it went that far.
+     */
     const follow = (
         event: PointerEvent,
         move: (moved: PointerEvent, travelled: boolean) => void,
-        up: (travelled: boolean, last: PointerEvent) => void
+        up: (travelled: boolean, last: PointerEvent) => void,
+        threshold = MOVE_THRESHOLD
     ): void => {
         let travelled = false;
         const onMove = (moved: PointerEvent): void => {
-            if (!travelled && Math.hypot(moved.clientX - event.clientX, moved.clientY - event.clientY) < MOVE_THRESHOLD) return;
+            if (!travelled && Math.hypot(moved.clientX - event.clientX, moved.clientY - event.clientY) < threshold) return;
             travelled = true;
             move(moved, travelled);
         };
@@ -3166,11 +3187,12 @@ export const createCardCanvas = (
                     notchAt(range.y, along((field.bottom - inset - at.clientY) / Math.max(field.height - PAD_DOT, 1))), touching);
             };
             place(event, true);
+            // Every pixel a pad's or a slider's drag goes counts: it stands where the pointer is.
             follow(event, (move) => place(move, true), () => {
                 const cell = card.cell;
                 if (cell?.kind === 'pad') padAt(card, cell.notch ?? 0, cell.notchY ?? 0, false);
                 if (card.cell?.notch !== before.notch || card.cell?.notchY !== before.notchY) used(card, before);
-            });
+            }, 0);
             return;
         }
         const rangeControl = (event.target as HTMLElement).closest<HTMLElement>('.card-range');
@@ -3188,11 +3210,12 @@ export const createCardCanvas = (
                 return notchAt(range, Math.min(Math.max(along, 0), 1));
             };
             if (track) standAt(card, place(event));
+            // A slider follows every pixel; a knob, turned many steps a pixel, only a drag past the threshold, so a click never turns it.
             follow(event, (move) => {
                 standAt(card, place(move));
             }, () => {
                 if (card.cell !== before) used(card, before);
-            });
+            }, track ? 0 : MOVE_THRESHOLD);
             return;
         }
         // A click on a checkbox's box ticks it, and anywhere on a dropdown
@@ -4104,7 +4127,9 @@ export const createCardCanvas = (
                 } else if (!result?.value) status.textContent = '';
                 else if (result.value.t === 'nil') status.textContent = `Now ${RIKYU_BUILDER_NOTATION.nil}: drives nothing, so its own setting holds`;
                 else {
-                    status.textContent = `Now ${showValue(result.value)}: drives it`;
+                    // A volume of 0 drives the part as any value does, and is heard as nothing: say so.
+                    const silent = effect.item === 'volume' && numberOf(result.value) === 0;
+                    status.textContent = `Now ${showValue(result.value)}: drives it${silent ? ', so it is silent' : ''}`;
                     status.classList.add('is-on');
                 }
             });

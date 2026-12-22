@@ -3146,6 +3146,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .card-range-value {
     flex: none;
     overflow: hidden;
+    text-align: right;
     font-variant-numeric: tabular-nums;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -3232,10 +3233,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* A knob's dial leaves room round it, by which the shape is taken and moved. */
 .card-knob {
     width: auto;
-    height: 100%;
-    max-width: 100%;
+    height: calc(100% - 16px);
+    max-width: calc(100% - 16px);
     aspect-ratio: 1;
     fill: none;
     stroke-linecap: round;
@@ -3518,7 +3520,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .canvas-kashin {
     position: absolute;
     left: var(--space-sm);
-    bottom: var(--space-sm);
+    /* Above the sheet's name at the desk's foot, so it never covers it. */
+    bottom: calc(var(--space-sm) * 2 + 2.2rem);
     z-index: 1300;
     display: flex;
     flex-wrap: wrap;
