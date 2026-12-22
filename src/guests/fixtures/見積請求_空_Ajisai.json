@@ -1,0 +1,938 @@
+{
+  "grid": 8,
+  "sheets": [
+    {
+      "name": "Clients",
+      "orientation": "landscape",
+      "language": "Ajisai",
+      "cards": [
+        {
+          "name": "label1",
+          "x": 16,
+          "y": 16,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "text",
+            "text": "顧客名"
+          }
+        },
+        {
+          "name": "newName",
+          "x": 120,
+          "y": 16,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": null
+        },
+        {
+          "name": "register",
+          "x": 224,
+          "y": 16,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "button",
+            "text": "登録"
+          }
+        },
+        {
+          "name": "customers",
+          "x": 16,
+          "y": 56,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "state",
+            "text": "[ ]"
+          },
+          "next": "register DROP customers { newName } CONCAT"
+        },
+        {
+          "name": "count",
+          "x": 120,
+          "y": 56,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "customers LENGTH"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Quote",
+      "orientation": "landscape",
+      "language": "Ajisai",
+      "cards": [
+        {
+          "name": "label1",
+          "x": 16,
+          "y": 16,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "text",
+            "text": "宛先"
+          }
+        },
+        {
+          "name": "customer",
+          "x": 120,
+          "y": 16,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "dropdown",
+            "text": "Clients.customers",
+            "choice": null
+          }
+        },
+        {
+          "name": "buyer",
+          "x": 224,
+          "y": 16,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "customer"
+          }
+        },
+        {
+          "name": "item1",
+          "x": 16,
+          "y": 96,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "text",
+            "text": "Webサイト制作"
+          }
+        },
+        {
+          "name": "q1",
+          "x": 120,
+          "y": 96,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "1.15"
+          }
+        },
+        {
+          "name": "p1",
+          "x": 224,
+          "y": 96,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "100000"
+          }
+        },
+        {
+          "name": "r1",
+          "x": 328,
+          "y": 96,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "10"
+          }
+        },
+        {
+          "name": "a1",
+          "x": 432,
+          "y": 96,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "q1 p1 MUL FLOOR"
+          }
+        },
+        {
+          "name": "item2",
+          "x": 16,
+          "y": 136,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "text",
+            "text": "お茶（会議用）"
+          }
+        },
+        {
+          "name": "q2",
+          "x": 120,
+          "y": 136,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "12"
+          }
+        },
+        {
+          "name": "p2",
+          "x": 224,
+          "y": 136,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "138"
+          }
+        },
+        {
+          "name": "r2",
+          "x": 328,
+          "y": 136,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "8"
+          }
+        },
+        {
+          "name": "a2",
+          "x": 432,
+          "y": 136,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "q2 p2 MUL FLOOR"
+          }
+        },
+        {
+          "name": "item3",
+          "x": 16,
+          "y": 176,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "text",
+            "text": "値引き"
+          }
+        },
+        {
+          "name": "q3",
+          "x": 120,
+          "y": 176,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "1"
+          }
+        },
+        {
+          "name": "p3",
+          "x": 224,
+          "y": 176,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "-5000"
+          }
+        },
+        {
+          "name": "r3",
+          "x": 328,
+          "y": 176,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "10"
+          }
+        },
+        {
+          "name": "a3",
+          "x": 432,
+          "y": 176,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "q3 p3 MUL FLOOR"
+          }
+        },
+        {
+          "name": "subtotal",
+          "x": 432,
+          "y": 216,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "a1 a2 a3 ADD ADD"
+          }
+        },
+        {
+          "name": "tax",
+          "x": 432,
+          "y": 256,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "{ a1 a2 a3 } 'A' BIND { r1 r2 r3 } 'R' BIND [ 10 8 ] [ 'T' BIND A R [ T EQ ] MAP GET 0 [ ADD ] FOLD T MUL 100 DIV FLOOR ] MAP 0 [ ADD ] FOLD"
+          }
+        },
+        {
+          "name": "total",
+          "x": 432,
+          "y": 296,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "subtotal tax ADD"
+          }
+        },
+        {
+          "name": "quoteNo",
+          "x": 16,
+          "y": 336,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "history LENGTH 1 ADD"
+          }
+        },
+        {
+          "name": "issue",
+          "x": 120,
+          "y": 336,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "button",
+            "text": "発行"
+          }
+        },
+        {
+          "name": "history",
+          "x": 16,
+          "y": 376,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "state",
+            "text": "[ ]"
+          },
+          "next": "issue DROP history { { customer: buyer no: quoteNo subtotal: subtotal tax: tax total: total } } CONCAT"
+        }
+      ]
+    },
+    {
+      "name": "Invoice",
+      "orientation": "landscape",
+      "language": "Ajisai",
+      "cards": [
+        {
+          "name": "fromQuote",
+          "x": 16,
+          "y": 16,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "button",
+            "text": "見積から作る"
+          }
+        },
+        {
+          "name": "source",
+          "x": 16,
+          "y": 56,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "state",
+            "text": "NIL"
+          },
+          "next": "fromQuote DROP Quote.history DUP LENGTH 1 SUB GET"
+        },
+        {
+          "name": "invNo",
+          "x": 16,
+          "y": 96,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "source NIL? [ NIL ] [ source .no ] IF"
+          }
+        },
+        {
+          "name": "invCustomer",
+          "x": 120,
+          "y": 96,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "source NIL? [ NIL ] [ source .customer ] IF"
+          }
+        },
+        {
+          "name": "invTax",
+          "x": 224,
+          "y": 96,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "source NIL? [ NIL ] [ source .tax ] IF"
+          }
+        },
+        {
+          "name": "invTotal",
+          "x": 328,
+          "y": 96,
+          "rows": 4,
+          "columns": 12,
+          "corners": 4,
+          "align": {
+            "across": "center",
+            "down": "middle"
+          },
+          "style": {
+            "fill": "white",
+            "line": "grey-3",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "textColor": "black",
+            "textSize": 1,
+            "font": "mono",
+            "places": null
+          },
+          "cell": {
+            "kind": "formula",
+            "text": "source NIL? [ NIL ] [ source .total ] IF"
+          }
+        }
+      ]
+    }
+  ],
+  "active": 0
+}
