@@ -108,7 +108,7 @@ describe('working a workbook out', () => {
 
     it('gives a state\'s Next value RANDOM from its seed, the same seed the same number, and the seed it moves on with', () => {
         const state = (seed: number): EngineShape => ({ id: 's', name: 'game', sheet: 'Sheet1', cell: { kind: 'state', text: '1' }, seed, extras: [['next', 'RANDOM']] });
-        const next = (seed: number) => new SheetEngine(toy).update([state(seed)]).extras.get('s')?.get('next');
+        const next = (seed: number) => new SheetEngine(toy).update([state(seed)], {}, new Set(['s'])).extras.get('s')?.get('next');
         const first = randomStream(7);
         const drawn = first.draw();
         expect(next(7)).toEqual({ value: expect.objectContaining({ t: 'num' }), seed: first.seed });
@@ -300,11 +300,12 @@ describe('inputs and extra formulas', () => {
         const state = (held?: GuestValue): EngineShape => ({
             id: 'c', name: 'count', sheet: 'Sheet1', cell: { kind: 'state', text: 'start', ...(held ? { held } : {}) }, extras: [['next', 'count 1 ADD']]
         });
-        let worked = engine.update([board, start, state()]);
+        const asked = new Set(['c']);
+        let worked = engine.update([board, start, state()], {}, asked);
         expect(worked.results.get('b')!.value).toEqual({ t: 'nil' });
         expect(worked.results.get('c')!.value).toMatchObject({ n: '5' });
         expect(worked.extras.get('c')!.get('next')!.value).toMatchObject({ n: '6' });
-        worked = engine.update([board, start, state({ t: 'num', n: '6', d: '1' })]);
+        worked = engine.update([board, start, state({ t: 'num', n: '6', d: '1' })], {}, asked);
         expect(worked.results.get('c')!.value).toMatchObject({ n: '6' });
         expect(worked.extras.get('c')!.get('next')!.value).toMatchObject({ n: '7' });
     });
@@ -315,12 +316,38 @@ describe('inputs and extra formulas', () => {
         const state: EngineShape = { id: 's', name: 'game', sheet: 'Sheet1', cell: { kind: 'state', text: '1' }, extras: [['next', 'TRIGGER'], ['rule0', 'TRIGGER']] };
         // The toy language knows numbers only: the workbook's TRIGGER is given as one.
         const n = (v: string): GuestValue => ({ t: 'num', n: v, d: '1' });
-        let worked = engine.update([button, state], { TRIGGER: n('7') });
+        let worked = engine.update([button, state], { TRIGGER: n('7') }, new Set(['s']));
         expect(worked.results.get('r')!.value).toMatchObject({ n: '2' });
         expect(worked.extras.get('s')!.get('next')!.value).toEqual(n('7'));
         expect(worked.extras.get('s')!.get('rule0')!.error).toBeDefined();
-        worked = engine.update([button, state], { TRIGGER: n('8') });
+        worked = engine.update([button, state], { TRIGGER: n('8') }, new Set(['s']));
         expect(worked.extras.get('s')!.get('next')!.value).toEqual(n('8'));
+    });
+
+    it('works a state\'s Next value out only when asked for, so changing a shape no state moves on from costs nothing there (R1)', () => {
+        const engine = new SheetEngine(toy);
+        const start = shape('start', '5');
+        const other = (text: string): EngineShape => ({ id: 'o', name: 'other', sheet: 'Sheet1', cell: { kind: 'formula', text } });
+        const state: EngineShape = { id: 'c', name: 'count', sheet: 'Sheet1', cell: { kind: 'state', text: 'start' }, extras: [['next', 'count start ADD'], ['rule0', 'count 9 ADD']] };
+        let worked = engine.update([start, other('1'), state]);
+        expect(worked.extras.get('c')!.has('next')).toBe(false);
+        expect(worked.extras.get('c')!.get('rule0')!.value).toMatchObject({ n: '14' });
+        // An unrelated shape changed: only it is worked out again, the Next value not at all.
+        let before = engine.evaluations;
+        worked = engine.update([start, other('2'), state]);
+        expect(engine.evaluations - before).toBe(1);
+        expect(worked.changed).toEqual(new Set(['o']));
+        // Asked for, as when an input it reads is used, it is worked out from the values as they stand.
+        before = engine.evaluations;
+        worked = engine.update([start, other('2'), state], {}, new Set(['c']));
+        expect(engine.evaluations - before).toBe(1);
+        expect(worked.extras.get('c')!.get('next')!.value).toMatchObject({ n: '10' });
+        expect(worked.changed).toEqual(new Set(['c']));
+        // Not asked for again, it is let go; asked for later, it is worked out afresh from what it reads then.
+        engine.update([start, other('3'), state]);
+        const later = shape('start', '6');
+        worked = engine.update([{ ...later, id: start.id }, other('3'), state], {}, new Set(['c']));
+        expect(worked.extras.get('c')!.get('next')!.value).toMatchObject({ n: '12' });
     });
 
     it('works extra formulas out after every value, reading the shape itself and others, and again only when what they read changes', () => {

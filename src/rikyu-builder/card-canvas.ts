@@ -9,7 +9,7 @@
 // which asks the workbook's guest language, in turn with runs.
 
 import { isGuestError, type GuestCatalog, type GuestLanguage, type GuestValue, type Notation } from './guest-language';
-import { isPlainText, SheetEngine, type ShapeResult } from './sheet-engine';
+import { isPlainText, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
 import {
     driveShapes,
     drivenCard,
@@ -512,6 +512,27 @@ export const createCardCanvas = (
     // ── Working the cards out ────────────────────────────────────────────────
     /** What waits for the shapes to be worked out as they stand now (a later change makes it wait for that). */
     let afterRecompute: ((results: ReadonlyMap<string, ShapeResult>) => void)[] = [];
+    /**
+     * The states whose Next value is worked out, by id: those an input in
+     * use is about to move on (`movers`), and the one whose Next value is
+     * being edited, while what edits it is open. No other state's is, so a
+     * change that moves no state costs nothing there, however large the
+     * values its Next value reads.
+     */
+    const nextAsked = new Set<string>();
+    let nextEdited: { readonly id: string; readonly open: Element; shown?: boolean } | null = null;
+    /** Every state's Next value is worked out in the next run, so that an error in any can be counted. */
+    let everyNext = false;
+    const nextWanted = (shapes: readonly EngineShape[]): Set<string> => {
+        if (everyNext) {
+            everyNext = false;
+            return new Set(shapes.filter((shape) => shape.cell?.kind === 'state').map((shape) => shape.id));
+        }
+        // What edits it may not be on the page yet when it first asks; it is closed once it has been and is gone.
+        if (nextEdited?.open.isConnected) nextEdited.shown = true;
+        else if (nextEdited?.shown) nextEdited = null;
+        return new Set(nextEdited ? [...nextAsked, nextEdited.id] : nextAsked);
+    };
     const recompute = (after?: (results: ReadonlyMap<string, ShapeResult>) => void): void => {
         if (after) afterRecompute.push(after);
         // A refresh can come before the saved book is restored, or while
@@ -522,7 +543,8 @@ export const createCardCanvas = (
         // card by its name from any sheet.
         const shapes = engineShapes(sheets);
         const globals = { [TRIGGER]: trigger === null ? NIL_VALUE : { t: 'str', v: trigger } as GuestValue };
-        void runExclusive(async () => engine.update(shapes, globals))
+        // What edits a Next value is open by the time the run starts.
+        void runExclusive(async () => engine.update(shapes, globals, nextWanted(shapes)))
             .then(({ results, extras, changed }) => {
                 for (const id of changed) unpainted.add(id);
                 if (run !== generation) return;
@@ -631,7 +653,9 @@ export const createCardCanvas = (
             }
             const trial = engineFor((each) => (each === of ? other : guestOf(each)));
             const globals = { [TRIGGER]: trigger === null ? NIL_VALUE : { t: 'str', v: trigger } as GuestValue };
-            const { results, extras } = await runExclusive(async () => trial.update(engineShapes(sheets), globals));
+            const shapes = engineShapes(sheets);
+            const states = new Set(shapes.filter((shape) => shape.cell?.kind === 'state').map((shape) => shape.id));
+            const { results, extras } = await runExclusive(async () => trial.update(shapes, globals, states));
             return errorCount(results, extras);
         } catch {
             return null;
@@ -2102,6 +2126,30 @@ export const createCardCanvas = (
         return !isGuestError(read) && namesTrigger(read.names, reader);
     };
 
+    /** The states whose Next formula reads `input`, or TRIGGER on its sheet: those its use moves on. */
+    const movers = (input: Card): Card[] => {
+        const inputSheet = sheetOf(input);
+        // TRIGGER moves a state on any input of its own sheet.
+        return sheets.flatMap((reader) => reader.cards.filter((card) => card.cell?.kind === 'state' && card.next !== undefined &&
+            (formulaReads(card.next, input, reader) || (reader === inputSheet && readsTrigger(card.next, reader)))));
+    };
+    /**
+     * Works out the Next values of the states `input`'s use moves on, as
+     * the shapes stand now, and then moves them on (`moveStates`); no other
+     * state's Next value is worked out.
+     */
+    const settleAndMove = async (input: Card, between?: () => boolean): Promise<Card[] | null> => {
+        const asked = movers(input).map((card) => card.id);
+        for (const id of asked) nextAsked.add(id);
+        try {
+            await settle();
+            if (between && !between()) return null;
+            return moveStates(input);
+        } finally {
+            for (const id of asked) nextAsked.delete(id);
+        }
+    };
+
     /**
      * Moves on every state whose Next formula reads `input`, or TRIGGER, which has just
      * been used, each to what its Next formula gives now (worked out from
@@ -2111,11 +2159,9 @@ export const createCardCanvas = (
      */
     const moveStates = (input: Card): Card[] => {
         const moved: Card[] = [];
-        const inputSheet = sheetOf(input);
-        for (const reader of sheets) for (const card of reader.cards) {
+        for (const card of movers(input)) {
             const cell = card.cell;
-            // TRIGGER moves a state on any input of its own sheet.
-            if (cell?.kind !== 'state' || !card.next || !(formulaReads(card.next, input, reader) || (reader === inputSheet && readsTrigger(card.next, reader)))) continue;
+            if (cell?.kind !== 'state') continue;
             const result = extraValues.get(card.id)?.get(NEXT_EXTRA);
             if (!result) continue;
             if (result.error !== undefined) {
@@ -2140,16 +2186,16 @@ export const createCardCanvas = (
         unpainted.add(card.id);
         void inTurn(async () => {
             trigger = card.name;
-            await settle();
-            const verdict = card.check?.refuse && card.check.when.trim() !== '' ? checkVerdict(card, extraValues.get(card.id)) : null;
-            if (verdict?.broken) {
+            const moved = await settleAndMove(card, () => {
+                const verdict = card.check?.refuse && card.check.when.trim() !== '' ? checkVerdict(card, extraValues.get(card.id)) : null;
+                if (!verdict?.broken) return true;
                 card.cell = before;
                 unpainted.add(card.id);
                 recompute();
                 say(`${card.name} was left as it was: ${verdict.message}`);
-                return;
-            }
-            const moved = moveStates(card);
+                return false;
+            });
+            if (moved === null) return;
             onChanged();
             if (moved.length > 0) recompute();
         });
@@ -2198,8 +2244,7 @@ export const createCardCanvas = (
         if (!input || !apply(input)) return;
         unpainted.add(input.id);
         trigger = input.name;
-        await settle();
-        const moved = moveStates(input);
+        const moved = (await settleAndMove(input))!;
         if (after) {
             after(input);
             unpainted.add(input.id);
@@ -3875,14 +3920,19 @@ export const createCardCanvas = (
         large.title = 'Edit the Next value with numbered lines, the line an error names marked';
         large.addEventListener('click', () => {
             closeMenu();
-            openCodeEditor(`${card.name}: Next value`, card.next ?? '', (text) => {
+            const open = openCodeEditor(`${card.name}: Next value`, card.next ?? '', (text) => {
                 if (text !== (card.next ?? '')) setNext(text);
             }, () => extraValues.get(card.id)?.get(NEXT_EXTRA)?.error ?? null);
+            nextEdited = { id: card.id, open };
+            recompute(() => open.dispatchEvent(new Event('repaint')));
         });
         const buttons = el('div', 'canvas-rule-buttons');
         buttons.append(large, restart);
         const fields = el('div', 'canvas-check-fields');
         fields.append(input, status, buttons);
+        // While the panel is open its state's Next value is worked out, to show what it would move on to.
+        nextEdited = { id: card.id, open: panel };
+        recompute(paintStatus);
         panel.append(el('p', 'canvas-rules-note', `Each time a checkbox, dropdown, button or board this formula reads is used, a clock it reads ticks, or a key of keys it reads is pressed or let go, ${card.name} becomes what it gives; it reads ${card.name} as it was, ${TRIGGER} as the name of the input used (reading ${TRIGGER}, any input on its sheet moves it), and RANDOM, a number from its Random seed. Ctrl+Enter puts it in`), fields);
         paintStatus();
         return panel;
@@ -4476,7 +4526,7 @@ export const createCardCanvas = (
      * putting it in and showing what is wrong now (`problem`), Close or
      * Escape closing it.
      */
-    function openCodeEditor(title: string, text: string, apply: (text: string) => void, problem: () => string | null): void {
+    function openCodeEditor(title: string, text: string, apply: (text: string) => void, problem: () => string | null): HTMLElement {
         const shade = el('div', 'code-editor-shade');
         const box = el('div', 'code-editor');
         box.setAttribute('role', 'dialog');
@@ -4543,8 +4593,11 @@ export const createCardCanvas = (
         });
         // Inside the page, where its keys (Escape) are the Sheet's to take.
         root.append(shade);
+        // Painted again when what `problem` reads is worked out.
+        shade.addEventListener('repaint', paint);
         paint();
         field.focus();
+        return shade;
     }
 
     /**
@@ -4738,6 +4791,7 @@ export const createCardCanvas = (
                         noteLanguage();
                         linked = null;
                         changed();
+                        everyNext = true;
                         recompute(announceLanguage(shown, before));
                     });
                     draw();
