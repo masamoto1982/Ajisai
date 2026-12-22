@@ -357,9 +357,11 @@ function rikyu_builder_set_library(code)
   return ""
 end
 
-function rikyu_builder_run(code, values_source)
+function rikyu_builder_run(code, values_source, sheets)
   local values = load("return " .. values_source, "=values", "t", {})()
   local env = environment()
+  -- Each sheet the formula reads through is a table, even when every shape it reads there is empty (nil).
+  for sheet in (sheets or ""):gmatch("[^,]+") do env[sheet] = {} end
   -- A state's Next value draws random numbers from its seed, through Rikyu Builder.
   local draw = rikyu_builder_random
   if draw then
