@@ -1566,7 +1566,15 @@ export const duplicateCards = (
     page: Rect,
     named: readonly Card[] = cards,
     reserved: readonly string[] = [],
-    taken: (name: string) => boolean = () => false
+    taken: (name: string) => boolean = () => false,
+    /**
+     * Given, the copies' formulas read each other: a reference to one of
+     * the shapes copied, from a formula of one of them written on the sheet
+     * named `from` (by its name alone, or through that sheet), names its
+     * copy instead, read on `dest`, and an effect that drives one drives
+     * its copy (`pointCopiesAtCopies`).
+     */
+    among?: { readonly rules: NameRules; readonly from: string; readonly dest: Sheet }
 ): Card[] | null => {
     if (chosen.length === 0) return null;
     const rects = chosen.map(cardRect);
@@ -1635,7 +1643,46 @@ export const duplicateCards = (
         const to = copy.line.to && copyOf.get(copy.line.to);
         copy.line = { points: copy.line.points, arrows: copy.line.arrows, ...(from ? { from } : {}), ...(to ? { to } : {}) };
     }
+    if (among) pointCopiesAtCopies(chosen, copies, copyOf, among.from, among.dest, among.rules);
     return copies.filter((copy) => !copy.line || (copy.line.from !== undefined && copy.line.to !== undefined));
+};
+
+/**
+ * Points the formulas of `copies`, made of `originals` (`copyOf` maps each
+ * original's id to its copy's), at one another, as a spreadsheet's
+ * relative references follow a block copied whole: each reference, in any
+ * formula of a copy (its contents, Next value, rules, Show when, validation
+ * and effects), that names one of the originals, by its name alone as
+ * written on the sheet named `from` or through that sheet, is written as
+ * that original's copy's name, read on `dest` where the copies stand; and an
+ * effect that drives an original drives its copy. A reference to a shape
+ * not copied is left as it is written.
+ */
+export const pointCopiesAtCopies = (
+    originals: readonly Card[],
+    copies: readonly Card[],
+    copyOf: ReadonlyMap<string, string>,
+    from: string,
+    dest: Sheet,
+    rules: NameRules
+): void => {
+    const byId = new Map(copies.map((copy) => [copy.id, copy]));
+    const names = new Map<string, string>();
+    for (const original of originals) {
+        const copy = byId.get(copyOf.get(original.id) ?? '');
+        if (copy && !original.line) names.set(original.name.toUpperCase(), copy.name);
+    }
+    if (names.size === 0) return;
+    rewriteFormulas([{ ...dest, cards: copies.filter((copy) => !copy.line) as Card[] }], rules, (written) => {
+        const { head, tail } = splitReference(written);
+        if (tail === null) return names.get(head.toUpperCase()) ?? null;
+        return head.toUpperCase() === from.toUpperCase() ? names.get(tail.toUpperCase()) ?? null : null;
+    });
+    for (const copy of copies) {
+        if (copy.effects?.some((effect) => copyOf.has(effect.target))) {
+            copy.effects = copy.effects.map((effect) => ({ ...effect, target: copyOf.get(effect.target) ?? effect.target }));
+        }
+    }
 };
 
 export type Orientation = 'landscape' | 'portrait';

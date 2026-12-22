@@ -2106,13 +2106,16 @@ export const createCardCanvas = (
      * Lays copies of `originals` on the shown sheet, as a drawing program's
      * Duplicate and Paste do: laid out as they are, at the nearest free
      * place on the page to where the originals stand, their formulas as
-     * written, each keeping its name where no shape in the workbook has it
-     * (a cut shape pasted back) and else named apart; the copies are then
+     * written but for references among them, which name the copies (the
+     * originals' formulas written on the sheet `from`), each keeping its
+     * name where no shape in the workbook has it (a cut shape pasted back)
+     * and else named apart; the copies are then
      * the ones chosen, and one undo takes them all away.
      */
-    const placeCopies = (originals: readonly Card[], done: string): void => {
+    const placeCopies = (originals: readonly Card[], done: string, from = sheet().name): void => {
         editor?.blur();
-        const copies = duplicateCards(sheet().cards, originals, makeId, page(), bookCards(sheets), sheetNames(sheets), (name) => rules.reserved(name, sheet()));
+        const copies = duplicateCards(sheet().cards, originals, makeId, page(), bookCards(sheets), sheetNames(sheets), (name) => rules.reserved(name, sheet()),
+            { rules, from, dest: sheet() });
         if (!copies || copies.length === 0) {
             say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}.`);
             return;
@@ -2159,6 +2162,8 @@ export const createCardCanvas = (
     let clipboard: Card[] = [];
     /** What Copy put on the system clipboard as text, by which Paste knows its own copy. */
     let clipboardText = '';
+    /** The sheet the clipboard's shapes were copied from, whose names their formulas were written with. */
+    let clipboardSheet = '';
     /** Copies the chosen shapes; false when there is nothing to copy. */
     const copyChosen = (): boolean => {
         const chosen = chosenCards();
@@ -2168,6 +2173,7 @@ export const createCardCanvas = (
             return false;
         }
         clipboard = structuredClone(withLines(chosen));
+        clipboardSheet = sheet().name;
         const shapes = clipboard.filter((card) => !card.line);
         // Other programs get what the shapes say: each one's text or formula, else its name.
         clipboardText = shapes.map((card) => (card.cell?.text ?? '').trim() || card.name).join('\n');
@@ -2187,7 +2193,7 @@ export const createCardCanvas = (
     };
     const pasteCards = (): void => {
         if (clipboard.length === 0) return;
-        placeCopies(clipboard, 'Pasted');
+        placeCopies(clipboard, 'Pasted', clipboardSheet);
     };
 
     // ── Selecting and editing cards ──────────────────────────────────────────
