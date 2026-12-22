@@ -124,7 +124,7 @@ const LUA_NOTATION: Notation = {
 /** The guest, over an engine the runtime is already loaded into. */
 export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']): GuestLanguage => {
     const check = engine.global.get('rikyu_builder_check') as (code: string) => string;
-    const run = engine.global.get('rikyu_builder_run') as (code: string, values: string) => string;
+    const run = engine.global.get('rikyu_builder_run') as (code: string, values: string, sheets: string) => string;
     const setLibrary = engine.global.get('rikyu_builder_set_library') as (code: string) => string;
     return {
         name: 'Lua',
@@ -150,10 +150,12 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
         },
         evaluate: (text, values, random) => {
             const source = `{${Object.entries(values).map(([name, value]) => `[${stringLiteral(name)}] = ${luaLiteral(value)}`).join(', ')}}`;
+            // The sheets read through (`Sheet2.price`), each made a table even when the shapes read there are all empty.
+            const sheets = [...new Set(Object.keys(values).filter((name) => name.includes('.')).map((name) => name.slice(0, name.indexOf('.'))))].join(',');
             if (random) engine.global.set('rikyu_builder_random', random);
             let written: string;
             try {
-                written = run(text, source);
+                written = run(text, source, sheets);
             } finally {
                 if (random) engine.global.set('rikyu_builder_random', undefined);
             }
