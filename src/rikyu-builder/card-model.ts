@@ -1989,6 +1989,31 @@ export const boardColour = (value: GuestValue | undefined): CardColor | null => 
     return name in PALETTE ? name : BOARD_NAMED[name] ?? null;
 };
 
+/**
+ * The size in pixels of the text written in one board square `width` by
+ * `height` pixels: as large as the height allows (0.72 of it), and no
+ * wider than the square (0.9 of its width), each character counted at its
+ * likely width, a half-width one at 0.62 of the size and a full-width one
+ * (Japanese, CJK) at the whole size; never under 6 pixels. A square stays
+ * as it was; a wide, low square (147 by 24) now writes 13 characters at
+ * 16 pixels rather than 6.
+ */
+export const squareTextSize = (width: number, height: number, text: string): number => {
+    let ems = 0;
+    for (const char of text) ems += isWide(char) ? 1 : 0.62;
+    const tall = height * 0.72;
+    const wide = ems > 0 ? (width * 0.9) / ems : tall;
+    return Math.max(6, Math.round(Math.min(tall, wide)));
+};
+
+/** Whether `char` is written full width: CJK, kana, Hangul, full-width forms. */
+const isWide = (char: string): boolean => {
+    const code = char.codePointAt(0)!;
+    return (code >= 0x1100 && code <= 0x115f) || (code >= 0x2e80 && code <= 0xa4cf) || (code >= 0xac00 && code <= 0xd7a3) ||
+        (code >= 0xf900 && code <= 0xfaff) || (code >= 0xfe30 && code <= 0xfe4f) || (code >= 0xff00 && code <= 0xff60) ||
+        (code >= 0xffe0 && code <= 0xffe6) || (code >= 0x20000 && code <= 0x3fffd);
+};
+
 /** One square of a board: its fill, if any, its text, and the text's colour if it is given one. */
 export interface BoardSquare {
     readonly fill: CardColor | null;
