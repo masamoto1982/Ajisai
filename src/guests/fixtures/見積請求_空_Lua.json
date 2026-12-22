@@ -765,7 +765,7 @@
             "kind": "state",
             "text": "{}"
           },
-          "next": "local _ = issue\nlocal h = { table.unpack(history) }\nh[#h + 1] = { customer = buyer, no = quoteNo, subtotal = subtotal, tax = tax, total = total }\nreturn h"
+          "next": "local _ = issue\nlocal h = { table.unpack(history) }\nh[#h + 1] = { customer = buyer, lines = { { amount = a1, item = item1, price = p1, qty = q1, rate = r1 }, { amount = a2, item = item2, price = p2, qty = q2, rate = r2 }, { amount = a3, item = item3, price = p3, qty = q3, rate = r3 } }, no = quoteNo, subtotal = subtotal, tax = tax, total = total }\nreturn h"
         }
       ]
     },
