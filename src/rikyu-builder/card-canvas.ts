@@ -144,6 +144,18 @@ import {
     type Arrows, type Join, type Point, type Turn
 } from './drawing';
 
+/**
+ * Whether a key belongs to text being composed by an input method (a
+ * Japanese conversion): Enter there confirms the conversion and Escape
+ * cancels it, so a field's own keys must leave it alone. The field keeps
+ * it, as it does any key it takes, so no shortcut of the canvas sees it.
+ */
+const composing = (event: KeyboardEvent): boolean => {
+    if (!event.isComposing && event.keyCode !== 229) return false;
+    event.stopPropagation();
+    return true;
+};
+
 /** The host's file dialogs, through which a workbook is saved to a file and opened from one. */
 export interface WorkbookFiles {
     /** Saves `data` as JSON under a name the person may change; answers the name it was saved as. */
@@ -1604,6 +1616,7 @@ export const createCardCanvas = (
 
     nameBox.addEventListener('change', () => commitName());
     nameBox.addEventListener('keydown', (event) => {
+        if (composing(event)) return;
         if (event.key === 'Enter') {
             event.preventDefault();
             const before = selectedCard()?.name;
@@ -1865,6 +1878,7 @@ export const createCardCanvas = (
     };
 
     formula.addEventListener('keydown', (event) => {
+        if (composing(event)) return;
         const card = selectedCard();
         if (!card || !selection) return;
         if (event.key === 'Enter' && newLine(event, formula)) return;
@@ -2471,6 +2485,7 @@ export const createCardCanvas = (
             draw();
         };
         input.addEventListener('keydown', (event) => {
+            if (composing(event)) return;
             if (event.key === 'Enter' && newLine(event, input)) {
                 event.stopPropagation();
                 return;
@@ -2585,6 +2600,12 @@ export const createCardCanvas = (
         } else if (event.key.length === 1) {
             event.preventDefault();
             startEdit(event.key);
+        } else if (event.isComposing || event.keyCode === 229) {
+            // An input method starts composing on the selected shape: the shape
+            // is opened for writing now, before the composition begins, so it
+            // composes there and its first character is not lost. Not
+            // prevented, or the input method would not start.
+            startEdit('');
         }
     });
 
@@ -3260,6 +3281,7 @@ export const createCardCanvas = (
             turn({ degrees });
         };
         input.addEventListener('keydown', (event) => {
+            if (composing(event)) return;
             if (event.key === 'Enter') {
                 event.preventDefault();
                 apply();
@@ -3469,6 +3491,7 @@ export const createCardCanvas = (
                 };
                 input.addEventListener('change', commit);
                 input.addEventListener('keydown', (event) => {
+                    if (composing(event)) return;
                     if (event.key === 'Enter') {
                         event.preventDefault();
                         commit();
@@ -3581,6 +3604,7 @@ export const createCardCanvas = (
             input.setAttribute('aria-label', label);
             input.addEventListener('change', () => commit(input.value));
             input.addEventListener('keydown', (event) => {
+                if (composing(event)) return;
                 if (event.key === 'Enter') {
                     event.preventDefault();
                     commit(input.value);
@@ -3657,6 +3681,7 @@ export const createCardCanvas = (
         };
         input.addEventListener('change', commit);
         input.addEventListener('keydown', (event) => {
+            if (composing(event)) return;
             if (event.key === 'Enter') {
                 event.preventDefault();
                 commit();
@@ -3755,6 +3780,7 @@ export const createCardCanvas = (
                 };
                 input.addEventListener('change', commit);
                 input.addEventListener('keydown', (event) => {
+                    if (composing(event)) return;
                     if (event.key === 'Enter') {
                         event.preventDefault();
                         commit();
@@ -3843,6 +3869,7 @@ export const createCardCanvas = (
         };
         input.addEventListener('change', commit);
         input.addEventListener('keydown', (event) => {
+            if (composing(event)) return;
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
                 event.preventDefault();
                 commit();
@@ -3914,6 +3941,7 @@ export const createCardCanvas = (
         };
         input.addEventListener('change', apply);
         input.addEventListener('keydown', (event) => {
+            if (composing(event)) return;
             if (event.key === 'Enter') {
                 event.preventDefault();
                 apply();
@@ -4500,6 +4528,7 @@ export const createCardCanvas = (
         field.addEventListener('input', paint);
         field.addEventListener('scroll', () => { gutter.scrollTop = field.scrollTop; });
         field.addEventListener('keydown', (event) => {
+            if (composing(event)) return;
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
                 event.preventDefault();
                 put();
@@ -4601,6 +4630,7 @@ export const createCardCanvas = (
         };
         field.addEventListener('change', commit);
         field.addEventListener('keydown', (event) => {
+            if (composing(event)) return;
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
                 event.preventDefault();
                 commit();
@@ -4684,6 +4714,7 @@ export const createCardCanvas = (
             return false;
         };
         name.addEventListener('keydown', (event) => {
+            if (composing(event)) return;
             event.stopPropagation();
             if (event.key === 'Enter') {
                 commit(true);
