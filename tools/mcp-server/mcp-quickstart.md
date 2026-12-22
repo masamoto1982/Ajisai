@@ -25,8 +25,8 @@ reaching for it exactly where it would have helped. The 75 Words are:
 | arithmetic | `ADD` `SUB` `MUL` `DIV` `FLOOR` `ROUND` `MIN` `MAX` `SQRT` `POW` `GCD` `RATIO` (negate with `-1 MUL`) |
 | comparison and logic | `EQ` `LT` `GT` (not-equal is `EQ NOT`, at-most is `GT NOT`) · `AND` `NOT` (or is `a NOT b NOT AND NOT`) `SELECT` `TRUE` `FALSE` — SQL's three-valued logic, a NIL read as UNKNOWN · `RECONCILE` (two sources joined: agreement stays, NIL yields, any mismatch, TRUE with FALSE included, is a `conflict` NIL) |
 | vectors | arithmetic broadcasts element-wise; no separate vector Words |
-| collections | `SORT` `ORDER` `UNIQUE` `ZIP` `RANGE` `FILL` `SLICE` `CONCAT` `LENGTH` `GET` `PUT` `BSEARCH` `COLLECT` · `SHAPE` `RESHAPE` `FLATTEN` `DEPTH` |
-| records (keyed data) | `RECORD` `ENTRIES` `MERGE` · read and written by key with `GET` `PUT` (a Record holds no NIL: `PUT` of NIL removes a key) · `TALLY` `GROUP` answer Records |
+| collections | `SORT` `ORDER` `UNIQUE` `ZIP` `RANGE` `FILL` `SLICE` `CONCAT` `LENGTH` `GET` `PUT` `BSEARCH` `COLLECT` · `SHAPE` `RESHAPE` `FLATTEN` `DEPTH` · `{ }` gathers computed values into a List (`5 'N' BIND { N 1 }` is `[ 5/1 1/1 ]`), where `[ ]` keeps a name inside it as a name |
+| records (keyed data) | `{ x: 1 y: 2 }` builds one, `R .a.b` reads a key and goes on inward (`'a' GET 'b' GET`) · `RECORD` `ENTRIES` `MERGE` · read and written by key with `GET` `PUT` (a Record holds no NIL: `PUT` of NIL removes a key) · `TALLY` `GROUP` answer Records |
 | blocks over a collection | `MAP` `FILTER` `FOLD` `SCAN` |
 | text | `CHARS` `JOIN` `TOKENIZE` `TRIM` `UPPER` `LOWER` `SEARCH` `REPLACE` `NUM` `STR` |
 | absence | `NIL` `NIL?` `NIL-REASON` `ABSENT` (declare a reasoned NIL from your own text) |

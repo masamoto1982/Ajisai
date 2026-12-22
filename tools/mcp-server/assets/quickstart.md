@@ -25,8 +25,8 @@ reaching for it exactly where it would have helped. The 75 Words are:
 | arithmetic | `ADD` `SUB` `MUL` `DIV` `FLOOR` `ROUND` `MIN` `MAX` `SQRT` `POW` `GCD` `RATIO` (negate with `-1 MUL`) |
 | comparison and logic | `EQ` `LT` `GT` (not-equal is `EQ NOT`, at-most is `GT NOT`) · `AND` `NOT` (or is `a NOT b NOT AND NOT`) `SELECT` `TRUE` `FALSE` — SQL's three-valued logic, a NIL read as UNKNOWN · `RECONCILE` (two sources joined: agreement stays, NIL yields, any mismatch, TRUE with FALSE included, is a `conflict` NIL) |
 | vectors | arithmetic broadcasts element-wise; no separate vector Words |
-| collections | `SORT` `ORDER` `UNIQUE` `ZIP` `RANGE` `FILL` `SLICE` `CONCAT` `LENGTH` `GET` `PUT` `BSEARCH` `COLLECT` · `SHAPE` `RESHAPE` `FLATTEN` `DEPTH` |
-| records (keyed data) | `RECORD` `ENTRIES` `MERGE` · read and written by key with `GET` `PUT` (a Record holds no NIL: `PUT` of NIL removes a key) · `TALLY` `GROUP` answer Records |
+| collections | `SORT` `ORDER` `UNIQUE` `ZIP` `RANGE` `FILL` `SLICE` `CONCAT` `LENGTH` `GET` `PUT` `BSEARCH` `COLLECT` · `SHAPE` `RESHAPE` `FLATTEN` `DEPTH` · `{ }` gathers computed values into a List (`5 'N' BIND { N 1 }` is `[ 5/1 1/1 ]`), where `[ ]` keeps a name inside it as a name |
+| records (keyed data) | `{ x: 1 y: 2 }` builds one, `R .a.b` reads a key and goes on inward (`'a' GET 'b' GET`) · `RECORD` `ENTRIES` `MERGE` · read and written by key with `GET` `PUT` (a Record holds no NIL: `PUT` of NIL removes a key) · `TALLY` `GROUP` answer Records |
 | blocks over a collection | `MAP` `FILTER` `FOLD` `SCAN` |
 | text | `CHARS` `JOIN` `TOKENIZE` `TRIM` `UPPER` `LOWER` `SEARCH` `REPLACE` `NUM` `STR` |
 | absence | `NIL` `NIL?` `NIL-REASON` `ABSENT` (declare a reasoned NIL from your own text) |
@@ -356,6 +356,7 @@ Read the JSON in this order (contract: docs/dev/agent-cli-output-contract.md):
 - A scalar is written bare: `42`, `1 3 DIV`. Data lives in vectors: `[ 1 2 3 ]`, and vectors nest for ragged and grouped data. `[ 42 ]` is a one-element *vector*, not another way to write 42 — arithmetic broadcasts it like a scalar, but a Word that takes an *element* (`PUT`, `GET`, `RECONCILE`) stores or reads the vector itself, and nothing errors (§7). Write scalars bare and the question never arises.
 - Strings: `'single quotes'` (a value domain of its own, not a vector of codepoints). Booleans: `TRUE` / `FALSE`, with a NIL read as UNKNOWN — SQL's three-valued logic. Absence: `NIL`.
 - Code blocks are quoted programs passed to MAP / FILTER / FOLD / DEF, written as an ordinary Vector (§6) — there is no separate block bracket. `IF` runs one of two blocks written before it; SELECT takes values, not code.
+- `[ ]` is data as written: a name inside stays a name (a Symbol). `{ }` is values as computed, gathered into a List: `5 'N' BIND { N 1 }`; with keys, a Record: `{ x: 1 y: 2 }`. `.a.b` reads keys inward: `{ a: { b: 1 } } 'R' BIND R .a.b`.
 - Named data is a Record, built by `RECORD` from a Vector of keys and a Vector of values: `[ 'x' 'y' ] [ 1 2 ] RECORD`. It is not a Vector and is never code. It displays as `[ 'x' 'y' ] [ 1/1 2/1 ] RECORD` — the keys, the values and the Word that joins them, which is also valid source that rebuilds it.
 - Define a user word with a body Vector, then a `'NAME'` string, then `DEF`, then call `NAME`: `[ 1 2 ADD ] 'MY-SUM' DEF MY-SUM` (§6). Words are case-insensitive (canonicalized to upper case).
 - Declare a user word's contract on a `#:contract` comment line — `#:contract DOUBLE 1 -> 1 field=closed` — and `check` verifies it against the body before anything runs; `compute` runs the same check first and refuses a program whose declaration is violated (§2a).
@@ -505,6 +506,12 @@ cannot produce a value produces NIL (§4); a malformed one raises an error.
   `2 SQRT` → stack: `sqrt(2)`
 - A value used twice is named with BIND
   `5 'N' BIND N N 1 ADD` → stack: `5/1  6/1`
+- { } gathers computed values
+  `5 'N' BIND { N 1 }` → stack: `[ 5/1 1/1 ]`
+- With keys, { } builds a Record
+  `{ x: 1 y: 2 }` → stack: `[ 'x' 'y' ] [ 1/1 2/1 ] RECORD`
+- .a.b reads keys inward
+  `{ a: { b: 1 } } 'R' BIND R .a.b` → stack: `1/1`
 
 ## 7. Common errors — actual CLI output, and the fix
 
@@ -543,13 +550,21 @@ cannot produce a value produces NIL (§4); a malformed one raises an error.
   → exit 1, `` message: "RANGE: stack underflow — for example `0 5 RANGE`" ``, `error: {"category":"stackUnderflow","column":9,"line":1,"word":"RANGE"}`.
   Fix: RANGE takes two bounds: `0 5 RANGE`. A stride is a multiplication: `0 5 RANGE 2 MUL`.
 
-These raise. The next one does not — it succeeds and answers something other
+These raise. The next ones do not — each succeeds and answers something other
 than it looks like it answers, which is the harder kind to notice:
 
 - **A one-element vector where a Word wants an element** — both of these succeed (exit 0):
   `[ 1 2 3 ] [ 1 ] [ 9 ] PUT` → stack `[ [ 1/1 [ 9/1 ] 3/1 ] ]`
   `[ 1 2 3 ] 1 9 PUT` → stack `[ 1/1 9/1 3/1 ]`
   Fix: PUT and GET take an *element*, not a one-element vector holding it: `[ 9 ]` is that vector, so it is stored as one. Write a scalar bare (§2) and this cannot happen; a one-element vector is a vector, everywhere, and no error says so.
+- **A name in [ ] for its value** — both of these succeed (exit 0):
+  `5 'N' BIND [ N 1 ]` → stack `[ N 1/1 ]`
+  `5 'N' BIND { N 1 }` → stack `[ 5/1 1/1 ]`
+  Fix: `[ ]` keeps `N` as a name; `{ }` gathers its value (§2).
+- **FILTER against NIL drops all** — both of these succeed (exit 0):
+  `NIL 'K' BIND [ 1 2 ] [ K EQ NOT ] FILTER` → stack `[ ]`
+  `NIL 'K' BIND K NIL? [ [ 1 2 ] ] [ [ 1 2 ] [ K EQ NOT ] FILTER ] IF` → stack `[ 1/1 2/1 ]`
+  Fix: EQ with NIL is UNKNOWN, so is NOT; FILTER keeps only TRUE, as in SQL. Ask `K NIL?` first.
 
 ## 8. Forbidden patterns (each verified to fail)
 

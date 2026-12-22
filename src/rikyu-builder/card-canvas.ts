@@ -2580,6 +2580,23 @@ export const createCardCanvas = (
         writeCard(card, '');
     };
 
+    /**
+     * Delete (or Backspace): with one value shape selected that holds
+     * something, empties it, as a spreadsheet's Delete empties a cell, so a
+     * form's field is never deleted with the formulas reading it; an empty
+     * shape, an input, a line, or shapes chosen together are deleted, as a
+     * drawing program's Delete does. A shape fixed to the canvas is emptied
+     * the same way, its contents not being fixed.
+     */
+    const deleteKey = (): void => {
+        const card = picked.size === 0 && selection ? selectedCard() : undefined;
+        if (card && !card.line && inputKind(card) === 'value' && card.cell && card.cell.text.trim() !== '') {
+            clearSelected();
+            return;
+        }
+        deleteCard();
+    };
+
     /** Moves the chosen cards one square, as a drawing program nudges shapes, unless one would leave the page. */
     const nudge = (columns: number, rows: number): void => {
         const cards = chosenCards().filter((card) => !card.locked && !card.line);
@@ -2637,7 +2654,7 @@ export const createCardCanvas = (
             if (picked.size === 0) return;
             if (event.key === 'Delete' || event.key === 'Backspace') {
                 event.preventDefault();
-                deleteCard();
+                deleteKey();
             } else if (event.key === 'Escape') {
                 pick([]);
             }
@@ -2647,9 +2664,9 @@ export const createCardCanvas = (
             event.preventDefault();
             startEdit();
         } else if (event.key === 'Delete' || event.key === 'Backspace') {
-            // Either deletes the shape or line, as a drawing program's do (a Mac's delete key is Backspace).
+            // Either empties a value shape that holds something, else deletes the shape or line (a Mac's delete key is Backspace).
             event.preventDefault();
-            deleteCard();
+            deleteKey();
         } else if (event.key === 'Escape') {
             select(null);
         } else if (event.key.length === 1) {
@@ -4406,7 +4423,7 @@ export const createCardCanvas = (
         if (focused && focused !== document.body) return;
         if (document.querySelector('.menu-bar-list') || chosenCards().length === 0) return;
         event.preventDefault();
-        deleteCard();
+        deleteKey();
         scroller.focus({ preventScroll: true });
     });
 
