@@ -165,6 +165,23 @@ describe('a Lua workbook', () => {
         expect(results.get('s3')?.value && showValue(results.get('s3')!.value!)).toBe('≈396');
         expect(results.get('s4')?.error).toBe('Circular reference');
     });
+
+    it('reads another sheet through its name even when the shape read there is empty (L1)', () => {
+        const at = (id: string, name: string, sheet: string, text: string | null): EngineShape =>
+            ({ id, name, sheet, cell: text === null ? null : { kind: 'formula', text } });
+        const shown = (shapes: EngineShape[], id: string): string => {
+            const result = evaluateShapes(shapes, lua).get(id)!;
+            return result.error ?? showValue(result.value!);
+        };
+        // Only an empty shape read: `Sheet2.price` is nil, and Sheet2 still a table.
+        expect(shown([at('p', 'price', 'Sheet2', null), at('t', 'total', 'Sheet1', 'Sheet2.price or 0')], 't')).toBe('0');
+        // Empty and filled shapes read together, from two sheets.
+        expect(shown([
+            at('p', 'price', 'Sheet2', null), at('q', 'qty', 'Sheet2', '3'), at('r', 'rate', 'Sheet3', '2'),
+            at('t', 'total', 'Sheet1', '(Sheet2.price or 100) * Sheet2.qty * Sheet3.rate')
+        ], 't')).toBe('600');
+        expect(value('Sheet2.price == nil', { 'Sheet2.price': { t: 'nil' } })).toEqual({ t: 'bool', v: true });
+    });
 });
 
 describe('a state in a Lua workbook', () => {
