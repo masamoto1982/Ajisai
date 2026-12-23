@@ -57,33 +57,86 @@
   _LE_Z 'offset' GET _LE_I GET ] '_LE_OFFSET' DEF
 [ 'a timestamp is an instant and has no date or hour until a time zone names it: turn it into a datetime first with TO-DATETIME and a time zone' FAIL ] '_LE_NO-CIVIL' DEF
 [ ' needs a time zone: a shape where one is typed, such as Asia/Tokyo, UTC or +09:00' 2 COLLECT JOIN FAIL ] '_LE_NO-ZONE' DEF
+[ DUP STR EQ ] '_LE_TEXT?' DEF
+[ CHARS '_LE_DC' BIND _LE_DC LENGTH 0 GT _LE_DC [ DUP '0' LT NOT SWAP '9' GT NOT AND ] FILTER LENGTH _LE_DC LENGTH EQ AND ] '_LE_DIG?' DEF
+[ 3 COLLECT [ '_LE_SC' '_LE_SA' '_LE_SB' ] BIND _LE_SC _LE_SA _LE_SB 2 COLLECT SLICE JOIN ] '_LE_SUB' DEF
+[ '_LE_DT' BIND
+  _LE_DT CHARS '_LE_C' BIND
+  _LE_C LENGTH 10 EQ [
+    _LE_C 4 GET '-' EQ _LE_C 7 GET '-' EQ AND
+    _LE_C 0 4 _LE_SUB _LE_DIG? AND _LE_C 5 7 _LE_SUB _LE_DIG? AND _LE_C 8 10 _LE_SUB _LE_DIG? AND ] [ FALSE ] IF
+  [ _LE_C 0 4 _LE_SUB NUM _LE_C 5 7 _LE_SUB NUM _LE_C 8 10 _LE_SUB NUM 3 COLLECT ] [ NIL ] IF ] '_LE_READ-DATE' DEF
+[ '_LE_CT' BIND
+  _LE_CT CHARS '_LE_C' BIND _LE_C LENGTH '_LE_L' BIND
+  _LE_L 2 GT [ _LE_C 1 GET ':' EQ 1 _LE_C 2 GET ':' EQ 2 0 SELECT SELECT ] [ 0 ] IF '_LE_I' BIND
+  _LE_I 1 EQ _LE_I 2 EQ _LE_OR _LE_L _LE_I 3 ADD LT NOT AND [
+    _LE_C 0 _LE_I _LE_SUB _LE_DIG? _LE_C _LE_I 1 ADD _LE_I 3 ADD _LE_SUB _LE_DIG? AND
+    _LE_L _LE_I 3 ADD EQ [ TRUE ] [
+      _LE_L _LE_I 6 ADD LT NOT _LE_C _LE_I 3 ADD GET ':' EQ AND _LE_C _LE_I 4 ADD _LE_I 6 ADD _LE_SUB _LE_DIG? AND
+      _LE_L _LE_I 6 ADD EQ [ TRUE ] [ _LE_L _LE_I 6 ADD GT [ _LE_C _LE_I 6 ADD GET '.' EQ _LE_C _LE_I 7 ADD _LE_L _LE_SUB _LE_DIG? AND ] [ FALSE ] IF ] IF AND
+    ] IF AND ] [ FALSE ] IF
+  [
+    _LE_C 0 _LE_I _LE_SUB NUM '_LE_H' BIND _LE_C _LE_I 1 ADD _LE_I 3 ADD _LE_SUB NUM '_LE_M' BIND
+    _LE_L _LE_I 6 ADD LT [ 0 ] [ _LE_C _LE_I 4 ADD _LE_I 6 ADD _LE_SUB NUM ] IF '_LE_S' BIND
+    _LE_L _LE_I 6 ADD GT [ _LE_C _LE_I 7 ADD _LE_L _LE_SUB NUM 10 _LE_L _LE_I 7 ADD SUB POW DIV ] [ 0 ] IF '_LE_F' BIND
+    _LE_H 23 GT _LE_M 59 GT _LE_OR _LE_S 59 GT _LE_OR [ NIL ] [ _LE_H 3600 MUL _LE_M 60 MUL ADD _LE_S ADD _LE_F ADD ] IF
+  ] [ NIL ] IF ] '_LE_READ-CLOCK' DEF
+[ '_LE_OT' BIND
+  _LE_OT 'Z' EQ [ 0 ] [
+  _LE_OT CHARS '_LE_C' BIND
+  _LE_C LENGTH 6 EQ [ _LE_C 0 GET '+' EQ _LE_C 0 GET '-' EQ _LE_OR _LE_C 3 GET ':' EQ AND _LE_C 1 3 _LE_SUB _LE_DIG? AND _LE_C 4 6 _LE_SUB _LE_DIG? AND ] [ FALSE ] IF
+  [ _LE_C 1 3 _LE_SUB NUM '_LE_H' BIND _LE_C 4 6 _LE_SUB NUM '_LE_M' BIND
+    _LE_H 18 GT _LE_M 59 GT _LE_OR [ NIL ] [ _LE_H 3600 MUL _LE_M 60 MUL ADD _LE_C 0 GET '-' EQ -1 1 SELECT MUL ] IF ] [ NIL ] IF ] IF ] '_LE_READ-OFFSET' DEF
+[ TRIM '_LE_RT' BIND
+  _LE_RT CHARS '_LE_RC' BIND _LE_RC LENGTH '_LE_RL' BIND
+  _LE_RL 10 LT [ NIL ] [ _LE_RC 0 10 _LE_SUB _LE_READ-DATE ] IF '_LE_RD' BIND
+  _LE_RD NIL? [ _LE_RT _LE_READ-CLOCK '_LE_RS' BIND _LE_RS NIL? [ NIL ] [ { time: _LE_RS } ] IF ] [
+  _LE_RL 10 EQ [ { date: _LE_RD _LE_YMD } ] [
+  _LE_RC 10 GET 'T' EQ _LE_RC 10 GET ' ' EQ _LE_OR NOT [ NIL ] [
+  _LE_RC 11 _LE_RL _LE_SUB '_LE_RR' BIND _LE_RR CHARS LENGTH '_LE_RN' BIND
+  _LE_RR CHARS _LE_RN 1 SUB GET 'Z' EQ [ _LE_RN 1 SUB ] [
+    _LE_RN 7 LT NOT [ _LE_RR CHARS _LE_RN 6 SUB GET '+' EQ _LE_RR CHARS _LE_RN 6 SUB GET '-' EQ _LE_OR [ _LE_RN 6 SUB ] [ _LE_RN ] IF ] [ _LE_RN ] IF ] IF '_LE_RK' BIND
+  _LE_RR CHARS 0 _LE_RK _LE_SUB _LE_READ-CLOCK '_LE_RS' BIND
+  _LE_RK _LE_RN EQ [ 0 ] [ _LE_RR CHARS _LE_RK _LE_RN _LE_SUB _LE_READ-OFFSET ] IF '_LE_RO' BIND
+  _LE_RS NIL? _LE_RO NIL? _LE_OR [ NIL ] [
+  _LE_RD _LE_YMD 86400 MUL _LE_RS ADD '_LE_RX' BIND
+  _LE_RK _LE_RN EQ [ { datetime: _LE_RX } ] [ { timestamp: _LE_RX _LE_RO SUB } ] IF ] IF
+  ] IF ] IF ] IF ] '_LE_READ' DEF
+[ 2 COLLECT [ '_LE_UV' '_LE_UN' ] BIND
+  _LE_UV NIL? [ NIL ] [ _LE_UV _LE_TEXT? [
+    _LE_UV _LE_READ '_LE_UR' BIND
+    _LE_UR NIL? [ _LE_UN ' reads a date or time written as text, such as 2027-01-04, 12:30 or 2027-01-04 12:30; ' _LE_UV ' is none' 4 COLLECT JOIN FAIL ] [ _LE_UR ] IF
+  ] [ _LE_UV ] IF ] IF ] '_LE_UNTEXT' DEF
 [ '_LE_V' BIND _LE_V _LE_KIND '_LE_K' BIND
   _LE_V NIL? [ NIL ] [
   _LE_K 'date' EQ [ _LE_V ] [
   _LE_K 'datetime' EQ [ { date: _LE_V 'datetime' GET 86400 DIV FLOOR } ] [
   _LE_K 'timestamp' EQ [ _LE_NO-CIVIL ] [
-  _LE_V _LE_LIST? [ { date: _LE_V _LE_YMD } ] [ 'AS-DATE takes [ year month day ] or a datetime' FAIL ] IF
-  ] IF ] IF ] IF ] IF ] 'AS-DATE' DEF
+  _LE_V _LE_LIST? [ { date: _LE_V _LE_YMD } ] [ 'AS-DATE takes [ year month day ], a datetime, or a date written as text such as 2027-01-04' FAIL ] IF
+  ] IF ] IF ] IF ] IF ] '_LE_AS-DATE' DEF
+[ 'AS-DATE' _LE_UNTEXT _LE_AS-DATE ] 'AS-DATE' DEF
 [ '_LE_V' BIND _LE_V _LE_KIND '_LE_K' BIND
   _LE_V NIL? [ NIL ] [
   _LE_K 'time' EQ [ _LE_V ] [
   _LE_K 'datetime' EQ [ { time: _LE_V 'datetime' GET 86400 _LE_MOD } ] [
   _LE_K 'timestamp' EQ [ _LE_NO-CIVIL ] [
-  _LE_V _LE_LIST? [ { time: _LE_V _LE_HMS } ] [ 'AS-TIME takes [ hour minute second ] or a datetime' FAIL ] IF
-  ] IF ] IF ] IF ] IF ] 'AS-TIME' DEF
+  _LE_V _LE_LIST? [ { time: _LE_V _LE_HMS } ] [ 'AS-TIME takes [ hour minute second ], a datetime, or a time written as text such as 12:30' FAIL ] IF
+  ] IF ] IF ] IF ] IF ] '_LE_AS-TIME' DEF
+[ 'AS-TIME' _LE_UNTEXT _LE_AS-TIME ] 'AS-TIME' DEF
 [ '_LE_V' BIND _LE_V _LE_KIND '_LE_K' BIND
   _LE_V NIL? [ NIL ] [
   _LE_K 'datetime' EQ [ _LE_V ] [
   _LE_K 'date' EQ [ { datetime: _LE_V 'date' GET 86400 MUL } ] [
   _LE_K 'timestamp' EQ [ _LE_NO-CIVIL ] [
-  _LE_V _LE_LIST? NOT [ 'AS-DATETIME takes [ year month day hour minute second ], [ date time ] or a date' FAIL ] [
+  _LE_V _LE_LIST? NOT [ 'AS-DATETIME takes [ year month day hour minute second ], [ date time ], a date, or text such as 2027-01-04 12:30' FAIL ] [
   _LE_V LENGTH 2 EQ [
     _LE_V [ '_LE_D' '_LE_T' ] BIND
     _LE_D _LE_KIND 'date' EQ _LE_T _LE_KIND 'time' EQ AND [ ] [ 'AS-DATETIME joins [ date time ]: a date and then a time' FAIL ] IF
     { datetime: _LE_D 'date' GET 86400 MUL _LE_T 'time' GET ADD } ] [
     _LE_V LENGTH 5 LT [ 'a datetime is written [ year month day hour minute second ]' FAIL ] [ ] IF
     { datetime: _LE_V [ 0 3 ] SLICE _LE_YMD 86400 MUL _LE_V [ 3 NIL ] SLICE _LE_HMS ADD } ] IF
-  ] IF ] IF ] IF ] IF ] IF ] 'AS-DATETIME' DEF
+  ] IF ] IF ] IF ] IF ] IF ] '_LE_AS-DATETIME' DEF
+[ 'AS-DATETIME' _LE_UNTEXT _LE_AS-DATETIME ] 'AS-DATETIME' DEF
 [ 2 COLLECT [ '_LE_T' '_LE_Z' ] BIND
   _LE_T NIL? _LE_Z NIL? _LE_OR [ NIL ] [
   _LE_Z _LE_ZONE? [ ] [ 'TO-DATETIME' _LE_NO-ZONE ] IF
@@ -151,3 +204,53 @@
   _LE_K 'timestamp' EQ [ _LE_NO-CIVIL ] [ ] IF
   _LE_K 'date' EQ _LE_K 'datetime' EQ _LE_OR [ ] [ 'DAY-OF-WEEK takes a date or a datetime' FAIL ] IF
   _LE_K 'date' EQ _LE_V 'date' GET _LE_V 'datetime' GET 86400 DIV FLOOR SELECT 3 ADD 7 _LE_MOD 1 ADD ] IF ] 'DAY-OF-WEEK' DEF
+[ ' are different kinds and cannot be compared: turn a timestamp into a datetime with TO-DATETIME and a time zone, or take the date of a datetime with AS-DATE' ] '_LE_KIND-MIX' DEF
+[ 2 COLLECT [ '_LE_A' '_LE_B' ] BIND
+  _LE_A NIL? _LE_B NIL? _LE_OR [ NIL ] [
+  _LE_A _LE_KIND '_LE_K' BIND _LE_B _LE_KIND '_LE_K2' BIND
+  _LE_K NIL? _LE_K2 NIL? _LE_OR [ 'EARLIER compares two dates, two times, two datetimes or two timestamps' FAIL ] [ ] IF
+  _LE_K _LE_K2 EQ [ ] [ 'a ' _LE_K ' and a ' _LE_K2 _LE_KIND-MIX 5 COLLECT JOIN FAIL ] IF
+  _LE_A _LE_K GET _LE_B _LE_K GET LT ] IF ] 'EARLIER' DEF
+[ '_LE_L' BIND
+  _LE_L NIL? [ NIL ] [
+  _LE_L [ ] EQ [ [ ] ] [
+  _LE_L _LE_LIST? _LE_L _LE_KIND NIL? AND [ ] [ 'SORT-DATES sorts a List of dates, times, datetimes or timestamps' FAIL ] IF
+  _LE_L [ _LE_KIND ] MAP '_LE_KS' BIND
+  _LE_KS [ NIL? ] FILTER LENGTH 0 EQ [ ] [ 'SORT-DATES sorts a List of dates, times, datetimes or timestamps; an item is none' FAIL ] IF
+  _LE_KS 0 GET '_LE_K' BIND
+  _LE_KS [ _LE_K EQ NOT ] FILTER '_LE_KX' BIND
+  _LE_KX LENGTH 0 EQ [ ] [ 'a ' _LE_K ' and a ' _LE_KX 0 GET _LE_KIND-MIX 5 COLLECT JOIN FAIL ] IF
+  _LE_L _LE_L [ _LE_K GET ] MAP ORDER GET ] IF ] IF ] 'SORT-DATES' DEF
+[ 2 COLLECT [ '_LE_PN' '_LE_PW' ] BIND
+  _LE_PN STR CHARS LENGTH '_LE_PL' BIND
+  '000000000' _LE_PN STR 2 COLLECT JOIN CHARS '_LE_PC' BIND
+  _LE_PC _LE_PC LENGTH _LE_PW _LE_PL MAX SUB NIL 2 COLLECT SLICE JOIN ] '_LE_PAD' DEF
+[ '_LE_Y' BIND _LE_Y 0 LT NOT _LE_Y 9999 GT NOT AND
+  [ _LE_Y 4 _LE_PAD ] [ _LE_Y 0 LT '-' '+' SELECT _LE_Y 0 LT _LE_Y -1 MUL _LE_Y SELECT 4 _LE_PAD 2 COLLECT JOIN ] IF ] '_LE_YEAR-TEXT' DEF
+[ _LE_CIVIL [ '_LE_Y' '_LE_M' '_LE_D' ] BIND _LE_Y _LE_YEAR-TEXT '-' _LE_M 2 _LE_PAD '-' _LE_D 2 _LE_PAD 5 COLLECT JOIN ] '_LE_DATE-PART' DEF
+[ '_LE_S' BIND
+  _LE_S 1000000000 MUL '_LE_B' BIND
+  _LE_B _LE_WHOLE? '_LE_X' BIND
+  _LE_X _LE_B _LE_B 1/2 ADD FLOOR SELECT '_LE_B2' BIND
+  _LE_B2 1000000000 DIV FLOOR '_LE_W' BIND
+  _LE_B2 _LE_W 1000000000 MUL SUB '_LE_P' BIND
+  [ 1 2 3 4 5 6 7 8 ] [ 10 SWAP POW _LE_P SWAP _LE_MOD 0 EQ ] FILTER LENGTH '_LE_Z' BIND
+  _LE_P 0 EQ [ '' ] [ _LE_P 9 _LE_PAD CHARS 0 9 _LE_Z SUB 2 COLLECT SLICE JOIN ] IF '_LE_G' BIND
+  _LE_W _LE_G _LE_X 3 COLLECT ] '_LE_SPLIT' DEF
+[ 2 COLLECT [ '_LE_S' '_LE_G' ] BIND
+  _LE_S 3600 DIV FLOOR 2 _LE_PAD ':' _LE_S 60 DIV FLOOR 60 _LE_MOD 2 _LE_PAD ':' _LE_S 60 _LE_MOD 2 _LE_PAD 5 COLLECT JOIN
+  _LE_G '' EQ [ ] [ '.' _LE_G 3 COLLECT JOIN ] IF ] '_LE_CLOCK-TEXT' DEF
+[ '_LE_V' BIND
+  _LE_V NIL? [ NIL ] [
+  _LE_V _LE_ZONE? [ _LE_V 'zone' GET ] [
+  _LE_V _LE_KIND '_LE_K' BIND
+  _LE_K NIL? [ 'DATE-TEXT takes a date, a time, a datetime, a timestamp or a time zone' FAIL ] [ ] IF
+  _LE_K 'date' EQ [ _LE_V 'date' GET _LE_DATE-PART ] [
+  _LE_V _LE_K GET _LE_SPLIT [ '_LE_W' '_LE_G' '_LE_X' ] BIND
+  _LE_X '' '≈' SELECT '_LE_MK' BIND
+  _LE_K 'time' EQ [ _LE_MK _LE_W _LE_G _LE_CLOCK-TEXT 2 COLLECT JOIN ] [
+  _LE_W 86400 DIV FLOOR _LE_DATE-PART '_LE_DP' BIND
+  _LE_W 86400 _LE_MOD _LE_G _LE_CLOCK-TEXT '_LE_CP' BIND
+  _LE_K 'timestamp' EQ
+  [ _LE_MK _LE_DP 'T' _LE_CP 'Z' 5 COLLECT JOIN ]
+  [ _LE_MK _LE_DP ' ' _LE_CP 4 COLLECT JOIN ] IF ] IF ] IF ] IF ] IF ] 'DATE-TEXT' DEF

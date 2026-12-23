@@ -151,6 +151,7 @@ import { clampNotch, fractionOf, notchAt, readPadRange, rangeStep, rangeValue, r
 import { showPopupMenu, type MenuEntry, type SideMenu } from './menu-bar';
 import { drawingPoint, paintDrawing, readDrawing, type Drawing } from './draw-items';
 import { parseDelimited, pasteInto, setSquare, tableView, type TableView } from './table-values';
+import { notTimeReason } from './time-values';
 import {
     ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
     onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, dropLooseLines, toPixels, turnCards, ungroupCards, withGroups,
@@ -1178,6 +1179,12 @@ export const createCardCanvas = (
                 square.dataset.column = String(c);
                 if (view && r > 0 && view.rows[r - 1]?.[c]?.t === 'num') square.classList.add('is-number');
                 if (!view && /^[+-]?[\d,]*\.?\d+(?:[eE][+-]?\d+)?$/u.test(text.trim()) && r > 0) square.classList.add('is-number');
+                // A square shaped as a date or a time that names none is kept as text, marked, saying why (S-15).
+                const notTime = !view && r > 0 ? notTimeReason(text) : null;
+                if (notTime !== null) {
+                    square.classList.add('is-not-time');
+                    square.title = notTime;
+                }
                 if (cursor && cursor.row === r && cursor.column === c) square.classList.add('is-cursor');
                 row.append(square);
             }

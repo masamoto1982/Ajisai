@@ -19,7 +19,8 @@ export const SAFE_LIBRARIES = ['math', 'string', 'table', 'utf8'] as const;
 export const COMMON_FUNCTIONS = [
     'cell', 'coalesce', 'pressed', 'choose', 'latest',
     'as_date', 'as_time', 'as_datetime', 'to_datetime', 'to_timestamp', 'time_parts',
-    'add_seconds', 'add_days', 'add_months', 'seconds_between', 'days_between', 'day_of_week'
+    'add_seconds', 'add_days', 'add_months', 'seconds_between', 'days_between', 'day_of_week',
+    'earlier', 'sort_dates', 'date_text'
 ] as const;
 
 /** How many Lua steps (VM instructions) a formula may take. */
@@ -157,46 +158,173 @@ local function offset_at(z, t)
   end
   return z.offset[i]
 end
+-- A date or time made here, or read from a shape, compares with < and <=
+-- (two of one kind), equals one of the same kind and amount with ==, and
+-- writes itself as a shape shows it (tostring, ..).
+local TIME_MT = {}
+local function T(k, x) return setmetatable({ [k] = x }, TIME_MT) end
+local function pad(n, w) return string.rep("0", w - #tostring(n)) .. tostring(n) end
+local function year_text(y)
+  if y >= 0 and y <= 9999 then return pad(y, 4) end
+  return (y < 0 and "-" or "+") .. pad(math.abs(y), 4)
+end
+local function date_part(days)
+  local y, m, d = civil_from_days(days)
+  return year_text(y) .. "-" .. pad(m, 2) .. "-" .. pad(d, 2)
+end
+-- Seconds as a whole count and the digits after the point: exact when a
+-- second's fraction has at most nine (the float's binary fraction then has
+-- at most nine places), else rounded to nine and marked approximate.
+local function split_seconds(s)
+  local whole = math.floor(s)
+  local fraction = s - whole
+  local exact = fraction * 512 == math.floor(fraction * 512)
+  local part = math.floor(fraction * 1e9 + (exact and 0 or 0.5))
+  if part >= 1000000000 then whole, part = whole + 1, part - 1000000000 end
+  local digits = part == 0 and "" or (pad(math.tointeger(part) or part, 9):gsub("0+$", ""))
+  return math.tointeger(whole) or whole, digits, not exact
+end
+local function clock_text(second, digits)
+  return pad(second // 3600, 2) .. ":" .. pad((second // 60) % 60, 2) .. ":" .. pad(second % 60, 2) .. (digits == "" and "" or "." .. digits)
+end
+local function date_text(v)
+  if is_zone(v) then return v.zone end
+  local k, x = kind(v)
+  if k == nil then return nil end
+  if k == "date" then return date_part(x) end
+  local whole, digits, approximate = split_seconds(x)
+  local mark = approximate and "≈" or ""
+  if k == "time" then return mark .. clock_text(whole, digits) end
+  local days, second = whole // DAY, whole % DAY
+  if k == "timestamp" then return mark .. date_part(days) .. "T" .. clock_text(second, digits) .. "Z" end
+  return mark .. date_part(days) .. " " .. clock_text(second, digits)
+end
+local KIND_MIX = "a %s and a %s are different kinds and cannot be compared: turn a timestamp into a datetime with to_datetime and a time zone, or take a datetime's date with as_date"
+local function same_kind(a, b, name)
+  local k, x = kind(a)
+  local k2, y = kind(b)
+  if k == nil or k2 == nil then error(name .. " compares two dates, two times, two datetimes or two timestamps", 3) end
+  if k ~= k2 then error(format(KIND_MIX, k, k2), 3) end
+  return x, y
+end
+TIME_MT.__lt = function(a, b) local x, y = same_kind(a, b, "<") return x < y end
+TIME_MT.__le = function(a, b) local x, y = same_kind(a, b, "<=") return x <= y end
+TIME_MT.__eq = function(a, b)
+  local k, x = kind(a)
+  local k2, y = kind(b)
+  return k ~= nil and k == k2 and x == y
+end
+TIME_MT.__tostring = function(v) return date_text(v) or "a broken date" end
+TIME_MT.__concat = function(a, b)
+  local function text(v) if getmetatable(v) == TIME_MT then return date_text(v) end return v end
+  return text(a) .. text(b)
+end
+-- A date or time a shape holds, anywhere inside a table, made one again.
+local function mark_times(v, depth)
+  if type(v) ~= "table" or depth > 64 then return v end
+  if kind(v) ~= nil then return setmetatable(v, TIME_MT) end
+  for _, item in pairs(v) do mark_times(item, depth + 1) end
+  return v
+end
+
+-- Text a table's square reads as a date or a time (time-values.ts,
+-- timeLiteral): 2027-01-04, 12:30 or 12:30:15.5, 2027-01-04 12:30 (T in
+-- place of the space too), and with Z or +09:00 after it an instant.
+local function read_clock(text)
+  local h, mi, rest = text:match("^(%d%d?):(%d%d)(.*)$")
+  if not h then return nil end
+  local s, fraction = 0, 0
+  if rest ~= "" then
+    local sec, tail = rest:match("^:(%d%d)(.*)$")
+    if not sec then return nil end
+    s = tonumber(sec)
+    if tail ~= "" then
+      local digits = tail:match("^%.(%d+)$")
+      if not digits then return nil end
+      fraction = tonumber(digits) / 10 ^ #digits
+    end
+  end
+  h, mi = tonumber(h), tonumber(mi)
+  if h > 23 or mi > 59 or s > 59 then return nil end
+  return h * 3600 + mi * 60 + s + fraction
+end
+local function read_offset(text)
+  if text == "Z" then return 0 end
+  local sign, h, mi = text:match("^([+-])(%d%d):(%d%d)$")
+  if not sign then return nil end
+  h, mi = tonumber(h), tonumber(mi)
+  if h > 18 or mi > 59 then return nil end
+  return (sign == "-" and -1 or 1) * (h * 3600 + mi * 60)
+end
+local function read_text(text)
+  text = text:match("^%s*(.-)%s*$")
+  local y, m, d, rest = text:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)(.*)$")
+  if not y then
+    local s = read_clock(text)
+    return s and T("time", s)
+  end
+  local days = ymd({ tonumber(y), tonumber(m), tonumber(d) })
+  if rest == "" then return T("date", days) end
+  local clock = rest:match("^[T ](.*)$")
+  if not clock then return nil end
+  local offset = 0
+  local c, z = clock:match("^(.-)(Z)$")
+  if not c then c, z = clock:match("^(.-)([+-]%d%d:%d%d)$") end
+  if c then clock, offset = c, read_offset(z) end
+  local s = read_clock(clock)
+  if s == nil or offset == nil then return nil end
+  if z then return T("timestamp", days * DAY + s - offset) end
+  return T("datetime", days * DAY + s)
+end
+local function untext(v, name)
+  if type(v) ~= "string" then return v end
+  local read = read_text(v)
+  if read == nil then error(name .. " reads a date or time written as text, such as 2027-01-04, 12:30 or 2027-01-04 12:30; '" .. v .. "' is none", 3) end
+  return read
+end
 function COMMON.as_date(v)
   if v == nil then return nil end
+  v = untext(v, "as_date")
   local k, x = kind(v)
   if k == "date" then return v end
-  if k == "datetime" then return { date = x // DAY } end
+  if k == "datetime" then return T("date", x // DAY) end
   if k == "timestamp" then error(NO_CIVIL, 2) end
-  if k == nil and type(v) == "table" then return { date = ymd(v) } end
+  if k == nil and type(v) == "table" then return T("date", ymd(v)) end
   error("as_date takes { year, month, day } or a datetime", 2)
 end
 function COMMON.as_time(v)
   if v == nil then return nil end
+  v = untext(v, "as_time")
   local k, x = kind(v)
   if k == "time" then return v end
-  if k == "datetime" then return { time = x % DAY } end
+  if k == "datetime" then return T("time", x % DAY) end
   if k == "timestamp" then error(NO_CIVIL, 2) end
-  if k == nil and type(v) == "table" then return { time = hms(v) } end
+  if k == nil and type(v) == "table" then return T("time", hms(v)) end
   error("as_time takes { hour, minute, second } or a datetime", 2)
 end
 function COMMON.as_datetime(v)
   if v == nil then return nil end
+  v = untext(v, "as_datetime")
   local k, x = kind(v)
   if k == "datetime" then return v end
-  if k == "date" then return { datetime = x * DAY } end
+  if k == "date" then return T("datetime", x * DAY) end
   if k == "timestamp" then error(NO_CIVIL, 2) end
   if k ~= nil or type(v) ~= "table" then error("as_datetime takes { year, month, day, hour, minute, second }, { date, time } or a date", 2) end
   if #v == 2 then
     local dk, d = kind(v[1])
     local tk, t = kind(v[2])
     if dk ~= "date" or tk ~= "time" then error("as_datetime joins { date, time }: a date and then a time", 2) end
-    return { datetime = d * DAY + t }
+    return T("datetime", d * DAY + t)
   end
   if #v < 5 then error("a datetime is written { year, month, day, hour, minute, second }", 2) end
-  return { datetime = ymd({ v[1], v[2], v[3] }) * DAY + hms({ v[4], v[5], v[6] }) }
+  return T("datetime", ymd({ v[1], v[2], v[3] }) * DAY + hms({ v[4], v[5], v[6] }))
 end
 function COMMON.to_datetime(t, z)
   if t == nil or z == nil then return nil end
   need_zone("to_datetime", z)
   local k, s = kind(t)
   if k ~= "timestamp" then error("to_datetime names a timestamp as a datetime in a time zone; to_timestamp goes the other way", 2) end
-  return { datetime = s + offset_at(z, s) }
+  return T("datetime", s + offset_at(z, s))
 end
 function COMMON.to_timestamp(c, z)
   if c == nil or z == nil then return nil end
@@ -205,8 +333,8 @@ function COMMON.to_timestamp(c, z)
   if k ~= "datetime" and k ~= "date" then error("to_timestamp finds the instant a datetime (or a date, at its midnight) names in a time zone; to_datetime goes the other way", 2) end
   local l = k == "date" and x * DAY or x
   local p, q = offset_at(z, l - DAY), offset_at(z, l + DAY)
-  if offset_at(z, l - q) == q and offset_at(z, l - p) ~= p then return { timestamp = l - q } end
-  return { timestamp = l - p }
+  if offset_at(z, l - q) == q and offset_at(z, l - p) ~= p then return T("timestamp", l - q) end
+  return T("timestamp", l - p)
 end
 local function clock(s) return { s // 3600, (s // 60) % 60, s % 60 } end
 function COMMON.time_parts(v)
@@ -225,9 +353,9 @@ end
 function COMMON.add_seconds(v, n)
   if v == nil or n == nil then return nil end
   local k, x = kind(v)
-  if k == "timestamp" then return { timestamp = x + n } end
-  if k == "datetime" then return { datetime = x + n } end
-  if k == "time" then return { time = (x + n) % DAY } end
+  if k == "timestamp" then return T("timestamp", x + n) end
+  if k == "datetime" then return T("datetime", x + n) end
+  if k == "time" then return T("time", (x + n) % DAY) end
   if k == "date" then error("a date counts days: use add_days", 2) end
   error("add_seconds takes a timestamp, a datetime or a time", 2)
 end
@@ -235,8 +363,8 @@ function COMMON.add_days(v, n)
   if v == nil or n == nil then return nil end
   if not whole(n) then error("add_days adds a whole number of days", 2) end
   local k, x = kind(v)
-  if k == "date" then return { date = x + n } end
-  if k == "datetime" then return { datetime = x + n * DAY } end
+  if k == "date" then return T("date", x + n) end
+  if k == "datetime" then return T("datetime", x + n * DAY) end
   if k == "timestamp" then error("a day is not always 86400 seconds where clocks change: turn the timestamp into a datetime with to_datetime and a time zone, or add seconds with add_seconds", 2) end
   error("add_days takes a date or a datetime", 2)
 end
@@ -251,8 +379,8 @@ function COMMON.add_months(v, n)
   local a = y * 12 + (m - 1) + n
   local y2, m2 = a // 12, a % 12 + 1
   local e = days_from_civil(y2, m2, math.min(d, days_in_month(y2, m2)))
-  if k == "date" then return { date = e } end
-  return { datetime = e * DAY + s % DAY }
+  if k == "date" then return T("date", e) end
+  return T("datetime", e * DAY + s % DAY)
 end
 function COMMON.seconds_between(a, b)
   if a == nil or b == nil then return nil end
@@ -278,6 +406,32 @@ function COMMON.day_of_week(v)
   if k ~= "date" and k ~= "datetime" then error("day_of_week takes a date or a datetime", 2) end
   local days = k == "date" and x or x // DAY
   return (days + 3) % 7 + 1
+end
+
+function COMMON.earlier(a, b)
+  if a == nil or b == nil then return nil end
+  local x, y = same_kind(a, b, "earlier")
+  return x < y
+end
+function COMMON.sort_dates(list)
+  if list == nil then return nil end
+  if type(list) ~= "table" or kind(list) ~= nil then error("sort_dates sorts a list of dates, times, datetimes or timestamps", 2) end
+  local sorted, k = {}, nil
+  for i, v in ipairs(list) do
+    local vk = kind(v)
+    if vk == nil then error("sort_dates sorts a list of dates, times, datetimes or timestamps; item " .. i .. " is none", 2) end
+    if k ~= nil and vk ~= k then error(format(KIND_MIX, k, vk), 2) end
+    k = vk
+    sorted[i] = mark_times(v, 0)
+  end
+  table.sort(sorted, function(a, b) return a[k] < b[k] end)
+  return sorted
+end
+function COMMON.date_text(v)
+  if v == nil then return nil end
+  local text = date_text(v)
+  if text == nil then error("date_text takes a date, a time, a datetime, a timestamp or a time zone", 2) end
+  return text
 end
 
 local function environment()
@@ -389,6 +543,7 @@ function rikyu_builder_run(code, values_source, sheets)
     shared = { chunk = chunk, env = own }
   end
   for name, value in pairs(values) do
+    mark_times(value, 0)
     local sheet, shape = name:match("^([%a_][%w_]*)%.([%a_][%w_]*)$")
     if sheet then
       local holder = rawget(env, sheet)
