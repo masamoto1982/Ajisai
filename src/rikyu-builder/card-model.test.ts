@@ -682,6 +682,7 @@ describe('duplicating shapes', () => {
         setCardText(sum, 'a1 Sheet1.b1 ADD k ADD');
         sum.showWhen = 's1 k ADD';
         sum.next = 'b1';
+        sum.still = [b.id, k.id];
         sum.effects = [{ target: a.id, item: 'fill', when: 'k' }, { target: k.id, item: 'fill', when: 'a1' }] as unknown as Card['effects'];
         const dest: Sheet = { id: 'sheet', name: 'Sheet1', orientation: 'landscape', cards: [a, b, sum, k] };
         const copies = duplicateCards(dest.cards, [a, b, sum], makeId, page, dest.cards, [], () => false, { rules, from: 'Sheet1', dest })!;
@@ -690,6 +691,8 @@ describe('duplicating shapes', () => {
         expect(copy.cell?.text).toBe('a2 b2 ADD k ADD');
         expect(copy.showWhen).toBe('s2 k ADD');
         expect(copy.next).toBe('b2');
+        // An input read only for its value is the copy's, when it was copied too.
+        expect(copy.still).toEqual([copies[1]!.id, k.id]);
         expect(copy.effects?.map((effect) => effect.target)).toEqual([copies[0]!.id, k.id]);
         expect(copy.effects?.[1]?.when).toBe('a2');
         // The originals are as they were.
