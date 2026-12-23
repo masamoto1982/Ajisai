@@ -17,7 +17,7 @@ export const SAFE_LIBRARIES = ['math', 'string', 'table', 'utf8'] as const;
 
 /** Rikyu Builder's common functions, which every guest language is given under the same names. */
 export const COMMON_FUNCTIONS = [
-    'cell', 'coalesce', 'pressed', 'choose',
+    'cell', 'coalesce', 'pressed', 'choose', 'latest',
     'as_date', 'as_time', 'as_datetime', 'to_datetime', 'to_timestamp', 'time_parts',
     'add_seconds', 'add_days', 'add_months', 'seconds_between', 'days_between', 'day_of_week'
 ] as const;
@@ -80,6 +80,12 @@ function COMMON.choose(t, a, b)
   if t == false then return b end
   if t == nil then return nil end
   error("choose takes a truth (true, false or nil) first, not a " .. type(t), 2)
+end
+function COMMON.latest(list, n)
+  if type(list) ~= "table" or n == nil then return nil end
+  local out, from = {}, math.max(#list - n, 0)
+  for i = from + 1, #list do out[#out + 1] = list[i] end
+  return out
 end
 
 -- Rikyu Builder's dates and times (src/rikyu-builder/time-values.ts): { timestamp = s },

@@ -1501,7 +1501,7 @@ pub const GENERATED_WORDS: &[GeneratedWord] = &[
         syntax: Some("[ 1 2 ] [ 3 4 ] CONCAT"),
         summary: "Join two vectors end to end: `[ 1 2 ] [ 3 ] CONCAT` is `[ 1 2 3 ]`. Elements are kept as they are — a nested Vector stays nested. Both operands must be Vectors (`nonVector`).",
         stack_effect: "[ a ] [ b ] -> [ a ++ b ]",
-        hover_summary: "CONCAT — flatten and concatenate vectors",
+        hover_summary: "CONCAT — join two vectors end to end",
         hover_syntax: "[ 1 2 ] [ 3 4 ] CONCAT",
     },
     GeneratedWord {
