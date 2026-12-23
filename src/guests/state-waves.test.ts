@@ -20,7 +20,7 @@ beforeAll(async () => {
     guests = { Ajisai: ajisaiGuest(new wasm.AjisaiInterpreter() as unknown as AjisaiInterpreter), Lua: await loadLuaGuest() };
 });
 
-type Shape = { name: string; kind: string; text: string; next?: string };
+type Shape = { name: string; kind: string; text: string; next?: string; still?: string[]; settles?: boolean };
 
 /** A one-sheet workbook of `shapes` in `language`, laid out in a row. */
 const book = (language: string, shapes: readonly Shape[]): unknown => ({
@@ -38,8 +38,10 @@ const book = (language: string, shapes: readonly Shape[]): unknown => ({
             corners: 4,
             align: { across: 'center', down: 'middle' },
             style: {},
-            cell: { kind: shape.kind, text: shape.text, ...(shape.kind === 'button' ? { presses: 0 } : {}) },
-            ...(shape.next ? { next: shape.next } : {})
+            cell: { kind: shape.kind, text: shape.text, ...(shape.kind === 'button' ? { presses: 0 } : {}), ...(shape.kind === 'checkbox' ? { checked: false } : {}) },
+            ...(shape.next ? { next: shape.next } : {}),
+            ...(shape.still ? { still: shape.still.map((name) => `Sheet1.${name}`) } : {}),
+            ...(shape.settles ? { settles: true } : {})
         }))
     }]
 });
@@ -79,6 +81,73 @@ describe('states moved on in waves', () => {
             }
             expect(counted).toEqual(['001', '010', '011', '100', '101', '110', '111', '000']);
             expect(counter.shown()['Sheet1.seen']).toBe('8');
+        });
+    }
+});
+
+/** The ripple counter's bits as a number, for a history to record. */
+const histories: Record<'Ajisai' | 'Lua', (reads: string) => string> = {
+    Ajisai: (reads) => `${reads}hist q2 4 0 CHOOSE q1 2 0 CHOOSE ADD q0 1 0 CHOOSE ADD 1 COLLECT CONCAT`,
+    Lua: (reads) => `${reads}local t = {}\nfor i, v in ipairs(hist) do t[i] = v end\nt[#t + 1] = (q2 and 4 or 0) + (q1 and 2 or 0) + (q0 and 1 or 0)\nreturn t`
+};
+const recorded = (shown: string): string[] => (shown.match(/\d+/gu) ?? []).map((n) => Number(n).toString(2).padStart(3, '0'));
+
+describe('a state that moves once the others settle', () => {
+    for (const language of ['Ajisai', 'Lua'] as const) {
+        for (const reads of ['', 'pulse']) {
+            it(`records each count whole in ${language}${reads ? ', reading the button itself' : ''}`, () => {
+                const read = reads === '' ? '' : language === 'Ajisai' ? 'pulse DROP ' : 'local _ = pulse\n';
+                const shapes = [...counters[language], { name: 'hist', kind: 'state', text: language === 'Ajisai' ? '[ ]' : '{}', next: histories[language](read), settles: true }];
+                const counter = new Workbook(book(language, shapes), guests[language]);
+                for (let press = 1; press <= 8; press += 1) counter.press('Sheet1.pulse');
+                expect(recorded(counter.shown()['Sheet1.hist']!)).toEqual(['001', '010', '011', '100', '101', '110', '111', '000']);
+                // Saved and read back, it still waits for the others.
+                const again = counter.reopened();
+                again.press('Sheet1.pulse');
+                expect(recorded(again.shown()['Sheet1.hist']!).at(-1)).toBe('001');
+            });
+        }
+        it(`moving in its wave, records a count half made in ${language}`, () => {
+            const shapes = [...counters[language], { name: 'hist', kind: 'state', text: language === 'Ajisai' ? '[ ]' : '{}', next: histories[language]('') }];
+            const counter = new Workbook(book(language, shapes), guests[language]);
+            for (let press = 1; press <= 8; press += 1) counter.press('Sheet1.pulse');
+            expect(recorded(counter.shown()['Sheet1.hist']!)).not.toEqual(['001', '010', '011', '100', '101', '110', '111', '000']);
+        });
+    }
+});
+
+describe('an input read only for its value', () => {
+    const flipFlops: Record<'Ajisai' | 'Lua', Shape[]> = {
+        Ajisai: [
+            { name: 'clk', kind: 'button', text: 'Clock' },
+            { name: 'd', kind: 'checkbox', text: 'D' },
+            { name: 'q', kind: 'state', text: 'FALSE', next: 'clk DROP d', still: ['d'] }
+        ],
+        Lua: [
+            { name: 'clk', kind: 'button', text: 'Clock' },
+            { name: 'd', kind: 'checkbox', text: 'D' },
+            { name: 'q', kind: 'state', text: 'false', next: 'clk and d', still: ['d'] }
+        ]
+    };
+    for (const language of ['Ajisai', 'Lua'] as const) {
+        it(`makes a D flip-flop in ${language}`, () => {
+            let flop = new Workbook(book(language, flipFlops[language]), guests[language]);
+            const q = (): string => flop.shown()['Sheet1.q']!;
+            flop.toggle('Sheet1.d');
+            expect(q()).toBe('FALSE');
+            flop.press('Sheet1.clk');
+            expect(q()).toBe('TRUE');
+            // Saved and read back, d still only gives its value.
+            flop = flop.reopened();
+            flop.toggle('Sheet1.d');
+            expect(q()).toBe('TRUE');
+            flop.press('Sheet1.clk');
+            expect(q()).toBe('FALSE');
+        });
+        it(`moves with every input, as before, when none is set apart, in ${language}`, () => {
+            const flop = new Workbook(book(language, flipFlops[language].map((shape) => ({ ...shape, still: undefined }))), guests[language]);
+            flop.toggle('Sheet1.d');
+            expect(flop.shown()['Sheet1.q']).toBe('TRUE');
         });
     }
 });

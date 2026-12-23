@@ -96,6 +96,7 @@ import {
     NEXT_EXTRA,
     namesTrigger,
     stateMovers,
+    movesStates,
     reachedShapes,
     movesByChange,
     namesReach,
@@ -2551,7 +2552,10 @@ export const createCardCanvas = (
         if (!state.next) return new Set();
         const reader = sheetOf(state);
         const names = namesOf(state.next, reader);
-        return names ? reachedShapes(names, reader, sheets, namesOf) : new Set();
+        const reach = names ? reachedShapes(names, reader, sheets, namesOf) : new Set<string>();
+        // An input it reads only for its value moves it neither by its use nor by its change.
+        for (const id of state.still ?? []) reach.delete(id);
+        return reach;
     };
     /** Every state of the workbook with a Next value. */
     const allStates = (): Card[] => sheets.flatMap((each) => each.cards.filter((card) => card.cell?.kind === 'state' && card.next !== undefined));
@@ -2559,16 +2563,22 @@ export const createCardCanvas = (
     const byChange = (state: Card): boolean => {
         const reader = sheetOf(state);
         const names = state.next ? namesOf(state.next, reader) : null;
-        return names !== null && movesByChange(names, reader, sheets);
+        return names !== null && movesByChange(names, reader, sheets, state.still);
     };
-    /** The states whose Next formula reads `input`, or TRIGGER on its sheet: those its use moves on first. */
+    /**
+     * The states whose Next formula reads `input`, or TRIGGER on its sheet:
+     * those its use moves on first; not those that read it only for its
+     * value (`still`).
+     */
     const movers = (input: Card): Card[] => {
         const inputSheet = sheetOf(input);
         // TRIGGER moves a state on any input of its own sheet.
         return allStates().filter((card) => {
             const reader = sheetOf(card);
             const names = namesOf(card.next!, reader);
-            return names !== null && (namesReach(names, input, inputSheet, reader) || (reader === inputSheet && namesTrigger(names, reader)));
+            if (names === null) return false;
+            if (reader === inputSheet && namesTrigger(names, reader)) return true;
+            return !(card.still ?? []).includes(input.id) && namesReach(names, input, inputSheet, reader);
         });
     };
     /** The ids of the shapes whose results differ between `before` and `after`. */
@@ -2592,15 +2602,24 @@ export const createCardCanvas = (
      * wave before (the use itself counting as the first), worked out from
      * the values that wave left. Each state moves once at most, so it ends
      * within as many waves as there are states; with no state that moves by
-     * change, the first wave is all. Null when `between`, asked after the
-     * first working out, says to stop.
+     * change, the first wave is all. A state set to move once the others
+     * settle (`settles`) is in no wave: when the waves run out, those of
+     * them whose input was used, or which move by change and reach a shape
+     * that changed since before the use, move on together, from the values
+     * the waves left; then the waves go on with what they changed. Null
+     * when `between`, asked after the first working out, says to stop.
      */
     const settleAndMove = async (input: Card, between?: () => boolean): Promise<Card[] | null> => {
         const moved: Card[] = [];
         const done = new Set<string>();
-        const changing = allStates().filter(byChange);
+        const states = allStates();
+        const changing = states.filter((card) => !card.settles && byChange(card));
+        const settling = states.filter((card) => card.settles);
+        const initial = values;
+        const firstMovers = movers(input);
+        const usedOn = new Set(firstMovers.map((card) => card.id));
         let before = values;
-        let wave = movers(input);
+        let wave = firstMovers.filter((card) => !card.settles);
         let first = true;
         for (;;) {
             const asked = wave.map((card) => card.id);
@@ -2618,12 +2637,17 @@ export const createCardCanvas = (
             }
             first = false;
             const waiting = changing.filter((card) => !done.has(card.id));
-            if (waiting.length === 0) break;
+            const unsettled = settling.filter((card) => !done.has(card.id));
+            if (waiting.length === 0 && unsettled.length === 0) break;
             // What this wave changed, the use itself with the first.
             if (wave.length > 0) await settle();
             const changed = changedBetween(before, values);
             before = values;
             wave = waiting.filter((card) => [...reachOf(card)].some((id) => changed.has(id)));
+            if (wave.length > 0) continue;
+            // The waves have run out: the states that wait for them move on now, together.
+            const since = changedBetween(initial, values);
+            wave = unsettled.filter((card) => usedOn.has(card.id) || (byChange(card) && [...reachOf(card)].some((id) => since.has(id))));
             if (wave.length === 0) break;
         }
         return moved;
@@ -4510,7 +4534,8 @@ export const createCardCanvas = (
             status.className = 'canvas-rule-status';
             const reader = sheetOf(card);
             const read = card.next ? guestOf(reader).read(card.next) : null;
-            const { any: anyInput, inputs } = read && !isGuestError(read) ? stateMovers(read.names, reader, sheets) : { any: false, inputs: [] };
+            const { any: anyInput, inputs } = read && !isGuestError(read) ? stateMovers(read.names, reader, sheets, card.still) : { any: false, inputs: [] };
+            paintUsed(read && !isGuestError(read) ? read.names : [], anyInput);
             // A state that reads no input moves when what it reads changes; itself, it moves only by that.
             const reads = read && !isGuestError(read) ? reader.cards.filter((each) => each !== card && !each.line && namesReach(read.names, each, reader, reader)).map((each) => each.name)
                 .concat(sheets.filter((each) => each !== reader).flatMap((home) => home.cards.filter((each) => !each.line && namesReach(read.names, each, home, reader)).map((each) => `${home.name}.${each.name}`))) : [];
@@ -4518,7 +4543,7 @@ export const createCardCanvas = (
             else if (result?.error !== undefined) {
                 status.textContent = `The formula has an error: ${result.error}`;
                 status.classList.add('is-error');
-            } else if (!anyInput && inputs.length === 0 && reads.length === 0) {
+            } else if (!anyInput && inputs.length === 0 && (reads.length === 0 || reads.every((name) => stillNames.includes(name)))) {
                 status.textContent = `It reads no checkbox, dropdown, button, slider, knob, XY pad, board, clock, keys or other shape, nor ${TRIGGER}, so nothing moves it on`;
                 status.classList.add('is-error');
             } else {
@@ -4529,9 +4554,40 @@ export const createCardCanvas = (
                     ? `Moves on when any input on ${reader.name} is used, a clock ticks or a key is pressed or let go, ${TRIGGER} naming which; next${after}: ${next}`
                     : inputs.length > 0
                         ? `Moves on when ${inputs.join(', ')} ${inputs.length === 1 ? 'is' : 'are'} used (a clock at each tick, keys as a key is pressed or let go); next${after}: ${next}`
-                        : `Reads no input, so moves on when ${reads.join(', ')} ${reads.length === 1 ? 'changes' : 'change'} (directly or through what ${reads.length === 1 ? 'it reads' : 'they read'}), once in each use; next: ${next}`;
+                        : `Reads no input${stillNames.length > 0 ? ` it is moved on by` : ''}, so moves on when ${reads.filter((name) => !stillNames.includes(name)).join(', ')} ${reads.length === 1 ? 'changes' : 'change'} (directly or through what ${reads.length === 1 ? 'it reads' : 'they read'}), once in each use; next: ${next}`;
                 status.classList.add('is-on');
             }
+        };
+        /** The inputs the Next value reads, each ticked while its use moves the state on: untick one to read only its value. */
+        const used = el('fieldset', 'canvas-next-used');
+        let stillNames: string[] = [];
+        const paintUsed = (names: readonly string[], anyInput: boolean): void => {
+            const reader = sheetOf(card);
+            const read = sheets.flatMap((home) => home.cards
+                .filter((each) => movesStates(each) && namesReach(names, each, home, reader))
+                .map((each) => ({ input: each, name: home === reader ? each.name : `${home.name}.${each.name}` })));
+            stillNames = read.filter(({ input }) => (card.still ?? []).includes(input.id)).map(({ name }) => name);
+            used.hidden = read.length === 0;
+            const legend = el('legend', undefined, 'Moves on when used');
+            const rows = read.map(({ input, name }) => {
+                const row = el('label', 'canvas-next-input');
+                const box = el('input');
+                box.type = 'checkbox';
+                box.checked = anyInput || !(card.still ?? []).includes(input.id);
+                box.disabled = anyInput;
+                box.addEventListener('change', () => {
+                    const still = (card.still ?? []).filter((id) => id !== input.id);
+                    if (!box.checked) still.push(input.id);
+                    if (still.length > 0) card.still = still;
+                    else delete card.still;
+                    unpainted.add(card.id);
+                    onChanged();
+                    recompute(paintStatus);
+                });
+                row.append(box, el('span', undefined, name));
+                return row;
+            });
+            used.replaceChildren(legend, ...rows, ...(anyInput ? [el('p', 'canvas-rules-note', `It reads ${TRIGGER}, so every input on ${reader.name} moves it on`)] : []));
         };
         const setNext = (text: string): void => {
             if (text.trim() === '') delete card.next;
@@ -4584,7 +4640,7 @@ export const createCardCanvas = (
         const buttons = el('div', 'canvas-rule-buttons');
         buttons.append(large, restart);
         const fields = el('div', 'canvas-check-fields');
-        fields.append(input, status, buttons);
+        fields.append(input, status, used, buttons);
         // While the panel is open its state's Next value is worked out, to show what it would move on to.
         nextEdited = { id: card.id, open: panel };
         recompute(paintStatus);
@@ -4743,7 +4799,12 @@ export const createCardCanvas = (
                     if (on) ruled.keepValue = true;
                     else delete ruled.keepValue;
                     onChanged();
-                }, ['Its start', 'As it is'], 'Whether the workbook saves the value a clock or keys moved this state on to, or only its start')
+                }, ['Its start', 'As it is'], 'Whether the workbook saves the value a clock or keys moved this state on to, or only its start'),
+                setting('Moves', ruled.settles === true, (on) => {
+                    if (on) ruled.settles = true;
+                    else delete ruled.settles;
+                    onChanged();
+                }, ['In its wave', 'After the others settle'], 'Whether it moves on in its wave, reading the other states as they were, or once every other state of the use has moved, reading what they settled to')
             );
         }
         if (count === 1 && ruled.cell?.kind === 'clock') {
@@ -4967,7 +5028,7 @@ export const createCardCanvas = (
         const live = (input: Card): boolean => input.cell?.kind === 'clock' || input.cell?.kind === 'keys';
         if (!byChange(card)) {
             return sheets.some((each) => each.cards.some((input) => live(input) &&
-                (namesReach(namesOf(next, reader) ?? [], input, each, reader) || (each === reader && readsTrigger(next, reader)))));
+                ((!(card.still ?? []).includes(input.id) && namesReach(namesOf(next, reader) ?? [], input, each, reader)) || (each === reader && readsTrigger(next, reader)))));
         }
         // A state that moves by change moves with a clock or keys it reaches, or with a state they move.
         const reach = reachOf(card);

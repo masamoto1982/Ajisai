@@ -87,6 +87,14 @@ export class Workbook {
         this.used(card);
     }
 
+    /** Ticks or unticks a checkbox, as a click on its box does. */
+    toggle(at: string): void {
+        const { card } = this.find(at);
+        const cell = card.cell!;
+        card.cell = { ...cell, checked: !cell.checked };
+        this.used(card);
+    }
+
     /** Chooses a dropdown's option, counted from 0. */
     choose(at: string, index: number): void {
         const { card } = this.find(at);
@@ -100,14 +108,17 @@ export class Workbook {
     private reachOf(state: Card): Set<string> {
         const reader = this.sheets.find((sheet) => sheet.cards.includes(state))!;
         const names = this.rules.references(state.next!, reader);
-        return names ? reachedShapes(names, reader, this.sheets, (text, sheet) => this.rules.references(text, sheet)) : new Set();
+        const reach = names ? reachedShapes(names, reader, this.sheets, (text, sheet) => this.rules.references(text, sheet)) : new Set<string>();
+        for (const id of state.still ?? []) reach.delete(id);
+        return reach;
     }
 
     /**
      * Moves states on after `input`'s use, as the canvas does: first those
      * whose Next value reads it (or TRIGGER on its sheet), then, wave by
      * wave, the states that read no input and have not moved yet whose Next
-     * value reaches a shape that changed in the wave before.
+     * value reaches a shape that changed in the wave before; and, once the
+     * waves run out, the states set to move after the others settle.
      */
     private used(input: Card): void {
         this.trigger = input.name;
@@ -115,12 +126,18 @@ export class Workbook {
         const sheetOf = (card: Card): Sheet => this.sheets.find((sheet) => sheet.cards.includes(card))!;
         const namesOf = (card: Card): readonly string[] => this.rules.references(card.next!, sheetOf(card)) ?? [];
         const states = this.sheets.flatMap((reader) => reader.cards.filter((card) => card.cell?.kind === 'state' && card.next));
-        const changing = states.filter((card) => movesByChange(namesOf(card), sheetOf(card), this.sheets));
-        let wave = states.filter((card) => {
+        const byChange = (card: Card): boolean => movesByChange(namesOf(card), sheetOf(card), this.sheets, card.still);
+        const changing = states.filter((card) => !card.settles && byChange(card));
+        const settling = states.filter((card) => card.settles);
+        const firstMovers = states.filter((card) => {
             const reader = sheetOf(card);
-            return namesReach(namesOf(card), input, home, reader) || (reader === home && namesTrigger(namesOf(card), reader));
+            return (reader === home && namesTrigger(namesOf(card), reader))
+                || (!(card.still ?? []).includes(input.id) && namesReach(namesOf(card), input, home, reader));
         });
+        const usedOn = new Set(firstMovers.map((card) => card.id));
+        let wave = firstMovers.filter((card) => !card.settles);
         const done = new Set<string>();
+        const initial = this.results;
         let before = this.results;
         let first = true;
         for (;;) {
@@ -137,15 +154,20 @@ export class Workbook {
             }
             first = false;
             const waiting = changing.filter((card) => !done.has(card.id));
-            if (waiting.length === 0) break;
+            const unsettled = settling.filter((card) => !done.has(card.id));
+            if (waiting.length === 0 && unsettled.length === 0) break;
             this.work();
             const after = this.results;
-            const changed = new Set([...after].filter(([id, now]) => {
-                const was = before.get(id);
+            const changedSince = (from: typeof after): Set<string> => new Set([...after].filter(([id, now]) => {
+                const was = from.get(id);
                 return !was || (was.error !== undefined || now.error !== undefined ? was.error !== now.error : !sameValue(plainValue(was.value), plainValue(now.value)));
             }).map(([id]) => id));
+            const changed = changedSince(before);
             before = after;
             wave = waiting.filter((card) => [...this.reachOf(card)].some((id) => changed.has(id)));
+            if (wave.length > 0) continue;
+            const since = changedSince(initial);
+            wave = unsettled.filter((card) => usedOn.has(card.id) || (byChange(card) && [...this.reachOf(card)].some((id) => since.has(id))));
             if (wave.length === 0) break;
         }
         this.work();

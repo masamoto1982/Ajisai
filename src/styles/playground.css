@@ -1984,6 +1984,29 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+.canvas-next-used {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.canvas-next-used legend {
+    padding: 0 4px;
+    color: var(--color-text-secondary, #555);
+}
+
+.canvas-next-input {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+}
+
 .canvas-rule-status {
     grid-column: 2 / -1;
     min-height: 1em;

@@ -142,6 +142,10 @@ export interface Card {
     undoAll?: boolean;
     /** A state's: whether the value it has moved on to is saved even when a clock or keys move it; by default only its start is. */
     keepValue?: boolean;
+    /** A state's: the inputs its Next value reads only for their values, by id, whose use does not move it on. */
+    still?: readonly string[];
+    /** A state's: whether it moves on after the other states of a use have settled, from their settled values, rather than in its wave. */
+    settles?: boolean;
     /** A picture behind its value, over its fill, cut to its outline. */
     image?: CardImage;
     /** Its effects: parts of other shapes (or its own) that its formulas drive. */
@@ -760,6 +764,8 @@ export const setInputKind = (
             delete card.seed;
             delete card.undoAll;
             delete card.keepValue;
+            delete card.still;
+            delete card.settles;
         }
         // A formula is kept as the formula of what the shape becomes: a
         // board's picture, a state's start, or a value's own.
@@ -1234,6 +1240,9 @@ export interface SavedCard {
     readonly seed?: number;
     readonly undoAll?: boolean;
     readonly keepValue?: boolean;
+    /** A state's inputs read only for their values, each by its sheet's name and its own, `Sheet1.d`. */
+    readonly still?: readonly string[];
+    readonly settles?: boolean;
     readonly image?: CardImage;
     readonly effects?: readonly SavedEffect[];
     readonly path?: readonly Ring[];
@@ -1263,6 +1272,7 @@ const savedCell = (cell: CardCell | null, keep: boolean): CardCell | null => {
 export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true, nameOf: (id: string) => string | undefined = () => undefined): SavedCard[] =>
     cards.map((card) => {
         const effects = saveEffects(card.effects, nameOf);
+        const still = (card.still ?? []).map(nameOf).filter((name): name is string => name !== undefined);
         return {
         name: card.name,
         x: card.x,
@@ -1280,6 +1290,8 @@ export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true, n
         ...(card.seed !== undefined ? { seed: card.seed } : {}),
         ...(card.undoAll ? { undoAll: true } : {}),
         ...(card.keepValue ? { keepValue: true } : {}),
+        ...(still.length > 0 ? { still } : {}),
+        ...(card.settles ? { settles: true } : {}),
         ...(card.image ? { image: card.image } : {}),
         ...(effects ? { effects } : {}),
         ...(card.path ? { path: card.path } : {}),
@@ -1435,7 +1447,8 @@ export const readSavedCards = (
     renamed: Map<string, string> = new Map(),
     pitch: number = SQUARE,
     undecided: Card[] = [],
-    pendingEffects: [Card, unknown][] = []
+    pendingEffects: [Card, unknown][] = [],
+    pendingStill: [Card, unknown][] = []
 ): Card[] => {
     if (!Array.isArray(value)) return [];
     const cards: Card[] = [];
@@ -1476,6 +1489,9 @@ export const readSavedCards = (
             if (isSeed(saved.seed)) card.seed = saved.seed;
             if (saved.undoAll === true) card.undoAll = true;
             if (saved.keepValue === true) card.keepValue = true;
+            if (saved.settles === true) card.settles = true;
+            // The inputs it reads only for their values name their shapes, found once every sheet is read.
+            if (Array.isArray(saved.still)) pendingStill.push([card, saved.still]);
         }
         const image = readImage(saved.image);
         if (image) card.image = image;
@@ -1697,6 +1713,7 @@ export const pointCopiesAtCopies = (
         if (copy.effects?.some((effect) => copyOf.has(effect.target))) {
             copy.effects = copy.effects.map((effect) => ({ ...effect, target: copyOf.get(effect.target) ?? effect.target }));
         }
+        if (copy.still?.some((id) => copyOf.has(id))) copy.still = copy.still.map((id) => copyOf.get(id) ?? id);
     }
 };
 
@@ -1870,10 +1887,11 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
     const shapesMended = new Map<Sheet, Map<string, string>>();
     const undecided: Card[] = [];
     const pendingEffects: [Card, unknown][] = [];
+    const pendingStill: [Card, unknown][] = [];
     let active = 0;
     if (Array.isArray(value)) {
         const mended = new Map<string, string>();
-        const cards = readSavedCards(value, makeId, [], mended, OLD_SQUARE, undecided, pendingEffects);
+        const cards = readSavedCards(value, makeId, [], mended, OLD_SQUARE, undecided, pendingEffects, pendingStill);
         const sheet: Sheet = { id: makeId(), name: 'Sheet1', orientation: standing(undefined, cards), cards };
         sheets.push(sheet);
         if (mended.size > 0) shapesMended.set(sheet, mended);
@@ -1888,7 +1906,7 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
             if (typeof name !== 'string') continue;
             // A shape's name is its sheet's own: only the shapes before it on its sheet take one.
             const mended = new Map<string, string>();
-            const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, [], mended, pitch, undecided, pendingEffects);
+            const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, [], mended, pitch, undecided, pendingEffects, pendingStill);
             const written = (item as Record<string, unknown>).language;
             const language = typeof written === 'string' ? written : bookLanguage;
             const sheet: Sheet = { id: makeId(), name, orientation: standing((item as Record<string, unknown>).orientation, cards), cards, ...(language === undefined ? {} : { language }) };
@@ -1909,6 +1927,10 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
     for (const [card, saved] of pendingEffects) {
         const effects = readEffects(saved, idOf);
         if (effects.length > 0) card.effects = effects;
+    }
+    for (const [card, saved] of pendingStill) {
+        const still = [...new Set((saved as unknown[]).filter((name): name is string => typeof name === 'string').map(idOf).filter((id): id is string => id !== undefined))];
+        if (still.length > 0) card.still = still;
     }
     mendSheetNames(sheets, renamed);
     if (rules) {
@@ -2029,10 +2051,10 @@ export const reachedShapes = (
  * sheet would write it. When `any` is false and `inputs` is empty, it moves
  * by change instead (`movesByChange`).
  */
-export const stateMovers = (names: readonly string[], reader: Sheet, sheets: readonly Sheet[]): { any: boolean; inputs: string[] } => ({
+export const stateMovers = (names: readonly string[], reader: Sheet, sheets: readonly Sheet[], still: readonly string[] = []): { any: boolean; inputs: string[] } => ({
     any: namesTrigger(names, reader),
     inputs: sheets.flatMap((home) => home.cards
-        .filter((card) => movesStates(card) && namesReach(names, card, home, reader))
+        .filter((card) => movesStates(card) && !still.includes(card.id) && namesReach(names, card, home, reader))
         .map((card) => (home === reader ? card.name : `${home.name}.${card.name}`)))
 });
 
@@ -2040,10 +2062,11 @@ export const stateMovers = (names: readonly string[], reader: Sheet, sheets: rea
  * Whether a state on `reader` whose Next value reads `names` moves by
  * change: it reads no input, nor TRIGGER, so it moves on, once in a use,
  * when a shape it reaches (`reachedShapes`) changes in that use, in the
- * wave after the change.
+ * wave after the change. The inputs in `still`, read only for their
+ * values, count as none.
  */
-export const movesByChange = (names: readonly string[], reader: Sheet, sheets: readonly Sheet[]): boolean => {
-    const { any, inputs } = stateMovers(names, reader, sheets);
+export const movesByChange = (names: readonly string[], reader: Sheet, sheets: readonly Sheet[], still: readonly string[] = []): boolean => {
+    const { any, inputs } = stateMovers(names, reader, sheets, still);
     return !any && inputs.length === 0;
 };
 
