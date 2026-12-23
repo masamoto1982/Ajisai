@@ -700,6 +700,18 @@ export const inputKind = (card: Card): InputKind => {
     return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' || kind === 'clock' || kind === 'keys' || kind === 'pad' || kind === 'table' || isRangeKind(kind) ? kind : 'value';
 };
 
+/**
+ * The names text typed on `home` reads a shape by, in capitals: each of its
+ * own shapes' names, and `SHEET.SHAPE` for every shape of every sheet, so
+ * `Sheet1.span` typed alone is a reference while that shape stands, and text
+ * while none does (S-11).
+ */
+export const readableNames = (sheets: readonly Sheet[], home: Sheet): Set<string> => {
+    const names = new Set(home.cards.map((card) => card.name.toUpperCase()));
+    for (const sheet of sheets) for (const card of sheet.cards) names.add(`${sheet.name}.${card.name}`.toUpperCase());
+    return names;
+};
+
 /** Whether `card` holds a formula it is worked out from, or draws with: a formula, a board's picture, a state's start, a table's formula. */
 export const hasFormula = (card: Card): boolean =>
     card.cell?.kind === 'formula' || card.cell?.kind === 'board' || card.cell?.kind === 'state' || (card.cell?.kind === 'table' && card.cell.text.trim() !== '');
