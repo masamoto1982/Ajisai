@@ -64,4 +64,11 @@ describe('a drawing', () => {
         expect(drawingPoint(48, 24, 96, 48, null)).toEqual(list(num(48), num(24)));
         expect(drawingPoint(48, 12, 96, 48, [100, 1])).toEqual(list(num(50), { t: 'num', n: '1', d: '4' }));
     });
+    it('says which item it cannot draw, a path of xs and ys of different lengths among them, and draws the rest', () => {
+        const drawing = readDrawing(list(rec({ path: list(nums(0, 10, 20, 30), list()) }), rec({ rect: nums(0, 0, 5, 5) })), show)!;
+        expect(drawing.problems).toHaveLength(1);
+        expect(drawing.problems[0]).toMatch(/^Item 1: /u);
+        expect(drawing.items.map((item) => item.kind)).toEqual(['rect']);
+        expect(readDrawing(list({ t: 'nil' }, rec({ rect: nums(0, 0, 5, 5) })), show)!.problems).toEqual([]);
+    });
 });

@@ -633,7 +633,7 @@ describe('duplicating shapes', () => {
         expect([copy.rows, copy.columns, copy.corners]).toEqual([price.rows, price.columns, price.corners]);
     });
 
-    it('names a copy of shape3 shape4, skipping names taken anywhere in the book or by the language', () => {
+    it('names a copy of shape3 shape4, skipping names its sheet, a sheet or the language takes', () => {
         const three = at(32, 32, 4, 12, 'shape3');
         const elsewhere = at(0, 0, 1, 1, 'shape1');
         const copies = duplicateCards([three], [three], makeId, page, [three, elsewhere], ['shape2'], (name) => name === 'shape4')!;
@@ -650,6 +650,23 @@ describe('duplicating shapes', () => {
         expect(duplicateCards([], [price], makeId, page, [at(0, 0, 1, 1, 'PRICE')])![0]!.name).toBe('price1');
         expect(duplicateCards([], [price], makeId, page, [], ['Price'])![0]!.name).toBe('price1');
         expect(duplicateCards([], [price], makeId, page, [], [], (name) => name === 'price')![0]!.name).toBe('price1');
+    });
+
+    it('adds one number to every numbered name of shapes copied together, the least that leaves each free', () => {
+        const digit = (k: number): Card[] => ['a', 'b', 's', 'c'].map((stem, row) => at(32 + k * 13 * SQUARE, 32 + row * 5 * SQUARE, 4, 12, `${stem}${k}`));
+        const one = digit(1);
+        expect(duplicateCards(one, one, makeId, page)!.map((card) => card.name)).toEqual(['a2', 'b2', 's2', 'c2']);
+        // A four-digit adder: c0 a1 b1 s1 c1 copied keep the carry in one less than the digit.
+        const c0 = at(0, 0, 4, 12, 'c0');
+        const adder = [c0, ...digit(1), ...digit(2), ...digit(3), ...digit(4)];
+        const chosen = [c0, ...one];
+        expect(duplicateCards(adder, chosen, makeId, page)!.map((card) => card.name).sort()).toEqual(['a6', 'b6', 'c5', 'c6', 's6']);
+        // Only the copies' sheet is looked at: a2 to a4 on another sheet leave a2 free.
+        const a1 = at(0, 0, 4, 12, 'a1');
+        expect(duplicateCards([a1], [a1], makeId, page, [a1])![0]!.name).toBe('a2');
+        // An unnumbered shape copied with them is named as one alone is.
+        const x = at(0, 300, 4, 12, 'x');
+        expect(duplicateCards([...one, x], [...one.slice(0, 2), x], makeId, page)!.map((card) => card.name)).toEqual(['a2', 'b2', 'x1']);
     });
 
     it('keeps the layout of several shapes, never lies over a shape, and names each copy apart', () => {
@@ -701,6 +718,10 @@ describe('duplicating shapes', () => {
         const there: Sheet = { id: 'sheet2', name: 'Sheet2', orientation: 'landscape', cards: [] };
         const pasted = duplicateCards([], [a, b, sum], makeId, page, [...dest.cards], [], () => false, { rules, from: 'Sheet1', dest: there })!;
         expect(pasted[2]!.cell?.text).toBe('a2 b2 ADD k ADD');
+        // Where the names are free there, the copies keep them, and still read each other there.
+        const kept = duplicateCards([], [a, b, sum], makeId, page, [], [], () => false, { rules, from: 'Sheet1', dest: there })!;
+        expect(kept.map((copy) => copy.name)).toEqual(['a1', 'b1', 's1']);
+        expect(kept[2]!.cell?.text).toBe('a1 b1 ADD k ADD');
     });
 
     it('answers null only when the copies cannot move on the page', () => {

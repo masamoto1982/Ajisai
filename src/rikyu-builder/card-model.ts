@@ -1639,6 +1639,29 @@ export const duplicateCards = (
     // when both its shapes are, and joins their copies.
     const groupCopies = new Map<string, string>();
     const copyOf = new Map<string, string>();
+    const nameTaken = (name: string, also: readonly string[] = []): boolean => {
+        const upper = name.toUpperCase();
+        return [...named.filter((other) => !other.line).map((other) => other.name), ...reserved, ...also].some((each) => each.toUpperCase() === upper) || taken(name);
+    };
+    // Shapes copied together whose names end in a number, two or more of
+    // them that need new names, all have the same number added, the least
+    // that leaves every new name free: a1, b1 and c0 copied as a2, b2 and
+    // c1, as a group of shapes numbered alike stays so.
+    const numbered = chosen.filter((card) => !card.line && /[0-9]$/u.test(card.name) && nameTaken(card.name));
+    const shift = new Map<string, string>();
+    if (numbered.length >= 2) {
+        const parts = numbered.map((card) => {
+            const digits = /[0-9]+$/u.exec(card.name)![0];
+            return { card, stem: card.name.slice(0, card.name.length - digits.length), n: Number(digits) };
+        });
+        for (let k = 1; k < 100000; k += 1) {
+            const names = parts.map(({ stem, n }) => `${stem}${n + k}`);
+            if (names.every((name, index) => name.length <= MAX_NAME && !nameTaken(name, names.slice(0, index)))) {
+                parts.forEach(({ card }, index) => shift.set(card.id, names[index]!));
+                break;
+            }
+        }
+    }
     for (const card of chosen) {
         if (card.line) {
             const copy: Card = { ...card, id: makeId(), x: card.x + dx, y: card.y + dy };
@@ -1647,12 +1670,12 @@ export const duplicateCards = (
             continue;
         }
         const stem = card.name.replace(/[0-9]+$/u, '').slice(0, MAX_NAME - 4) || 'shape';
-        const refused = [...reserved];
+        const refused = [...reserved, ...shift.values()];
         const upper = card.name.toUpperCase();
         // A copy whose original is gone (a cut shape pasted back) keeps its name, where nothing else has it.
         const free = ![...named, ...copies].some((other) => !other.line && other.name.toUpperCase() === upper)
             && !reserved.some((each) => each.toUpperCase() === upper) && !taken(card.name);
-        let name = free ? card.name : freshCardName([...named, ...copies], stem, refused);
+        let name = shift.get(card.id) ?? (free ? card.name : freshCardName([...named, ...copies], stem, refused));
         while (taken(name)) {
             refused.push(name);
             name = freshCardName([...named, ...copies], stem, refused);

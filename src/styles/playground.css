@@ -2098,6 +2098,27 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* A drawing with items it cannot draw: an orange corner at its bottom-left,
+   saying why when pointed at; on screen only. */
+.card-draw-mark {
+    display: none;
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 10px;
+    height: 10px;
+    background: linear-gradient(to top right, oklch(0.791 0.166 76.6) 50%, transparent 50%);
+    z-index: 2;
+
+    .card.has-draw-problem & {
+        display: block;
+    }
+
+    @media print {
+        display: none !important;
+    }
+}
+
 /* Text an effect drives bold. */
 .card-cell.is-bold .card-text {
     font-weight: 700;
