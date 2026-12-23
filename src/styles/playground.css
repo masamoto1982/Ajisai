@@ -2746,6 +2746,40 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* Why the selected shape is in error, whole, just under the formula bar:
+   one reason a line, to be read, selected and copied; over the desk's top,
+   so the page never moves. */
+.canvas-error-detail {
+    position: absolute;
+    inset: 0 0 auto 0;
+    z-index: 1300;
+    max-height: 9.5em;
+    overflow: auto;
+    padding: var(--space-xs) var(--sheet-inset);
+    border-bottom: 1px solid oklch(0.87 0.088 36.6);
+    background: oklch(0.97 0.017 36.6);
+    color: oklch(0.44 0.13 36.6);
+    font-family: var(--font-stack-mono);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+
+    &[hidden] {
+        display: none;
+    }
+
+    &:focus-visible {
+        outline: 2px solid oklch(55% 0.15 250);
+        outline-offset: -2px;
+    }
+
+    @media print {
+        display: none !important;
+    }
+}
+
 /* The desk under the formula bar, nothing floating over it but a note. */
 .canvas-work {
     position: relative;

@@ -701,6 +701,18 @@ export const inputKind = (card: Card): InputKind => {
 };
 
 /**
+ * The names text typed on `home` reads a shape by, in capitals: each of its
+ * own shapes' names, and `SHEET.SHAPE` for every shape of every sheet, so
+ * `Sheet1.span` typed alone is a reference while that shape stands, and text
+ * while none does (S-11).
+ */
+export const readableNames = (sheets: readonly Sheet[], home: Sheet): Set<string> => {
+    const names = new Set(home.cards.map((card) => card.name.toUpperCase()));
+    for (const sheet of sheets) for (const card of sheet.cards) names.add(`${sheet.name}.${card.name}`.toUpperCase());
+    return names;
+};
+
+/**
  * What Delete (or Backspace) does with one shape selected alone (S-02): on a
  * table with a square chosen, the square alone, emptied if the table is
  * typed into, left as it is if a formula gives the table; else the shape's

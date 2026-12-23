@@ -130,6 +130,7 @@ import {
     deleteTarget,
     inputKind,
     INPUT_KIND_NAMES,
+    readableNames,
     INPUT_KINDS,
     plainValue,
     sameValue,
@@ -377,8 +378,6 @@ export const createCardCanvas = (
     };
     /** The sheet `card` stands on. */
     const sheetOf = (card: Card): Sheet => sheets.find((each) => each.cards.includes(card)) ?? sheet();
-    /** The names of the shapes on `of` (the shown sheet unless given), upper-cased: a name is its sheet's own. */
-    const shapeNames = (of: Sheet = sheet()): Set<string> => new Set(of.cards.map((card) => card.name.toUpperCase()));
     /** The name of the input last used, which a state's Next value reads as TRIGGER; none before one is. */
     let trigger: string | null = null;
     const NIL_VALUE: GuestValue = { t: 'nil' };
@@ -510,7 +509,16 @@ export const createCardCanvas = (
     // desk the buttons stand at its sides, on a narrow one beside the name.
     const foot = el('div', 'canvas-foot');
     foot.append(previousBtn, sheetPlace, nextBtn);
-    work.append(scroller, foot, message, kashinBar);
+    // Why the selected shape is in error, whole, under the formula bar: read
+    // and copied there, and reached from the formula field by the keyboard
+    // (S-13). It floats over the desk's top, so the page never moves.
+    const errorDetail = el('div', 'canvas-error-detail');
+    errorDetail.id = `canvas-error-detail-${Math.random().toString(36).slice(2)}`;
+    errorDetail.tabIndex = 0;
+    errorDetail.setAttribute('role', 'status');
+    errorDetail.setAttribute('aria-label', 'Why the selected shape is in error');
+    errorDetail.hidden = true;
+    work.append(scroller, foot, message, kashinBar, errorDetail);
     root.append(formulaBar, work);
 
     /**
@@ -1398,7 +1406,8 @@ export const createCardCanvas = (
 
     const drawnKey = (card: Card): string =>
         JSON.stringify([
-            card.rows, card.columns, card.corners, card.align, card.style, selection?.cardId === card.id ? 2 : picked.has(card.id) ? 1 : 0,
+            // Its name, which its tag shows while names are shown, so a rename shows at once (S-14).
+            card.name, card.rows, card.columns, card.corners, card.align, card.style, selection?.cardId === card.id ? 2 : picked.has(card.id) ? 1 : 0,
             card.path ?? null, card.line ?? null, card.locked === true,
             card.image ? [card.image.fit, card.image.src.length, card.image.src.slice(-24)] : null
         ]);
@@ -1699,6 +1708,7 @@ export const createCardCanvas = (
         paintTurns();
         if (flipped) {
             paintKashin(undefined);
+            paintErrorDetail(undefined);
             surface.replaceChildren(sheetBack());
             return;
         }
@@ -2035,8 +2045,39 @@ export const createCardCanvas = (
     };
 
     // ── The formula bar ──────────────────────────────────────────────────────
+    /** What keeps `card` from showing its value, one reason a line: its formula's error, or each item of its picture or effect that cannot be drawn or driven. */
+    const errorLines = (card: Card): string[] => {
+        if (card.line) return [];
+        const picture = card.cell?.kind === 'board' ? extraValues.get(card.id)?.get(PICTURE_EXTRA) : undefined;
+        const result = card.cell?.kind === 'board' ? picture : values.get(card.id);
+        const lines: string[] = [];
+        if (result?.error !== undefined) lines.push(result.error);
+        else if (picture?.value) {
+            // A drawing's items, or a board's squares, that cannot be read whole (S-08, S-09).
+            const problems = card.cell?.drawing ? readDrawing(picture.value, (value) => showValue(value))?.problems : boardGrid(picture.value, (value) => showValue(value))?.problems;
+            lines.push(...(problems ?? []));
+        }
+        lines.push(...(driven.problems.get(card.id) ?? []));
+        return lines;
+    };
+    const paintErrorDetail = (card: Card | undefined): void => {
+        const lines = card && !flipped ? errorLines(card) : [];
+        const text = lines.join('\n');
+        errorDetail.hidden = lines.length === 0;
+        if (lines.length === 0) {
+            formula.removeAttribute('aria-describedby');
+            if (errorDetail.childElementCount > 0) errorDetail.replaceChildren();
+            return;
+        }
+        formula.setAttribute('aria-describedby', errorDetail.id);
+        // Written again only when it changes, so text being selected there stays selected.
+        if (errorDetail.dataset.text === text) return;
+        errorDetail.dataset.text = text;
+        errorDetail.replaceChildren(...lines.map((line) => el('div', 'canvas-error-line', line)));
+    };
     const paintFormulaBar = (): void => {
         const card = selection ? selectedCard() : undefined;
+        paintErrorDetail(card);
         // A phone shows the formula bar only while there is a card to edit.
         root.classList.toggle('has-selection', Boolean(card));
         if (!card) {
@@ -2120,8 +2161,10 @@ export const createCardCanvas = (
         const text = showValue(result.value);
         return text.length > 14 ? `${text.slice(0, 13)}…` : text;
     };
-    /** A closed 仮身 for `card`, named as `reader` writes it, that goes to it when pressed. */
-    const kashinChip = (card: Card, reader: Sheet, label?: string, parts?: string): HTMLButtonElement => {
+    /** Whether the keyboard is a Mac's, whose ⌘ stands where Ctrl does elsewhere. */
+    const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/u.test(navigator.platform || navigator.userAgent);
+    /** A closed 仮身 for `card`, named as `reader` writes it, that goes to it when pressed (in the formula bar, when Ctrl- or ⌘-clicked). */
+    const kashinChip = (card: Card, reader: Sheet, label?: string, parts?: string, inBar?: { at: number }): HTMLButtonElement => {
         const home = sheetOf(card);
         const name = label ?? (home === reader ? card.name : `${home.name}.${card.name}`);
         const chip = el('button', 'kashin');
@@ -2130,10 +2173,21 @@ export const createCardCanvas = (
         const value = kashinValue(card);
         if (parts) chip.append(el('span', 'kashin-parts', parts));
         if (value !== '') chip.append(el('span', 'kashin-value', value));
-        chip.title = `Go to ${home.name}.${card.name}${parts ? `: ${parts}` : ''}${value === '' ? '' : ` (now ${value})`}`;
+        const now = value === '' ? '' : ` (now ${value})`;
+        chip.title = inBar
+            ? `${home.name}.${card.name}${now}: ${MAC ? '⌘' : 'Ctrl'}+click goes to it`
+            : `Go to ${home.name}.${card.name}${parts ? `: ${parts}` : ''}${now}`;
         chip.addEventListener('pointerdown', (event) => event.preventDefault());
         chip.addEventListener('click', (event) => {
             event.stopPropagation();
+            // In the formula bar a click writes there, at the name, as a
+            // click anywhere else in the bar does; Ctrl+click (⌘ on a Mac)
+            // goes to the shape it names (S-12).
+            if (inBar && !(event.ctrlKey || event.metaKey)) {
+                formula.focus();
+                formula.setSelectionRange(inBar.at, inBar.at);
+                return;
+            }
             goTo(card);
         });
         return chip;
@@ -2189,10 +2243,13 @@ export const createCardCanvas = (
         const chips = parts.some((part) => 'name' in part && target(part.name));
         formulaHolder.classList.toggle('shows-kashin', chips);
         if (!chips) return;
+        let at = 0;
         for (const part of parts) {
             const other = 'name' in part ? target(part.name) : undefined;
-            if (other && 'name' in part) formulaKashin.append(kashinChip(other, home, part.written));
-            else formulaKashin.append(el('span', 'kashin-text', 'text' in part ? part.text : part.written));
+            const written = 'text' in part ? part.text : part.written;
+            if (other && 'name' in part) formulaKashin.append(kashinChip(other, home, part.written, undefined, { at: at + written.length }));
+            else formulaKashin.append(el('span', 'kashin-text', written));
+            at += written.length;
         }
     };
     formula.addEventListener('focus', () => paintKashin(selection ? selectedCard() : undefined));
@@ -2260,7 +2317,7 @@ export const createCardCanvas = (
             return;
         }
         const before = card.cell;
-        setCardText(card, text, isPlainText(text, shapeNames(), guest()) ? 'text' : 'formula');
+        setCardText(card, text, isPlainText(text, readableNames(sheets, sheetOf(card)), guestOf(sheetOf(card))) ? 'text' : 'formula');
         // Painted even if its value is the one it had: an empty cell shows nothing, a NIL shows NIL.
         unpainted.add(card.id);
         changedValue(card, before);

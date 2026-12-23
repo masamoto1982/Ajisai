@@ -14,6 +14,7 @@ import {
     reachedShapes,
     NEXT_EXTRA,
     plainValue,
+    readableNames,
     readSavedBook,
     sameValue,
     saveBook,
@@ -75,8 +76,7 @@ export class Workbook {
     /** Types `text` into a value shape, as the formula bar does. */
     type(at: string, text: string): void {
         const { sheet, card } = this.find(at);
-        const names = new Set(sheet.cards.map((each) => each.name.toUpperCase()));
-        setCardText(card, text, isPlainText(text, names, this.guest) ? 'text' : 'formula');
+        setCardText(card, text, isPlainText(text, readableNames(this.sheets, sheet), this.guest) ? 'text' : 'formula');
         this.work();
     }
 
