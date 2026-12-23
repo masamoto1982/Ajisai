@@ -93,6 +93,15 @@ enum PersistData {
         dshape: Vec<usize>,
         pure_int: bool,
         shape: Vec<usize>,
+        /// A column of truth values: a byte a lane (`0` FALSE, `1` TRUE, `2`
+        /// UNKNOWN at an absent lane); the number columns are then empty.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        truths: Option<Vec<u8>>,
+        /// The lanes that hold a NIL instead of a number or truth value,
+        /// ascending, each with the NIL it is. Without them a lane's `0/1`
+        /// placeholder would come back as the number 0.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        absent: Vec<(usize, PersistData)>,
     },
     Nil {
         /// The NIL's reason as its protocol string. `None` decodes a payload
@@ -153,6 +162,13 @@ fn encode_data(data: &ValueData) -> PersistData {
             dshape: data.shape.to_vec(),
             pure_int: data.is_pure_integer,
             shape: (**shape).clone(),
+            truths: data.truths().map(<[u8]>::to_vec),
+            absent: data
+                .absent()
+                .lanes()
+                .iter()
+                .map(|(lane, nil)| (*lane, encode_value(nil)))
+                .collect(),
         },
         ValueData::Nil(_) => PersistData::Nil { r: None, ud: None },
         ValueData::Record(record) => PersistData::Record {
@@ -200,6 +216,8 @@ fn decode_data(data: &PersistData) -> Result<ValueData, String> {
             dshape,
             pure_int,
             shape,
+            truths,
+            absent,
         } => {
             if nums.len() != dens.len() {
                 return Err("tensor numerator/denominator length mismatch".to_string());
@@ -207,24 +225,42 @@ fn decode_data(data: &PersistData) -> Result<ValueData, String> {
             // The value reads its length off `shape` and its lanes off the
             // columns, so both shapes must name exactly the lanes the columns
             // hold: a forged shape would otherwise decode and then index past
-            // them.
+            // them. A column of truth values holds its lanes in `truths`.
             let lanes_of = |dims: &[usize]| {
                 dims.iter()
                     .try_fold(1usize, |acc, &dim| acc.checked_mul(dim))
             };
-            if shape.is_empty()
-                || lanes_of(shape) != Some(nums.len())
-                || lanes_of(dshape) != Some(nums.len())
-            {
+            let held = match truths {
+                Some(codes) if nums.is_empty() => codes.len(),
+                Some(_) => return Err("a truth tensor holds no number columns".to_string()),
+                None => nums.len(),
+            };
+            if shape.is_empty() || lanes_of(shape) != Some(held) || lanes_of(dshape) != Some(held) {
                 return Err("tensor shape does not match its columns".to_string());
             }
-            ValueData::Tensor {
-                data: Arc::new(DenseTensor::from_untrusted_columns(
+            let absent = decode_absent(absent, held)?;
+            let tensor = match truths {
+                Some(codes) => {
+                    if codes.iter().any(|&c| c > 2) {
+                        return Err("a truth lane is 0, 1 or 2".to_string());
+                    }
+                    let unknown = codes.iter().filter(|&&c| c == 2).count();
+                    if unknown != absent.lanes().len()
+                        || absent.lanes().iter().any(|(lane, _)| codes[*lane] != 2)
+                    {
+                        return Err("an UNKNOWN truth lane is exactly an absent one".to_string());
+                    }
+                    DenseTensor::from_truth_codes(codes.clone(), dshape.clone())
+                }
+                None => DenseTensor::from_untrusted_columns(
                     nums.clone(),
                     dens.clone(),
                     dshape.clone(),
                     *pure_int,
-                )),
+                ),
+            };
+            ValueData::Tensor {
+                data: Arc::new(tensor.with_absent(absent)),
                 shape: Arc::new(shape.clone()),
             }
         }
@@ -244,6 +280,23 @@ fn decode_data(data: &PersistData) -> Result<ValueData, String> {
         }
         PersistData::Symbol { name } => ValueData::Symbol(Arc::from(name.as_str())),
     })
+}
+
+/// A tensor's absent lanes off the wire: ascending, inside the tensor, and
+/// each a NIL.
+fn decode_absent(
+    lanes: &[(usize, PersistData)],
+    held: usize,
+) -> Result<crate::types::tensor_storage::Absent, String> {
+    let mut decoded = Vec::with_capacity(lanes.len());
+    for (lane, nil) in lanes {
+        let nil = decode_value(nil)?;
+        if *lane >= held || !nil.is_nil() || decoded.last().is_some_and(|(at, _)| at >= lane) {
+            return Err("malformed absent lanes".to_string());
+        }
+        decoded.push((*lane, nil));
+    }
+    Ok(crate::types::tensor_storage::Absent::new(decoded))
 }
 
 fn encode_value(value: &Value) -> PersistData {
