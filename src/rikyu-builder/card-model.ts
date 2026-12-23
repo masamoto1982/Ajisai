@@ -1822,6 +1822,8 @@ export interface SavedBook {
     readonly grid: number;
     /** Its shared code for each language that keeps one with the workbook (Lua, Ajisai), by the language's name. */
     readonly libraries?: Readonly<Record<string, string>>;
+    /** Whether each shape's name is shown beside it (Show names); off without it. */
+    readonly showNames?: boolean;
     readonly sheets: readonly {
         readonly name: string;
         readonly orientation: Orientation;

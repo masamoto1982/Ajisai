@@ -2119,6 +2119,33 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* A shape's name, outside its top-left corner, while Show names is on: small,
+   never taking a press, never printed. */
+.card-name-tag {
+    display: none;
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    z-index: 3;
+    padding: 0 2px;
+    border-radius: 2px;
+    background: oklch(1 0 0 / 0.85);
+    color: var(--color-text-light);
+    font-family: var(--font-stack-mono);
+    font-size: 10px;
+    line-height: 1.2;
+    white-space: nowrap;
+    pointer-events: none;
+
+    .sheet-canvas.shows-names & {
+        display: block;
+    }
+
+    @media print {
+        display: none !important;
+    }
+}
+
 /* Text an effect drives bold. */
 .card-cell.is-bold .card-text {
     font-weight: 700;
@@ -2307,6 +2334,37 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .canvas-sheet-entry-shapes {
     color: var(--color-text-light);
     font-variant-numeric: tabular-nums;
+}
+
+/* On a narrow desk the buttons that turn the sheets leave the page's sides,
+   where they would cover its shapes, for the desk's foot, either side of
+   the sheet's name; on a wide one this holds nothing in place. */
+@media (width <= 768px) {
+    .sheet-canvas:not(.shows-back) .canvas-foot {
+        position: absolute;
+        bottom: var(--space-sm);
+        left: 50%;
+        z-index: 6;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+        max-width: calc(100% - 1rem);
+
+        .canvas-turn,
+        .canvas-sheet-place {
+            position: static;
+            margin: 0;
+            transform: none;
+            flex: none;
+        }
+
+        .canvas-sheet-place {
+            flex: 0 1 auto;
+            min-width: 0;
+            max-width: none;
+        }
+    }
 }
 
 .canvas-turn {
