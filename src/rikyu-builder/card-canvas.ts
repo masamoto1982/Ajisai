@@ -2053,8 +2053,9 @@ export const createCardCanvas = (
         const lines: string[] = [];
         if (result?.error !== undefined) lines.push(result.error);
         else if (picture?.value) {
-            const drawing = card.cell?.drawing ? readDrawing(picture.value, (value) => showValue(value)) : null;
-            lines.push(...(drawing?.problems ?? []));
+            // A drawing's items, or a board's squares, that cannot be read whole (S-08, S-09).
+            const problems = card.cell?.drawing ? readDrawing(picture.value, (value) => showValue(value))?.problems : boardGrid(picture.value, (value) => showValue(value))?.problems;
+            lines.push(...(problems ?? []));
         }
         lines.push(...(driven.problems.get(card.id) ?? []));
         return lines;
