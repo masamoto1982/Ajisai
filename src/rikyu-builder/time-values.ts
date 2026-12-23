@@ -257,6 +257,37 @@ export const timeLiteral = (typed: string): GuestValue | null => {
     return zoneValue(text);
 };
 
+/** Text shaped as a date or a time of day, whether or not it names one. */
+const DATE_LIKE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](.*))?$/u;
+const CLOCK_LIKE = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.\d*)?)?(?:Z|[+-]\d{1,2}:\d{2})?$/u;
+
+/**
+ * Why `typed`, which looks like a date or a time, is kept as text rather
+ * than read as one (`2027-02-29`: 2027 has no 29 February); null when it
+ * is read as one, or does not look like one at all.
+ */
+export const notTimeReason = (typed: string): string | null => {
+    const text = typed.trim();
+    if (timeLiteral(text) !== null) return null;
+    const date = DATE_LIKE.exec(text);
+    const clock = date ? (date[4] === undefined ? null : CLOCK_LIKE.exec(date[4])) : CLOCK_LIKE.exec(text);
+    if (!date && !clock) return null;
+    if (date) {
+        const [y, m, d] = [Number(date[1]), Number(date[2]), Number(date[3])];
+        if (m < 1 || m > 12) return `Kept as text: there is no month ${m}.`;
+        if (d < 1 || d > daysInMonth(y, m)) return `Kept as text: ${yearText(y)}-${pad(m)} has no day ${d}.`;
+        if (!DATE_ONLY.test(`${date[1]}-${date[2]}-${date[3]}`)) return `Kept as text: a date is written with two-digit months and days, as ${yearText(y)}-${pad(m)}-${pad(d)}.`;
+        if (date[4] !== undefined && !clock) return 'Kept as text: the time after the date is not one, such as 09:30 or 09:30:15.';
+    }
+    if (clock) {
+        const [h, mi, s] = [Number(clock[1]), Number(clock[2]), Number(clock[3] ?? '0')];
+        if (h > 23) return `Kept as text: an hour is from 0 to 23, not ${h}.`;
+        if (mi > 59) return `Kept as text: a minute is from 0 to 59, not ${mi}.`;
+        if (s > 59) return `Kept as text: a second is from 0 to 59, not ${s}.`;
+    }
+    return 'Kept as text: write a date as 2027-01-04, a time as 09:30, or both as 2027-01-04 09:30.';
+};
+
 // ----------------------------------------------------------------- zones
 
 /** The first and last instants whose offsets a zone's rules are written out for: 1900 up to 2100. */
