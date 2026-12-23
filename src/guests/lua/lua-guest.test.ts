@@ -267,6 +267,20 @@ describe("Rikyu Builder's common functions in Lua", () => {
         expect(shown('choose(false, {1, 2, 3}, {9})')).toBe('{9}');
         expect(lua.reserved('Cell')).toBe(true);
     });
+    it('takes the last n of a List, all of it when there are fewer', () => {
+        expect(shown('latest({1, 2, 3, 4, 5}, 3)')).toBe('{3, 4, 5}');
+        expect(shown('latest({1, 2, 3, 4, 5}, 32)')).toBe('{1, 2, 3, 4, 5}');
+        expect(shown('latest({}, 32)')).toBe('{}');
+        expect(shown('latest({1, 2, 3, 4, 5}, 0)')).toBe('{}');
+        expect(shown('latest(nil, 3)')).toBe('nil');
+        expect(lua.reserved('latest')).toBe(true);
+    });
+    it('keeps Lua\'s own nil: an empty shape is no UNKNOWN in a gate', () => {
+        const empty = { n: { t: 'nil' } as GuestValue, a: { t: 'bool', v: true } as GuestValue };
+        expect(shown('not n', empty)).toBe('true');
+        expect(shown('a ~= n', empty)).toBe('true');
+        expect(shown('n and false', empty)).toBe('nil');
+    });
 });
 
 describe("Rikyu Builder's dates and times in Lua", () => {

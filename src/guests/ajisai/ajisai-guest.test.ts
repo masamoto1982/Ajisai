@@ -35,6 +35,13 @@ describe('the common functions', () => {
         expect(shown("{ held: [ 'ArrowUp' ] pressed: [ ] } 'ArrowUp' PRESSED")).toBe('FALSE');
         expect(shown('FALSE [ 1 2 3 ] [ 9 ] CHOOSE')).toBe('[ 9/1 ]');
         expect(guest.reserved('cell')).toBe(true);
+        expect(shown('[ 1 2 3 4 5 ] 3 LATEST')).toBe('[ 3/1 4/1 5/1 ]');
+        expect(shown('[ 1 2 3 4 5 ] 32 LATEST')).toBe('[ 1/1 2/1 3/1 4/1 5/1 ]');
+        expect(shown('[ ] 32 LATEST')).toBe('[ ]');
+        expect(shown('[ 1 2 3 4 5 ] 0 LATEST')).toBe('[ ]');
+        expect(shown('NIL 3 LATEST')).toBe('NIL');
+        expect(shown('[ 1 2 3 ] NIL LATEST')).toBe('NIL');
+        expect(guest.reserved('latest')).toBe(true);
     });
 
     it('stay beside a workbook\'s shared code, and when it cannot be used', () => {
