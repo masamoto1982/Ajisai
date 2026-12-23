@@ -23,12 +23,11 @@
 import type { GuestValue, Notation } from './guest-language';
 import { DECAYS, TIMBRES, VOICE_ATTACK, VOICE_HZ, VOICE_RELEASE, type Decay, type ToneSpec, type VoiceSpec } from './rule-sounds';
 import {
-    boardColour,
+    colourOf,
     type Card,
     type CardColor,
     type CardFont,
     FONTS,
-    isCardColor,
     isCorners,
     MAX_COLUMNS,
     MAX_ROWS,
@@ -207,13 +206,8 @@ const pairOf = (value: GuestValue): [number, number] | null => {
     return a === null || b === null ? null : [a, b];
 };
 
-/** The colour `value` names where a colour goes: a palette name, a hue, 1 to 9 as a board's, `#rrggbb` or `none`; null for anything else. */
-export const colourOf = (value: GuestValue): CardColor | null => {
-    if (value.t !== 'str') return boardColour(value);
-    const name = value.v.trim().toLowerCase();
-    if (name === 'none' || isCardColor(name)) return name;
-    return boardColour({ t: 'str', v: name });
-};
+/** The colour `value` names where a colour goes (`card-model.ts`, shared with boards and drawings). */
+export { colourOf };
 
 /** A note's pitch in hertz, by its name and octave (`A4` is 440, `C#5`, `Bb3`); null for anything else. */
 export const noteHz = (name: string): number | null => {

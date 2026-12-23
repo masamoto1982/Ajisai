@@ -2202,6 +2202,17 @@ export const boardColour = (value: GuestValue | undefined): CardColor | null => 
     return name in PALETTE ? name : BOARD_NAMED[name] ?? null;
 };
 
+/** The colour `value` names where a colour goes: a palette name, a hue, 1 to 9 as a board's, `#rrggbb` or `none`; null for anything else. */
+export const colourOf = (value: GuestValue): CardColor | null => {
+    if (value.t !== 'str') return boardColour(value);
+    const name = value.v.trim().toLowerCase();
+    if (name === 'none' || isCardColor(name)) return name;
+    return boardColour({ t: 'str', v: name });
+};
+
+/** What a colour may be written as, said after one that names none. */
+export const COLOUR_NAMES = "use a palette name (blue-1 to blue-4, and the same for green, red, orange and grey), white, black, a hue alone such as 'blue', 1 to 9, #9ecae1 or none";
+
 /**
  * The size in pixels of the text written in one board square `width` by
  * `height` pixels: as large as the height allows (0.72 of it), and no
@@ -2232,16 +2243,22 @@ export interface BoardSquare {
     readonly fill: CardColor | null;
     readonly text: string;
     readonly color?: CardColor;
+    /** What in its Record could not be read, if anything; what could is drawn. */
+    readonly problem?: string;
 }
 
 export interface BoardGrid {
     readonly rows: number;
     readonly columns: number;
+    /** What could not be read, square by square (`Row 2, column 3: …`). */
+    readonly problems: readonly string[];
     /** Row by row; a short row is filled out with empty squares. */
     readonly squares: readonly (readonly BoardSquare[])[];
 }
 
 const EMPTY_SQUARE: BoardSquare = { fill: null, text: '' };
+/** The keys a board square's Record is read by. */
+const SQUARE_KEYS = ['fill', 'text', 'color', 'colour'];
 
 /** How a board draws one element of its value. */
 export const boardSquare = (value: GuestValue, show: (value: GuestValue) => string): BoardSquare => {
@@ -2261,16 +2278,29 @@ export const boardSquare = (value: GuestValue, show: (value: GuestValue) => stri
         }
         case 'record': {
             // A Record (a Lua table with names) gives a square both: its
-            // `fill`, its `text`, and the text's `color`.
+            // `fill`, its `text`, and the text's `color` (or `colour`), each
+            // colour written as a drawing's; a key it does not read, or a
+            // colour that names none, is said, and the rest drawn.
             const field = (key: string): GuestValue | undefined =>
                 value.entries.find(([name]) => name.t === 'str' && name.v.toLowerCase() === key)?.[1];
             const text = field('text');
-            const color = boardColour(field('color'));
-            if (!text && !field('fill') && !field('color')) return { fill: null, text: show(value) };
+            const problems: string[] = [];
+            const unknown = value.entries.flatMap(([name]) => (name.t === 'str' && SQUARE_KEYS.includes(name.v.toLowerCase()) ? [] : [name.t === 'str' ? name.v : show(name)]));
+            if (unknown.length === value.entries.length) return { fill: null, text: show(value) };
+            if (unknown.length > 0) problems.push(`${unknown.join(', ')} ${unknown.length === 1 ? 'is not a key' : 'are not keys'} a square reads; it reads fill, text and color (or colour)`);
+            const colour = (key: string, given: GuestValue | undefined): CardColor | null => {
+                if (given === undefined || given.t === 'nil') return null;
+                const read = colourOf(given);
+                if (read === null) problems.push(`${key} is not a colour: ${show(given)}; ${COLOUR_NAMES}`);
+                return read === 'none' ? null : read;
+            };
+            const fill = colour('fill', field('fill'));
+            const color = colour(field('color') !== undefined ? 'color' : 'colour', field('color') ?? field('colour'));
             return {
-                fill: boardColour(field('fill')),
+                fill,
                 text: !text || text.t === 'nil' ? '' : text.t === 'str' ? text.v : show(text),
-                ...(color ? { color } : {})
+                ...(color ? { color } : {}),
+                ...(problems.length > 0 ? { problem: problems.join('; ') } : {})
             };
         }
         default:
@@ -2290,5 +2320,6 @@ export const boardGrid = (value: GuestValue, show: (value: GuestValue) => string
     const columns = Math.max(...rows.map((row) => row.length));
     if (columns === 0) return null;
     const squares = rows.map((row) => Array.from({ length: columns }, (_, at) => (at < row.length ? boardSquare(row[at]!, show) : EMPTY_SQUARE)));
-    return { rows: rows.length, columns, squares };
+    const problems = squares.flatMap((row, r) => row.flatMap((square, c) => (square.problem ? [`Row ${r + 1}, column ${c + 1}: ${square.problem}`] : [])));
+    return { rows: rows.length, columns, squares, problems };
 };
