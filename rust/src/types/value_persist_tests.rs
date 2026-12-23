@@ -254,3 +254,49 @@ fn a_restored_tensor_whose_shape_does_not_fit_its_columns_is_refused() {
     let value = decode_stack(good).expect("decode_stack").pop().unwrap();
     assert_eq!(format!("{value}"), "[ [ 1/1 2/1 ] [ 3/1 4/1 ] ]");
 }
+
+/// A run of truth values and a run of numbers with a NIL inside are each kept
+/// as one dense column; both must come back as written (Rikyu Builder S-01:
+/// `[ TRUE FALSE ]` once failed to restore, and `[ 1 NIL 2 ]` came back as
+/// `[ 1 0 2 ]`).
+#[test]
+fn truth_columns_and_absent_lanes_round_trip() {
+    let mut interp = crate::interpreter::Interpreter::new();
+    for text in [
+        "[ TRUE FALSE ]",
+        "[ TRUE ]",
+        "[ [ TRUE FALSE ] [ FALSE TRUE ] ]",
+        "[ TRUE NIL FALSE ]",
+        "[ 1 NIL 2 ]",
+        "[ 1/2 NIL ]",
+    ] {
+        crate::agent::block_on(interp.execute(text)).unwrap();
+        let value = interp.get_stack().last().unwrap().clone();
+        assert!(
+            matches!(value.data, ValueData::Tensor { .. }),
+            "{text} is held as a dense column"
+        );
+        let decoded = roundtrip(&value);
+        assert_eq!(decoded, value, "{text}");
+        assert_eq!(decoded.to_string(), value.to_string(), "{text}");
+    }
+}
+
+#[test]
+fn a_forged_truth_column_is_refused() {
+    for json in [
+        // A truth column carries no number columns.
+        r#"[{"t":"Tensor","nums":[1],"dens":[1],"dshape":[1],"pure_int":true,"shape":[1],"truths":[1]}]"#,
+        // A truth byte is 0, 1 or 2.
+        r#"[{"t":"Tensor","nums":[],"dens":[],"dshape":[1],"pure_int":false,"shape":[1],"truths":[7]}]"#,
+        // An UNKNOWN byte without its NIL.
+        r#"[{"t":"Tensor","nums":[],"dens":[],"dshape":[1],"pure_int":false,"shape":[1],"truths":[2]}]"#,
+        // A truth column whose shape names more lanes.
+        r#"[{"t":"Tensor","nums":[],"dens":[],"dshape":[2],"pure_int":false,"shape":[2],"truths":[1]}]"#,
+        // An absent lane outside the tensor, or one that is not a NIL.
+        r#"[{"t":"Tensor","nums":[1],"dens":[1],"dshape":[1],"pure_int":true,"shape":[1],"absent":[[3,{"t":"Nil"}]]}]"#,
+        r#"[{"t":"Tensor","nums":[1],"dens":[1],"dshape":[1],"pure_int":true,"shape":[1],"absent":[[0,{"t":"Bool","v":true}]]}]"#,
+    ] {
+        assert!(decode_stack(json).is_err(), "`{json}` must be refused");
+    }
+}

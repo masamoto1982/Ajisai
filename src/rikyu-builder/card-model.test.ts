@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     CORNER_CHOICES,
+    deleteTarget,
     outlineCorners,
     outlineName,
     alignCards,
@@ -1231,5 +1232,29 @@ describe('outlines counted by their corners', () => {
         expect(lens).toContainEqual([0.5, 1]);
         expect(Math.min(...lens.map(([x]) => x))).toBe(0);
         expect(Math.max(...lens.map(([x]) => x))).toBe(1);
+    });
+});
+
+describe('Delete with one shape selected (S-02)', () => {
+    const table = (text: string): Card => {
+        const card = blank();
+        card.cell = { kind: 'table', text, table: [['task', 'start'], ['a', '2027-01-04']] };
+        return card;
+    };
+    it('empties the chosen square of a typed table, never the table', () => {
+        expect(deleteTarget(table(''), true)).toBe('square');
+    });
+    it('leaves a table a formula gives as it is', () => {
+        expect(deleteTarget(table('tasks'), true)).toBe('computed-square');
+    });
+    it('deletes a table with no square chosen', () => {
+        expect(deleteTarget(table(''), false)).toBe('shape');
+    });
+    it('empties a value shape that holds something, else deletes it', () => {
+        const card = blank();
+        card.cell = { kind: 'formula', text: '1 2 ADD' };
+        expect(deleteTarget(card, false)).toBe('contents');
+        card.cell = { kind: 'formula', text: '' };
+        expect(deleteTarget(card, false)).toBe('shape');
     });
 });

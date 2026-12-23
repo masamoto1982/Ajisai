@@ -320,3 +320,57 @@ fn host_words_that_fail_are_named_as_the_hosts() {
     let error = Library::host("1", &Interpreter::new()).err().unwrap();
     assert_eq!(error, "The host's Words define Words and leave nothing");
 }
+
+/// S-01: a value crosses to another Shape as itself, whatever its lanes hold.
+#[test]
+fn a_list_of_truths_reaches_another_shape_as_written() {
+    let interp = Interpreter::new();
+    for text in [
+        "[ TRUE FALSE ]",
+        "[ TRUE ]",
+        "[ ]",
+        "[ [ TRUE FALSE ] [ FALSE TRUE ] ]",
+        "[ TRUE NIL FALSE ]",
+        "[ 1 NIL 2 ]",
+    ] {
+        let written = evaluate(&interp, text, &[]).unwrap();
+        let crossed = from_guest(&result_of(&written)).unwrap();
+        assert_eq!(crossed, written, "{text}");
+        assert_eq!(crossed.to_string(), written.to_string(), "{text}");
+    }
+}
+
+#[test]
+fn another_shape_computes_on_a_list_of_truths() {
+    let interp = Interpreter::new();
+    let crossed =
+        |text: &str| from_guest(&result_of(&evaluate(&interp, text, &[]).unwrap())).unwrap();
+    for (written, formula) in [
+        ("[ TRUE FALSE ]", "early LENGTH"),
+        ("[ TRUE FALSE ]", "early 0 GET"),
+        ("[ TRUE FALSE ]", "[ 'a' 'b' ] early GET"),
+        ("[ TRUE FALSE ]", "early [ 1 2 ] [ 3 4 ] SELECT"),
+        ("[ [ TRUE FALSE ] [ FALSE TRUE ] ]", "early 1 GET"),
+        ("[ TRUE NIL FALSE ]", "early 1 GET NIL?"),
+    ] {
+        let read = evaluate(&interp, formula, &[("early", crossed(written))]).unwrap();
+        let inline = evaluate(&interp, &formula.replace("early", written), &[]).unwrap();
+        assert_eq!(read, inline, "{formula} over {written}");
+    }
+    let read = |formula: &str| {
+        evaluate(&interp, formula, &[("early", crossed("[ TRUE FALSE ]"))])
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(read("early LENGTH"), "2/1");
+    assert_eq!(read("early 0 GET"), "TRUE");
+}
+
+#[test]
+fn a_value_that_cannot_cross_names_its_shape() {
+    let error = crate::interpreter::guest_value::references_from(
+        r#"{"early":{"t":"list","own":"[{\"t\":\"Tensor\",\"nums\":[],\"dens\":[],\"dshape\":[2],\"pure_int\":false,\"shape\":[2]}]"}}"#,
+    )
+    .unwrap_err();
+    assert!(error.contains("early"), "{error}");
+}
