@@ -712,6 +712,19 @@ export const readableNames = (sheets: readonly Sheet[], home: Sheet): Set<string
     return names;
 };
 
+/**
+ * What Delete (or Backspace) does with one shape selected alone (S-02): on a
+ * table with a square chosen, the square alone, emptied if the table is
+ * typed into, left as it is if a formula gives the table; else the shape's
+ * contents if it is a value or text shape holding something; else the shape.
+ */
+export const deleteTarget = (card: Card, squareChosen: boolean): 'square' | 'computed-square' | 'contents' | 'shape' => {
+    if (card.cell?.kind === 'table' && squareChosen) return card.cell.text.trim() === '' ? 'square' : 'computed-square';
+    const kind = card.line ? null : inputKind(card);
+    if ((kind === 'value' || kind === 'text') && card.cell && card.cell.text.trim() !== '') return 'contents';
+    return 'shape';
+};
+
 /** Whether `card` holds a formula it is worked out from, or draws with: a formula, a board's picture, a state's start, a table's formula. */
 export const hasFormula = (card: Card): boolean =>
     card.cell?.kind === 'formula' || card.cell?.kind === 'board' || card.cell?.kind === 'state' || (card.cell?.kind === 'table' && card.cell.text.trim() !== '');
