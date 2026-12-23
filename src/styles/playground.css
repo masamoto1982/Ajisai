@@ -3569,6 +3569,28 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     font-variant-numeric: tabular-nums;
 }
 
+/* A square shaped as a date or a time that names none, kept as text: the
+   orange corner effects use, at its top-left, saying why when pointed at. */
+.card-table-square.is-not-time {
+    position: relative;
+
+    &::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 7px;
+        height: 7px;
+        background: linear-gradient(to bottom right, oklch(0.791 0.166 76.6) 50%, transparent 50%);
+    }
+
+    @media print {
+        &::before {
+            display: none;
+        }
+    }
+}
+
 .card-table-square.is-cursor {
     outline: 2px solid oklch(55% 0.15 250);
     outline-offset: -2px;

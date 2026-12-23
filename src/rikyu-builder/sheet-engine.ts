@@ -411,7 +411,7 @@ const plan = (
     }
     // A state is worked out from its start formula until it moves on.
     // A slider or a knob is worked out from its range formula, when it has one.
-    const formula = shape.cell?.kind === 'formula' || (shape.cell?.kind === 'state' && shape.cell.held === undefined) ||
+    const formula = shape.cell?.kind === 'formula' || (shape.cell?.kind === 'state' && shape.cell.held === undefined && timeLiteral(shape.cell.text) === null) ||
         ((shape.cell?.kind === 'slider' || shape.cell?.kind === 'knob' || shape.cell?.kind === 'pad' || shape.cell?.kind === 'table') && shape.cell.text.trim() !== '');
     if (!formula) return { reads: [], problem: null, gone: null };
     return readsOf(shape.cell!.text, shape.sheet, byName, sheets, guest, deleted);
@@ -491,6 +491,13 @@ const workOut = (
         return 'problem' in range ? { error: range.problem } : { value: padValue(range, cell.notch ?? 0, cell.notchY ?? 0, cell.touching === true) };
     }
     if (cell.kind === 'state' && cell.held !== undefined) return { value: cell.held };
+    // A state's start typed as a date, a time or a time zone is that value,
+    // as in a value shape (S-03); anything else is a formula, as before, so
+    // no start a workbook already holds changes its value.
+    if (cell.kind === 'state') {
+        const typed = timeLiteral(cell.text);
+        if (typed !== null) return { value: typed };
+    }
     // A table typed into is the Record of its columns; one with a formula shows what the formula gives.
     if (cell.kind === 'table' && cell.text.trim() === '') return { value: tableValue(cell.table ?? []) };
     return workOutText(cell.text, plan, byId, results, guest);
