@@ -1279,6 +1279,11 @@ export const createCardCanvas = (
             const drawing = card.cell?.kind === 'board' && card.cell.drawing && picture?.value ? readDrawing(picture.value, (value) => showValue(value)) : null;
             const grid = picture?.value && !card.cell?.drawing ? boardGrid(picture.value, (value) => showValue(value)) : null;
             cell.classList.toggle('is-board', grid !== null || drawing !== null);
+            // A drawing with items it cannot draw is marked at its corner, saying why when pointed at.
+            const element = cell.closest<HTMLElement>('.card');
+            element?.classList.toggle('has-draw-problem', drawing !== null && drawing.problems.length > 0);
+            const drawMark = element?.querySelector<HTMLElement>('.card-draw-mark');
+            if (drawMark) drawMark.title = drawing?.problems.join('\n') ?? '';
             cell.classList.toggle('is-table', card.cell?.kind === 'table' && (card.cell.text.trim() === '' || (result?.value !== undefined && tableView(result.value) !== null)));
             cell.classList.toggle('is-keys', card.cell?.kind === 'keys');
             cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
@@ -1419,6 +1424,10 @@ export const createCardCanvas = (
         mark.setAttribute('role', 'img');
         mark.setAttribute('aria-label', 'Effect problem');
         paper.append(mark);
+        const drawMark = el('span', 'card-draw-mark');
+        drawMark.setAttribute('role', 'img');
+        drawMark.setAttribute('aria-label', 'Drawing problem');
+        paper.append(drawMark);
         const line = outlineLine(card);
         if (line) paper.append(line);
         element.append(paper);
@@ -2182,8 +2191,21 @@ export const createCardCanvas = (
     };
 
     /** Puts `text` in `card`: text or a formula, decided now, once (`isPlainText`). */
-    const writeCard = (card: Card, text: string): void => {
-        if ((card.cell?.text ?? '') === text) return;
+    /** Gives the state `card` its start formula's value again, a change undone as any is; `then` once it is worked out. */
+    const startOver = (card: Card, then?: () => void): void => {
+        const cell = card.cell;
+        if (cell?.kind !== 'state' || cell.held === undefined) return;
+        card.cell = { kind: 'state', text: cell.text };
+        unpainted.add(card.id);
+        onChanged(true);
+        recompute(then);
+    };
+    const writeCard = (card: Card, text: string, entered = false): void => {
+        if ((card.cell?.text ?? '') === text) {
+            // The same start formula put in again with Enter starts a state that has moved over.
+            if (entered && card.cell?.kind === 'state' && card.cell.held !== undefined) startOver(card);
+            return;
+        }
         // A checkbox's or a button's text is its label, words not worked out.
         if (card.cell?.kind === 'checkbox' || card.cell?.kind === 'button' || card.cell?.kind === 'dropdown' || card.cell?.kind === 'board' ||
             card.cell?.kind === 'clock' || card.cell?.kind === 'keys' || isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') {
@@ -2253,7 +2275,7 @@ export const createCardCanvas = (
         if (event.key === 'Enter' && newLine(event, formula)) return;
         if (event.key === 'Enter') {
             event.preventDefault();
-            writeCard(card, formula.value);
+            writeCard(card, formula.value, true);
             scroller.focus();
         } else if (event.key === 'Escape') {
             event.preventDefault();
@@ -2277,7 +2299,7 @@ export const createCardCanvas = (
      */
     const placeCopies = (originals: readonly Card[], done: string, from = sheet().name): void => {
         editor?.blur();
-        const copies = duplicateCards(sheet().cards, originals, makeId, page(), bookCards(sheets), sheetNames(sheets), (name) => rules.reserved(name, sheet()),
+        const copies = duplicateCards(sheet().cards, originals, makeId, page(), sheet().cards, sheetNames(sheets), (name) => rules.reserved(name, sheet()),
             { rules, from, dest: sheet() });
         if (!copies || copies.length === 0) {
             say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}.`);
@@ -3026,14 +3048,14 @@ export const createCardCanvas = (
         input.focus();
         input.setSelectionRange(input.value.length, input.value.length);
         let finished = false;
-        const finish = (commit: boolean): void => {
+        const finish = (commit: boolean, entered = false): void => {
             if (finished) return;
             finished = true;
             editor = null;
             scroller.removeEventListener('scroll', follow);
             window.removeEventListener('resize', follow);
             window.visualViewport?.removeEventListener('resize', follow);
-            if (commit) writeCard(card, input.value);
+            if (commit) writeCard(card, input.value, entered);
             input.remove();
             scroller.focus();
             draw();
@@ -3046,7 +3068,7 @@ export const createCardCanvas = (
             }
             if (event.key === 'Enter' || event.key === 'Tab') {
                 event.preventDefault();
-                finish(true);
+                finish(true, event.key === 'Enter');
             } else if (event.key === 'Escape') {
                 event.preventDefault();
                 finish(false);
@@ -4618,14 +4640,7 @@ export const createCardCanvas = (
         const restart = el('button', 'canvas-rule-add', 'Start over');
         restart.type = 'button';
         restart.title = `Gives ${card.name} its start formula's value again`;
-        restart.addEventListener('click', () => {
-            const cell = card.cell;
-            if (cell?.kind !== 'state' || cell.held === undefined) return;
-            card.cell = { kind: 'state', text: cell.text };
-            unpainted.add(card.id);
-            onChanged(true);
-            recompute(paintStatus);
-        });
+        restart.addEventListener('click', () => startOver(card, paintStatus));
         const large = el('button', 'canvas-rule-add', 'Large editor');
         large.type = 'button';
         large.title = 'Edit the Next value with numbered lines, the line an error names marked';
