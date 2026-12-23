@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GuestValue } from './guest-language';
 import { evaluateShapes, isPlainText, type EngineShape } from './sheet-engine';
-import { civilFromDays, daysFromCivil, timeLiteral, timeText, zoneValue } from './time-values';
+import { civilFromDays, daysFromCivil, timeLiteral, timeText, zoneValue, notTimeReason } from './time-values';
 import { showValue } from './value-display';
 
 const shown = (text: string): string | null => {
@@ -85,5 +85,20 @@ describe('a workbook', () => {
         const results = evaluateShapes(shapes, guest);
         expect(showValue(results.get('d')!.value!)).toBe('2023-12-02');
         expect(showValue(results.get('z')!.value!)).toBe('Asia/Tokyo');
+    });
+});
+
+describe('a square that looks like a date but names none (S-15)', () => {
+    it('says why it is kept as text', () => {
+        expect(notTimeReason('2027-02-29')).toBe('Kept as text: 2027-02 has no day 29.');
+        expect(notTimeReason('2027-13-01')).toBe('Kept as text: there is no month 13.');
+        expect(notTimeReason('2027-1-4')).toMatch(/2027-01-04/u);
+        expect(notTimeReason('24:00')).toMatch(/hour is from 0 to 23/u);
+        expect(notTimeReason('2027-01-04 25:00')).toMatch(/hour is from 0 to 23/u);
+    });
+    it('marks nothing a date names, and no other text', () => {
+        for (const text of ['2027-02-28', '2024-02-29', '09:30', '2027-01-04 09:30', '2027-01-04T09:30Z', 'Asia/Tokyo', 'design', '120', '']) {
+            expect(notTimeReason(text), text).toBeNull();
+        }
     });
 });
