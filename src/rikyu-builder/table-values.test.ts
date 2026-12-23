@@ -33,6 +33,19 @@ describe('a table', () => {
         expect(parseDelimited('name,note\r\n"Yamada, Inc.","say ""hi""\nthere"')).toEqual([['name', 'note'], ['Yamada, Inc.', 'say "hi"\nthere']]);
     });
 
+    it('drops its last row from its value once Delete has emptied each of its squares, as before (S-02)', () => {
+        let grid = setSquare([['task', 'days'], ['a', '3'], ['b', '4']], 2, 0, '');
+        expect(tableValue(grid)).toEqual({ t: 'record', entries: [
+            [str('task'), { t: 'list', items: [str('a'), { t: 'nil' }] }],
+            [str('days'), { t: 'list', items: [num('3'), num('4')] }]
+        ] });
+        grid = setSquare(grid, 2, 1, '');
+        expect(tableValue(grid)).toEqual({ t: 'record', entries: [
+            [str('task'), { t: 'list', items: [str('a')] }],
+            [str('days'), { t: 'list', items: [num('3')] }]
+        ] });
+    });
+
     it('grows to hold what is typed or pasted into it', () => {
         expect(setSquare([['a']], 1, 2, 'x')).toEqual([['a', '', ''], ['', '', 'x']]);
         expect(pasteInto([['a', 'b'], ['1', '2']], [['9'], ['8']], 1, 1)).toEqual([['a', 'b'], ['1', '9'], ['', '8']]);
