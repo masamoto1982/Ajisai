@@ -1592,7 +1592,7 @@
       ],
       "documentation": {
         "summary": "Join two vectors end to end: `[ 1 2 ] [ 3 ] CONCAT` is `[ 1 2 3 ]`. Elements are kept as they are — a nested Vector stays nested. Both operands must be Vectors (`nonVector`).",
-        "hover": "CONCAT — flatten and concatenate vectors",
+        "hover": "CONCAT — join two vectors end to end",
         "syntax": "[ 1 2 ] [ 3 4 ] CONCAT",
         "stackEffect": "[ a ] [ b ] -> [ a ++ b ]"
       },
