@@ -49,7 +49,7 @@ describe('a drawing', () => {
         expect(drawing.problems).toEqual([
             'Item 1: rect is [ x y width height ]',
             'Item 2: the Lists it is given are of different lengths (2, 3)',
-            'Item 3: fill is not a colour: {"t":"str","v":"no-such"}',
+            expect.stringMatching(/^Item 3: fill is not a colour: .*no-such.*; use a palette name \(blue-1 to blue-4/u),
             'Item 4: text needs at: [ x y ]'
         ]);
     });

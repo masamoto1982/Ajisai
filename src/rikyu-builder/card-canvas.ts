@@ -1288,9 +1288,11 @@ export const createCardCanvas = (
             cell.classList.toggle('is-board', grid !== null || drawing !== null);
             // A drawing with items it cannot draw is marked at its corner, saying why when pointed at.
             const element = cell.closest<HTMLElement>('.card');
-            element?.classList.toggle('has-draw-problem', drawing !== null && drawing.problems.length > 0);
+            // A board's squares whose Records cannot be read whole are said the same way (S-08, S-09).
+            const pictureProblems = drawing?.problems ?? grid?.problems ?? [];
+            element?.classList.toggle('has-draw-problem', pictureProblems.length > 0);
             const drawMark = element?.querySelector<HTMLElement>('.card-draw-mark');
-            if (drawMark) drawMark.title = drawing?.problems.join('\n') ?? '';
+            if (drawMark) drawMark.title = pictureProblems.join('\n');
             cell.classList.toggle('is-table', card.cell?.kind === 'table' && (card.cell.text.trim() === '' || (result?.value !== undefined && tableView(result.value) !== null)));
             cell.classList.toggle('is-keys', card.cell?.kind === 'keys');
             cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
@@ -4744,8 +4746,11 @@ export const createCardCanvas = (
         for (const card of cards) unpainted.add(card.id);
         if (kind === 'dropdown') say('Write the options in the formula bar, as a List or the name of a shape holding one');
         if (kind === 'table') say('Type into its squares: the first row names the columns, and its value is a Record of its columns. Paste rows copied from a spreadsheet or drop a CSV file to fill it; a formula in the formula bar shows its value as a table instead');
-        if (kind === 'drawing') say('Write what it draws in the formula bar: a List of items such as { rect: [ x y width height ] fill: \'blue\' }, oval, path [ x1 y1 x2 y2 … ] and text with at: [ x y ]; a List where a number goes draws one per element, and view: [ width height ] sets its units. A click makes the point its value, [x y]');
-        if (kind === 'board' || kind === 'checkered') say('Write the picture in the formula bar, a List of rows: 1 to 9 or a colour name fill a square, 0 leaves it empty, other values are written in it. A click on a square makes it the value, [row column]');
+        if (kind === 'drawing') say(`Write what it draws in the formula bar: a List of items such as { rect: [ 0 0 40 16 ] fill: 'blue' }, oval, path [ x1 y1 x2 y2 … ] and text with at: [ x y ]; a List where a number goes draws one per element, view: [ width height ] sets its units, and clip: [ x y width height ] keeps an item inside a box.${guest().name === 'Ajisai' ? ' Names inside [ ] are Symbols: write { xs ys 8 16 } to use their values.' : ''} A click makes the point its value, [x y]`);
+        if (kind === 'board' || kind === 'checkered') {
+            // The row and the column are counted from 1, as a board's are read by eye (S-10); Ajisai's GET counts from 0.
+            say(`Write the picture in the formula bar, a List of rows: 1 to 9 or a colour name fill a square, 0 leaves it empty, other values are written in it. A click on a square makes it the value, [row column], each counted from 1${guest().name === 'Ajisai' ? ': subtract 1 from each before GET, which counts from 0' : ''}`);
+        }
         if (kind === 'button' || kind === 'checkbox') say(`Write the ${kind}'s label in the formula bar`);
         if (kind === 'text') say('What is typed in it stays characters, whatever the language: never a formula, a date or JSON');
         if (kind === 'state') say('Write the start value in the formula bar, and how it moves on under Next value in the shape menu');
