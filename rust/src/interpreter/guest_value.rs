@@ -229,7 +229,8 @@ pub fn references_from(json: &str) -> Result<Vec<(String, Value)>, String> {
         .map(|(name, value)| {
             Ok((
                 crate::word_name::canonical_word_name(name).into_owned(),
-                from_guest(value)?,
+                from_guest(value)
+                    .map_err(|error| format!("The value of {name} could not be read: {error}"))?,
             ))
         })
         .collect()

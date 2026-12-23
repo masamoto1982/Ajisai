@@ -127,6 +127,7 @@ import {
     type StyleRule,
     dropdownOptions,
     formulaOf,
+    deleteTarget,
     inputKind,
     INPUT_KIND_NAMES,
     INPUT_KINDS,
@@ -1163,7 +1164,7 @@ export const createCardCanvas = (
         const head = view ? [view.names] : grid.slice(0, 1);
         const width = view ? view.names.length : Math.max(1, ...grid.map((row) => row.length)) + 1;
         const height = view ? view.rows.length + 1 : Math.max(1, grid.length) + 1;
-        const cursor = selection?.cardId === card.id && !view ? cursorOf(card) : null;
+        const cursor = selection?.cardId === card.id && !view && tableCursors.has(card.id) ? cursorOf(card) : null;
         for (let r = 0; r < height; r += 1) {
             const row = el('tr', r === 0 ? 'is-head' : '');
             for (let c = 0; c < width; c += 1) {
@@ -1218,6 +1219,7 @@ export const createCardCanvas = (
      */
     const editSquare = (card: Card, initial?: string): void => {
         const { row, column } = cursorOf(card);
+        tableCursors.set(card.id, { row, column });
         const square = surface.querySelector<HTMLElement>(`.card-cell[data-card="${CSS.escape(card.id)}"] .card-table-square[data-row="${row}"][data-column="${column}"]`);
         if (!square) return;
         const input = el('input', 'card-table-editor');
@@ -1254,6 +1256,8 @@ export const createCardCanvas = (
     };
     /** Moves the chosen square of the selected table `card` by `rows` and `columns`. */
     const moveCursor = (card: Card, rows: number, columns: number): void => {
+        // The first arrow on a table with no square chosen chooses its first.
+        if (!tableCursors.has(card.id)) [rows, columns] = [0, 0];
         const { row, column } = cursorOf(card);
         tableCursors.set(card.id, { row: Math.max(0, row + rows), column: Math.max(0, column + columns) });
         unpainted.add(card.id);
@@ -2394,6 +2398,9 @@ export const createCardCanvas = (
 
     // ── Selecting and editing cards ──────────────────────────────────────────
     const select = (next: Selection | null): void => {
+        // A table let go of forgets its chosen square, so the next Delete on
+        // it, chosen again by its edge, deletes it rather than a square.
+        if (selection && selection.cardId !== next?.cardId) tableCursors.delete(selection.cardId);
         selection = next;
         picked = new Set();
         draw();
@@ -3142,8 +3149,19 @@ export const createCardCanvas = (
      */
     const deleteKey = (): void => {
         const card = picked.size === 0 && selection ? selectedCard() : undefined;
-        const kind = card && !card.line ? inputKind(card) : null;
-        if (card && (kind === 'value' || kind === 'text') && card.cell && card.cell.text.trim() !== '') {
+        const target = card ? deleteTarget(card, tableCursors.has(card.id)) : 'shape';
+        if (card && target === 'square') {
+            // A table's chosen square empties alone; the table stays (S-02).
+            const { row, column } = cursorOf(card);
+            writeSquare(card, row, column, '');
+            paintValues(new Set([card.id]));
+            return;
+        }
+        if (card && target === 'computed-square') {
+            say(`${card.name} is worked out by its formula: change the formula to change it, or use Delete in the shape menu to delete the table.`);
+            return;
+        }
+        if (target === 'contents') {
             clearSelected();
             return;
         }
@@ -3557,7 +3575,7 @@ export const createCardCanvas = (
         const square = (event.target as HTMLElement).closest<HTMLElement>('.card-square');
         // A press on a table's square chooses it to type into.
         const tableSquare = (event.target as HTMLElement).closest<HTMLElement>('.card-table-square');
-        if (tableSquare && card.cell?.kind === 'table' && card.cell.text.trim() === '' && !(event.target as HTMLElement).closest('.card-table-editor')) {
+        if (tableSquare && card.cell?.kind === 'table' && !(event.target as HTMLElement).closest('.card-table-editor')) {
             tableCursors.set(card.id, { row: Number(tableSquare.dataset.row), column: Number(tableSquare.dataset.column) });
             unpainted.add(card.id);
         }
