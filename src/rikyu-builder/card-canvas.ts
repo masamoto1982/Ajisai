@@ -504,7 +504,11 @@ export const createCardCanvas = (
     const kashinBar = el('div', 'canvas-kashin');
     kashinBar.setAttribute('role', 'navigation');
     kashinBar.setAttribute('aria-label', 'Connections');
-    work.append(scroller, previousBtn, nextBtn, sheetPlace, message, kashinBar);
+    // The sheet's name between the buttons that turn the sheets: on a wide
+    // desk the buttons stand at its sides, on a narrow one beside the name.
+    const foot = el('div', 'canvas-foot');
+    foot.append(previousBtn, sheetPlace, nextBtn);
+    work.append(scroller, foot, message, kashinBar);
     root.append(formulaBar, work);
 
     /**
@@ -1431,6 +1435,8 @@ export const createCardCanvas = (
         const line = outlineLine(card);
         if (line) paper.append(line);
         element.append(paper);
+        // Its name, outside its top-left corner, while names are shown: never in the way of a press, never printed.
+        element.append(el('span', 'card-name-tag', card.name));
         // A selected card is marked outside its edge, never inside, and
         // casts nothing: handles at its corners and edge midpoints that
         // shape it. Several chosen together each wear handles, and any of
@@ -4934,11 +4940,19 @@ export const createCardCanvas = (
                 'separator' as const
             ] : []),
             { label: `Turn ${sheet().name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true) },
+            { label: `Show names${showNames ? ' ✓' : ''}`, title: 'Shows each shape\'s name outside its top-left corner, on screen only', run: () => setShowNames(!showNames) },
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry] : []),
             'separator',
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
         ], scroller);
+    };
+    /** Whether every shape's name is shown beside it, a setting the workbook keeps. */
+    let showNames = false;
+    const setShowNames = (on: boolean): void => {
+        showNames = on;
+        root.classList.toggle('shows-names', on);
+        saveSession();
     };
     /** The one way a shape is made: New shape, then its count of corners. */
     const newShapeEntries = (make: (corners: number) => void): MenuEntry[] => [
@@ -5911,7 +5925,8 @@ export const createCardCanvas = (
 
     // A state a clock or keys move is saved at its start, unless set to be saved as it is.
     function saveWorkbook(): SavedBook {
-        return saveBook(sheets, active, Object.fromEntries(libraries), (card) => card.keepValue === true || !isLive(card));
+        const book = saveBook(sheets, active, Object.fromEntries(libraries), (card) => card.keepValue === true || !isLive(card));
+        return showNames ? { ...book, showNames: true } : book;
     }
 
     /** Puts `saved` in place of the workbook, with nothing to undo; `then` once its languages have started and it shows. */
@@ -5919,6 +5934,8 @@ export const createCardCanvas = (
         stopAll(false);
         libraries = new Map(Object.entries(savedLibraries(saved, firstLanguage)));
         for (const name of guests.keys()) applyLibrary(name);
+        showNames = saved !== null && typeof saved === 'object' && (saved as { showNames?: unknown }).showNames === true;
+        root.classList.toggle('shows-names', showNames);
         const book = readSavedBook(saved, makeId);
         startLanguages(book.sheets.map(languageOf), () => {
             ({ sheets, active } = readSavedBook(saved, makeId, rules));
