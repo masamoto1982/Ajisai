@@ -821,7 +821,10 @@ export const createCardCanvas = (
      * shows again, since a level still TRUE means run.
      */
     const driveClocks = (): void => {
-        if (!inSight() || flipped) return;
+        // Asked only when an effect drives a clock: whether the canvas is in
+        // sight lays the page out, which at every working out of a running
+        // clock's tick costs more than the working out.
+        if (flipped || ![...driven.drives.values()].some((drive) => drive.running !== undefined) || !inSight()) return;
         for (const [id, drive] of driven.drives) {
             if (drive.running === undefined) continue;
             const clock = anyCard(id);
@@ -2793,8 +2796,20 @@ export const createCardCanvas = (
     /** How many of each clock's ticks wait for their turn. */
     const pending = new Map<string, number>();
     let frame = 0;
+    /**
+     * Whether the canvas has a box on the page, as an observer last said:
+     * asking the page itself at each frame would lay it out anew after
+     * every tick's painting. Hidden behind the Ajisai editor, it has none.
+     */
+    let laidOut = root.getClientRects().length > 0;
+    if (typeof IntersectionObserver !== 'undefined') {
+        new IntersectionObserver((entries) => {
+            const last = entries.at(-1);
+            if (last) laidOut = last.boundingClientRect.width > 0 || last.boundingClientRect.height > 0;
+        }).observe(root);
+    }
     /** Whether the canvas can be seen: not behind the Ajisai editor, nor in a hidden tab. */
-    const inSight = (): boolean => root.isConnected && root.getClientRects().length > 0 && document.visibilityState !== 'hidden';
+    const inSight = (): boolean => root.isConnected && laidOut && document.visibilityState !== 'hidden';
     /** One tick of the clock `id`: its count goes up by one, and the states reading it move on. */
     const tick = (id: string): Promise<void> => {
         pending.set(id, (pending.get(id) ?? 0) + 1);
