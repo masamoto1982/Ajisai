@@ -747,11 +747,7 @@ export const plainValue = (value: GuestValue): GuestValue => {
     }
 };
 
-/** Whether `a` and `b` are the same value, however each guest keeps it. */
-export const sameValue = (a: GuestValue, b: GuestValue): boolean => {
-    const data = (value: GuestValue): string => JSON.stringify(plainValue(value), (key, item: unknown) => (key === 'exact' ? undefined : item));
-    return data(a) === data(b);
-};
+export { sameValue } from './same-value';
 
 /** `value` written as a formula of the language of `notation`: a String quoted, anything else as written exactly. */
 export const formulaOf = (value: GuestValue, notation: Notation, show: (value: GuestValue) => string): string =>
@@ -1291,6 +1287,8 @@ const savedCell = (cell: CardCell | null, keep: boolean): CardCell | null => {
     if (cell.kind === 'keys') return { kind: 'keys', text: cell.text };
     if (cell.kind === 'pad') return { kind: 'pad', text: cell.text, notch: cell.notch ?? 0, notchY: cell.notchY ?? 0 };
     if (cell.kind === 'state' && !keep) return { kind: 'state', text: cell.text };
+    // A state holds its value as the guest gave it, kept there by number; saved, it is the plain value.
+    if (cell.kind === 'state' && cell.held !== undefined) return { ...cell, held: plainValue(cell.held) };
     return cell;
 };
 

@@ -148,7 +148,7 @@ export class Workbook {
                     const cell = card.cell!;
                     const result = this.extras.get(card.id)?.get(NEXT_EXTRA);
                     if (!result || result.error !== undefined) throw new Error(`${card.name}'s Next value: ${result?.error ?? 'not worked out'}`);
-                    card.cell = { ...cell, held: plainValue(result.value), ...(isSeed(result.seed) ? { seed: result.seed } : {}) };
+                    card.cell = { ...cell, held: result.value, ...(isSeed(result.seed) ? { seed: result.seed } : {}) };
                     done.add(card.id);
                 }
             }
@@ -160,7 +160,7 @@ export class Workbook {
             const after = this.results;
             const changedSince = (from: typeof after): Set<string> => new Set([...after].filter(([id, now]) => {
                 const was = from.get(id);
-                return !was || (was.error !== undefined || now.error !== undefined ? was.error !== now.error : !sameValue(plainValue(was.value), plainValue(now.value)));
+                return !was || (was.error !== undefined || now.error !== undefined ? was.error !== now.error : !sameValue(was.value, now.value));
             }).map(([id]) => id));
             const changed = changedSince(before);
             before = after;
