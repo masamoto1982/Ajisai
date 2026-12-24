@@ -3739,6 +3739,14 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* A name the formula binds itself while a shape has it too: dotted under, the reason on hover (V-01). */
+.kashin-text.is-bound {
+    text-decoration: underline dotted var(--color-text-light);
+    text-underline-offset: 0.2em;
+    cursor: help;
+    pointer-events: auto;
+}
+
 .kashin-name {
     overflow: hidden;
     text-overflow: ellipsis;
