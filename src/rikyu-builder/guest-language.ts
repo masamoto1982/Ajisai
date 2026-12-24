@@ -27,6 +27,13 @@ export type GuestValue = GuestData & {
 };
 
 export type GuestData =
+    /**
+     * An exact number `n / d` in lowest terms, `d` not negative: Rikyu
+     * Builder writes a number whose denominator passes 10^20 rounded at
+     * once, without reducing it (`showRational`), so every guest and every
+     * reader of typed or saved text gives it reduced. `1/0` and `0/0` are
+     * the two points over zero.
+     */
     | { readonly t: 'num'; readonly n: string; readonly d: string }
     | { readonly t: 'real'; readonly sign: '' | '-'; readonly exponent: number | null; readonly digits: string }
     | { readonly t: 'float'; readonly v: number }
