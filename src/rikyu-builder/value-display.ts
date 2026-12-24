@@ -81,6 +81,13 @@ const approximate = (sign: string, exponent: number | null, digits: string, sign
     return `≈${sign}${trimZeros(spell(mantissa, significant - 1))}e${e}`;
 };
 
+/** A number to be written rounded: its sign, its exponent (null below the smallest looked at) and its first seventeen digits, cut. */
+export interface Approximation {
+    readonly sign: '' | '-';
+    readonly exponent: number | null;
+    readonly digits: string;
+}
+
 const strip = (n: bigint, factor: bigint): [number, bigint] => {
     let count = 0;
     let rest = n;
@@ -109,14 +116,43 @@ const gcd = (a: bigint, b: bigint): bigint => {
     return x;
 };
 
-/** A number `n / d` as Rikyu Builder writes it, an approximation to `significant` digits. */
+/**
+ * The greatest denominator a number written exactly as a decimal can have
+ * in lowest terms: at most fifteen significant digits and an exponent of
+ * -6 or more leave at most twenty digits after the point, so 10^20.
+ */
+const EXACT_DENOMINATOR = pow10(EXACT_DIGITS - 1 - MIN_EXPONENT);
+
+/** The sign, exponent and first seventeen digits (cut) of `n / d`, any signs, `d` not 0. */
+const partsOf = (numerator: bigint, denominator: bigint): Approximation => {
+    const n = abs(numerator);
+    const d = abs(denominator);
+    const exponent = n === 0n ? null : exponentOf(n, d);
+    return {
+        sign: numerator < 0n !== denominator < 0n && n !== 0n ? '-' : '',
+        exponent,
+        digits: exponent === null ? '' : leadingDigits(n, d, exponent, 17)
+    };
+};
+
+/**
+ * A number `n / d` as Rikyu Builder writes it, an approximation to
+ * `significant` digits. A denominator past 10^20 is taken to be in lowest
+ * terms, as every number crossing from a guest is (`GuestData`), so such a
+ * number is rounded at once: it cannot be a decimal of fifteen digits, and
+ * reducing a fraction of many thousand digits would take seconds.
+ */
 export const showRational = (numerator: bigint, denominator: bigint, significant = SIGNIFICANT): string => {
     if (denominator === 0n) return `${numerator === 0n ? 0 : 1}/0`;
+    if (numerator === 0n) return '0';
+    if (abs(denominator) > EXACT_DENOMINATOR) {
+        const parts = partsOf(numerator, denominator);
+        return approximate(parts.sign, parts.exponent, parts.digits, significant);
+    }
     const divisor = gcd(numerator, denominator);
     const sign = numerator < 0n !== denominator < 0n ? -1n : 1n;
     const n = (abs(numerator) / divisor) * sign;
     const d = abs(denominator) / divisor;
-    if (n === 0n) return '0';
     const exponent = exponentOf(abs(n), d);
     const exact = decimalSpelling(n, d);
     if (exact !== null && significantDigits(exact) <= EXACT_DIGITS
@@ -229,6 +265,34 @@ const showNumber = (value: GuestValue, significant: number): string | null => {
 };
 
 /**
+ * The parts `value` is rounded from when Rikyu Builder writes it with a
+ * `≈`, worked out once so a shape too narrow for ten digits can try fewer
+ * (`showApproximation`) without reading a long number again; null for a
+ * value that is no number.
+ */
+export const approximationOf = (value: GuestValue): Approximation | null => {
+    switch (value.t) {
+        case 'num': {
+            const d = BigInt(value.d);
+            return d === 0n ? null : partsOf(BigInt(value.n), d);
+        }
+        case 'float': {
+            if (!Number.isFinite(value.v)) return null;
+            const [n, d] = Number(value.v.toPrecision(FLOAT_DIGITS)) === value.v ? rationalOfDecimal(String(value.v)) : rationalOfFloat(value.v);
+            return partsOf(n, d);
+        }
+        case 'real':
+            return { sign: value.sign, exponent: value.exponent, digits: value.digits };
+        default:
+            return null;
+    }
+};
+
+/** A number given by `approximationOf`, rounded to `significant` digits and marked, as `showValue` writes it. */
+export const showApproximation = (parts: Approximation, significant: number): string =>
+    approximate(parts.sign, parts.exponent, parts.digits, significant);
+
+/**
  * Rikyu Builder's own notation, in which every shape shows its value whatever
  * language its formulas are in: `[ 1 2 ]`, `{ key: value }`, NIL, TRUE.
  * It is also how Ajisai writes a value, so what a shape shows can be
@@ -336,3 +400,10 @@ export const isNumber = (value: GuestValue): boolean => value.t === 'num' || val
 export const exactText = (value: GuestValue): string =>
     // A float's shortest decimal reads back as that very float.
     value.exact ?? (value.t === 'float' ? String(value.v) : showValue(value));
+
+/** The longest exact value written whole as a title; a longer one gives its start and its length. */
+const EXACT_TITLE_LENGTH = 1000;
+
+/** `text`, an exact value, short enough for a title: its first 200 characters and how long it is, when it is long (`… (247,113 characters)`). */
+export const shortExact = (text: string): string =>
+    text.length <= EXACT_TITLE_LENGTH ? text : `${text.slice(0, 200)}… (${text.length.toLocaleString('en-US')} characters)`;
