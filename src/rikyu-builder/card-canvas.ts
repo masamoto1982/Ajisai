@@ -152,7 +152,7 @@ import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { clampNotch, fractionOf, notchAt, readPadRange, rangeStep, rangeValue, readRange, type PadRange, type Range } from './range-input';
 import { showPopupMenu, type MenuEntry, type SideMenu } from './menu-bar';
 import { drawingPoint, paintDrawing, readDrawing, type Drawing } from './draw-items';
-import { parseDelimited, pasteInto, rowsInSight, setSquare, TABLE_ROW_PX, tableBox, tableColumnWidths, tableView, widestRow, type TableGrid, type TableView } from './table-values';
+import { parseDelimited, pasteInto, rowsInSight, setSquare, TABLE_ROW_PX, tableBox, tableColumnWidths, tableView, viewSquareText, widestRow, type TableGrid, type TableView } from './table-values';
 import { notTimeReason } from './time-values';
 import {
     ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
@@ -1167,9 +1167,9 @@ export const createCardCanvas = (
     /** The square each table last showed chosen, by the table's id: a cursor that moved is brought into sight, one left alone is not. */
     const tableShownCursors = new Map<string, string>();
     /** What a table last painted was painted from, by the table's id, so the same paint is not done twice (V-06). */
-    const tablePainted = new Map<string, { readonly from: unknown; readonly cursor: string; readonly wrap: HTMLElement }>();
+    const tablePainted = new Map<string, { readonly from: unknown; readonly cursor: string; readonly format: string; readonly wrap: HTMLElement }>();
     /** Each column's width, by what the table is painted from: measured once per change. */
-    const tableWidths = new WeakMap<object, number[]>();
+    const tableWidths = new WeakMap<object, { readonly format: string; readonly widths: number[] }>();
     /** A formula's table as rows to show, by its value: worked out once per value. */
     const tableViews = new WeakMap<object, TableView | null>();
     const tableViewOf = (value: GuestValue): TableView | null => {
@@ -1190,21 +1190,22 @@ export const createCardCanvas = (
         const from: object = view ?? grid;
         const cursor = selection?.cardId === card.id && !view && tableCursors.has(card.id) ? cursorOf(card) : null;
         const cursorKey = cursor ? `${cursor.row}:${cursor.column}` : '';
+        // A formula's table writes its numbers as the shape's Decimal places and Digit grouping say (B-1).
+        const { places, grouping } = card.style;
+        const format = view ? `${places ?? ''}:${grouping === true}` : '';
         const painted = tablePainted.get(card.id);
-        if (painted && painted.from === from && painted.cursor === cursorKey && painted.wrap.parentElement === shown) return;
+        if (painted && painted.from === from && painted.cursor === cursorKey && painted.format === format && painted.wrap.parentElement === shown) return;
         const head = view ? view.names : grid[0] ?? [];
         const width = view ? view.names.length : widestRow(grid) + 1;
         const height = view ? view.rows.length + 1 : Math.max(1, grid.length) + 1;
         const text = (r: number, c: number): string => view
-            ? r === 0 ? view.names[c] ?? '' : (() => {
-                const value = view.rows[r - 1]?.[c];
-                return !value || value.t === 'nil' ? '' : value.t === 'str' ? value.v : showValue(value);
-            })()
+            ? r === 0 ? view.names[c] ?? '' : viewSquareText(view.rows[r - 1]?.[c], places, grouping === true)
             : (r === 0 ? head[c] : grid[r]?.[c]) ?? '';
-        let widths = tableWidths.get(from);
+        const measured = tableWidths.get(from);
+        let widths = measured?.format === format ? measured.widths : undefined;
         if (!widths || widths.length !== width) {
             widths = tableColumnWidths(height, width, text);
-            tableWidths.set(from, widths);
+            tableWidths.set(from, { format, widths });
         }
         const wrap = el('div', 'card-table-wrap');
         const table = el('table', `card-table${view ? ' is-read-only' : ''}`);
@@ -1290,7 +1291,7 @@ export const createCardCanvas = (
                 fill(wrap.scrollTop);
             });
         }, { passive: true });
-        tablePainted.set(card.id, { from, cursor: cursorKey, wrap });
+        tablePainted.set(card.id, { from, cursor: cursorKey, format, wrap });
     };
     /** Writes `text` into the square at `row` and `column` of the table `card`, a change undone as any is. */
     const writeSquare = (card: Card, row: number, column: number, text: string): void => {
@@ -5190,10 +5191,12 @@ export const createCardCanvas = (
                 engine.reset();
             }
             const before = saveBook(sheets, 0).sheets.map((each) => JSON.stringify(each));
-            const changedAt = target.findIndex((each, index) => JSON.stringify(each) !== before[index]);
             const was = sheets;
             ({ sheets } = readSavedBook({ grid: SQUARE, sheets: target, active: 0 }, makeId, rules));
             keepMoving(was, !moves, ticks);
+            // The sheet shown is the first the step changed, once what clocks and keys moved has kept its value (B-2):
+            // a state a clock moves, on another sheet, is not taken back, so it is no change to go to.
+            const changedAt = saveBook(sheets, 0).sheets.findIndex((each, index) => JSON.stringify(each) !== before[index]);
             active = Math.min(changedAt === -1 ? active : changedAt, sheets.length - 1);
             selection = null;
             picked = new Set();
