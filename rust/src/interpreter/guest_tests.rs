@@ -448,3 +448,53 @@ fn a_value_kept_by_number_crosses_again_as_its_number() {
     assert!(worth_holding(&references[0].1));
     assert!(!worth_holding(&Value::from_int(3)));
 }
+
+#[test]
+fn a_rectangular_list_of_small_integers_crosses_as_its_shape_and_numbers() {
+    // A-3: a board of integers crosses as shape and numbers; anything else as items.
+    use crate::interpreter::guest_value::{from_guest, held_result_of, integer_grid};
+    let num = |n: &str, d: &str| serde_json::json!({ "t": "num", "n": n, "d": d });
+    let list = |items: Vec<serde_json::Value>| serde_json::json!({ "t": "list", "items": items });
+    let value = |json: serde_json::Value| from_guest(&json).unwrap();
+    let board = value(list(vec![
+        list(vec![
+            num("0", "1"),
+            num("-7", "1"),
+            num("9007199254740991", "1"),
+        ]),
+        list(vec![num("1", "1"), num("2", "1"), num("3", "1")]),
+    ]));
+    assert_eq!(
+        integer_grid(&board),
+        Some((vec![2, 3], vec![0, -7, 9_007_199_254_740_991, 1, 2, 3]))
+    );
+    let crossed = held_result_of(&board, 4);
+    assert_eq!(crossed["t"], "list");
+    assert_eq!(crossed["shape"], serde_json::json!([2, 3]));
+    assert_eq!(crossed["ints"][1], -7);
+    assert_eq!(crossed["held"], 4);
+    assert!(crossed.get("items").is_none());
+    let flat = value(list(vec![num("5", "1"), num("6", "1")]));
+    assert_eq!(integer_grid(&flat), Some((vec![2], vec![5, 6])));
+    // Each of these keeps its items: a fraction, a number past 2^53 - 1, ragged
+    // rows, a number beside a List, an empty List, 1/0, 0/0 and a Boolean.
+    for other in [
+        list(vec![num("1", "2")]),
+        list(vec![num("9007199254740992", "1")]),
+        list(vec![
+            list(vec![num("1", "1")]),
+            list(vec![num("1", "1"), num("2", "1")]),
+        ]),
+        list(vec![num("1", "1"), list(vec![num("2", "1")])]),
+        list(vec![list(vec![num("2", "1")]), num("1", "1")]),
+        list(vec![]),
+        list(vec![list(vec![])]),
+        list(vec![num("1", "0")]),
+        list(vec![num("0", "0")]),
+        list(vec![serde_json::json!({ "t": "bool", "v": true })]),
+    ] {
+        let other = value(other);
+        assert_eq!(integer_grid(&other), None, "{other}");
+        assert!(held_result_of(&other, 1).get("items").is_some());
+    }
+}

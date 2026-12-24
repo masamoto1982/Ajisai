@@ -32,7 +32,27 @@ export const AJISAI_CHART_CODE: ChartCode = {
 };
 
 /** What `guest_evaluate` answers: a value or an error, with the number a value is kept by and those of the values sent that are now kept. */
-type Answer = (GuestValue | { error: string }) & { held?: number; took?: Record<string, number> };
+type Answer = (GuestValue | { error: string } | IntegerGrid) & { held?: number; took?: Record<string, number> };
+
+/** A rectangular List of integers as it crosses (A-3): its shape, outermost first, and its numbers in order. */
+interface IntegerGrid {
+    readonly t: 'list';
+    readonly shape: readonly number[];
+    readonly ints: readonly number[];
+}
+
+/** The List in the shared form that `grid` stands for, each number as a `num` in lowest terms. */
+const fromGrid = (grid: IntegerGrid): GuestValue => {
+    let at = 0;
+    const level = (depth: number): GuestValue => {
+        const items: GuestValue[] = new Array(grid.shape[depth]);
+        for (let index = 0; index < items.length; index += 1) {
+            items[index] = depth + 1 < grid.shape.length ? level(depth + 1) : { t: 'num', n: String(grid.ints[at++]), d: '1' };
+        }
+        return { t: 'list', items };
+    };
+    return level(0);
+};
 
 /**
  * Values cross by number once Ajisai keeps them (V-05): a List or a Record a
@@ -70,7 +90,7 @@ const keeper = (interpreter: AjisaiInterpreter) => {
             else interpreter.guest_release(id);
         }
         if (held === undefined) return rest as GuestValue | { error: string };
-        const value = rest as GuestValue;
+        const value = 'ints' in rest ? fromGrid(rest) : (rest as GuestValue);
         let own: string | undefined;
         let exact: string | undefined;
         Object.defineProperties(value, {
