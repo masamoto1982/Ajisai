@@ -101,6 +101,12 @@ export interface AjisaiInterpreter {
     // form of `src/rikyu-builder/guest-language.ts`), worked out apart from the
     // session: no stack, output, meter or dictionary of the session changes.
     guest_evaluate(text: string, values: string): unknown;
+    // A value kept by number between formulas (V-05): its lossless form and
+    // Ajisai's writing of it when read, and let go when no longer held.
+    guest_held_own(id: number): string | undefined;
+    guest_held_exact(id: number): string | undefined;
+    guest_release(id: number): void;
+    guest_held_count(): number;
     // The formula with each reference named in `replacements` (JSON) rewritten.
     guest_rename(text: string, replacements: string): string;
     // Whether a Word has `name`, or it is not one word of Ajisai.

@@ -31,14 +31,73 @@ export const AJISAI_CHART_CODE: ChartCode = {
     definedIn: (library) => AJISAI_CHART_CODE.names.filter((name) => new RegExp(`'${name}'\\s+DEF(?![\\w-])`, 'iu').test(library))
 };
 
+/** What `guest_evaluate` answers: a value or an error, with the number a value is kept by and those of the values sent that are now kept. */
+type Answer = (GuestValue | { error: string }) & { held?: number; took?: Record<string, number> };
+
+/**
+ * Values cross by number once Ajisai keeps them (V-05): a List or a Record a
+ * formula made is kept by the interpreter, and one made here (a table's) is
+ * sent whole once and kept, so every formula after that reads it by its
+ * number instead of as JSON to be read afresh. A kept value is let go when
+ * Rikyu Builder lets go of it (the garbage collector finalizes its object),
+ * and its lossless form and Ajisai's writing of it are asked for only when
+ * read (`own`, `exact`).
+ */
+const keeper = (interpreter: AjisaiInterpreter) => {
+    const numbers = new WeakMap<object, number>();
+    const finalizer = typeof FinalizationRegistry === 'function'
+        ? new FinalizationRegistry<number>((id) => interpreter.guest_release(id))
+        : null;
+    const keep = (value: object, id: number): void => {
+        numbers.set(value, id);
+        finalizer?.register(value, id);
+    };
+    /** `values` as sent: each kept one by its number, each List or Record not yet kept whole and asked to be kept. */
+    const sent = (values: Readonly<Record<string, GuestValue>>): string => {
+        const out: Record<string, unknown> = {};
+        for (const [name, value] of Object.entries(values)) {
+            const id = numbers.get(value);
+            out[name] = id !== undefined ? { held: id } : (value.t === 'list' || value.t === 'record') && finalizer ? { ...value, keep: true } : value;
+        }
+        return JSON.stringify(out);
+    };
+    /** `answer` as Rikyu Builder takes it: what it sent and is now kept noted, a kept value's `own` and `exact` asked for when read. */
+    const taken = (answer: Answer, values: Readonly<Record<string, GuestValue>>): GuestValue | { error: string } => {
+        const { held, took, ...rest } = answer;
+        for (const [name, id] of Object.entries(took ?? {})) {
+            const value = values[name];
+            if (value) keep(value, id);
+            else interpreter.guest_release(id);
+        }
+        if (held === undefined) return rest as GuestValue | { error: string };
+        const value = rest as GuestValue;
+        let own: string | undefined;
+        let exact: string | undefined;
+        Object.defineProperties(value, {
+            own: { enumerable: true, get: () => (own ??= interpreter.guest_held_own(held)) },
+            exact: { enumerable: true, get: () => (exact ??= interpreter.guest_held_exact(held)) }
+        });
+        if (finalizer) keep(value, held);
+        else {
+            // Without finalizers nothing could say when to let go: written out now, and let go.
+            void value.own;
+            void value.exact;
+            interpreter.guest_release(held);
+        }
+        return value;
+    };
+    return { sent, taken };
+};
+
 export const ajisaiGuest = (interpreter: AjisaiInterpreter): GuestLanguage => {
     // Every formula has the common functions, whether or not the workbook
     // has shared code.
     interpreter.guest_set_library(RIKYU_BUILDER_WORDS, '');
+    const kept = keeper(interpreter);
     return {
         name: 'Ajisai',
         read: (text) => interpreter.guest_read(text),
-        evaluate: (text, values) => interpreter.guest_evaluate(text, JSON.stringify(values)) as GuestValue | { error: string },
+        evaluate: (text, values) => kept.taken(interpreter.guest_evaluate(text, kept.sent(values)) as Answer, values),
         rename: (text, replacements) => replacements.size === 0 ? text : interpreter.guest_rename(text, JSON.stringify(Object.fromEntries(replacements))),
         reserved: (name) => interpreter.guest_reserved(name),
         // The workbook's shared code holds the Words its formulas call, so a
