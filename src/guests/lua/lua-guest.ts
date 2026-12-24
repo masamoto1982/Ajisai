@@ -7,9 +7,17 @@
 // ship in `public/vendor/wasmoon/LICENSE` and THIRD-PARTY-LICENSES.md.
 
 import type { LuaEngine } from 'wasmoon';
-import type { GuestLanguage, GuestValue, Notation } from '../../rikyu-builder/guest-language';
+import type { ChartCode, GuestLanguage, GuestValue, Notation } from '../../rikyu-builder/guest-language';
 import { KEYWORDS, luaDeclared, luaReferences, luaTokens } from './lua-lexer';
 import { COMMON_FUNCTIONS, RUNTIME, SAFE_GLOBALS, SAFE_LIBRARIES } from './lua-runtime';
+import charts from './charts.lua?raw';
+
+/** The chart code as Lua functions, each defined by `function name(` or `name =`, outside a field. */
+export const LUA_CHART_CODE: ChartCode = {
+    code: charts,
+    names: ['nice_step', 'bar_chart', 'line_chart', 'meter'],
+    definedIn: (library) => LUA_CHART_CODE.names.filter((name) => new RegExp(`(?:^|[^\\w.:])${name}\\s*=(?!=)|\\bfunction\\s+${name}\\s*\\(`, 'mu').test(library))
+};
 
 /** Every name a formula may not give a shape, upper-cased: Lua's keywords and what a formula's environment holds, Rikyu Builder's common functions among it. */
 const RESERVED = new Set([...KEYWORDS, ...SAFE_GLOBALS, ...SAFE_LIBRARIES, ...COMMON_FUNCTIONS, '_ENV', '_G'].map((name) => name.toUpperCase()));
@@ -67,8 +75,12 @@ export const luaLiteral = (value: GuestValue): string => {
         }
         case 'list':
             return `{${value.items.map(luaLiteral).join(', ')}}`;
-        case 'record':
-            return `{${value.entries.filter(([key]) => key.t !== 'nil').map(([key, item]) => `[${luaLiteral(key)}] = ${luaLiteral(item)}`).join(', ')}}`;
+        case 'record': {
+            // A Record keeps its keys' order: `pairs` walks it as the shape shows it (V-11).
+            const entries = value.entries.filter(([key]) => key.t !== 'nil');
+            const table = `{${entries.map(([key, item]) => `[${luaLiteral(key)}] = ${luaLiteral(item)}`).join(', ')}}`;
+            return entries.length < 2 ? table : `ordered(${table}, {${entries.map(([key]) => luaLiteral(key)).join(', ')}})`;
+        }
     }
 };
 
@@ -191,7 +203,8 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
         setLibrary: (code) => {
             const problem = setLibrary(code);
             return problem === '' ? null : luaMessage(problem, code);
-        }
+        },
+        chartCode: LUA_CHART_CODE
     };
 };
 

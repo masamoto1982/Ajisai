@@ -2678,6 +2678,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     gap: var(--space-sm);
 }
 
+/* The shared code's buttons (Charts, Enlarge) stand together at the right. */
+.sheet-back-shared-head > .sheet-back-btn:first-of-type {
+    margin-left: auto;
+}
+
 .sheet-back-code {
     width: 100%;
     min-height: 8lh;

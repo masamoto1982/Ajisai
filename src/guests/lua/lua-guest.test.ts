@@ -275,6 +275,33 @@ describe("Rikyu Builder's common functions in Lua", () => {
         expect(shown('latest(nil, 3)')).toBe('nil');
         expect(lua.reserved('latest')).toBe(true);
     });
+    it('writes a number with commas and a fixed number of places, rounding as Decimal places does', () => {
+        expect(shown('number_text(1276241.9, 2)')).toBe('1,276,241.90');
+        expect(shown('number_text(93.2, 1)')).toBe('93.2');
+        expect(shown('number_text(-1234.5, 0)')).toBe('-1,235');
+        expect(shown('number_text(-0.004, 2)')).toBe('0.00');
+        expect(shown('number_text(5, 0)')).toBe('5');
+        expect(shown('number_text(999.995, 2)')).toBe('1,000.00');
+        expect(shown('number_text(2.675, 2)')).toBe('2.68');
+        expect(shown('number_text(0.05, 1)')).toBe('0.1');
+        expect(shown('number_text(123456, 0)')).toBe('123,456');
+        expect(shown('number_text(1234, 3)')).toBe('1,234.000');
+        expect(shown('number_text(1/3, 4)')).toBe('0.3333');
+        expect(shown('number_text(2^0.5, 3)')).toBe('1.414');
+        expect(shown('number_text({1, 4444}, 0)')).toBe('{"1", "4,444"}');
+        expect(shown('number_text(nil, 2)')).toBe('nil');
+        expect(shown('number_text(1, 0.5)')).toMatch(/whole number of places/u);
+        expect(lua.reserved('number_text')).toBe(true);
+    });
+    it('walks a Record from a shape in the order the shape shows it, and gives it back so (V-11)', () => {
+        const str = (v: string): GuestValue => ({ t: 'str', v });
+        const record: GuestValue = { t: 'record', entries: [[str('zeta'), num('1')], [str('alpha'), num('2')], [str('mid'), num('3')]] };
+        const walk = 'local s = "" for k, v in pairs(r) do s = s .. k .. v .. " " end return s';
+        expect(shown(walk, { r: record })).toBe('zeta1 alpha2 mid3 ');
+        expect(shown('r', { r: record })).toBe('{zeta\u00a0=\u00a01, alpha\u00a0=\u00a02, mid\u00a0=\u00a03}');
+        expect(shown('r.alpha = nil r.extra = 9 r.b = 8 return r', { r: record })).toBe('{zeta\u00a0=\u00a01, mid\u00a0=\u00a03, b\u00a0=\u00a08, extra\u00a0=\u00a09}');
+        expect(shown('local t = {zeta = 1, alpha = 2} return t')).toBe('{alpha\u00a0=\u00a02, zeta\u00a0=\u00a01}');
+    });
     it('keeps Lua\'s own nil: an empty shape is no UNKNOWN in a gate', () => {
         const empty = { n: { t: 'nil' } as GuestValue, a: { t: 'bool', v: true } as GuestValue };
         expect(shown('not n', empty)).toBe('true');

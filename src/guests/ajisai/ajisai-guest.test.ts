@@ -43,6 +43,24 @@ describe('the common functions', () => {
         expect(shown('[ 1 2 3 ] NIL LATEST')).toBe('NIL');
         expect(guest.reserved('latest')).toBe(true);
     });
+    it('write a number with commas and a fixed number of places, rounding as Decimal places does', () => {
+        expect(shown('1276241.9 2 NUMBER-TEXT')).toBe("'1,276,241.90'");
+        expect(shown('93.2 1 NUMBER-TEXT')).toBe("'93.2'");
+        expect(shown('-1234.5 0 NUMBER-TEXT')).toBe("'-1,235'");
+        expect(shown('-0.004 2 NUMBER-TEXT')).toBe("'0.00'");
+        expect(shown('5 0 NUMBER-TEXT')).toBe("'5'");
+        expect(shown('999.995 2 NUMBER-TEXT')).toBe("'1,000.00'");
+        expect(shown('2.675 2 NUMBER-TEXT')).toBe("'2.68'");
+        expect(shown('0.05 1 NUMBER-TEXT')).toBe("'0.1'");
+        expect(shown('123456 0 NUMBER-TEXT')).toBe("'123,456'");
+        expect(shown('1234 3 NUMBER-TEXT')).toBe("'1,234.000'");
+        expect(shown('1/3 4 NUMBER-TEXT')).toBe("'0.3333'");
+        expect(shown('[ 1 4444 NIL ] 0 NUMBER-TEXT')).toBe("[ '1' '4,444' NIL ]");
+        expect(shown('NIL 2 NUMBER-TEXT')).toBe('NIL');
+        expect(shown('1/0 2 NUMBER-TEXT')).toBe("'1/0'");
+        expect(shown('1 1/2 NUMBER-TEXT')).toMatch(/whole number of places/u);
+        expect(guest.reserved('number-text')).toBe(true);
+    });
 
     it('stay beside a workbook\'s shared code, and when it cannot be used', () => {
         expect(guest.setLibrary?.("[ 2 MUL ] 'TWICE' DEF")).toBeNull();

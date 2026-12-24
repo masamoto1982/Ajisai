@@ -8,10 +8,11 @@
 // is the one place Rikyu Builder and Ajisai meet; Rikyu Builder imports
 // nothing of Ajisai's.
 
-import type { GuestLanguage, GuestValue } from '../../rikyu-builder/guest-language';
+import type { ChartCode, GuestLanguage, GuestValue } from '../../rikyu-builder/guest-language';
 import type { AjisaiInterpreter } from '../../wasm-interpreter-types';
 import common from './common.ajisai?raw';
 import time from './time.ajisai?raw';
+import charts from './charts.ajisai?raw';
 
 /**
  * Rikyu Builder's common functions as Ajisai Words, the same names and
@@ -22,6 +23,13 @@ import time from './time.ajisai?raw';
  * Seconds stay exact.
  */
 export const RIKYU_BUILDER_WORDS = `${common}\n${time}`;
+
+/** The chart code as Ajisai Words, each defined by `'NAME' DEF`. */
+export const AJISAI_CHART_CODE: ChartCode = {
+    code: charts,
+    names: ['NICE-STEP', '_CHART-AXES', 'BAR-CHART', 'LINE-CHART', 'METER'],
+    definedIn: (library) => AJISAI_CHART_CODE.names.filter((name) => new RegExp(`'${name}'\\s+DEF(?![\\w-])`, 'iu').test(library))
+};
 
 /** What `guest_evaluate` answers: a value or an error, with the number a value is kept by and those of the values sent that are now kept. */
 type Answer = (GuestValue | { error: string }) & { held?: number; took?: Record<string, number> };
@@ -94,6 +102,7 @@ export const ajisaiGuest = (interpreter: AjisaiInterpreter): GuestLanguage => {
         reserved: (name) => interpreter.guest_reserved(name),
         // The workbook's shared code holds the Words its formulas call, so a
         // workbook works out the same wherever it is opened.
-        setLibrary: (code) => interpreter.guest_set_library(RIKYU_BUILDER_WORDS, code) ?? null
+        setLibrary: (code) => interpreter.guest_set_library(RIKYU_BUILDER_WORDS, code) ?? null,
+        chartCode: AJISAI_CHART_CODE
     };
 };

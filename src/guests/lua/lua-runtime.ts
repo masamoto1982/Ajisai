@@ -17,7 +17,7 @@ export const SAFE_LIBRARIES = ['math', 'string', 'table', 'utf8'] as const;
 
 /** Rikyu Builder's common functions, which every guest language is given under the same names. */
 export const COMMON_FUNCTIONS = [
-    'cell', 'coalesce', 'pressed', 'choose', 'latest',
+    'cell', 'coalesce', 'pressed', 'choose', 'latest', 'number_text',
     'as_date', 'as_time', 'as_datetime', 'to_datetime', 'to_timestamp', 'time_parts',
     'add_seconds', 'add_days', 'add_months', 'seconds_between', 'days_between', 'day_of_week',
     'earlier', 'sort_dates', 'date_text'
@@ -87,6 +87,77 @@ function COMMON.latest(list, n)
   local out, from = {}, math.max(#list - n, 0)
   for i = from + 1, #list do out[#out + 1] = list[i] end
   return out
+end
+
+-- A number written with "places" digits after the point and a comma between
+-- every three before it, rounded half away from zero as a shape's Decimal
+-- places rounds: a float of at most 15 significant digits as the decimal it
+-- is written as (2.675 to 2.68), any other as the binary fraction it is.
+local function group(whole)
+  local out = whole:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+  if out:sub(1, 1) == "," then out = out:sub(2) end
+  return out
+end
+local function round_decimal(digits, point, places)
+  -- digits: the significant digits; point: how many of them stand before the point.
+  local keep = point + places
+  if keep < 0 then return "0", true end
+  local padded = digits .. string.rep("0", math.max(0, keep + 1 - #digits))
+  local kept, next_digit = padded:sub(1, keep), padded:sub(keep + 1, keep + 1)
+  if kept == "" then kept = "0" end
+  if next_digit ~= "" and next_digit >= "5" then
+    local carried = {}
+    local carry = true
+    for k = #kept, 1, -1 do
+      local d = kept:byte(k) - 48
+      if carry then d = d + 1; carry = d == 10; if carry then d = 0 end end
+      carried[k] = string.char(48 + d)
+    end
+    kept = (carry and "1" or "") .. table.concat(carried)
+  end
+  return kept, false
+end
+local function number_text_one(x, places)
+  if x == nil then return nil end
+  if type(x) ~= "number" then error("number_text takes a number, not a " .. type(x), 3) end
+  if x ~= x or x == math.huge or x == -math.huge then return tostring(x) end
+  local written
+  for k = 1, 15 do
+    local s = format("%." .. k .. "g", x)
+    if tonumber(s) == x then written = s; break end
+  end
+  local negative = x < 0
+  local kept
+  if written then
+    local mantissa, exponent = written:match("^-?([%d%.]+)e([-+]%d+)$")
+    mantissa = mantissa or written:match("^-?([%d%.]+)$")
+    exponent = tonumber(exponent or "0")
+    local whole, fraction = mantissa:match("^(%d*)%.?(%d*)$")
+    local digits = (whole .. fraction):gsub("^0+", "")
+    local point = #whole + exponent - (#(whole .. fraction) - #digits)
+    if digits == "" then digits, point = "0", 1 end
+    kept = round_decimal(digits, point, places)
+  else
+    kept = format("%." .. places .. "f", math.abs(x)):gsub("%.", "")
+  end
+  kept = kept:gsub("^0+", "")
+  kept = string.rep("0", math.max(0, places + 1 - #kept)) .. kept
+  local whole, fraction = kept:sub(1, #kept - places), kept:sub(#kept - places + 1)
+  local zero = not kept:find("[1-9]")
+  return (negative and not zero and "-" or "") .. group(whole) .. (places > 0 and ("." .. fraction) or "")
+end
+function COMMON.number_text(x, places)
+  places = places or 0
+  if type(places) ~= "number" or places ~= math.floor(places) or places < 0 or places > 20 then
+    error("number_text takes a whole number of places from 0 to 20", 2)
+  end
+  places = math.tointeger(places)
+  if type(x) == "table" then
+    local out = {}
+    for i, v in ipairs(x) do out[i] = number_text_one(v, places) end
+    return out
+  end
+  return number_text_one(x, places)
 end
 
 -- Rikyu Builder's dates and times (src/rikyu-builder/time-values.ts): { timestamp = s },
@@ -434,6 +505,35 @@ function COMMON.date_text(v)
   return text
 end
 
+-- A Record from a shape, its keys walked by pairs in the order the shape
+-- shows them (then any key a formula adds, in Lua's order), and written
+-- back in that order when a formula gives it as its value.
+local function ordered(t, keys)
+  local listed = {}
+  for _, k in ipairs(keys) do listed[k] = true end
+  return setmetatable(t, {
+    __order = keys,
+    __listed = listed,
+    __pairs = function(self)
+      local i, rest = 0, nil
+      return function()
+        while i < #keys do
+          i = i + 1
+          local k = keys[i]
+          local v = rawget(self, k)
+          if v ~= nil then return k, v end
+        end
+        while true do
+          local v
+          rest, v = next(self, rest)
+          if rest == nil then return nil end
+          if not listed[rest] then return rest, v end
+        end
+      end, self, nil
+    end
+  })
+end
+
 local function environment()
   local env = {}
   for name, f in pairs(COMMON) do env[name] = f end
@@ -474,12 +574,25 @@ local function export(v, depth)
       for i = 1, count do parts[i] = export(v[i], depth + 1) end
       return '{"t":"list","items":[' .. table.concat(parts, ",") .. ']}'
     end
+    local mt = getmetatable(v)
+    local listed = type(mt) == "table" and mt.__listed or nil
     sort(keys, function(a, b)
+      if listed then
+        local la, lb = listed[a], listed[b]
+        if la and lb then return false end
+        if la ~= lb then return la ~= nil end
+      end
       local ta, tb = KEY_ORDER[type(a)], KEY_ORDER[type(b)]
       if ta ~= tb then return ta < tb end
       if type(a) == "boolean" then return (not a) and b end
       return a < b
     end)
+    if listed then
+      -- The shape's keys first, in its order; table.sort is not stable, so they are put back in place.
+      local first, n = {}, 0
+      for _, k in ipairs(mt.__order) do if rawget(v, k) ~= nil then n = n + 1; first[n] = k end end
+      for i = 1, n do keys[i] = first[i] end
+    end
     for i, k in ipairs(keys) do parts[i] = "[" .. export(k, depth + 1) .. "," .. export(v[k], depth + 1) .. "]" end
     return '{"t":"record","entries":[' .. table.concat(parts, ",") .. ']}'
   end
@@ -518,7 +631,7 @@ function rikyu_builder_set_library(code)
 end
 
 function rikyu_builder_run(code, values_source, sheets)
-  local values = load("return " .. values_source, "=values", "t", {})()
+  local values = load("return " .. values_source, "=values", "t", { ordered = ordered })()
   local env = environment()
   -- Each sheet the formula reads through is a table, even when every shape it reads there is empty (nil).
   for sheet in (sheets or ""):gmatch("[^,]+") do env[sheet] = {} end
