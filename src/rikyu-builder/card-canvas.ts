@@ -1134,6 +1134,8 @@ export const createCardCanvas = (
      * Draws `drawing`, `card`'s picture, over its whole box, its view
      * stretched to fill it; what could not be drawn is said when pointed at.
      */
+    /** What each drawing's canvas shows, and its size in CSS pixels, so a print can draw it again finer (V-02). */
+    const drawnPictures = new WeakMap<HTMLCanvasElement, { readonly drawing: Drawing; readonly width: number; readonly height: number }>();
     const paintDrawingCell = (card: Card, cell: HTMLElement, shown: HTMLElement, drawing: Drawing): void => {
         cell.classList.remove('is-number', 'is-over-zero');
         if (drawing.problems.length > 0) cell.title = drawing.problems.join('\n');
@@ -1152,6 +1154,7 @@ export const createCardCanvas = (
             context.clearRect(0, 0, width, height);
             paintDrawing(context, drawing, width, height);
         }
+        drawnPictures.set(canvas, { drawing, width, height });
         if (canvas.parentElement !== shown) shown.replaceChildren(canvas);
     };
 
@@ -6007,6 +6010,26 @@ export const createCardCanvas = (
     let printed: HTMLElement | null = null;
     const pageStyle = document.createElement('style');
     document.head.append(pageStyle);
+    /**
+     * `canvas`, a drawing, for the printed copy: drawn again at three times
+     * its size when what it shows is known, else copied as it is. A canvas,
+     * not an image, so its pixels are there at once, before the print is laid out.
+     */
+    const printedPicture = (canvas: HTMLCanvasElement): HTMLCanvasElement => {
+        const fine = el('canvas', 'card-drawing');
+        const known = drawnPictures.get(canvas);
+        // Three times over, but never more than 16 million pixels for one drawing.
+        const scale = known ? Math.max(1, Math.min(3, Math.sqrt(16_000_000 / Math.max(1, known.width * known.height)))) : 1;
+        fine.width = known ? Math.max(1, Math.round(known.width * scale)) : canvas.width;
+        fine.height = known ? Math.max(1, Math.round(known.height * scale)) : canvas.height;
+        const context = fine.getContext('2d');
+        if (!context) return fine;
+        if (known) {
+            context.setTransform(scale, 0, 0, scale, 0, 0);
+            paintDrawing(context, known.drawing, known.width, known.height);
+        } else context.drawImage(canvas, 0, 0);
+        return fine;
+    };
     const preparePrint = (): void => {
         printed?.remove();
         if (sheets.length === 0) return;
@@ -6014,6 +6037,13 @@ export const createCardCanvas = (
         const { width, height } = page();
         pageStyle.textContent = `@page { size: ${sheet().orientation}; margin: 0; }`;
         const copy = surface.cloneNode(true) as HTMLElement;
+        // A copied canvas is blank: each drawing is drawn into the copy again, at three times its size so the paper shows it sharp (V-02).
+        const pictures = [...surface.querySelectorAll<HTMLCanvasElement>('canvas.card-drawing')];
+        copy.querySelectorAll<HTMLCanvasElement>('canvas.card-drawing').forEach((blank, index) => {
+            const original = pictures[index];
+            if (!original) return;
+            blank.replaceWith(printedPicture(original));
+        });
         copy.querySelectorAll('.card-handle, .canvas-band, .card-pin, .canvas-stroke').forEach((each) => each.remove());
         copy.querySelectorAll('.is-active').forEach((each) => each.classList.remove('is-active'));
         const svg = document.createElementNS(SVG, 'svg');
