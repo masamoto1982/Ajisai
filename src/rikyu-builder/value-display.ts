@@ -336,3 +336,33 @@ export const isNumber = (value: GuestValue): boolean => value.t === 'num' || val
 export const exactText = (value: GuestValue): string =>
     // A float's shortest decimal reads back as that very float.
     value.exact ?? (value.t === 'float' ? String(value.v) : showValue(value));
+
+/** How many elements of a long List or Record a short writing shows. */
+const SHORT_ITEMS = 8;
+
+/** A List's size: `32 × 32` for a List of Lists all as long, else its length. */
+const listSize = (items: readonly GuestValue[]): string => {
+    const first = items[0];
+    if (first?.t === 'list' && items.every((item) => item.t === 'list' && item.items.length === first.items.length)) {
+        return `${items.length} × ${first.items.length}`;
+    }
+    return String(items.length);
+};
+
+/**
+ * `value` written short, for a line that tells what a formula gives now (a
+ * Next value, a rule, an effect): at most `room` characters, a long List or
+ * Record cut after its first elements and its size added
+ * (`[ [ 0 0 0 … (32 × 32)`), so a large value never fills the panel. Only
+ * the first elements are written at all.
+ */
+export const shortValue = (value: GuestValue, room = 40): string => {
+    const long = (value.t === 'list' && value.items.length > SHORT_ITEMS) || (value.t === 'record' && value.entries.length > SHORT_ITEMS);
+    const shown = value.t === 'list' && long
+        ? showValue({ t: 'list', items: value.items.slice(0, SHORT_ITEMS) })
+        : value.t === 'record' && long ? showValue({ t: 'record', entries: value.entries.slice(0, SHORT_ITEMS) }) : showValue(value);
+    const size = value.t === 'list' ? listSize(value.items) : value.t === 'record' ? `${value.entries.length} keys` : '';
+    if (!long && shown.length <= room) return shown;
+    const cut = shown.length > room ? shown.slice(0, room - 1) : shown.replace(/[\u00a0 ]*[\]}]$/u, ' ');
+    return `${cut.trimEnd()} … (${size || `${shown.length} characters`})`;
+};

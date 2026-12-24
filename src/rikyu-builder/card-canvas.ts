@@ -29,7 +29,7 @@ import {
     type Effect,
     type EffectItem
 } from './effects';
-import { AJISAI_NOTATION, RIKYU_BUILDER_NOTATION, exactText, groupDigits, isNumber, overZero, showFixed, showValue } from './value-display';
+import { AJISAI_NOTATION, RIKYU_BUILDER_NOTATION, exactText, groupDigits, isNumber, overZero, shortValue, showFixed, showValue } from './value-display';
 import {
     alignCards,
     arrangeOnPage,
@@ -739,6 +739,8 @@ export const createCardCanvas = (
         else cell.title = text.startsWith('≈') ? exactText(value) : '';
     };
 
+    /** The error each state's Next value had when it last tried to move on and could not, by the state's id; cleared when it moves, starts over or its Next value is changed. */
+    const stuck = new Map<string, string>();
     /**
      * Gives `card`'s cell the look of its conditional style's rule that
      * holds now, or its own style when none does. The shape's line and
@@ -771,6 +773,11 @@ export const createCardCanvas = (
         element?.classList.toggle('has-effect-problem', problems.length > 0);
         const mark = element?.querySelector<HTMLElement>('.card-effect-mark');
         if (mark) mark.title = problems.join('\n');
+        // A state whose Next value failed when it last tried to move on keeps its value, marked, saying why (B-3).
+        const failed = stuck.get(card.id);
+        element?.classList.toggle('has-next-error', failed !== undefined);
+        const nextMark = element?.querySelector<HTMLElement>('.card-next-mark');
+        if (nextMark) nextMark.title = failed === undefined ? '' : `Stayed as it was: its Next value has an error: ${failed}`;
     };
 
     /** What the shapes' effects drive now; nothing until the first working out. */
@@ -1027,22 +1034,30 @@ export const createCardCanvas = (
         cell.classList.remove('is-number', 'is-over-zero');
         const running = runs.has(card.id);
         // Painted at every tick: the parts are kept and changed, so the key stays under the pointer.
-        let toggle = shown.querySelector<HTMLElement>(':scope > .card-clock-toggle');
-        let count = shown.querySelector<HTMLElement>(':scope > .card-clock-count');
-        if (!toggle || !count) {
+        // Only the key takes room where the value is set: the count and the late mark stand beside it,
+        // so neither a longer count nor a late mark moves the key (B-4).
+        let toggle = shown.querySelector<HTMLElement>(':scope > .card-clock > .card-clock-toggle');
+        let count = shown.querySelector<HTMLElement>(':scope > .card-clock > .card-clock-beside > .card-clock-count');
+        let beside = count?.parentElement ?? null;
+        if (!toggle || !count || !beside) {
             toggle = el('span', 'card-clock-toggle');
             toggle.setAttribute('role', 'button');
             count = el('span', 'card-clock-count');
-            shown.replaceChildren(toggle, count);
+            beside = el('span', 'card-clock-beside');
+            beside.append(count);
+            const clock = el('span', 'card-clock');
+            clock.append(toggle, beside);
+            shown.replaceChildren(clock);
         }
+        toggle.parentElement!.classList.toggle('is-right', card.align.across === 'right');
         toggle.textContent = running ? '❚❚' : '▶';
         toggle.setAttribute('aria-label', running ? `Stop ${card.name}` : `Start ${card.name}`);
         toggle.title = running ? 'Running: click to stop' : 'Stopped: click to start';
         count.textContent = String(ticks);
         const dropped = late.get(card.id) ?? 0;
-        let lateMark = shown.querySelector<HTMLElement>(':scope > .card-clock-late');
+        let lateMark = beside.querySelector<HTMLElement>(':scope > .card-clock-late');
         if (dropped > 0) {
-            lateMark ??= shown.appendChild(el('span', 'card-clock-late'));
+            lateMark ??= beside.appendChild(el('span', 'card-clock-late'));
             lateMark.textContent = `${dropped} late`;
         } else lateMark?.remove();
         cell.classList.toggle('is-running', running);
@@ -1554,6 +1569,10 @@ export const createCardCanvas = (
         mark.setAttribute('role', 'img');
         mark.setAttribute('aria-label', 'Effect problem');
         paper.append(mark);
+        const nextMark = el('span', 'card-next-mark');
+        nextMark.setAttribute('role', 'img');
+        nextMark.setAttribute('aria-label', 'Next value error');
+        paper.append(nextMark);
         const drawMark = el('span', 'card-draw-mark');
         drawMark.setAttribute('role', 'img');
         drawMark.setAttribute('aria-label', 'Drawing problem');
@@ -2159,6 +2178,8 @@ export const createCardCanvas = (
             lines.push(...(problems ?? []));
         }
         lines.push(...(driven.problems.get(card.id) ?? []));
+        const failed = stuck.get(card.id);
+        if (failed !== undefined) lines.push(`Next value: ${failed}`);
         return lines;
     };
     const paintErrorDetail = (card: Card | undefined): void => {
@@ -2328,6 +2349,9 @@ export const createCardCanvas = (
             }
             kashinBar.append(group);
         }
+        // While the connections show, the page scrolls clear of them too, so no shape stays under them (B-7).
+        const room = kashinBar.hidden ? '' : `calc(var(--space-md) + 3rem + ${kashinBar.offsetHeight}px)`;
+        if (surface.style.marginBottom !== room) surface.style.marginBottom = room;
         // The formula bar: names as 仮身, only at rest.
         formulaKashin.replaceChildren();
         const text = card && card.cell && card.cell.kind !== 'text' && card.cell.kind !== 'string' && card.cell.kind !== 'checkbox' && card.cell.kind !== 'button' ? card.cell.text : '';
@@ -2383,6 +2407,7 @@ export const createCardCanvas = (
     const startOver = (card: Card, then?: () => void): void => {
         const cell = card.cell;
         if (cell?.kind !== 'state' || cell.held === undefined) return;
+        stuck.delete(card.id);
         card.cell = { kind: 'state', text: cell.text };
         unpainted.add(card.id);
         onChanged(true);
@@ -2394,6 +2419,8 @@ export const createCardCanvas = (
             if (entered && card.cell?.kind === 'state' && card.cell.held !== undefined) startOver(card);
             return;
         }
+        // A state given a new start starts over, with nothing of its last Next value's error.
+        if (card.cell?.kind === 'state') stuck.delete(card.id);
         // A checkbox's or a button's text is its label, words not worked out.
         if (card.cell?.kind === 'checkbox' || card.cell?.kind === 'button' || card.cell?.kind === 'dropdown' || card.cell?.kind === 'board' ||
             card.cell?.kind === 'clock' || card.cell?.kind === 'keys' || isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') {
@@ -2877,9 +2904,13 @@ export const createCardCanvas = (
             const result = extraValues.get(card.id)?.get(NEXT_EXTRA);
             if (!result) continue;
             if (result.error !== undefined) {
-                say(`${card.name} stayed as it was: its Next value has an error: ${result.error}`);
+                // Marked on the state till it next moves, and said once for the same error (B-3).
+                if (stuck.get(card.id) !== result.error) say(`${card.name} stayed as it was: its Next value has an error: ${result.error}`);
+                if (stuck.get(card.id) !== result.error) unpainted.add(card.id);
+                stuck.set(card.id, result.error);
                 continue;
             }
+            if (stuck.delete(card.id)) unpainted.add(card.id);
             // Its random numbers go on from where this move left them.
             card.cell = { ...cell, held: plainValue(result.value), ...(isSeed(result.seed) ? { seed: result.seed } : {}) };
             unpainted.add(card.id);
@@ -3035,6 +3066,10 @@ export const createCardCanvas = (
         if (runs.size > 0) frame = requestAnimationFrame(runClocks);
     };
     /** Starts `clock`, if its formula says how fast it ticks. */
+    /** The clocks of `of` that run now. */
+    function runningClocks(of: Sheet): Card[] {
+        return of.cards.filter((card) => runs.has(card.id));
+    }
     const startClock = (clock: Card): void => {
         if (clock.cell?.kind !== 'clock' || runs.has(clock.id)) return;
         const rated = clockRate(clock.cell.text, extraValues.get(clock.id)?.get(RATE_EXTRA));
@@ -3045,6 +3080,7 @@ export const createCardCanvas = (
         runs.set(clock.id, { since: performance.now(), rate: rated.rate, issued: 0 });
         late.set(clock.id, 0);
         paintNow(clock);
+        paintTurns();
         if (frame === 0) frame = requestAnimationFrame(runClocks);
     };
     /**
@@ -3058,6 +3094,7 @@ export const createCardCanvas = (
             frame = 0;
         }
         paintNow(clock);
+        paintTurns();
         if (record) void inTurn(async () => onChanged(true));
     };
     /** Stops every clock: the tab is hidden, the sheet turned over, a sheet about to be deleted. */
@@ -4387,7 +4424,7 @@ export const createCardCanvas = (
                     status.textContent = result.error;
                     status.classList.add('is-error');
                 } else {
-                    const now = showValue(result.value);
+                    const now = shortValue(result.value);
                     const holds = result.value.t === 'bool' && result.value.v;
                     status.textContent = holds ? `Now ${now}: applies` : `Now ${now}: does not apply`;
                     if (holds) status.classList.add('is-on');
@@ -4664,7 +4701,7 @@ export const createCardCanvas = (
                 else {
                     // A volume of 0 drives the part as any value does, and is heard as nothing: say so.
                     const silent = effect.item === 'volume' && numberOf(result.value) === 0;
-                    status.textContent = `Now ${showValue(result.value)}: drives it${silent ? ', so it is silent' : ''}`;
+                    status.textContent = `Now ${shortValue(result.value)}: drives it${silent ? ', so it is silent' : ''}`;
                     status.classList.add('is-on');
                 }
             });
@@ -4783,7 +4820,7 @@ export const createCardCanvas = (
                 status.textContent = `It reads no checkbox, dropdown, button, slider, knob, XY pad, board, clock, keys or other shape, nor ${TRIGGER}, so nothing moves it on`;
                 status.classList.add('is-error');
             } else {
-                const next = result ? showValue(result.value) : '…';
+                const next = result ? shortValue(result.value) : '…';
                 // What TRIGGER names matters only to a state that reads it.
                 const after = anyInput && trigger !== null ? ` after ${trigger}` : '';
                 status.textContent = anyInput
@@ -4828,6 +4865,7 @@ export const createCardCanvas = (
         const setNext = (text: string): void => {
             if (text.trim() === '') delete card.next;
             else card.next = text;
+            stuck.delete(card.id);
             unpainted.add(card.id);
             onChanged();
             recompute(paintStatus);
@@ -5394,7 +5432,13 @@ export const createCardCanvas = (
         const name = el('span', 'canvas-sheet-place-name', sheet().name);
         const count = el('span', 'canvas-sheet-place-count', `${active + 1} / ${sheets.length}`);
         sheetPlace.replaceChildren(name, count);
-        sheetPlace.setAttribute('aria-label', `${sheet().name}, sheet ${active + 1} of ${sheets.length}: go to another sheet`);
+        // A clock running on another sheet is marked here, as it keeps running unseen (B-5).
+        const elsewhere = sheets.filter((each, index) => index !== active && runningClocks(each).length > 0).map((each) => each.name);
+        sheetPlace.classList.toggle('has-clock-elsewhere', elsewhere.length > 0);
+        sheetPlace.title = elsewhere.length > 0
+            ? `A clock runs on ${elsewhere.join(', ')}: press to stop it or go there (Ctrl+PageUp / Ctrl+PageDown turn one sheet)`
+            : 'Go to another sheet (Ctrl+PageUp / Ctrl+PageDown turn one sheet)';
+        sheetPlace.setAttribute('aria-label', `${sheet().name}, sheet ${active + 1} of ${sheets.length}${elsewhere.length > 0 ? `, a clock runs on ${elsewhere.join(', ')}` : ''}: go to another sheet`);
         previousBtn.hidden = active === 0;
         const last = active === sheets.length - 1;
         nextBtn.classList.toggle('is-add', last);
@@ -5406,16 +5450,28 @@ export const createCardCanvas = (
     previousBtn.addEventListener('click', turnBack);
     nextBtn.addEventListener('click', turnForward);
     /** Every sheet, numbered, the shown one marked: choosing one shows it. */
-    const sheetEntries = (): MenuEntry[] => sheets.map((each, index): MenuEntry => ({
-        label: `${index + 1}  ${each.name}`,
-        detail: el('span', 'canvas-sheet-entry-shapes', index === active ? '✓' : `${each.cards.length}`),
-        title: `${each.cards.length} ${each.cards.length === 1 ? 'shape' : 'shapes'}`,
-        run: () => showSheetAt(index)
-    }));
+    const sheetEntries = (): MenuEntry[] => sheets.map((each, index): MenuEntry => {
+        const ticking = runningClocks(each).length > 0;
+        return {
+            label: `${index + 1}  ${each.name}${ticking ? '  ⏱' : ''}`,
+            detail: el('span', 'canvas-sheet-entry-shapes', index === active ? '✓' : `${each.cards.length}`),
+            title: `${each.cards.length} ${each.cards.length === 1 ? 'shape' : 'shapes'}${ticking ? '; a clock runs on it' : ''}`,
+            run: () => showSheetAt(index)
+        };
+    });
     sheetPlace.addEventListener('click', () => {
         const box = sheetPlace.getBoundingClientRect();
+        // Each sheet a clock runs on can have its clocks stopped from here, without going to it (B-5).
+        const stops = sheets.filter((each) => runningClocks(each).length > 0).map((each): MenuEntry => ({
+            label: `Stop clocks on ${each.name}`,
+            title: `Stops ${runningClocks(each).map((clock) => clock.name).join(', ')}`,
+            run: () => {
+                for (const clock of runningClocks(each)) stopClock(clock);
+            }
+        }));
         showPopupMenu({ x: box.left, y: box.top }, 'Sheets', [
             ...sheetEntries(),
+            ...(stops.length > 0 ? ['separator' as const, ...stops] : []),
             'separator',
             { label: 'Add sheet', icon: menuIcon(ICONS.add), run: () => addSheet() }
         ]);
