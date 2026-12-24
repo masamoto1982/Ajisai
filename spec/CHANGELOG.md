@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.39
+
+- **breaking** Presentation Profile — Guest language: a name a formula binds with `BIND` written right there (`'N' BIND`, `[ 'K' 'V' ] BIND`) is the formula's own wherever it is written, so `read` no longer reports it as a reference and `evaluate` puts no value there. Beside a shape named `exact` holding 925, `5 'exact' BIND exact exact ADD` was `1850` and is `10`; adding a shape can no longer change what a formula already means. `read` also answers the names a formula binds (`bound`). (2026-12-24)
+
 ## 1.0.0-beta.38
 
 - **breaking** LANG.DICTIONARY.MUTATION — A User Word no longer has a content identity: no Word answered it and no host reads it, so the digest of each definition and the store that shared identical bodies are gone, and with them `spec/identity.json`. Identity is denotation still (LANG.VALUES.DENOTATION): `EQ` decides it for values, and a definition is its source text. A `DEF` or `DEL` now charges for the pass over the dictionary it makes, 8 collection units a Word where it charged 360 for re-deriving every identity, so a program defining 3,000 Words each naming the one before, which stopped with `resourceLimitExceeded` at the 2,743rd `DEF`, now defines them all. (2026-12-20)

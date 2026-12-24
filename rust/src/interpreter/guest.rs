@@ -8,6 +8,8 @@
 //!
 //! - `read`: the names a formula refers to that the language does not
 //!   itself define, and whether the text is plain words rather than code;
+//!   a name the formula binds itself (`5 'N' BIND`) is its own, never a
+//!   reference, as a Lua `local` is;
 //! - `evaluate`: the formula's one value, given the value of each name it
 //!   refers to, worked out apart from the session;
 //! - `rename`: the formula with the references Rikyu Builder names rewritten,
@@ -27,18 +29,40 @@ use crate::types::{Token, Value};
 /// What a formula refers to, as `read` answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormulaRead {
-    /// Each name it writes that no Word has, as written, once, in order.
+    /// Each name it writes that no Word has and it does not bind itself,
+    /// as written, once, in order.
     pub names: Vec<String>,
+    /// Each name it binds itself with `BIND` (`'N' BIND`, `[ 'K' 'V' ] BIND`),
+    /// as written there, once, in order: its own wherever it is written,
+    /// so never a shape's even when a shape has the name.
+    pub bound: Vec<String>,
     /// Whether every word it writes names nothing (`Unit price`): words,
     /// not code.
     pub plain: bool,
 }
 
 impl Interpreter {
-    /// The names `text` refers to that no Word defines, or why it cannot
-    /// be read.
+    /// The names `text` refers to that no Word defines and it does not bind
+    /// itself, or why it cannot be read. A name the formula binds is its own
+    /// wherever it is written, before the `BIND` too, so a shape added
+    /// later under that name cannot change what the formula means.
     pub fn read_formula(&self, text: &str) -> Result<FormulaRead, String> {
         let tokens = crate::tokenizer::tokenize(text)?;
+        let mut bound: Vec<String> = Vec::new();
+        for (at, token) in tokens.iter().enumerate() {
+            let Token::Symbol(word) = token else { continue };
+            if crate::word_name::canonical_word_name(word.as_str()) != "BIND" {
+                continue;
+            }
+            for name in super::word_contract_flow::bind_operand_names(&tokens, at) {
+                if !bound
+                    .iter()
+                    .any(|seen| seen.to_uppercase() == name.to_uppercase())
+                {
+                    bound.push(name.to_string());
+                }
+            }
+        }
         let mut names: Vec<String> = Vec::new();
         let mut plain = !tokens.is_empty();
         for token in &tokens {
@@ -53,6 +77,14 @@ impl Interpreter {
                 continue;
             }
             let upper = crate::word_name::canonical_word_name(name.as_str());
+            if bound
+                .iter()
+                .any(|own| own.to_uppercase() == name.as_str().to_uppercase())
+            {
+                // Bound by the formula itself: neither a Word nor plain words.
+                plain = false;
+                continue;
+            }
             if !names
                 .iter()
                 .any(|seen| crate::word_name::canonical_word_name(seen) == upper)
@@ -60,7 +92,11 @@ impl Interpreter {
                 names.push(name.as_str().to_string());
             }
         }
-        Ok(FormulaRead { names, plain })
+        Ok(FormulaRead {
+            names,
+            bound,
+            plain,
+        })
     }
 
     /// Whether a shape may not be named `name`: a Word has it, or it is not
@@ -94,11 +130,16 @@ impl Interpreter {
     ) -> Result<Value, String> {
         scratch.stack.clear();
         let ran = scratch.execute_rewritten(text, |source| {
+            // A name the formula binds is its own: no value given for it is put there.
+            let own = super::binding_conflict::bound_names(&source.tokens);
             for index in 0..source.tokens.len() {
                 let Token::Symbol(name) = &source.tokens[index] else {
                     continue;
                 };
                 let upper = crate::word_name::canonical_word_name(name.as_str());
+                if own.contains(upper.as_ref()) {
+                    continue;
+                }
                 if let Some(value) = references.get(upper.as_ref()) {
                     source.tokens[index] = Token::Value(Box::new(value.clone()));
                     source.firsts[index] = u32::MAX;
