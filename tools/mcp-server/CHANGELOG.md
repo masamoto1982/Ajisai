@@ -13,7 +13,7 @@ program and its answer before and after.
 
 ## Unreleased
 
-Specification: 1.0.0-beta.38.
+Specification: 1.0.0-beta.39.
 
 ### Changed
 

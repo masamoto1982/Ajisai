@@ -8,7 +8,7 @@
 
 import type { LuaEngine } from 'wasmoon';
 import type { GuestLanguage, GuestValue, Notation } from '../../rikyu-builder/guest-language';
-import { KEYWORDS, luaReferences, luaTokens } from './lua-lexer';
+import { KEYWORDS, luaDeclared, luaReferences, luaTokens } from './lua-lexer';
 import { COMMON_FUNCTIONS, RUNTIME, SAFE_GLOBALS, SAFE_LIBRARIES } from './lua-runtime';
 
 /** Every name a formula may not give a shape, upper-cased: Lua's keywords and what a formula's environment holds, Rikyu Builder's common functions among it. */
@@ -153,7 +153,8 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
                 add(head.text);
                 if (field) add(`${head.text}.${field.text}`);
             }
-            return { names: [...names], plain };
+            const bound = [...luaDeclared(tokens)];
+            return bound.length > 0 ? { names: [...names], bound, plain } : { names: [...names], plain };
         },
         evaluate: (text, values, random) => {
             const source = `{${Object.entries(values).map(([name, value]) => `[${stringLiteral(name)}] = ${luaLiteral(value)}`).join(', ')}}`;
