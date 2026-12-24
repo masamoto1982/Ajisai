@@ -296,10 +296,7 @@ pub type HeldReferences = (Vec<(String, Value)>, Vec<(String, u32)>);
 /// `{ "held": n }`, a value kept here, and one sent whole may carry
 /// `"keep": true`, asking that it be kept: answered with, for each kept,
 /// its name as sent and its number.
-pub fn references_held(
-    json: &str,
-    held: &mut HeldValues,
-) -> Result<HeldReferences, String> {
+pub fn references_held(json: &str, held: &mut HeldValues) -> Result<HeldReferences, String> {
     let parsed: Json =
         serde_json::from_str(json).map_err(|error| format!("Values could not be read: {error}"))?;
     let object: &Map<String, Json> = parsed.as_object().ok_or("Values are not an object")?;
