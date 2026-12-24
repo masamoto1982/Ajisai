@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GuestValue } from './guest-language';
-import { RIKYU_BUILDER_NOTATION, exactText, groupDigits, overZero, rationalOfFloat, showFixed, showRational, showValue } from './value-display';
+import { RIKYU_BUILDER_NOTATION, exactText, groupDigits, overZero, rationalOfFloat, showFixed, showRational, shortValue, showValue } from './value-display';
 
 const num = (n: bigint | number, d: bigint | number = 1): GuestValue => ({ t: 'num', n: String(n), d: String(d) });
 
@@ -125,5 +125,20 @@ describe('digit grouping', () => {
             .toBe(RIKYU_BUILDER_NOTATION.list(['12,000', "'12000'"]));
         expect(showValue({ t: 'str', v: '1234567' }, { grouping: true })).toBe('1234567');
         expect(showValue(num(1234567, 1))).toBe('1234567');
+    });
+});
+
+describe('a value written short for a panel (試験 4 B-6)', () => {
+    const grid = (n: number): GuestValue => ({ t: 'list', items: Array.from({ length: n }, () => ({ t: 'list', items: Array.from({ length: n }, () => num(0)) })) });
+    it('cuts a large List and gives its size', () => {
+        const text = shortValue(grid(128));
+        expect(text.length).toBeLessThan(60);
+        expect(text).toMatch(/^\[\u00a0\[\u00a00 0 0 .*… \(128 × 128\)$/u);
+        expect(shortValue({ t: 'list', items: Array.from({ length: 20 }, (_, i) => num(i)) })).toBe('[\u00a00 1 2 3 4 5 6 7 … (20)');
+    });
+    it('writes a short value whole', () => {
+        expect(shortValue(num(3))).toBe('3');
+        expect(shortValue({ t: 'list', items: [num(1), num(2)] })).toBe('[\u00a01 2\u00a0]');
+        expect(shortValue({ t: 'bool', v: true })).toBe('TRUE');
     });
 });
