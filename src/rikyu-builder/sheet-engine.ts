@@ -10,6 +10,7 @@
 
 import { isGuestError, type FormulaRead, type GuestError, type GuestLanguage, type GuestValue } from './guest-language';
 import { jsonLiteral } from './json-values';
+import { sameValue } from './same-value';
 import { padValue, rangeValue, readPadRange, readRange } from './range-input';
 import { timeLiteral } from './time-values';
 import { tableValue, type TableGrid } from './table-values';
@@ -370,6 +371,22 @@ export class SheetEngine {
 export const evaluateShapes = (shapes: readonly EngineShape[], guest: GuestLanguage): Map<string, ShapeResult> =>
     new SheetEngine(guest).update(shapes).results;
 
+/**
+ * Each value a state has held, numbered as it came: a state moves on to a
+ * new value, so its value's number tells whether it moved, without writing
+ * out a value that may be large or kept by its guest (試験 4 A-2).
+ */
+const heldNumbers = new WeakMap<object, number>();
+let heldCount = 0;
+const heldNumber = (value: GuestValue): number => {
+    let number = heldNumbers.get(value);
+    if (number === undefined) {
+        number = (heldCount += 1);
+        heldNumbers.set(value, number);
+    }
+    return number;
+};
+
 const cellKey = (shape: EngineShape): string => {
     const { cell } = shape;
     if (!cell) return '';
@@ -381,7 +398,7 @@ const cellKey = (shape: EngineShape): string => {
     if (cell.kind === 'pad') return `pad:${cell.notch ?? 0}:${cell.notchY ?? 0}:${cell.touching === true}:${cell.text}`;
     if (cell.kind === 'clock') return `clock:${cell.ticks ?? 0}`;
     if (cell.kind === 'keys') return `keys:${JSON.stringify([cell.keysHeld ?? [], cell.keysPressed ?? []])}`;
-    if (cell.kind === 'state' && cell.held !== undefined) return `held:${JSON.stringify(cell.held)}`;
+    if (cell.kind === 'state' && cell.held !== undefined) return `held:${heldNumber(cell.held)}`;
     if (cell.kind === 'table' && cell.text.trim() === '') return `table:${JSON.stringify(cell.table ?? [])}`;
     return `${cell.kind}:${cell.text}`;
 };
@@ -396,7 +413,7 @@ const samePlan = (a: Plan, b: Plan): boolean =>
 const sameResult = (a: ShapeResult, b: ShapeResult): boolean =>
     a.error !== undefined || b.error !== undefined
         ? a.error === b.error
-        : a.seed === b.seed && JSON.stringify(a.value) === JSON.stringify(b.value);
+        : a.seed === b.seed && (a.value === b.value || (a.value !== undefined && b.value !== undefined && sameValue(a.value, b.value)));
 
 /** What `shape` reads, and what keeps it from running if anything does. */
 const plan = (

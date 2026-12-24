@@ -9,6 +9,8 @@ import { isGuestError } from '../rikyu-builder/guest-language';
 import { tableValue } from '../rikyu-builder/table-values';
 import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 import { ajisaiGuest } from './ajisai/ajisai-guest';
+import { saveBook } from '../rikyu-builder/card-model';
+import { Workbook } from './workbook-driver';
 
 wasm.initSync({ module: readFileSync(new URL('../wasm/generated/ajisai_core_bg.wasm', import.meta.url)) });
 
@@ -62,5 +64,72 @@ describe('values kept by number between formulas', () => {
         const { interpreter, guest } = fresh();
         expect(guest.evaluate('a b ADD', { a: { t: 'num', n: '1', d: '1' }, b: { t: 'num', n: '2', d: '1' } })).toMatchObject({ n: '3' });
         expect(interpreter.guest_held_count()).toBe(0);
+    });
+});
+
+// 試験 4 A-2: a state keeps its value as Ajisai gave it, so each tick sends it back by number.
+describe('a state moved on by a clock', () => {
+    const book = (start: string, next: string, reader: string): unknown => ({
+        grid: 8,
+        sheets: [{
+            name: 'Sheet1',
+            orientation: 'landscape',
+            language: 'Ajisai',
+            cards: [
+                { name: 'clk', x: 16, y: 16, rows: 4, columns: 12, corners: 4, align: { across: 'center', down: 'middle' }, style: {}, cell: { kind: 'button', text: 'Tick', presses: 0 } },
+                { name: 's', x: 120, y: 16, rows: 4, columns: 12, corners: 4, align: { across: 'center', down: 'middle' }, style: {}, cell: { kind: 'state', text: start }, next },
+                { name: 'r', x: 224, y: 16, rows: 4, columns: 12, corners: 4, align: { across: 'center', down: 'middle' }, style: {}, cell: { kind: 'formula', text: reader } }
+            ]
+        }]
+    });
+    /** A workbook in Ajisai whose every evaluation's values, as sent, are noted. */
+    const watched = (start: string, next: string, reader: string): { workbook: Workbook; sent: string[]; interpreter: AjisaiInterpreter } => {
+        const { interpreter, guest } = fresh();
+        const sent: string[] = [];
+        const evaluate = interpreter.guest_evaluate.bind(interpreter);
+        interpreter.guest_evaluate = (text: string, values: string) => {
+            sent.push(values);
+            return evaluate(text, values);
+        };
+        return { workbook: new Workbook(book(start, next, reader), guest), sent, interpreter };
+    };
+
+    it('sends the List it holds whole once at most, then by number', () => {
+        const { workbook, sent } = watched('0 99 RANGE', 'clk DROP s 1 ADD', 's 0 [ ADD ] FOLD');
+        workbook.press('Sheet1.clk');
+        const afterFirst = sent.length;
+        for (let tick = 2; tick <= 10; tick += 1) workbook.press('Sheet1.clk');
+        // After the first move nothing sent holds the List's elements: only numbers.
+        expect(sent.slice(afterFirst).filter((values) => values.includes('"items"'))).toEqual([]);
+        expect(workbook.shown()['Sheet1.r']).toBe(String(4950 + 100 * 10));
+        expect(workbook.shown()['Sheet1.s']).toMatch(/^\[\u00a010 11 12 /u);
+    });
+
+    it('keeps an irrational exact from tick to tick', () => {
+        const { workbook } = watched('2 SQRT 0 2 COLLECT', 'clk DROP s 2 SQRT ADD', 's 0 GET DUP MUL');
+        for (let tick = 1; tick <= 5; tick += 1) workbook.press('Sheet1.clk');
+        // (6√2)² = 72 exactly, with no ≈.
+        expect(workbook.shown()['Sheet1.r']).toBe('72');
+    });
+
+    it('saves the value it holds as plain data, as before', () => {
+        const { workbook } = watched('[ 1/3 2 ]', 'clk DROP s 2 MUL', 's');
+        for (let tick = 1; tick <= 3; tick += 1) workbook.press('Sheet1.clk');
+        const saved = saveBook(workbook.sheets, 0).sheets[0]!.cards.find((card) => card.name === 's')!.cell as { held?: unknown };
+        expect(JSON.parse(JSON.stringify(saved.held))).toEqual({ t: 'list', items: [{ t: 'num', n: '8', d: '3' }, { t: 'num', n: '16', d: '1' }] });
+        expect(JSON.stringify(saved.held)).not.toContain('own');
+        expect(workbook.reopened().shown()['Sheet1.s']).toBe(workbook.shown()['Sheet1.s']);
+    });
+
+    it('lets go of the values it no longer holds', async () => {
+        const gc = (globalThis as { gc?: () => void }).gc;
+        const { workbook, interpreter } = watched('0 99 RANGE', 'clk DROP s 1 ADD', 's 0 [ ADD ] FOLD');
+        for (let tick = 1; tick <= 50; tick += 1) workbook.press('Sheet1.clk');
+        if (!gc) return;
+        for (let round = 0; round < 5; round += 1) {
+            gc();
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        expect(interpreter.guest_held_count()).toBeLessThan(10);
     });
 });

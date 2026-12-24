@@ -10,6 +10,7 @@
 
 import type { GuestValue } from './guest-language';
 import { timeLiteral } from './time-values';
+import { isNumber, showValue } from './value-display';
 
 /** A table's squares as typed, row by row, the first row the columns' names. */
 export type TableGrid = readonly (readonly string[])[];
@@ -209,6 +210,18 @@ export const tableView = (value: GuestValue): TableView | null => {
 };
 
 // ── How a table is laid out on the page ─────────────────────────────────────
+
+/**
+ * A square of a table a formula gives, as the table writes it: empty for
+ * NIL, a String as its text, a number as the shape's Decimal places and
+ * Digit grouping say (`places` null for Rikyu Builder's own rule), and
+ * anything else as a shape writes it.
+ */
+export const viewSquareText = (value: GuestValue | undefined, places: number | null, grouping: boolean): string => {
+    if (!value || value.t === 'nil') return '';
+    if (value.t === 'str') return value.v;
+    return isNumber(value) ? showValue(value, { places, grouping }) : showValue(value);
+};
 
 /** The height of a table's row, in pixels: every row the same, so only the rows in sight need be made (V-03). */
 export const TABLE_ROW_PX = 22;

@@ -2077,6 +2077,28 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* A state whose Next value failed when it last tried to move on: an
+   orange corner at its bottom-right, saying why when pointed at, till it
+   next moves; on screen only. */
+.card-next-mark {
+    display: none;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 10px;
+    height: 10px;
+    background: linear-gradient(to top left, oklch(0.791 0.166 76.6) 50%, transparent 50%);
+    z-index: 2;
+
+    .card.has-next-error & {
+        display: block;
+    }
+
+    @media print {
+        display: none !important;
+    }
+}
+
 /* A shape whose effects cannot drive what they name: an orange corner at
    its top-left, saying why when pointed at; on screen only. */
 .card-effect-mark {
@@ -2325,6 +2347,18 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     flex: none;
     color: var(--color-text-light);
     font-variant-numeric: tabular-nums;
+}
+
+/* A clock runs on another sheet: a small blue dot at the button's corner. */
+.canvas-sheet-place.has-clock-elsewhere::after {
+    content: '';
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: oklch(0.55 0.15 262.2);
 }
 
 .sheet-canvas.shows-back .canvas-sheet-place {
@@ -3464,11 +3498,39 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     white-space: nowrap;
 }
 
+/* A clock: only its key takes room where the value is set; the count and
+   the late mark stand beside it, so the key never moves as they grow. */
+.card-clock {
+    position: relative;
+    display: inline-flex;
+    vertical-align: middle;
+}
+
+.card-clock-beside {
+    position: absolute;
+    top: 50%;
+    left: 100%;
+    display: flex;
+    align-items: baseline;
+    gap: 0.4em;
+    padding-left: 0.4em;
+    white-space: nowrap;
+    transform: translateY(-50%);
+
+    .card-clock.is-right & {
+        right: 100%;
+        left: auto;
+        flex-direction: row-reverse;
+        padding-right: 0.4em;
+        padding-left: 0;
+    }
+}
+
 .card-clock-toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 1.6em;
+    width: 1.6em;
     height: 1.4em;
     border: 1px solid oklch(0.44 0.13 262.2);
     border-radius: 0.4em;
@@ -3778,6 +3840,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     border-radius: var(--radius-main);
     background: oklch(1 0 0 / 0.92);
     box-shadow: 0 1px 4px oklch(0% 0 0 / 0.12);
+    /* A press between its 仮身 goes to the shape under it. */
+    pointer-events: none;
+
+    & .kashin {
+        pointer-events: auto;
+    }
 
     &[hidden] {
         display: none;

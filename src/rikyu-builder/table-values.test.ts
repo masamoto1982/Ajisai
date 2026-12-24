@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columnNames, parseDelimited, pasteInto, rowsInSight, setSquare, squareValue, TABLE_ROW_PX, tableBox, tableColumnWidths, tableValue, tableView, typedNumber, widestRow } from './table-values';
+import { columnNames, parseDelimited, pasteInto, rowsInSight, setSquare, squareValue, TABLE_ROW_PX, tableBox, tableColumnWidths, tableValue, tableView, typedNumber, viewSquareText, widestRow } from './table-values';
 import type { GuestValue } from './guest-language';
 
 const num = (n: string, d = '1'): GuestValue => ({ t: 'num', n, d });
@@ -94,5 +94,19 @@ describe('laying a long table out (V-03, V-13)', () => {
         expect(after).toEqual([['a', 'b'], ['1', '2'], ['3', '9']]);
         expect(after[1]).toBe(grid[1]);
         expect(grid[2]).toEqual(['3', '4']);
+    });
+});
+
+describe("a formula's table writes numbers as the shape says (試験 4 B-1)", () => {
+    it('groups digits and fixes places for numbers only', () => {
+        expect(viewSquareText(num('29945645'), null, false)).toBe('29945645');
+        expect(viewSquareText(num('29945645'), null, true)).toBe('29,945,645');
+        expect(viewSquareText(num('1', '3'), 2, false)).toBe('≈0.33');
+        expect(viewSquareText({ t: 'float', v: 1234567.5 }, 2, true)).toBe('1,234,567.50');
+        expect(viewSquareText({ t: 'real', sign: '', exponent: 0, digits: '14142135623730950' }, 3, false)).toBe('≈1.414');
+        // Strings, NIL and truth values are written as they are.
+        expect(viewSquareText(str('1234567'), null, true)).toBe('1234567');
+        expect(viewSquareText({ t: 'nil' }, 2, true)).toBe('');
+        expect(viewSquareText({ t: 'bool', v: true }, 2, true)).toBe('TRUE');
     });
 });
