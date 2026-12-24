@@ -3541,20 +3541,33 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     text-align: left;
 }
 
+/* Every row the same height (TABLE_ROW_PX) and every column a set width,
+   so only the rows in sight are made and nothing shifts as more are. */
 .card-table {
+    table-layout: fixed;
     border-collapse: collapse;
     font-size: 12px;
     line-height: 1.2;
     white-space: nowrap;
+
+    & tr {
+        height: 22px;
+    }
 }
 
 .card-table-square {
-    min-width: 64px;
+    box-sizing: border-box;
     height: 22px;
     padding: 0 6px;
+    overflow: hidden;
     border: 0.5px solid var(--color-border);
     font-weight: normal;
     text-align: left;
+    text-overflow: ellipsis;
+}
+
+.card-table .card-table-spacer {
+    border: none;
 }
 
 .card-table .is-head .card-table-square {
