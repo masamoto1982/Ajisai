@@ -44,8 +44,14 @@ export interface GuestError {
 
 /** What a formula refers to. */
 export interface FormulaRead {
-    /** Each name it writes that the language does not itself define, as written. */
+    /** Each name it writes that the language does not itself define, nor the formula itself, as written. */
     readonly names: readonly string[];
+    /**
+     * Each name the formula defines for itself (Ajisai's `'N' BIND`, Lua's
+     * `local n`), as written: its own wherever it stands, never a shape's,
+     * even when a shape has the name.
+     */
+    readonly bound?: readonly string[];
     /** Whether it is plain words rather than code (`Unit price`). */
     readonly plain: boolean;
 }

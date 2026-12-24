@@ -32,12 +32,55 @@ fn a_formula_refers_to_the_names_no_word_defines() {
         interp.read_formula("price qty MUL DOUBLE Price").unwrap(),
         FormulaRead {
             names: vec!["price".to_string(), "qty".to_string()],
+            bound: vec![],
             plain: false,
         }
     );
     assert_eq!(
         interp.read_formula("Sheet1.price 2 MUL").unwrap().names,
         vec!["Sheet1.price".to_string()]
+    );
+}
+
+#[test]
+fn a_name_the_formula_binds_is_its_own() {
+    // V-01: `exact` bound in the formula is no reference, though a shape has the name.
+    let interp = Interpreter::new();
+    let read = interp
+        .read_formula("5 'exact' BIND exact exact ADD")
+        .unwrap();
+    assert_eq!(read.names, Vec::<String>::new());
+    assert_eq!(read.bound, vec!["exact".to_string()]);
+    assert!(!read.plain);
+    let read = interp
+        .read_formula("linedata ENTRIES [ 'K' 'V' ] BIND V 0 [ ADD ] FOLD 'N' BIND 0 N RANGE n")
+        .unwrap();
+    // `n` is `N` written otherwise: names ignore case, so it is the formula's own too.
+    assert_eq!(read.names, vec!["linedata".to_string()]);
+    assert_eq!(
+        read.bound,
+        vec!["K".to_string(), "V".to_string(), "N".to_string()]
+    );
+    // Bound inside a block, the name is still the formula's own.
+    let read = interp.read_formula("xs [ 'X' BIND X X MUL ] MAP").unwrap();
+    assert_eq!(read.names, vec!["xs".to_string()]);
+    // A name made by computation cannot be read, so it stays a reference.
+    let read = interp.read_formula("5 'N' 'M' CONCAT BIND NM").unwrap();
+    assert_eq!(read.names, vec!["NM".to_string()]);
+}
+
+#[test]
+fn a_bound_name_takes_no_shape_value() {
+    // The engine is not handed the shape's value; if it were, the binding still wins.
+    let interp = Interpreter::new();
+    assert_eq!(
+        evaluate(
+            &interp,
+            "5 'exact' BIND exact exact ADD",
+            &[("exact", Value::from_int(925))]
+        )
+        .unwrap(),
+        Value::from_int(10)
     );
 }
 

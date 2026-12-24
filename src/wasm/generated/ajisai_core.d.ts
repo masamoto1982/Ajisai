@@ -52,8 +52,9 @@ export class AjisaiInterpreter {
      */
     guest_held_own(id: number): string | undefined;
     /**
-     * `{ names, plain }`: the names `text` refers to that no Word defines,
-     * and whether it is plain words; or `{ error }` when it cannot be read.
+     * `{ names, bound, plain }`: the names `text` refers to that no Word
+     * defines and it does not bind itself, the names it binds, and whether
+     * it is plain words; or `{ error }` when it cannot be read.
      */
     guest_read(text: string): any;
     /**

@@ -13,12 +13,15 @@ use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 impl AjisaiInterpreter {
-    /// `{ names, plain }`: the names `text` refers to that no Word defines,
-    /// and whether it is plain words; or `{ error }` when it cannot be read.
+    /// `{ names, bound, plain }`: the names `text` refers to that no Word
+    /// defines and it does not bind itself, the names it binds, and whether
+    /// it is plain words; or `{ error }` when it cannot be read.
     #[wasm_bindgen]
     pub fn guest_read(&self, text: &str) -> JsValue {
         json_to_js(match self.library.words().read_formula(text) {
-            Ok(read) => serde_json::json!({ "names": read.names, "plain": read.plain }),
+            Ok(read) => {
+                serde_json::json!({ "names": read.names, "bound": read.bound, "plain": read.plain })
+            }
             Err(error) => serde_json::json!({ "error": error }),
         })
     }
