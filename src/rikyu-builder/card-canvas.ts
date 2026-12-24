@@ -2820,7 +2820,7 @@ export const createCardCanvas = (
             const was = before.get(id);
             const same = was !== undefined && (was.error !== undefined || now.error !== undefined
                 ? was.error === now.error
-                : sameValue(plainValue(was.value), plainValue(now.value)));
+                : sameValue(was.value, now.value));
             if (!same) changed.add(id);
         }
         return changed;
@@ -2900,7 +2900,8 @@ export const createCardCanvas = (
                 continue;
             }
             // Its random numbers go on from where this move left them.
-            card.cell = { ...cell, held: plainValue(result.value), ...(isSeed(result.seed) ? { seed: result.seed } : {}) };
+            // Its value is kept as the guest gave it, so the next tick sends it back by number, not as data read afresh (試験 4 A-2).
+            card.cell = { ...cell, held: result.value, ...(isSeed(result.seed) ? { seed: result.seed } : {}) };
             unpainted.add(card.id);
         }
     };
