@@ -1,0 +1,52 @@
+# Chart code from Rikyu Builder (Add chart code): yours to change.
+# MAX N NICE-STEP: the step of 1, 2 or 5 times a power of ten that marks 0 to MAX in at most N steps.
+[ 2 COLLECT [ '_NS_M' '_NS_N' ] BIND
+  _NS_M NIL? [ NIL ] [
+    _NS_M 0 GT _NS_M 1 SELECT '_NS_T' BIND
+    -9 15 RANGE [ '_NS_K' BIND 10 _NS_K POW [ 1 2 5 ] MUL ] MAP FLATTEN
+    [ _NS_T SWAP DIV _NS_N GT NOT ] FILTER 0 GET ] IF ] 'NICE-STEP' DEF
+# The axes, grid and value labels of a chart 400 by 240 whose values reach TOP in steps of STEP: TOP STEP _CHART-AXES.
+[ 2 COLLECT [ '_CA_T' '_CA_S' ] BIND
+  0 _CA_T _CA_S DIV FLOOR RANGE _CA_S MUL '_CA_V' BIND
+  216 _CA_V _CA_T DIV 208 MUL SUB '_CA_Y' BIND
+  _CA_S 1 LT NOT 0 _CA_S 10 MUL 1 LT NOT 1 2 SELECT SELECT '_CA_P' BIND
+  { rect: { 48 _CA_Y 344 0 } line: 'grey-2' }
+  _CA_V _CA_P NUMBER-TEXT '_CA_N' BIND
+  { text: _CA_N at: { 44 _CA_Y } align: 'right' fill: 'grey-4' }
+  { path: [ 48 8 48 216 392 216 ] line: 'grey-4' }
+  3 COLLECT ] '_CHART-AXES' DEF
+# VALUES LABELS BAR-CHART: a bar for each value (NIL as none), its label under it (LABELS may be NIL).
+[ 2 COLLECT [ '_BC_V' '_BC_L' ] BIND
+  _BC_V [ '_BC_E' BIND _BC_E NIL? 0 _BC_E SELECT ] MAP '_BC_Z' BIND
+  _BC_Z 0 [ MAX ] FOLD 5 NICE-STEP '_BC_S' BIND
+  0 _BC_Z 0 [ MAX ] FOLD SUB _BC_S DIV FLOOR _BC_S MUL -1 MUL _BC_S MAX '_BC_T' BIND
+  344 _BC_Z LENGTH 1 MAX DIV '_BC_W' BIND
+  0 _BC_Z LENGTH 1 SUB RANGE _BC_W MUL 48 ADD '_BC_X' BIND
+  _BC_Z _BC_T DIV 208 MUL '_BC_H' BIND
+  { view: [ 400 240 ] }
+  _BC_T _BC_S _CHART-AXES
+  { rect: { _BC_X _BC_W 10 DIV ADD 216 _BC_H SUB _BC_W 4 5 DIV MUL _BC_H } fill: 'blue-3' }
+  _BC_L NIL? NIL { text: _BC_L at: { _BC_X _BC_W 2 DIV ADD 228 } } SELECT
+  4 COLLECT ] 'BAR-CHART' DEF
+# VALUES LABELS LINE-CHART: a line through the values, broken where one is NIL, its labels under it.
+[ 2 COLLECT [ '_LC_V' '_LC_L' ] BIND
+  _LC_V [ NIL? NOT ] FILTER '_LC_Z' BIND
+  _LC_Z 0 [ MAX ] FOLD 5 NICE-STEP '_LC_S' BIND
+  0 _LC_Z 0 [ MAX ] FOLD SUB _LC_S DIV FLOOR _LC_S MUL -1 MUL _LC_S MAX '_LC_T' BIND
+  344 _LC_V LENGTH 1 MAX DIV '_LC_W' BIND
+  0 _LC_V LENGTH 1 SUB RANGE _LC_W MUL 48 ADD _LC_W 2 DIV ADD '_LC_X' BIND
+  216 _LC_V _LC_T DIV 208 MUL SUB '_LC_Y' BIND
+  { view: [ 400 240 ] }
+  _LC_T _LC_S _CHART-AXES
+  { path: { _LC_X _LC_Y } line: 'blue-4' width: 2 }
+  _LC_L NIL? NIL { text: _LC_L at: { _LC_X 228 } } SELECT
+  4 COLLECT ] 'LINE-CHART' DEF
+# VALUE LOW HIGH PLACES METER: a bar filled from LOW to HIGH as far as VALUE, written under it with PLACES places.
+[ 4 COLLECT [ '_ME_V' '_ME_A' '_ME_B' '_ME_P' ] BIND
+  _ME_V _ME_A SUB _ME_B _ME_A SUB DIV 0 MAX 1 MIN 200 MUL '_ME_W' BIND
+  { view: [ 200 48 ] }
+  { rect: [ 0 4 200 24 ] fill: 'grey-1' line: 'grey-3' }
+  { rect: { 0 4 _ME_W 24 } fill: 'blue-3' }
+  _ME_V _ME_P NUMBER-TEXT '_ME_N' BIND
+  { text: _ME_N at: [ 100 40 ] }
+  4 COLLECT ] 'METER' DEF

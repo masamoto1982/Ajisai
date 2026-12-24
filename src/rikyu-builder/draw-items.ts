@@ -10,11 +10,15 @@ import type { GuestValue } from './guest-language';
 import { colourOf, COLOUR_NAMES, cssColor, TEXT_SIZE_PX, type CardColor, type TextSize } from './card-model';
 import { numberOf } from './effects';
 
+/** Which side of its point a text stands on: `center` (the default) has the point at its middle, `left` at its start, `right` at its end. */
+export type TextAlign = 'left' | 'center' | 'right';
+const ALIGNS: readonly TextAlign[] = ['left', 'center', 'right'];
+
 /** One thing drawn, in the drawing's own units (`view`), its colours already read. */
 export type DrawItem = (
     | { readonly kind: 'rect' | 'oval'; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly fill: string | null; readonly line: string | null; readonly width: number }
     | { readonly kind: 'path'; readonly points: readonly number[]; readonly fill: string | null; readonly line: string | null; readonly width: number }
-    | { readonly kind: 'text'; readonly text: string; readonly x: number; readonly y: number; readonly color: string; readonly size: number }
+    | { readonly kind: 'text'; readonly text: string; readonly x: number; readonly y: number; readonly color: string; readonly size: number; readonly align: TextAlign }
 ) & {
     /** The box `[ x y width height ]` outside which nothing of it is drawn, if it is given one. */
     readonly clip?: readonly [number, number, number, number];
@@ -30,7 +34,7 @@ export interface Drawing {
 
 const KINDS = ['rect', 'oval', 'path', 'text'] as const;
 /** Every key an item is read by; any other is said, and the rest drawn. */
-const KEYS: readonly string[] = [...KINDS, 'view', 'at', 'fill', 'line', 'width', 'size', 'clip'];
+const KEYS: readonly string[] = [...KINDS, 'view', 'at', 'fill', 'line', 'width', 'size', 'align', 'clip'];
 
 /** The value of the entry `key` of a Record, ignoring case. */
 const field = (value: GuestValue, key: string): GuestValue | undefined =>
@@ -95,7 +99,7 @@ const readItem = (item: GuestValue, show: (value: GuestValue) => string, into: D
     const places: Spread[] = [];
     /** The List written in `[ ]` that holds each place, so a name left there as a Symbol is shown in it. */
     const holders: (GuestValue | undefined)[] = [];
-    const style = { fill: field(item, 'fill'), line: field(item, 'line'), width: field(item, 'width'), size: field(item, 'size'), at: field(item, 'at') };
+    const style = { fill: field(item, 'fill'), line: field(item, 'line'), width: field(item, 'width'), size: field(item, 'size'), align: field(item, 'align'), at: field(item, 'at') };
     const add = (value: GuestValue | undefined, holder?: GuestValue): number => {
         if (value === undefined) return -1;
         places.push(spread(value));
@@ -136,6 +140,7 @@ const readItem = (item: GuestValue, show: (value: GuestValue) => string, into: D
     const linePlace = add(style.line);
     const widthPlace = add(style.width);
     const sizePlace = add(style.size);
+    const alignPlace = add(style.align);
     const lengths = new Set(places.flatMap((place) => ('many' in place ? [place.many.length] : [])));
     if (lengths.size > 1) return `the Lists it is given are of different lengths (${[...lengths].join(', ')})`;
     const count = lengths.size === 0 ? 1 : [...lengths][0]!;
@@ -160,8 +165,8 @@ const readItem = (item: GuestValue, show: (value: GuestValue) => string, into: D
             if (body.t !== 'list') return null;
             const named = body.items.flatMap((each) => (each.t === 'list' ? each.items : [each])).find((each) => each.t === 'sym');
             if (named?.t === 'sym') return symbolHint(named.v, body);
-            const points = pathPoints(body);
-            if (!points) return 'path is [ x1 y1 x2 y2 … ], or [ xs ys ], two Lists of the same length';
+            const points = pathPoints(body, show);
+            if (typeof points === 'string') return points;
             const fill = colour(fillPlace, 0, 'fill');
             const line = colour(linePlace, 0, 'line');
             into.push(clipped({ kind, points, fill, line: line ?? (fill ? null : '#1f1f1f'), width: widthPlace < 0 ? 1 : number(widthPlace, 0, 'width') }));
@@ -174,10 +179,13 @@ const readItem = (item: GuestValue, show: (value: GuestValue) => string, into: D
                 if (text.t === 'nil') continue;
                 const size = sizePlace < 0 ? 1 : number(sizePlace, index, 'size');
                 if (![1, 2, 3, 4].includes(size)) throw new Error('size is 1 to 4');
+                const alignGiven = alignPlace < 0 ? null : at(places[alignPlace]!, index);
+                const align = alignGiven === null || alignGiven.t === 'nil' ? 'center' : ALIGNS.find((each) => alignGiven.t === 'str' && alignGiven.v.toLowerCase() === each);
+                if (!align) throw new Error(`align is 'left', 'center' or 'right', not ${show(alignGiven!)}`);
                 drawn.push(clipped({
                     kind, text: text.t === 'str' ? text.v : show(text),
                     x: number(coordinates[0]!, index, 'x'), y: number(coordinates[1]!, index, 'y'),
-                    color: colour(fillPlace, index, 'fill') ?? '#1f1f1f', size: TEXT_SIZE_PX[size as TextSize]
+                    color: colour(fillPlace, index, 'fill') ?? '#1f1f1f', size: TEXT_SIZE_PX[size as TextSize], align
                 }));
                 continue;
             }
@@ -193,22 +201,35 @@ const readItem = (item: GuestValue, show: (value: GuestValue) => string, into: D
     }
 };
 
-/** A path's points as x, y, x, y…: written so, or as two Lists of the same length, the xs and the ys. */
-const pathPoints = (body: GuestValue & { t: 'list' }): number[] | null => {
+/**
+ * A path's points as x, y, x, y…: written so, or as two Lists of the same
+ * length, the xs and the ys. A point with NIL in it is a gap (V-08): the line
+ * stops there and starts again at the next point, as a chart line stops
+ * where a value is missing; the gap is kept as NaN, NaN. Anything else that
+ * is not a number is said, by the point it stands in.
+ */
+const pathPoints = (body: GuestValue & { t: 'list' }, show: (value: GuestValue) => string): number[] | string => {
     const [xs, ys] = body.items;
+    const pairs: [GuestValue, GuestValue][] = [];
     if (body.items.length === 2 && xs?.t === 'list' && ys?.t === 'list') {
-        if (xs.items.length !== ys.items.length) return null;
-        const points: number[] = [];
-        for (let index = 0; index < xs.items.length; index += 1) {
-            const x = numberOf(xs.items[index]!);
-            const y = numberOf(ys.items[index]!);
-            if (x === null || y === null) return null;
-            points.push(x, y);
-        }
-        return points;
+        if (xs.items.length !== ys.items.length) return `path is [ xs ys ], two Lists of the same length, not ${xs.items.length} xs and ${ys.items.length} ys`;
+        xs.items.forEach((x, index) => pairs.push([x, ys.items[index]!]));
+    } else {
+        if (body.items.length % 2 !== 0) return `path is [ x1 y1 x2 y2 … ], an even count of numbers, or [ xs ys ], two Lists; it has ${body.items.length}`;
+        for (let index = 0; index < body.items.length; index += 2) pairs.push([body.items[index]!, body.items[index + 1]!]);
     }
-    const points = body.items.map(numberOf);
-    return points.length % 2 === 0 && points.every((n) => n !== null) ? (points as number[]) : null;
+    const points: number[] = [];
+    for (const [index, [x, y]] of pairs.entries()) {
+        if (x.t === 'nil' || y.t === 'nil') {
+            points.push(NaN, NaN);
+            continue;
+        }
+        const read = [numberOf(x), numberOf(y)];
+        const wrong = read[0] === null ? x : read[1] === null ? y : null;
+        if (wrong) return `path's point ${index + 1} has ${show(wrong)}, which is not a number (NIL leaves a gap in the line)`;
+        points.push(read[0]!, read[1]!);
+    }
+    return points;
 };
 
 /**
@@ -242,17 +263,17 @@ export const paintDrawing = (context: CanvasRenderingContext2D, drawing: Drawing
             context.rect(x * sx, y * sy, w * sx, h * sy);
             context.clip();
         }
-        paintItem(context, item, sx, sy);
+        paintItem(context, item, sx, sy, Math.min(sx, sy));
         context.restore();
     }
 };
 
-/** Draws one item, its units scaled by `sx` and `sy`. */
-const paintItem = (context: CanvasRenderingContext2D, item: DrawItem, sx: number, sy: number): void => {
+/** Draws one item, its units scaled by `sx` and `sy`, and a text's letters by `textScale`, the smaller of the two, so they keep their shape (V-09). */
+const paintItem = (context: CanvasRenderingContext2D, item: DrawItem, sx: number, sy: number, textScale: number): void => {
     if (item.kind === 'text') {
         context.fillStyle = item.color;
-        context.font = `${item.size}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-        context.textAlign = 'center';
+        context.font = `${item.size * textScale}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        context.textAlign = item.align;
         context.textBaseline = 'middle';
         context.fillText(item.text, item.x * sx, item.y * sy);
         return;
@@ -261,13 +282,19 @@ const paintItem = (context: CanvasRenderingContext2D, item: DrawItem, sx: number
     if (item.kind === 'rect') context.rect(item.x * sx, item.y * sy, item.w * sx, item.h * sy);
     else if (item.kind === 'oval') context.ellipse((item.x + item.w / 2) * sx, (item.y + item.h / 2) * sy, Math.abs(item.w * sx) / 2, Math.abs(item.h * sy) / 2, 0, 0, Math.PI * 2);
     else if (item.kind === 'path') {
+        let starting = true;
         for (let index = 0; index + 1 < item.points.length; index += 2) {
             const x = item.points[index]! * sx;
             const y = item.points[index + 1]! * sy;
-            if (index === 0) context.moveTo(x, y);
-            else context.lineTo(x, y);
+            if (Number.isNaN(x)) {
+                if (!starting && item.fill) context.closePath();
+                starting = true;
+            } else if (starting) {
+                context.moveTo(x, y);
+                starting = false;
+            } else context.lineTo(x, y);
         }
-        if (item.fill) context.closePath();
+        if (item.fill && !starting) context.closePath();
     }
     if (item.fill) {
         context.fillStyle = item.fill;

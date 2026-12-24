@@ -269,6 +269,7 @@ const ICONS = {
     portrait: '<rect x="6.5" y="3" width="11" height="18" rx="1"/>',
     trash: '<path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
     expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
+    chart: '<path d="M4 20h16M4 4v16"/><path d="M8 16v-5M12 16V7M16 16v-8"/>',
     print: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="1"/><path d="M7 14h10v7H7z"/>',
     save: '<path d="M12 4v11M7 10l5 5 5-5M4 20h16"/>',
     open: '<path d="M3 6h6l2 2h10v11H3z"/>'
@@ -5537,7 +5538,26 @@ export const createCardCanvas = (
             commit();
         }));
         const head = el('div', 'sheet-back-shared-head');
-        head.append(label, large);
+        head.append(label);
+        // Ready-made charts as the language's own code, for the owner to change (V: Meter and Graph as shared code).
+        const charts = written.chartCode;
+        if (charts) {
+            const words = charts.names.filter((each) => !each.startsWith('_'));
+            const add = backButton('Add chart code', ICONS.chart, `Add ${words.join(', ')} to the shared code (${name}), as code you can change`, '', 'Charts');
+            add.addEventListener('click', () => {
+                const defined = charts.definedIn(code());
+                if (defined.length > 0) {
+                    say(`The shared code already defines ${defined.join(', ')}; the chart code was not added, so nothing is defined twice.`);
+                    return;
+                }
+                const before = code().trimEnd();
+                field.value = before === '' ? charts.code : `${before}\n\n${charts.code}`;
+                commit();
+                say(`Added ${words.join(', ')} to the shared code; a comment above each says how to use it.`);
+            });
+            head.append(add);
+        }
+        head.append(large);
         box.append(head, field, status);
         return box;
     }

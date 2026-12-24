@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GuestValue } from './guest-language';
-import { drawingPoint, readDrawing } from './draw-items';
+import { drawingPoint, paintDrawing, readDrawing } from './draw-items';
 
 const num = (n: number): GuestValue => ({ t: 'num', n: String(n), d: '1' });
 const str = (v: string): GuestValue => ({ t: 'str', v });
@@ -24,7 +24,7 @@ describe('a drawing', () => {
         expect(drawing.items[0]).toMatchObject({ x: 0, y: 0, w: 10, h: 20, line: null });
         // With no fill and no line, a line is drawn so it can be seen.
         expect(drawing.items[2]).toMatchObject({ points: [0, 0, 10, 10, 20, 0], line: '#1f1f1f', width: 1 });
-        expect(drawing.items[3]).toMatchObject({ text: 'A', x: 50, y: 25, size: 24 });
+        expect(drawing.items[3]).toMatchObject({ text: 'A', x: 50, y: 25, size: 24, align: 'center' });
     });
 
     it('draws one per element where Lists are given, a single value standing for all', () => {
@@ -70,5 +70,36 @@ describe('a drawing', () => {
         expect(drawing.problems[0]).toMatch(/^Item 1: /u);
         expect(drawing.items.map((item) => item.kind)).toEqual(['rect']);
         expect(readDrawing(list({ t: 'nil' }, rec({ rect: nums(0, 0, 5, 5) })), show)!.problems).toEqual([]);
+    });
+
+    it('leaves a gap in a path where a point has NIL, and names a point that is not a number (V-08)', () => {
+        const nil: GuestValue = { t: 'nil' };
+        const gap = readDrawing(rec({ path: list(nums(0, 10, 20, 30), list(num(5), nil, num(7), num(9))) }), show)!;
+        expect(gap.problems).toEqual([]);
+        expect(gap.items[0]).toMatchObject({ points: [0, 5, NaN, NaN, 20, 7, 30, 9] });
+        const flat = readDrawing(rec({ path: list(num(0), num(0), nil, nil, num(4), num(4)) }), show)!;
+        expect(flat.items[0]).toMatchObject({ points: [0, 0, NaN, NaN, 4, 4] });
+        const wrong = readDrawing(rec({ path: list(nums(0, 10), list(num(5), str('x'))) }), show)!;
+        expect(wrong.problems).toEqual([expect.stringMatching(/^Item 1: path's point 2 has .*x.*, which is not a number/u)]);
+        expect(readDrawing(rec({ path: nums(0, 0, 4) }), show)!.problems).toEqual([expect.stringMatching(/even count of numbers.*it has 3/u)]);
+    });
+    it('stands a text left, centred or right of its point, and scales its letters with the view (V-09)', () => {
+        const drawing = readDrawing(list(
+            rec({ view: nums(100, 50) }),
+            rec({ text: list(str('a'), str('b'), str('c')), at: list(nums(10, 10, 10), nums(0, 10, 20)), align: list(str('left'), str('Right'), { t: 'nil' }) })
+        ), show)!;
+        expect(drawing.items.map((item) => (item.kind === 'text' ? item.align : null))).toEqual(['left', 'right', 'center']);
+        expect(readDrawing(rec({ text: str('a'), at: nums(1, 1), align: str('middle') }), show)!.problems).toEqual([expect.stringMatching(/align is 'left', 'center' or 'right'/u)]);
+        const fonts: string[] = [];
+        const aligns: string[] = [];
+        const context = {
+            save: () => undefined, restore: () => undefined, fillText: () => undefined,
+            set font(value: string) { fonts.push(value); }, set textAlign(value: string) { aligns.push(value); },
+            set fillStyle(_: string) { /* colour */ }, set textBaseline(_: string) { /* middle */ }
+        } as unknown as CanvasRenderingContext2D;
+        // A view of 100 by 50 shown at 300 by 100: x by 3, y by 2, letters (12px at size 1) by the smaller, 2.
+        paintDrawing(context, drawing, 300, 100);
+        expect(fonts.every((font) => font.startsWith('24px'))).toBe(true);
+        expect(aligns).toEqual(['left', 'right', 'center']);
     });
 });

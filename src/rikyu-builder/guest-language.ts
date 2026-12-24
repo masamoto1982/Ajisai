@@ -87,6 +87,21 @@ export interface GuestLanguage {
      * Why it cannot be read, or null.
      */
     setLibrary?(code: string): string | null;
+    /**
+     * Ready-made chart code (Add chart code, on a sheet's back): NICE-STEP,
+     * BAR-CHART, LINE-CHART and METER written in the language, added to
+     * the shared code for the workbook's owner to change, with the names it
+     * defines and whether shared code already defines one, so none is
+     * defined twice.
+     */
+    readonly chartCode?: ChartCode;
+}
+
+export interface ChartCode {
+    readonly code: string;
+    readonly names: readonly string[];
+    /** The names of `names` that `library` already defines. */
+    definedIn(library: string): readonly string[];
 }
 
 /** How a notation writes what is not a number or text: Rikyu Builder's, in which shapes show values, or a language's, in which formulas write them. */
