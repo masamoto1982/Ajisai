@@ -2233,22 +2233,30 @@ export const createCardCanvas = (
         const text = card && card.cell && card.cell.kind !== 'text' && card.cell.kind !== 'string' && card.cell.kind !== 'checkbox' && card.cell.kind !== 'button' ? card.cell.text : '';
         const read = text && card && document.activeElement !== formula && !text.includes('\n') ? guestOf(sheetOf(card)).read(text) : null;
         const names = read && !isGuestError(read) ? read.names : [];
-        const parts = names.length > 0 ? formulaParts(text, names) : [];
         const home = card ? sheetOf(card) : reader;
+        // A name the formula binds is its own; one a shape here also has is marked, so the shape is not taken to be read (V-01).
+        const shadowing = read && !isGuestError(read) ? (read.bound ?? []).filter((name) => home.cards.some((each) => each.name.toUpperCase() === name.toUpperCase())) : [];
+        const parts = names.length + shadowing.length > 0 ? formulaParts(text, [...names, ...shadowing]) : [];
+        const isOwn = (name: string): boolean => shadowing.some((each) => each.toUpperCase() === name.toUpperCase());
         const target = (name: string): Card | undefined => {
             const dot = name.lastIndexOf('.');
             const where = dot > 0 ? sheets.find((each) => each.name.toUpperCase() === name.slice(0, dot).toUpperCase()) : home;
             const own = (dot > 0 ? name.slice(dot + 1) : name).toUpperCase();
             return where?.cards.find((each) => each.name.toUpperCase() === own);
         };
-        const chips = parts.some((part) => 'name' in part && target(part.name));
+        const chips = parts.some((part) => 'name' in part && (isOwn(part.name) || target(part.name)));
         formulaHolder.classList.toggle('shows-kashin', chips);
         if (!chips) return;
         let at = 0;
         for (const part of parts) {
-            const other = 'name' in part ? target(part.name) : undefined;
+            const own = 'name' in part && isOwn(part.name);
+            const other = 'name' in part && !own ? target(part.name) : undefined;
             const written = 'text' in part ? part.text : part.written;
-            if (other && 'name' in part) formulaKashin.append(kashinChip(other, home, part.written, undefined, { at: at + written.length }));
+            if (own) {
+                const mark = el('span', 'kashin-text is-bound', written);
+                mark.title = `${written} is this formula's own name (it binds it), so the shape ${written} is not read here`;
+                formulaKashin.append(mark);
+            } else if (other && 'name' in part) formulaKashin.append(kashinChip(other, home, part.written, undefined, { at: at + written.length }));
             else formulaKashin.append(el('span', 'kashin-text', written));
             at += written.length;
         }

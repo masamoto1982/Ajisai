@@ -8,7 +8,7 @@
 
 import type { LuaEngine } from 'wasmoon';
 import type { ChartCode, GuestLanguage, GuestValue, Notation } from '../../rikyu-builder/guest-language';
-import { KEYWORDS, luaReferences, luaTokens } from './lua-lexer';
+import { KEYWORDS, luaDeclared, luaReferences, luaTokens } from './lua-lexer';
 import { COMMON_FUNCTIONS, RUNTIME, SAFE_GLOBALS, SAFE_LIBRARIES } from './lua-runtime';
 import charts from './charts.lua?raw';
 
@@ -165,7 +165,8 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
                 add(head.text);
                 if (field) add(`${head.text}.${field.text}`);
             }
-            return { names: [...names], plain };
+            const bound = [...luaDeclared(tokens)];
+            return bound.length > 0 ? { names: [...names], bound, plain } : { names: [...names], plain };
         },
         evaluate: (text, values, random) => {
             const source = `{${Object.entries(values).map(([name, value]) => `[${stringLiteral(name)}] = ${luaLiteral(value)}`).join(', ')}}`;

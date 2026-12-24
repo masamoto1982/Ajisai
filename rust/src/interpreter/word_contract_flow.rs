@@ -198,11 +198,19 @@ pub(crate) fn note_bound_names(
     if canonical != "BIND" {
         return;
     }
+    for name in bind_operand_names(tokens, idx) {
+        bound.insert(name.to_uppercase());
+    }
+}
+
+/// The names the `BIND` at `idx` binds, as written and in written order: the
+/// String just before it, or each String of the Vector literal just before
+/// it (`[ 'A' 'B' ] BIND`); none when they are computed.
+pub(crate) fn bind_operand_names(tokens: &[Token], idx: usize) -> Vec<&str> {
     match idx.checked_sub(1).map(|j| (j, &tokens[j])) {
-        Some((_, Token::String(name))) => {
-            bound.insert(name.to_uppercase());
-        }
+        Some((_, Token::String(name))) => vec![&**name],
         Some((close, Token::VectorEnd)) => {
+            let mut names = Vec::new();
             let mut depth = 0usize;
             for token in tokens[..=close].iter().rev() {
                 match token {
@@ -213,13 +221,13 @@ pub(crate) fn note_bound_names(
                             break;
                         }
                     }
-                    Token::String(name) if depth == 1 => {
-                        bound.insert(name.to_uppercase());
-                    }
+                    Token::String(name) if depth == 1 => names.push(&**name),
                     _ => {}
                 }
             }
+            names.reverse();
+            names
         }
-        _ => {}
+        _ => Vec::new(),
     }
 }
