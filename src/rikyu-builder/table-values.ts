@@ -17,6 +17,13 @@ export type TableGrid = readonly (readonly string[])[];
 const NIL: GuestValue = { t: 'nil' };
 const str = (v: string): GuestValue => ({ t: 'str', v });
 
+/** The longest of `rows`, in squares: a loop, as a hundred thousand rows are too many to spread into `Math.max`. */
+export const widestRow = (rows: readonly (readonly unknown[])[]): number => {
+    let widest = 0;
+    for (const row of rows) if (row.length > widest) widest = row.length;
+    return widest;
+};
+
 const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? (a < 0n ? -a : a) : gcd(b, a % b));
 
 /** A decimal written as numbers are typed (`-1,234.50`, `1e3`), as the exact number it spells; null for anything else. */
@@ -55,7 +62,7 @@ export const squareValue = (text: string): GuestValue => {
  * `_2`, `_3` after it, so every column has a name of its own.
  */
 export const columnNames = (grid: TableGrid): string[] => {
-    const width = Math.max(0, ...grid.map((row) => row.length));
+    const width = widestRow(grid);
     const seen = new Set<string>();
     return Array.from({ length: width }, (_, at) => {
         const typed = (grid[0]?.[at] ?? '').trim() || `column${at + 1}`;
@@ -70,11 +77,12 @@ export const columnNames = (grid: TableGrid): string[] => {
 export const trimGrid = (grid: TableGrid): string[][] => {
     const rows = grid.map((row) => [...row]);
     while (rows.length > 0 && rows[rows.length - 1]!.every((each) => each.trim() === '')) rows.pop();
-    const width = Math.max(0, ...rows.map((row) => {
+    let width = 0;
+    for (const row of rows) {
         let end = row.length;
-        while (end > 0 && row[end - 1]!.trim() === '') end -= 1;
-        return end;
-    }));
+        while (end > width && row[end - 1]!.trim() === '') end -= 1;
+        if (end > width) width = end;
+    }
     return rows.map((row) => Array.from({ length: width }, (_, at) => row[at] ?? ''));
 };
 
@@ -129,7 +137,7 @@ export const parseDelimited = (text: string): string[][] => {
 /** `grid` with `rows` laid over it from the square at `row` and `column` (counted from 0), grown to hold them. */
 export const pasteInto = (grid: TableGrid, rows: readonly (readonly string[])[], row: number, column: number): string[][] => {
     const height = Math.max(grid.length, row + rows.length);
-    const width = Math.max(0, ...grid.map((each) => each.length), column + Math.max(0, ...rows.map((each) => each.length)));
+    const width = Math.max(widestRow(grid), column + widestRow(rows));
     return Array.from({ length: height }, (_, r) => Array.from({ length: width }, (_, c) => {
         const pasted = rows[r - row]?.[c - column];
         return pasted ?? grid[r]?.[c] ?? '';
@@ -137,7 +145,17 @@ export const pasteInto = (grid: TableGrid, rows: readonly (readonly string[])[],
 };
 
 /** `grid` with the square at `row` and `column` (counted from 0) holding `text`, grown to hold it. */
-export const setSquare = (grid: TableGrid, row: number, column: number, text: string): string[][] => pasteInto(grid, [[text]], row, column);
+export const setSquare = (grid: TableGrid, row: number, column: number, text: string): string[][] => {
+    // Inside the table only the one row is copied, so a square of a hundred thousand rows is written at once (V-03).
+    if (row < grid.length && column < grid[row]!.length) {
+        const copy = grid.map((each) => each as string[]);
+        const changed = [...grid[row]!];
+        changed[column] = text;
+        copy[row] = changed;
+        return copy;
+    }
+    return pasteInto(grid, [[text]], row, column);
+};
 
 /** What a table shows: its columns' names and its rows, each square as written. */
 export interface TableView {
@@ -180,4 +198,55 @@ export const tableView = (value: GuestValue): TableView | null => {
         };
     }
     return null;
+};
+
+// ── How a table is laid out on the page ─────────────────────────────────────
+
+/** The height of a table's row, in pixels: every row the same, so only the rows in sight need be made (V-03). */
+export const TABLE_ROW_PX = 22;
+/** The rows made beyond those in sight, above and below, so a short scroll shows no gap. */
+const SPARE_ROWS = 20;
+
+/** How wide `text` is, in characters of the table's font: a wide character (CJK) counts two. */
+const textWidth = (text: string): number => {
+    let width = 0;
+    for (const char of text) width += (char.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1;
+    return width;
+};
+
+/**
+ * Each column's width in pixels, from the longest text among the column's
+ * name and the rows looked at: every row of a short table, about two
+ * thousand spread over a long one, so a hundred thousand rows are measured
+ * at once. Between 64 and 320 pixels.
+ */
+export const tableColumnWidths = (rows: number, columns: number, text: (row: number, column: number) => string): number[] => {
+    const step = Math.max(1, Math.floor(rows / 2000));
+    const widths = Array.from({ length: columns }, () => 0);
+    const measure = (r: number): void => {
+        for (let c = 0; c < columns; c += 1) widths[c] = Math.max(widths[c]!, textWidth(text(r, c)));
+    };
+    for (let r = 0; r < rows; r += step) measure(r);
+    if (rows > 0) measure(rows - 1);
+    return widths.map((width) => Math.min(320, Math.max(64, Math.ceil(width * 7.25 + 14))));
+};
+
+/** The rows of a table of `total` rows to make with `scrollTop` and `viewport` pixels in sight: from `first`, up to but not `last`. */
+export const rowsInSight = (scrollTop: number, viewport: number, total: number): { first: number; last: number } => {
+    const top = Math.floor(Math.max(0, scrollTop) / TABLE_ROW_PX);
+    const shown = Math.ceil(Math.max(0, viewport) / TABLE_ROW_PX) + 1;
+    const last = Math.min(total, top + shown + SPARE_ROWS);
+    return { first: Math.min(last, Math.max(0, top - SPARE_ROWS)), last };
+};
+
+/**
+ * The size, in squares of `square` pixels, of a box that shows a table of
+ * `widths` columns and `rows` rows (its names' row among them) with one more
+ * empty column and row to type into: twenty rows at most, the rest seen by
+ * scrolling inside it.
+ */
+export const tableBox = (widths: readonly number[], rows: number, square: number): { across: number; down: number } => {
+    const across = widths.reduce((sum, width) => sum + width, 0) + 64 + 16;
+    const down = (Math.min(rows + 1, 20) + 0.5) * TABLE_ROW_PX;
+    return { across: Math.ceil(across / square), down: Math.ceil(down / square) };
 };

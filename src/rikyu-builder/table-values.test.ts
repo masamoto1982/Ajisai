@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columnNames, parseDelimited, pasteInto, setSquare, squareValue, tableValue, tableView, typedNumber } from './table-values';
+import { columnNames, parseDelimited, pasteInto, rowsInSight, setSquare, squareValue, TABLE_ROW_PX, tableBox, tableColumnWidths, tableValue, tableView, typedNumber, widestRow } from './table-values';
 import type { GuestValue } from './guest-language';
 
 const num = (n: string, d = '1'): GuestValue => ({ t: 'num', n, d });
@@ -61,5 +61,38 @@ describe('a table', () => {
         expect(tableView({ t: 'list', items: [{ t: 'list', items: [num('1'), num('2')] }] })).toEqual({ names: ['1', '2'], rows: [[num('1'), num('2')]] });
         expect(tableView(num('3'))).toBeNull();
         expect(tableView({ t: 'record', entries: [[str('a'), num('1')]] })).toBeNull();
+    });
+});
+
+describe('laying a long table out (V-03, V-13)', () => {
+    it('makes only the rows in sight, with twenty spare above and below', () => {
+        expect(rowsInSight(0, 220, 100_000)).toEqual({ first: 0, last: 31 });
+        expect(rowsInSight(50_000 * TABLE_ROW_PX, 220, 100_000)).toEqual({ first: 49_980, last: 50_031 });
+        expect(rowsInSight(10_000 * TABLE_ROW_PX, 220, 30)).toEqual({ first: 30, last: 30 });
+    });
+    it('sizes each column by its longest text, wide characters counting two', () => {
+        const grid = [['date', '店舗'], ['2026-12-24', '東京都港区の本店'], ['2026-12-25', 'x']];
+        const widths = tableColumnWidths(grid.length, 2, (r, c) => grid[r]![c]!);
+        expect(widths[0]).toBe(Math.ceil(10 * 7.25 + 14));
+        expect(widths[1]).toBe(Math.ceil(16 * 7.25 + 14));
+        expect(tableColumnWidths(1, 1, () => 'a')).toEqual([64]);
+        expect(tableColumnWidths(1, 1, () => 'a'.repeat(200))).toEqual([320]);
+    });
+    it('measures a hundred thousand rows at once and finds the widest row by a loop', () => {
+        const rows = Array.from({ length: 100_000 }, (_, at) => [String(at)]);
+        rows.push(['a', 'b', 'c']);
+        expect(widestRow(rows)).toBe(3);
+        expect(tableColumnWidths(rows.length, 1, (r) => rows[r]![0]!)).toEqual([64]);
+    });
+    it('boxes a table twenty rows high at most, an empty column to type into beside it', () => {
+        expect(tableBox([80, 80], 1000, 8)).toEqual({ across: Math.ceil((160 + 80) / 8), down: Math.ceil(20.5 * TABLE_ROW_PX / 8) });
+        expect(tableBox([80], 3, 8).down).toBe(Math.ceil(4.5 * TABLE_ROW_PX / 8));
+    });
+    it('writes one square of a long table copying only its row', () => {
+        const grid = [['a', 'b'], ['1', '2'], ['3', '4']];
+        const after = setSquare(grid, 2, 1, '9');
+        expect(after).toEqual([['a', 'b'], ['1', '2'], ['3', '9']]);
+        expect(after[1]).toBe(grid[1]);
+        expect(grid[2]).toEqual(['3', '4']);
     });
 });
