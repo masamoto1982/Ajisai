@@ -5,7 +5,9 @@ use std::collections::HashMap;
 
 use super::{json_to_js, AjisaiInterpreter};
 use crate::interpreter::guest::{rename_in_formula, Library};
-use crate::interpreter::guest_value::{references_from, result_of};
+use crate::interpreter::guest_value::{
+    held_result_of, own_of, references_held, result_of, worth_holding,
+};
 use crate::interpreter::Interpreter;
 use wasm_bindgen::prelude::*;
 
@@ -22,15 +24,19 @@ impl AjisaiInterpreter {
     }
 
     /// The one value `text` leaves, given `values` (JSON: each written name
-    /// to its value in the shared form), worked out apart from the session:
-    /// the value in the shared form with `own` and `exact`, or
-    /// `{ error }`.
+    /// to its value in the shared form, or `{ held: n }` for a value kept
+    /// here, one sent whole with `keep: true` to be kept), worked out apart
+    /// from the session: the value in the shared form with `own` and
+    /// `exact`, or, a Vector, a Record or a tensor, with the number it is
+    /// now kept by (`held`) instead; or `{ error }`. Either way `took`
+    /// names the values sent that are now kept, each with its number.
     #[wasm_bindgen]
     pub fn guest_evaluate(&mut self, text: &str, values: &str) -> JsValue {
-        let references: HashMap<String, crate::types::Value> = match references_from(values) {
-            Ok(references) => references.into_iter().collect(),
+        let (references, took) = match references_held(values, &mut self.held) {
+            Ok(read) => read,
             Err(error) => return json_to_js(serde_json::json!({ "error": error })),
         };
+        let references: HashMap<String, crate::types::Value> = references.into_iter().collect();
         let generation = self.library_generation;
         let library = &self.library;
         let scratch = match &mut self.scratch {
@@ -42,10 +48,48 @@ impl AjisaiInterpreter {
             // What a failed formula left behind is no other formula's.
             self.scratch = None;
         }
-        json_to_js(match outcome {
+        let mut answer = match outcome {
+            Ok(value) if worth_holding(&value) => {
+                let id = self.held.hold(value.clone());
+                held_result_of(&value, id)
+            }
             Ok(value) => result_of(&value),
             Err(error) => serde_json::json!({ "error": error }),
-        })
+        };
+        if !took.is_empty() {
+            if let Some(object) = answer.as_object_mut() {
+                let kept: serde_json::Map<String, serde_json::Value> = took
+                    .into_iter()
+                    .map(|(name, id)| (name, serde_json::Value::from(id)))
+                    .collect();
+                object.insert("took".to_string(), serde_json::Value::Object(kept));
+            }
+        }
+        json_to_js(answer)
+    }
+
+    /// The lossless form of the value kept by `id`, or nothing when none is.
+    #[wasm_bindgen]
+    pub fn guest_held_own(&self, id: u32) -> Option<String> {
+        self.held.get(id).map(own_of)
+    }
+
+    /// How Ajisai writes the value kept by `id`, or nothing when none is.
+    #[wasm_bindgen]
+    pub fn guest_held_exact(&self, id: u32) -> Option<String> {
+        self.held.get(id).map(|value| value.to_string())
+    }
+
+    /// Lets go of the value kept by `id`: Rikyu Builder no longer holds it.
+    #[wasm_bindgen]
+    pub fn guest_release(&mut self, id: u32) {
+        self.held.release(id);
+    }
+
+    /// How many values are kept, for tests that what is let go is gone.
+    #[wasm_bindgen]
+    pub fn guest_held_count(&self) -> usize {
+        self.held.len()
     }
 
     /// Sets the Words every formula may call besides the Core, and the only

@@ -17,7 +17,9 @@
  *
  * A value a guest made may carry `own`, its lossless form in that guest
  * (handed back untouched when a formula reads it) and `exact`, how that
- * guest writes it exactly.
+ * guest writes it exactly. A guest may work either out only when it is
+ * read, and may keep a large value on its side, so that handed back it
+ * crosses as the guest's own and not as this form read afresh (Ajisai does).
  */
 export type GuestValue = GuestData & {
     readonly own?: string;

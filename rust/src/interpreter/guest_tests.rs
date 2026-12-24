@@ -374,3 +374,34 @@ fn a_value_that_cannot_cross_names_its_shape() {
     .unwrap_err();
     assert!(error.contains("early"), "{error}");
 }
+
+#[test]
+fn a_value_kept_by_number_crosses_again_as_its_number() {
+    // V-05: a large value is read from JSON once, then passed by the number it is kept by.
+    use crate::interpreter::guest_value::{
+        held_result_of, references_held, worth_holding, HeldValues,
+    };
+    let mut held = HeldValues::default();
+    let sent = r#"{ "xs": { "t": "list", "items": [ { "t": "num", "n": "1", "d": "1" }, { "t": "num", "n": "2", "d": "1" } ], "keep": true }, "k": { "t": "num", "n": "3", "d": "1" } }"#;
+    let (references, took) = references_held(sent, &mut held).unwrap();
+    assert_eq!(references.len(), 2);
+    assert_eq!(took.len(), 1);
+    assert_eq!(took[0].0, "xs");
+    assert_eq!(held.len(), 1);
+    let id = took[0].1;
+    let again = format!(r#"{{ "xs": {{ "held": {id} }} }}"#);
+    let (references, took) = references_held(&again, &mut held).unwrap();
+    assert!(took.is_empty());
+    assert_eq!(references[0].0, "XS");
+    assert_eq!(references[0].1, held.get(id).unwrap().clone());
+    held.release(id);
+    assert!(held.is_empty());
+    assert!(references_held(&again, &mut held)
+        .unwrap_err()
+        .contains("no longer kept"));
+    let list = held_result_of(&references[0].1, 9);
+    assert_eq!(list["held"], 9);
+    assert!(list.get("own").is_none());
+    assert!(worth_holding(&references[0].1));
+    assert!(!worth_holding(&Value::from_int(3)));
+}

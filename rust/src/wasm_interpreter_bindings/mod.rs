@@ -49,6 +49,8 @@ pub struct AjisaiInterpreter {
     /// How many times the shared code was set, so a scratch made before is
     /// known to be stale.
     library_generation: u64,
+    /// The values Rikyu Builder keeps here by number between formulas (`wasm_guest`).
+    held: crate::interpreter::guest_value::HeldValues,
 }
 
 fn set_js_prop(obj: &js_sys::Object, key: &str, value: &JsValue) {
@@ -81,6 +83,7 @@ impl AjisaiInterpreter {
             scratch: None,
             library: crate::interpreter::guest::Library::empty(),
             library_generation: 0,
+            held: Default::default(),
         }
     }
 
