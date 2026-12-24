@@ -3362,6 +3362,20 @@ export const createCardCanvas = (
         input.addEventListener('blur', () => finish(true));
     };
 
+    /** Puts the selected shape's value, written exactly, on the system clipboard. */
+    const copyExactValue = (): void => {
+        const card = selectedCard();
+        const result = card ? values.get(card.id) : undefined;
+        if (!card || !result || result.error !== undefined || !result.value) {
+            say(card ? `${card.name} has no value to copy` : 'Select a shape to copy its value');
+            return;
+        }
+        const text = exactText(result.value);
+        void navigator.clipboard?.writeText(text).then(
+            () => say(`Copied ${card.name}'s exact value (${text.length.toLocaleString('en-US')} characters)`),
+            () => say('The clipboard could not be written to')
+        );
+    };
     const clearSelected = (): void => {
         const card = selectedCard();
         if (!card || !selection) return;
@@ -4845,7 +4859,10 @@ export const createCardCanvas = (
         panel.setAttribute('role', 'dialog');
         panel.setAttribute('aria-label', 'Next value');
         const status = el('div', 'canvas-rule-status');
+        // A state a clock or keys move is not taken back by undo, nor is a person's use that moves it (P-04).
+        const undoNote = el('p', 'canvas-rules-note', 'It reads a clock or keys, so undo does not take its moves back, not even one a click made; Undo takes back: Every move makes it');
         const paintStatus = (): void => {
+            undoNote.hidden = card.undoAll === true || !isLive(card);
             const result = extraValues.get(card.id)?.get(NEXT_EXTRA);
             status.className = 'canvas-rule-status';
             const reader = sheetOf(card);
@@ -4950,7 +4967,7 @@ export const createCardCanvas = (
         const buttons = el('div', 'canvas-rule-buttons');
         buttons.append(large, restart);
         const fields = el('div', 'canvas-check-fields');
-        fields.append(input, status, used, buttons);
+        fields.append(input, status, used, undoNote, buttons);
         // While the panel is open its state's Next value is worked out, to show what it would move on to.
         nextEdited = { id: card.id, open: panel };
         recompute(paintStatus);
@@ -5182,6 +5199,8 @@ export const createCardCanvas = (
             'separator',
             { label: 'Cut', shortcut: 'Ctrl+X', run: () => { cutCards(); } },
             { label: 'Copy', shortcut: 'Ctrl+C', run: () => { copyCards(); } },
+            // Every digit of the value, which the shape may show rounded (P-07, P-08).
+            ...(count === 1 && selection ? [{ label: 'Copy exact value', title: 'Copies the shape\'s value written exactly, every digit, as its language writes it', run: copyExactValue }] : []),
             // Emptying a shape, which Backspace did before it deleted, as Delete does.
             ...(count === 1 && selection ? [{ label: 'Clear contents', title: 'Empties the shape: its formula or text, a tick, a choice', run: clearSelected }] : []),
             { label: count === 1 ? 'Duplicate shape' : `Duplicate ${count} shapes`, shortcut: 'Ctrl+D', run: duplicate },
