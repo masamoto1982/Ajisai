@@ -152,7 +152,7 @@ import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { clampNotch, fractionOf, notchAt, readPadRange, rangeStep, rangeValue, readRange, type PadRange, type Range } from './range-input';
 import { showPopupMenu, type MenuEntry, type SideMenu } from './menu-bar';
 import { drawingPoint, paintDrawing, readDrawing, type Drawing } from './draw-items';
-import { parseDelimited, pasteInto, setSquare, tableView, type TableView } from './table-values';
+import { parseDelimited, pasteInto, rowsInSight, setSquare, TABLE_ROW_PX, tableBox, tableColumnWidths, tableView, widestRow, type TableGrid, type TableView } from './table-values';
 import { notTimeReason } from './time-values';
 import {
     ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
@@ -1161,54 +1161,135 @@ export const createCardCanvas = (
     /** The square of a table chosen to type into (counted from 0, row 0 the columns' names), by the table's id. */
     const tableCursors = new Map<string, { row: number; column: number }>();
     const cursorOf = (card: Card): { row: number; column: number } => tableCursors.get(card.id) ?? { row: 0, column: 0 };
+    /** Where each table is scrolled to, by the table's id, kept when its shape is built again (on being chosen, say). */
+    const tableScrolls = new Map<string, { top: number; left: number }>();
+    /** The square each table last showed chosen, by the table's id: a cursor that moved is brought into sight, one left alone is not. */
+    const tableShownCursors = new Map<string, string>();
+    /** What a table last painted was painted from, by the table's id, so the same paint is not done twice (V-06). */
+    const tablePainted = new Map<string, { readonly from: unknown; readonly cursor: string; readonly wrap: HTMLElement }>();
+    /** Each column's width, by what the table is painted from: measured once per change. */
+    const tableWidths = new WeakMap<object, number[]>();
+    /** A formula's table as rows to show, by its value: worked out once per value. */
+    const tableViews = new WeakMap<object, TableView | null>();
+    const tableViewOf = (value: GuestValue): TableView | null => {
+        if (!tableViews.has(value)) tableViews.set(value, tableView(value));
+        return tableViews.get(value) ?? null;
+    };
     /**
      * Draws `card` as a table: its squares as typed, with one empty row and
      * column more to type into, the square chosen marked while it is
      * selected; or, `view` given, the table a formula gave, to read only.
+     * Only the rows in sight are made, and more as it is scrolled, so a
+     * table of a hundred thousand rows costs what one of fifty does (V-03).
      */
     const paintTable = (card: Card, cell: HTMLElement, shown: HTMLElement, view: TableView | null): void => {
         cell.classList.remove('is-number', 'is-over-zero');
         cell.removeAttribute('title');
         const grid = card.cell?.table ?? [];
-        const scrolled = shown.querySelector<HTMLElement>('.card-table-wrap');
+        const from: object = view ?? grid;
+        const cursor = selection?.cardId === card.id && !view && tableCursors.has(card.id) ? cursorOf(card) : null;
+        const cursorKey = cursor ? `${cursor.row}:${cursor.column}` : '';
+        const painted = tablePainted.get(card.id);
+        if (painted && painted.from === from && painted.cursor === cursorKey && painted.wrap.parentElement === shown) return;
+        const head = view ? view.names : grid[0] ?? [];
+        const width = view ? view.names.length : widestRow(grid) + 1;
+        const height = view ? view.rows.length + 1 : Math.max(1, grid.length) + 1;
+        const text = (r: number, c: number): string => view
+            ? r === 0 ? view.names[c] ?? '' : (() => {
+                const value = view.rows[r - 1]?.[c];
+                return !value || value.t === 'nil' ? '' : value.t === 'str' ? value.v : showValue(value);
+            })()
+            : (r === 0 ? head[c] : grid[r]?.[c]) ?? '';
+        let widths = tableWidths.get(from);
+        if (!widths || widths.length !== width) {
+            widths = tableColumnWidths(height, width, text);
+            tableWidths.set(from, widths);
+        }
         const wrap = el('div', 'card-table-wrap');
         const table = el('table', `card-table${view ? ' is-read-only' : ''}`);
-        const head = view ? [view.names] : grid.slice(0, 1);
-        const width = view ? view.names.length : Math.max(1, ...grid.map((row) => row.length)) + 1;
-        const height = view ? view.rows.length + 1 : Math.max(1, grid.length) + 1;
-        const cursor = selection?.cardId === card.id && !view && tableCursors.has(card.id) ? cursorOf(card) : null;
-        for (let r = 0; r < height; r += 1) {
-            const row = el('tr', r === 0 ? 'is-head' : '');
-            for (let c = 0; c < width; c += 1) {
-                const text = view
-                    ? r === 0 ? view.names[c] ?? '' : (() => {
-                        const value = view.rows[r - 1]?.[c];
-                        return !value || value.t === 'nil' ? '' : value.t === 'str' ? value.v : showValue(value);
-                    })()
-                    : (r === 0 ? head[0]?.[c] : grid[r]?.[c]) ?? '';
-                const square = el(r === 0 ? 'th' : 'td', 'card-table-square', text);
-                square.dataset.row = String(r);
-                square.dataset.column = String(c);
-                if (view && r > 0 && view.rows[r - 1]?.[c]?.t === 'num') square.classList.add('is-number');
-                if (!view && /^[+-]?[\d,]*\.?\d+(?:[eE][+-]?\d+)?$/u.test(text.trim()) && r > 0) square.classList.add('is-number');
-                // A square shaped as a date or a time that names none is kept as text, marked, saying why (S-15).
-                const notTime = !view && r > 0 ? notTimeReason(text) : null;
-                if (notTime !== null) {
-                    square.classList.add('is-not-time');
-                    square.title = notTime;
-                }
-                if (cursor && cursor.row === r && cursor.column === c) square.classList.add('is-cursor');
-                row.append(square);
-            }
-            table.append(row);
+        const columns = el('colgroup');
+        for (const each of widths) {
+            const column = el('col');
+            column.style.width = `${each}px`;
+            columns.append(column);
         }
+        table.style.width = `${widths.reduce((sum, each) => sum + each, 0)}px`;
+        const squareOf = (r: number, c: number): HTMLElement => {
+            const written = text(r, c);
+            const square = el(r === 0 ? 'th' : 'td', 'card-table-square', written);
+            square.dataset.row = String(r);
+            square.dataset.column = String(c);
+            if (view && r > 0 && view.rows[r - 1]?.[c]?.t === 'num') square.classList.add('is-number');
+            if (!view && r > 0 && /^[+-]?[\d,]*\.?\d+(?:[eE][+-]?\d+)?$/u.test(written.trim())) square.classList.add('is-number');
+            // A square shaped as a date or a time that names none is kept as text, marked, saying why (S-15).
+            const notTime = !view && r > 0 ? notTimeReason(written) : null;
+            if (notTime !== null) {
+                square.classList.add('is-not-time');
+                square.title = notTime;
+            }
+            if (cursor && cursor.row === r && cursor.column === c) square.classList.add('is-cursor');
+            return square;
+        };
+        const rowOf = (r: number): HTMLElement => {
+            const row = el('tr', r === 0 ? 'is-head' : '');
+            for (let c = 0; c < width; c += 1) row.append(squareOf(r, c));
+            return row;
+        };
+        const spacer = (rows: number): HTMLElement => {
+            const row = el('tr', 'card-table-spacer');
+            row.style.height = `${rows * TABLE_ROW_PX}px`;
+            return row;
+        };
+        // The rows below the names' row: those in sight, with spacers standing for the rest.
+        const body = el('tbody');
+        const viewport = card.rows * SQUARE;
+        let shownRows = { first: -1, last: -1 };
+        const fill = (scrollTop: number): void => {
+            const rows = rowsInSight(scrollTop, viewport, height - 1);
+            if (rows.first === shownRows.first && rows.last === shownRows.last) return;
+            shownRows = rows;
+            const made: HTMLElement[] = [];
+            if (rows.first > 0) made.push(spacer(rows.first));
+            for (let r = rows.first; r < rows.last; r += 1) made.push(rowOf(r + 1));
+            if (rows.last < height - 1) made.push(spacer(height - 1 - rows.last));
+            body.replaceChildren(...made);
+        };
+        const kept = tableScrolls.get(card.id) ?? { top: 0, left: 0 };
+        let top = kept.top;
+        let left = kept.left;
+        // A chosen square that moved is brought into sight.
+        if (cursor && tableShownCursors.get(card.id) !== cursorKey) {
+            const rowTop = cursor.row * TABLE_ROW_PX;
+            if (cursor.row > 0 && rowTop - TABLE_ROW_PX < top) top = rowTop - TABLE_ROW_PX;
+            if (rowTop + TABLE_ROW_PX > top + viewport) top = rowTop + TABLE_ROW_PX - viewport;
+            const columnLeft = widths.slice(0, cursor.column).reduce((sum, each) => sum + each, 0);
+            const columnRight = columnLeft + (widths[cursor.column] ?? 64);
+            const across = card.columns * SQUARE;
+            if (columnLeft < left) left = columnLeft;
+            if (columnRight > left + across) left = columnRight - across;
+            top = Math.max(0, top);
+        }
+        tableShownCursors.set(card.id, cursorKey);
+        fill(top);
+        const thead = el('thead');
+        thead.append(rowOf(0));
+        table.append(columns, thead, body);
         wrap.append(table);
         shown.replaceChildren(wrap);
-        // Painted again, it keeps where it was scrolled to.
-        if (scrolled) {
-            wrap.scrollTop = scrolled.scrollTop;
-            wrap.scrollLeft = scrolled.scrollLeft;
-        }
+        wrap.scrollTop = top;
+        wrap.scrollLeft = left;
+        tableScrolls.set(card.id, { top, left });
+        let queued = false;
+        wrap.addEventListener('scroll', () => {
+            tableScrolls.set(card.id, { top: wrap.scrollTop, left: wrap.scrollLeft });
+            if (queued) return;
+            queued = true;
+            requestAnimationFrame(() => {
+                queued = false;
+                fill(wrap.scrollTop);
+            });
+        }, { passive: true });
+        tablePainted.set(card.id, { from, cursor: cursorKey, wrap });
     };
     /** Writes `text` into the square at `row` and `column` of the table `card`, a change undone as any is. */
     const writeSquare = (card: Card, row: number, column: number, text: string): void => {
@@ -1225,10 +1306,15 @@ export const createCardCanvas = (
         if (cell?.kind !== 'table') return;
         const rows = parseDelimited(text);
         const { row, column } = cursorOf(card);
-        card.cell = { ...cell, table: pasteInto(cell.table ?? [], rows, row, column) };
+        const table = pasteInto(cell.table ?? [], rows, row, column);
+        card.cell = { ...cell, table };
+        // The shape grows to show what was pasted, as a dropped CSV's does, never shrinks (V-12).
+        const fit = tableFit(card, table);
+        if (fit.across > card.columns || fit.down > card.rows) resizeCard(card, Math.max(card.rows, fit.down), Math.max(card.columns, fit.across));
         unpainted.add(card.id);
+        draw();
         changedValue(card, cell);
-        say(`Pasted ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} into ${card.name}.`);
+        say(`Pasted ${rowsSaid(rows.length, row === 0)} into ${card.name}.`);
     };
     /**
      * Types into the chosen square of the table `card`, in place: Enter
@@ -1238,7 +1324,16 @@ export const createCardCanvas = (
     const editSquare = (card: Card, initial?: string): void => {
         const { row, column } = cursorOf(card);
         tableCursors.set(card.id, { row, column });
-        const square = surface.querySelector<HTMLElement>(`.card-cell[data-card="${CSS.escape(card.id)}"] .card-table-square[data-row="${row}"][data-column="${column}"]`);
+        const find = (): HTMLElement | null =>
+            surface.querySelector<HTMLElement>(`.card-cell[data-card="${CSS.escape(card.id)}"] .card-table-square[data-row="${row}"][data-column="${column}"]`);
+        if (!find()) {
+            // Scrolled out of sight: brought back, then typed into.
+            tableShownCursors.delete(card.id);
+            tablePainted.delete(card.id);
+            unpainted.add(card.id);
+            paintValues(new Set([card.id]));
+        }
+        const square = find();
         if (!square) return;
         const input = el('input', 'card-table-editor');
         input.value = initial ?? card.cell?.table?.[row]?.[column] ?? '';
@@ -1252,6 +1347,8 @@ export const createCardCanvas = (
             finished = true;
             if (move) tableCursors.set(card.id, { row: Math.max(0, row + move[0]), column: Math.max(0, column + move[1]) });
             if (commit) writeSquare(card, row, column, input.value);
+            // The square typed into holds the editor: painted again whatever else changed.
+            tablePainted.delete(card.id);
             unpainted.add(card.id);
             paintValues(new Set([card.id]));
             scroller.focus({ preventScroll: true });
@@ -1315,7 +1412,7 @@ export const createCardCanvas = (
             element?.classList.toggle('has-draw-problem', pictureProblems.length > 0);
             const drawMark = element?.querySelector<HTMLElement>('.card-draw-mark');
             if (drawMark) drawMark.title = pictureProblems.join('\n');
-            cell.classList.toggle('is-table', card.cell?.kind === 'table' && (card.cell.text.trim() === '' || (result?.value !== undefined && tableView(result.value) !== null)));
+            cell.classList.toggle('is-table', card.cell?.kind === 'table' && (card.cell.text.trim() === '' || (result?.value !== undefined && tableViewOf(result.value) !== null)));
             cell.classList.toggle('is-keys', card.cell?.kind === 'keys');
             cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
             cell.classList.toggle('is-range', (isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') && result?.error === undefined);
@@ -1337,8 +1434,8 @@ export const createCardCanvas = (
                 paintKeys(card, cell, shown, card.cell.keysHeld ?? []);
             } else if (card.cell?.kind === 'table' && card.cell.text.trim() === '') {
                 paintTable(card, cell, shown, null);
-            } else if (card.cell?.kind === 'table' && result?.value !== undefined && tableView(result.value)) {
-                paintTable(card, cell, shown, tableView(result.value));
+            } else if (card.cell?.kind === 'table' && result?.value !== undefined && tableViewOf(result.value)) {
+                paintTable(card, cell, shown, tableViewOf(result.value));
             } else if (!card.cell || !result) {
                 shown.textContent = '';
                 cell.removeAttribute('title');
@@ -5878,18 +5975,32 @@ export const createCardCanvas = (
         onChanged();
     };
 
+    /** How many rows a table of `rows` (as pasted or dropped, names first when `named`) holds, as the messages say it (V-14). */
+    const rowsSaid = (rows: number, named: boolean): string => {
+        const body = Math.max(0, named ? rows - 1 : rows);
+        const count = `${body.toLocaleString('en-US')} ${body === 1 ? 'row' : 'rows'}`;
+        return named ? `${count} + header` : count;
+    };
+    /** The box `grid` wants, in squares, no wider or taller than from `card`'s top-left to the page's edge (V-12, V-13). */
+    const tableFit = (card: Card, grid: TableGrid): { across: number; down: number } => {
+        const width = widestRow(grid);
+        const widths = tableColumnWidths(grid.length, width, (r, c) => grid[r]?.[c] ?? '');
+        const wanted = tableBox(widths, grid.length, SQUARE);
+        const area = page();
+        return {
+            across: Math.min(wanted.across, Math.floor((area.x + area.width - card.x) / SQUARE)),
+            down: Math.min(wanted.down, Math.floor((area.y + area.height - card.y) / SQUARE))
+        };
+    };
     /**
      * Makes a new table holding `rows` (a CSV file's), its top-left at
-     * `point`, 12 squares wide a column and 3 high a row, as far as the
-     * page allows.
+     * `point`, as wide as its columns' text and twenty rows high at most,
+     * as far as the page allows.
      */
     const placeTable = (rows: string[][], point: { x: number; y: number }, filename: string): void => {
         const card = newCardAt([], makeId(), point, 4, bookCards(sheets), sheetNames(sheets));
         if (!card) return;
-        const columns = Math.max(1, ...rows.map((row) => row.length)) + 1;
-        const area = page();
-        const across = Math.min(columns * 12, Math.floor((area.x + area.width - card.x) / SQUARE));
-        const down = Math.min((rows.length + 1) * 3, Math.floor((area.y + area.height - card.y) / SQUARE));
+        const { across, down } = tableFit(card, rows);
         if (across < 1 || down < 1) {
             say('There is no room for the table there: it would run past the page\'s edge.');
             return;
@@ -5897,7 +6008,7 @@ export const createCardCanvas = (
         resizeCard(card, down, across);
         card.cell = { kind: 'table', text: '', table: rows };
         placeNew(card);
-        say(`${filename} is the table ${card.name}: ${Math.max(0, rows.length - 1)} rows of ${Math.max(1, ...rows.map((row) => row.length))} columns.`);
+        say(`${filename} is the table ${card.name}: ${rowsSaid(rows.length, true)}, ${widestRow(rows)} ${widestRow(rows) === 1 ? 'column' : 'columns'}.`);
     };
 
     /**
