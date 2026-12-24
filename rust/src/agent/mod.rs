@@ -251,7 +251,7 @@ fn frame_regions(tokens: &[Token]) -> Vec<usize> {
 /// valve. Public for the calibration harnesses in `rust/examples/`.
 pub fn block_on<F: std::future::Future>(fut: F) -> F::Output {
     use std::task::{Context, Poll};
-    let mut fut = Box::pin(fut);
+    let mut fut = std::pin::pin!(fut);
     let waker = std::task::Waker::noop();
     let mut cx = Context::from_waker(waker);
     loop {
