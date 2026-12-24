@@ -79,9 +79,12 @@ export class AjisaiInterpreter {
     }
     /**
      * The one value `text` leaves, given `values` (JSON: each written name
-     * to its value in the shared form), worked out apart from the session:
-     * the value in the shared form with `own` and `exact`, or
-     * `{ error }`.
+     * to its value in the shared form, or `{ held: n }` for a value kept
+     * here, one sent whole with `keep: true` to be kept), worked out apart
+     * from the session: the value in the shared form with `own` and
+     * `exact`, or, a Vector, a Record or a tensor, with the number it is
+     * now kept by (`held`) instead; or `{ error }`. Either way `took`
+     * names the values sent that are now kept, each with its number.
      * @param {string} text
      * @param {string} values
      * @returns {any}
@@ -95,6 +98,42 @@ export class AjisaiInterpreter {
         return ret;
     }
     /**
+     * How many values are kept, for tests that what is let go is gone.
+     * @returns {number}
+     */
+    guest_held_count() {
+        const ret = wasm.ajisaiinterpreter_guest_held_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * How Ajisai writes the value kept by `id`, or nothing when none is.
+     * @param {number} id
+     * @returns {string | undefined}
+     */
+    guest_held_exact(id) {
+        const ret = wasm.ajisaiinterpreter_guest_held_exact(this.__wbg_ptr, id);
+        let v1;
+        if (ret[0] !== 0) {
+            v1 = getStringFromWasm0(ret[0], ret[1]).slice();
+            wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        }
+        return v1;
+    }
+    /**
+     * The lossless form of the value kept by `id`, or nothing when none is.
+     * @param {number} id
+     * @returns {string | undefined}
+     */
+    guest_held_own(id) {
+        const ret = wasm.ajisaiinterpreter_guest_held_own(this.__wbg_ptr, id);
+        let v1;
+        if (ret[0] !== 0) {
+            v1 = getStringFromWasm0(ret[0], ret[1]).slice();
+            wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        }
+        return v1;
+    }
+    /**
      * `{ names, bound, plain }`: the names `text` refers to that no Word
      * defines and it does not bind itself, the names it binds, and whether
      * it is plain words; or `{ error }` when it cannot be read.
@@ -106,6 +145,13 @@ export class AjisaiInterpreter {
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.ajisaiinterpreter_guest_read(this.__wbg_ptr, ptr0, len0);
         return ret;
+    }
+    /**
+     * Lets go of the value kept by `id`: Rikyu Builder no longer holds it.
+     * @param {number} id
+     */
+    guest_release(id) {
+        wasm.ajisaiinterpreter_guest_release(this.__wbg_ptr, id);
     }
     /**
      * `text` with each reference `replacements` (JSON: a reference as
@@ -801,7 +847,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 232, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 233, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_413a9fa07f7179f1___convert__closures_____invoke___wasm_bindgen_413a9fa07f7179f1___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_413a9fa07f7179f1___JsError___true_);
             return ret;
         },

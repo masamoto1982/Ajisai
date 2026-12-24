@@ -73,27 +73,35 @@ export const columnNames = (grid: TableGrid): string[] => {
     });
 };
 
-/** `grid` without the rows and columns at its end that are empty throughout. */
-export const trimGrid = (grid: TableGrid): string[][] => {
-    const rows = grid.map((row) => [...row]);
-    while (rows.length > 0 && rows[rows.length - 1]!.every((each) => each.trim() === '')) rows.pop();
+/** Each row's squares as read, by the row as typed: writing a square copies only its row, so every other row is read once (V-05). */
+const readRows = new WeakMap<readonly string[], readonly GuestValue[]>();
+
+/** A table's value: a Record of its columns, each a List of its squares below the first row, by the columns' names. */
+export const tableValue = (grid: TableGrid): GuestValue => {
+    // Trimmed as `trimGrid` does, but without copying, so each row is still the row typed and its reading kept.
+    let height = grid.length;
+    while (height > 0 && grid[height - 1]!.every((each) => each.trim() === '')) height -= 1;
     let width = 0;
-    for (const row of rows) {
+    for (let r = 0; r < height; r += 1) {
+        const row = grid[r]!;
         let end = row.length;
         while (end > width && row[end - 1]!.trim() === '') end -= 1;
         if (end > width) width = end;
     }
-    return rows.map((row) => Array.from({ length: width }, (_, at) => row[at] ?? ''));
-};
-
-/** A table's value: a Record of its columns, each a List of its squares below the first row, by the columns' names. */
-export const tableValue = (grid: TableGrid): GuestValue => {
-    const kept = trimGrid(grid);
-    const names = columnNames(kept);
-    const body = kept.slice(1);
+    const names = columnNames([Array.from({ length: width }, (_, at) => grid[0]?.[at] ?? '')]);
+    const body: (readonly GuestValue[])[] = [];
+    for (let r = 1; r < height; r += 1) {
+        const row = grid[r]!;
+        let read = readRows.get(row);
+        if (!read || read.length !== width) {
+            read = Array.from({ length: width }, (_, at) => squareValue(row[at] ?? ''));
+            readRows.set(row, read);
+        }
+        body.push(read);
+    }
     return {
         t: 'record',
-        entries: names.map((name, at) => [str(name), { t: 'list', items: body.map((row) => squareValue(row[at] ?? '')) }] as const)
+        entries: names.map((name, at) => [str(name), { t: 'list', items: body.map((row) => row[at]!) }] as const)
     };
 };
 

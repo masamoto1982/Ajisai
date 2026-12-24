@@ -16,6 +16,7 @@ use num_bigint::BigInt;
 use num_traits::{One, Zero};
 use serde_json::{json, Map, Value as Json};
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::str::FromStr;
 
 use crate::types::exact::ExactReal;
@@ -241,13 +242,111 @@ pub fn references_from(json: &str) -> Result<Vec<(String, Value)>, String> {
 pub fn result_of(value: &Value) -> Json {
     let mut json = to_guest(value);
     if let Some(object) = json.as_object_mut() {
-        object.insert(
-            "own".to_string(),
-            Json::String(crate::types::value_persist::encode_stack(std::iter::once(
-                value,
-            ))),
-        );
+        object.insert("own".to_string(), Json::String(own_of(value)));
         object.insert("exact".to_string(), Json::String(value.to_string()));
     }
     json
+}
+
+/// Values a host keeps here by number between formulas (V-05), so a value a
+/// formula made, or a large one the host sent once, crosses again as its
+/// number rather than as JSON to be read afresh. The host says when it no
+/// longer needs one (`release`), as it lets go of the value on its side.
+#[derive(Debug, Default)]
+pub struct HeldValues {
+    values: HashMap<u32, Value>,
+    next: u32,
+}
+
+impl HeldValues {
+    /// Keeps `value`, answering the number it is kept by.
+    pub fn hold(&mut self, value: Value) -> u32 {
+        self.next = self.next.wrapping_add(1);
+        self.values.insert(self.next, value);
+        self.next
+    }
+
+    /// The value kept by `id`.
+    pub fn get(&self, id: u32) -> Option<&Value> {
+        self.values.get(&id)
+    }
+
+    /// Lets go of the value kept by `id`.
+    pub fn release(&mut self, id: u32) {
+        self.values.remove(&id);
+    }
+
+    /// How many values are kept.
+    pub fn len(&self) -> usize {
+        self.values.len()
+    }
+
+    /// Whether none is.
+    pub fn is_empty(&self) -> bool {
+        self.values.is_empty()
+    }
+}
+
+/// A formula's references, each name (upper-cased) with its value, and the
+/// values sent that are now kept, each name as sent with its number.
+pub type HeldReferences = (Vec<(String, Value)>, Vec<(String, u32)>);
+
+/// The values a host sends for a formula's references, as
+/// [`references_from`] reads them, but where an entry may be
+/// `{ "held": n }`, a value kept here, and one sent whole may carry
+/// `"keep": true`, asking that it be kept: answered with, for each kept,
+/// its name as sent and its number.
+pub fn references_held(json: &str, held: &mut HeldValues) -> Result<HeldReferences, String> {
+    let parsed: Json =
+        serde_json::from_str(json).map_err(|error| format!("Values could not be read: {error}"))?;
+    let object: &Map<String, Json> = parsed.as_object().ok_or("Values are not an object")?;
+    let mut references = Vec::with_capacity(object.len());
+    let mut took = Vec::new();
+    for (name, entry) in object {
+        let value = match entry.get("held").and_then(Json::as_u64) {
+            Some(id) => held
+                .get(id as u32)
+                .cloned()
+                .ok_or_else(|| format!("The value of {name} is no longer kept"))?,
+            None => {
+                let value = from_guest(entry)
+                    .map_err(|error| format!("The value of {name} could not be read: {error}"))?;
+                if entry.get("keep").and_then(Json::as_bool) == Some(true) {
+                    took.push((name.clone(), held.hold(value.clone())));
+                }
+                value
+            }
+        };
+        references.push((
+            crate::word_name::canonical_word_name(name).into_owned(),
+            value,
+        ));
+    }
+    Ok((references, took))
+}
+
+/// Whether a formula's result is kept for the host rather than written out
+/// whole beside its shared form: a Vector, a Record or a dense tensor, the
+/// values that grow with the data.
+pub fn worth_holding(value: &Value) -> bool {
+    matches!(
+        value.data,
+        ValueData::Vector(_) | ValueData::Record(_) | ValueData::Tensor { .. }
+    )
+}
+
+/// `value`, kept by `id`, in the shared form with its number (`held`) in
+/// place of its lossless form and how Ajisai writes it, which the host asks
+/// for by the number when it needs them.
+pub fn held_result_of(value: &Value, id: u32) -> Json {
+    let mut json = to_guest(value);
+    if let Some(object) = json.as_object_mut() {
+        object.insert("held".to_string(), Json::from(id));
+    }
+    json
+}
+
+/// The lossless form of `value` (`own`).
+pub fn own_of(value: &Value) -> String {
+    crate::types::value_persist::encode_stack(std::iter::once(value))
 }
