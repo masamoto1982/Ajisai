@@ -29,7 +29,7 @@ import {
     type Effect,
     type EffectItem
 } from './effects';
-import { AJISAI_NOTATION, RIKYU_BUILDER_NOTATION, exactText, groupDigits, isNumber, overZero, showFixed, showValue } from './value-display';
+import { AJISAI_NOTATION, RIKYU_BUILDER_NOTATION, approximationOf, exactText, groupDigits, isNumber, overZero, shortExact, showApproximation, showFixed, showValue } from './value-display';
 import {
     alignCards,
     arrangeOnPage,
@@ -720,23 +720,42 @@ export const createCardCanvas = (
      * of the two points over zero (1/0, 0/0) is marked, and says what it is
      * when pointed at.
      */
+    /** The value each cell showing a rounded number has, its exact value written as its title when pointed at. */
+    const exactTitles = new WeakMap<HTMLElement, GuestValue>();
+    const showExactTitle = (event: Event): void => {
+        const cell = event.currentTarget as HTMLElement;
+        const value = exactTitles.get(cell);
+        if (value !== undefined) cell.title = shortExact(exactText(value));
+    };
+
     const paintValue = (cell: HTMLElement, shown: HTMLElement, value: GuestValue, style: CardStyle): void => {
         const { places, grouping } = style;
         let text = showValue(value, { places, grouping });
         const number = isNumber(value);
         cell.classList.toggle('is-number', number);
         shown.textContent = text;
-        if (number && places === null && text.startsWith('≈')) {
-            for (let significant = 9; significant >= 3 && shown.scrollWidth > shown.clientWidth; significant -= 1) {
-                text = showValue(value, { significant, grouping });
-                shown.textContent = text;
+        if (number && places === null && text.startsWith('≈') && shown.scrollWidth > shown.clientWidth) {
+            // The number is read once; each narrower try only rounds its leading digits again.
+            const parts = approximationOf(value);
+            for (let significant = 9; parts !== null && significant >= 3 && shown.scrollWidth > shown.clientWidth; significant -= 1) {
+                text = showApproximation(parts, significant);
+                shown.textContent = grouping ? groupDigits(text) : text;
             }
         }
         const point = overZero(value);
         cell.classList.toggle('is-over-zero', point !== null);
+        exactTitles.delete(cell);
         if (point === '1/0') cell.title = '1/0: a number divided by zero. It is a value, not an error: a formula that reads it gets 1/0';
         else if (point === '0/0') cell.title = '0/0: zero divided by zero, a value that has no size. A formula that reads it gets 0/0 (every sum or product with it is 0/0)';
-        else cell.title = text.startsWith('≈') ? exactText(value) : '';
+        else if (text.startsWith('≈')) {
+            // The exact value can run to many thousand digits: it is written only when pointed at.
+            exactTitles.set(cell, value);
+            cell.title = '';
+            if (cell.dataset.exactTitle === undefined) {
+                cell.dataset.exactTitle = '';
+                cell.addEventListener('pointerenter', showExactTitle);
+            }
+        } else cell.title = '';
     };
 
     /**
