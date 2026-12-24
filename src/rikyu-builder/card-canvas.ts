@@ -1140,29 +1140,51 @@ export const createCardCanvas = (
      * filling the shape's box, each filled or written as `boardGrid` says,
      * every other square shaded on a checkered board.
      */
+    /** What each board square was last painted with (its text, colour and fill), so a picture that changes repaints only the squares that changed. */
+    const paintedSquares = new WeakMap<HTMLElement, string>();
     const paintBoard = (card: Card, cell: HTMLElement, shown: HTMLElement, grid: BoardGrid): void => {
         cell.classList.remove('is-number', 'is-over-zero');
         cell.removeAttribute('title');
-        const board = el('div', `card-board${card.cell?.checkered ? ' is-checkered' : ''}`);
-        board.style.gridTemplateColumns = `repeat(${grid.columns}, 1fr)`;
-        board.style.gridTemplateRows = `repeat(${grid.rows}, 1fr)`;
         // Each square's own width and height: a wide, low square writes its text as large as its height allows.
         const across = (card.columns * SQUARE) / grid.columns;
         const down = (card.rows * SQUARE) / grid.rows;
-        board.style.fontSize = `${squareTextSize(across, down, 'M')}px`;
+        // The board of the same shape is kept, and only its squares that changed are painted again (A-3):
+        // a clock moving a large board on changes a few squares a tick, not all of them.
+        const layout = `${grid.rows}x${grid.columns}:${card.cell?.checkered === true}:${across}:${down}`;
+        let board = shown.querySelector<HTMLElement>(':scope > .card-board');
+        if (!board || board.dataset.layout !== layout) {
+            board = el('div', `card-board${card.cell?.checkered ? ' is-checkered' : ''}`);
+            board.dataset.layout = layout;
+            board.style.gridTemplateColumns = `repeat(${grid.columns}, 1fr)`;
+            board.style.gridTemplateRows = `repeat(${grid.rows}, 1fr)`;
+            board.style.fontSize = `${squareTextSize(across, down, 'M')}px`;
+            const parts: HTMLElement[] = [];
+            for (let r = 0; r < grid.rows; r += 1) {
+                for (let c = 0; c < grid.columns; c += 1) {
+                    const part = el('span', `card-square${(r + c) % 2 === 1 ? ' is-dark' : ''}`);
+                    part.dataset.row = String(r + 1);
+                    part.dataset.column = String(c + 1);
+                    parts.push(part);
+                }
+            }
+            board.append(...parts);
+            shown.replaceChildren(board);
+        }
+        const parts = board.children;
         grid.squares.forEach((row, r) =>
             row.forEach((each, c) => {
-                const part = el('span', `card-square${(r + c) % 2 === 1 ? ' is-dark' : ''}`, each.text);
+                const part = parts[r * grid.columns + c] as HTMLElement | undefined;
+                if (!part) return;
+                const key = `${each.text}\u0000${each.color ?? ''}\u0000${each.fill ?? ''}`;
+                if (paintedSquares.get(part) === key) return;
+                paintedSquares.set(part, key);
+                part.textContent = each.text;
                 // A longer or wider text is set smaller, so the whole of it can be read in its square.
-                if (each.text !== '') part.style.fontSize = `${squareTextSize(across, down, each.text)}px`;
-                if (each.color) part.style.color = cssColor(each.color);
-                part.dataset.row = String(r + 1);
-                part.dataset.column = String(c + 1);
-                if (each.fill) part.style.background = cssColor(each.fill);
-                board.append(part);
+                part.style.fontSize = each.text !== '' ? `${squareTextSize(across, down, each.text)}px` : '';
+                part.style.color = each.color ? cssColor(each.color) : '';
+                part.style.background = each.fill ? cssColor(each.fill) : '';
             })
         );
-        shown.replaceChildren(board);
     };
 
     /**

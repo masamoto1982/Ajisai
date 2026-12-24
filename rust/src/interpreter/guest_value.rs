@@ -338,12 +338,78 @@ pub fn worth_holding(value: &Value) -> bool {
 /// `value`, kept by `id`, in the shared form with its number (`held`) in
 /// place of its lossless form and how Ajisai writes it, which the host asks
 /// for by the number when it needs them.
+///
+/// A rectangular List of integers a host number holds exactly (a board, a
+/// grid of counts) crosses as its shape and its numbers in order instead,
+/// `{ t: 'list', shape, ints }`, which the host reads back as the very List
+/// in the shared form (A-3): the same value, without a tagged object and two
+/// strings per element to write and read.
 pub fn held_result_of(value: &Value, id: u32) -> Json {
-    let mut json = to_guest(value);
+    let mut json = match integer_grid(value) {
+        Some((shape, ints)) => json!({ "t": "list", "shape": shape, "ints": ints }),
+        None => to_guest(value),
+    };
     if let Some(object) = json.as_object_mut() {
         object.insert("held".to_string(), Json::from(id));
     }
     json
+}
+
+/// The largest integer a host's number (an IEEE double) holds exactly.
+const HOST_SAFE_INTEGER: i64 = (1 << 53) - 1;
+
+/// `value`'s shape and its numbers in order, when it is a non-empty List
+/// whose every level has the same length all through and whose every
+/// element is an integer within [`HOST_SAFE_INTEGER`]; otherwise nothing.
+pub fn integer_grid(value: &Value) -> Option<(Vec<usize>, Vec<i64>)> {
+    if !matches!(value.data, ValueData::Vector(_) | ValueData::Tensor { .. }) {
+        return None;
+    }
+    let mut shape = Vec::new();
+    let mut ints = Vec::new();
+    grid_walk(value, 0, &mut shape, &mut ints).then_some((shape, ints))
+}
+
+/// Walks `value`, found `depth` Lists deep, into `shape` (each level's
+/// length, fixed by the first List met at that level) and `ints`.
+fn grid_walk(value: &Value, depth: usize, shape: &mut Vec<usize>, ints: &mut Vec<i64>) -> bool {
+    match &value.data {
+        ValueData::Scalar(number) => {
+            // Every number stands as deep as the first one did.
+            if depth != shape.len() {
+                return false;
+            }
+            match number.extract_i64_pair() {
+                Some((n, 1)) if n.abs() <= HOST_SAFE_INTEGER => {
+                    ints.push(n);
+                    true
+                }
+                _ => false,
+            }
+        }
+        ValueData::Vector(_) | ValueData::Tensor { .. } => {
+            let length = value.len();
+            if length == 0 {
+                return false;
+            }
+            if depth == shape.len() {
+                // A level not met before: only while no number has been, else
+                // this List stands where a number stood.
+                if !ints.is_empty() {
+                    return false;
+                }
+                shape.push(length);
+            } else if shape[depth] != length {
+                return false;
+            }
+            (0..length).all(|index| {
+                value
+                    .child(index)
+                    .is_some_and(|child| grid_walk(&child, depth + 1, shape, ints))
+            })
+        }
+        _ => false,
+    }
 }
 
 /// The lossless form of `value` (`own`).

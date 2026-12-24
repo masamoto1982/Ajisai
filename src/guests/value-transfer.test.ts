@@ -67,6 +67,8 @@ describe('values kept by number between formulas', () => {
     });
 });
 
+
+
 // 試験 4 A-2: a state keeps its value as Ajisai gave it, so each tick sends it back by number.
 describe('a state moved on by a clock', () => {
     const book = (start: string, next: string, reader: string): unknown => ({
@@ -131,5 +133,49 @@ describe('a state moved on by a clock', () => {
             await new Promise((resolve) => setTimeout(resolve, 10));
         }
         expect(interpreter.guest_held_count()).toBeLessThan(10);
+    });
+});
+
+describe('a rectangular List of integers', () => {
+    // A-3: it crosses back as its shape and numbers, and is read as the very List.
+    const num = (n: string, d = '1'): GuestValue => ({ t: 'num', n, d });
+    const plain = (value: GuestValue): unknown => JSON.parse(JSON.stringify({ ...value, own: undefined, exact: undefined }));
+
+    it('arrives as the same List of numbers, its writing and lossless form unchanged', () => {
+        const { interpreter, guest } = fresh();
+        const crossed: string[] = [];
+        const evaluate = interpreter.guest_evaluate.bind(interpreter);
+        interpreter.guest_evaluate = (text, values) => {
+            const answer = evaluate(text, values);
+            crossed.push(JSON.stringify(answer));
+            return answer;
+        };
+        const board = guest.evaluate('0 -7 9007199254740991 3 COLLECT 1 2 3 3 COLLECT 2 COLLECT', {}) as GuestValue;
+        expect(crossed[0]).toContain('"ints"');
+        expect(plain(board)).toEqual({
+            t: 'list',
+            items: [
+                { t: 'list', items: [num('0'), num('-7'), num('9007199254740991')] },
+                { t: 'list', items: [num('1'), num('2'), num('3')] }
+            ]
+        });
+        expect(board.exact).toBe('[ [ 0/1 -7/1 9007199254740991/1 ] [ 1/1 2/1 3/1 ] ]');
+        const whole = fresh().guest.evaluate('0 -7 9007199254740991 3 COLLECT 1 2 3 3 COLLECT 2 COLLECT', {}) as GuestValue;
+        expect(board.own).toBe(whole.own);
+        // Read again by number, and as plain data sent whole.
+        expect(guest.evaluate('b 1 GET 2 GET', { b: board })).toMatchObject(num('3'));
+        expect(fresh().guest.evaluate('b 0 GET 1 GET', { b: plain(board) as GuestValue })).toMatchObject(num('-7'));
+    });
+
+    it('keeps its items when any element is not such an integer', () => {
+        const { guest } = fresh();
+        for (const [text, item] of [
+            ['1 2 DIV 3 2 COLLECT', num('1', '2')],
+            ['9007199254740992 1 2 COLLECT', num('9007199254740992')],
+            ['1 0 DIV 1 2 COLLECT', num('1', '0')]
+        ] as const) {
+            const value = guest.evaluate(text, {}) as GuestValue;
+            expect(value.t === 'list' && value.items[0]).toMatchObject(item);
+        }
     });
 });
