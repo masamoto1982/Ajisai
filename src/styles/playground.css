@@ -2838,6 +2838,21 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
        an unseen grid of the shapes' own squares. */
     background: var(--color-desk);
     scrollbar-width: thin;
+    /* The page lies in the middle of the desk, with as much desk above it
+       as below and left as right; only where the desk is too small for
+       that does it keep its least room, a little on every side (on a
+       phone, room at the foot for the buttons there); while a
+       shape's connections show at the desk's foot, the foot's room grows
+       by their strip (--desk-foot), so the page scrolls clear of it. */
+    display: grid;
+    grid-template-columns: minmax(var(--space-md), 1fr) auto minmax(var(--space-md), 1fr);
+    grid-template-rows: minmax(var(--space-md), 1fr) auto minmax(var(--desk-foot, var(--desk-foot-least, var(--space-md))), 1fr);
+
+    /* A phone keeps the buttons that turn the sheets at the desk's foot,
+       so there the page scrolls clear of them. */
+    @media (width <= 768px) {
+        --desk-foot-least: calc(var(--space-md) + 3rem);
+    }
 
     /* The selected card's glow shows where the keys go; the canvas itself
        draws no focus frame. */
@@ -2853,10 +2868,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     /* The page: the Canvas in the silver ratio, as A and B paper are, laid
        on the desk with room around it; its size is set by the sheet's way
        of standing (pageRect). */
-    /* Centred across the desk, leaving room on either side. */
-    /* Below it, room for the sheet's place at the desk's foot, so the page
-       scrolls clear of it and no shape stays under it. */
-    margin: var(--space-md) auto calc(var(--space-md) + 3rem);
+    /* Placed in the middle of the desk by the desk's grid (.canvas-scroll). */
+    grid-area: 2 / 2;
     background: var(--color-white);
     box-shadow: 0 0 0 1px var(--color-border), 0 2px 8px oklch(0% 0 0 / 0.08);
 }
@@ -3207,6 +3220,30 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         white-space: nowrap;
         text-overflow: ellipsis;
     }
+}
+
+/* A shape's text is set in the middle by its letters, not by its font's
+   line box: a line box holds more room over the letters than under them
+   (the font's ascent against its descent), so text centred by it sat a
+   pixel or two high. Trimmed to the capitals' height over the baseline,
+   the line is centred as the eye sees it; the letters reaching past that
+   (descenders, a Japanese character's top) still show, as only the sides
+   are cut. Text set against the top or the bottom keeps its line box, so
+   its letters keep their room from the edge. */
+.card-text.align-middle :is(.card-cell-value, .card-check-label, .card-drop-value, .card-range-value, .card-button) {
+    text-box: trim-both cap alphabetic;
+    overflow: clip visible;
+}
+
+/* A button's key keeps its height round its trimmed label. */
+.card-text.align-middle .card-button {
+    padding-block: calc(0.2em + (1.25em - 1cap) / 2);
+}
+
+/* A button's key stands alone in its shape, centred by its own box, so its
+   label's trimmed line does not shift it. */
+.card-cell-value:has(> .card-button) {
+    display: flex;
 }
 
 /* A checkbox: a box as tall as the shape's text, in blue (what can be

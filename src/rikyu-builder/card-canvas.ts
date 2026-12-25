@@ -2460,7 +2460,7 @@ export const createCardCanvas = (
         }
         // While the connections show, the page scrolls clear of them too, so no shape stays under them (B-7).
         const room = kashinBar.hidden ? '' : `calc(var(--space-md) + 3rem + ${kashinBar.offsetHeight}px)`;
-        if (surface.style.marginBottom !== room) surface.style.marginBottom = room;
+        if (scroller.style.getPropertyValue('--desk-foot') !== room) scroller.style.setProperty('--desk-foot', room);
         // The formula bar: names as 仮身, only at rest.
         formulaKashin.replaceChildren();
         const text = card && card.cell && card.cell.kind !== 'text' && card.cell.kind !== 'string' && card.cell.kind !== 'checkbox' && card.cell.kind !== 'button' ? card.cell.text : '';
@@ -6427,6 +6427,14 @@ export const createCardCanvas = (
         editor?.blur();
         const { width, height } = page();
         pageStyle.textContent = `@page { size: ${sheet().orientation}; margin: 0; }`;
+        // The sheet is printed by its face, its shapes, even while its back
+        // shows (where Print is): the face is drawn for the copy, and the
+        // back drawn again once it is taken.
+        const back = flipped;
+        if (back) {
+            flipped = false;
+            draw();
+        }
         const copy = surface.cloneNode(true) as HTMLElement;
         // A copied canvas is blank: each drawing is drawn into the copy again, at three times its size so the paper shows it sharp (V-02).
         const pictures = [...surface.querySelectorAll<HTMLCanvasElement>('canvas.card-drawing')];
@@ -6437,6 +6445,10 @@ export const createCardCanvas = (
         });
         copy.querySelectorAll('.card-handle, .canvas-band, .card-pin, .canvas-stroke').forEach((each) => each.remove());
         copy.querySelectorAll('.is-active').forEach((each) => each.classList.remove('is-active'));
+        if (back) {
+            flipped = true;
+            draw();
+        }
         const svg = document.createElementNS(SVG, 'svg');
         svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
         svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
