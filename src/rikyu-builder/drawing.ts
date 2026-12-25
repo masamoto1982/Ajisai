@@ -382,7 +382,7 @@ const curveLength = (points: readonly Point[]): number =>
  * alike, the one leaving the start across when the shapes lie further apart
  * across than down.
  */
-const connectorCurve = (from: Card | Point, to: Card | Point): Point[] => {
+export const connectorCurve = (from: Card | Point, to: Card | Point): Point[] => {
     const isCard = (end: Card | Point): end is Card => !Array.isArray(end);
     const box = (end: Card | Point): Rect => (isCard(end) ? boxOf(end) : { x: end[0], y: end[1], width: 0, height: 0 });
     const [a, b] = [box(from), box(to)];

@@ -2995,28 +2995,51 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         drop-shadow(0 1px 2px oklch(0% 0 0 / 0.12));
 }
 
-/* The chosen shape's connections, drawn in the shapes' own outlines as the
-   Ajisai editor's dictionary colours a word button's frame
-   (src/rikyu-builder/SPECIFICATION.md): a shape it depends on (one it
-   reads, or one whose effects drive it) amber, as a word another word
-   calls is; a shape that depends on it (one that reads it, or one it
-   drives) green, as a word nothing calls is; an effect's link dashed. A
-   shape with no line of its own glows in that colour behind its outline
-   instead. On screen only. */
-.card.is-read, .card.is-driver { --link-colour: var(--color-dependency); }
-.card.is-reader, .card.is-driven { --link-colour: var(--color-non-dependency); }
-
-.card:is(.is-read, .is-reader, .is-driven, .is-driver) .card-line > * {
-    stroke: var(--link-colour);
-    stroke-width: 2px;
+/* The chosen shape's connections (paintKashin, paintLinks): the shapes not
+   connected with it blur and fade, and curves run between it and its
+   connections, pointing the way a value goes; amber from a shape it depends
+   on, green into one that depends on it, as the Ajisai editor's dictionary
+   frames a word another word calls and one nothing calls; dashed for an
+   effect. The shapes' own lines are left as they are. On screen only. */
+.canvas-surface.has-links .card:not(.is-linked) {
+    filter: blur(1.5px);
+    opacity: 0.4;
 }
 
-.card:is(.is-driven, .is-driver):not(.is-read, .is-reader) .card-line > * {
-    stroke-dasharray: 4 3;
+.canvas-surface .card {
+    transition: filter 0.15s ease, opacity 0.15s ease;
 }
 
-.card:is(.is-read, .is-reader, .is-driven, .is-driver):not(:has(.card-line)) .card-shade {
-    filter: drop-shadow(0 0 2px var(--link-colour)) drop-shadow(0 0 6px var(--link-colour));
+.canvas-links {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 4;
+    overflow: visible;
+    pointer-events: none;
+
+    @media print {
+        display: none;
+    }
+}
+
+.link-curve {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+}
+
+.link-curve:is(.is-read, .is-driver) { stroke: var(--color-dependency); }
+.link-curve:is(.is-reader, .is-driven) { stroke: var(--color-non-dependency); }
+.link-curve:is(.is-driven, .is-driver) { stroke-dasharray: 5 4; }
+.link-head:is(.is-read, .is-driver) { fill: var(--color-dependency); }
+.link-head:is(.is-reader, .is-driven) { fill: var(--color-non-dependency); }
+
+@media print {
+    .canvas-surface.has-links .card:not(.is-linked) {
+        filter: none;
+        opacity: 1;
+    }
 }
 
 /* A shape on another sheet is connected with the chosen one: the sheet's

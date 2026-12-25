@@ -158,7 +158,7 @@ import { drawingPoint, paintDrawing, readDrawing, type Drawing } from './draw-it
 import { parseDelimited, pasteInto, rowsInSight, setSquare, TABLE_ROW_PX, tableBox, tableColumnWidths, tableView, viewSquareText, widestRow, type TableGrid, type TableView } from './table-values';
 import { notTimeReason } from './time-values';
 import {
-    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
+    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, connectorCurve, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
     onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, dropLooseLines, toPixels, turnCards, ungroupCards, withGroups,
     type Arrows, type Join, type Point, type Turn
 } from './drawing';
@@ -1928,6 +1928,39 @@ export const createCardCanvas = (
         overlaps.replaceChildren(...parts);
     };
 
+    /**
+     * The chosen shape's connections on its sheet, as curves run as lines
+     * between shapes run (a parabola from side to side), each pointing the
+     * way its value goes: from a shape it depends on, amber, into it, and
+     * from it into a shape that depends on it, green; dashed where an effect
+     * is the link. Painted over the shapes, on screen only (paintKashin).
+     */
+    const links = document.createElementNS(SVG, 'svg');
+    links.setAttribute('class', 'canvas-links');
+    links.setAttribute('aria-hidden', 'true');
+    let linkRuns: { readonly from: string; readonly to: string; readonly mark: string }[] = [];
+    const paintLinks = (standIns?: ReadonlyMap<string, Card>): void => {
+        const { width, height } = page();
+        links.setAttribute('width', String(width));
+        links.setAttribute('height', String(height));
+        const find = (id: string): Card | undefined => standIns?.get(id) ?? sheet().cards.find((card) => card.id === id);
+        const parts: SVGElement[] = [];
+        for (const run of linkRuns) {
+            const [from, to] = [find(run.from), find(run.to)];
+            if (!from || !to) continue;
+            const points = connectorCurve(from, to);
+            const last = points.length - 1;
+            const curve = document.createElementNS(SVG, 'polyline');
+            curve.setAttribute('class', `link-curve ${run.mark}`);
+            curve.setAttribute('points', points.map(([x, y]) => `${x},${y}`).join(' '));
+            const head = document.createElementNS(SVG, 'polygon');
+            head.setAttribute('class', `link-head ${run.mark}`);
+            head.setAttribute('points', arrowHead(points[last - 1]!, points[last]!, 1.5).map(([x, y]) => `${x},${y}`).join(' '));
+            parts.push(curve, head);
+        }
+        links.replaceChildren(...parts);
+    };
+
     let languageShown: string | null = null;
     /** Tells the app when the shown sheet's language is another than last told. */
     const noteLanguage = (): void => {
@@ -1971,7 +2004,7 @@ export const createCardCanvas = (
         // Only what changed is taken out or put in: anything else on the
         // surface goes, and each shape stands in the sheet's order, the
         // later in front; over them all, the outlines of shapes lain over.
-        elements.push(overlaps);
+        elements.push(overlaps, links);
         const wanted = new Set<Element>(elements);
         for (const child of [...surface.children]) {
             if (!wanted.has(child)) child.remove();
@@ -2444,38 +2477,45 @@ export const createCardCanvas = (
         surface.querySelector(`.card[data-card="${CSS.escape(card.id)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         scroller.focus({ preventScroll: true });
     };
-    /** The kinds of connection a shape may have with the chosen one, each marked on its outline. */
+    /** The kinds of connection a shape may have with the chosen one, each drawn as a curve between them. */
     const LINK_KINDS = [
         ['reads', 'is-read', 'read by it'], ['readBy', 'is-reader', 'reads it'],
         ['drives', 'is-driven', 'driven by it'], ['drivenBy', 'is-driver', 'drives it']
     ] as const;
     /**
-     * The chosen shape's connections, shown on the shapes themselves, as
-     * the Ajisai editor colours a word button's frame: each shape it
-     * depends on (reads, or is driven by) outlined amber, each that depends
-     * on it (reads it, or is driven by it) green, so the page itself says
-     * how the shapes stand; one on another sheet marks the
+     * The chosen shape's connections, shown on the page itself: the shapes
+     * not connected with it blur, and a curve runs from each shape it
+     * depends on (reads, or is driven by) into it, amber, as the Ajisai
+     * editor frames a word another word calls, and from it into each that
+     * depends on it (reads it, or is driven by it), green (paintLinks); one on another sheet marks the
      * sheet's button, naming it. And its formula's names as 仮身 in the bar
      * while it is not written in.
      */
     const paintKashin = (card: Card | undefined): void => {
         const reader = sheet();
         const own = card && !flipped ? connections().get(card.id) : undefined;
-        for (const [, mark] of LINK_KINDS) {
-            surface.querySelectorAll(`.card.${mark}`).forEach((each) => each.classList.remove(mark));
-        }
+        surface.querySelectorAll('.card.is-linked').forEach((each) => each.classList.remove('is-linked'));
         const elsewhere: string[] = [];
+        const runs: typeof linkRuns = [];
         for (const [key, mark, how] of LINK_KINDS) {
             for (const id of own?.[key] ?? []) {
                 const other = anyCard(id);
-                if (!other) continue;
+                if (!other || !card) continue;
                 if (sheetOf(other) === reader) {
-                    surface.querySelector(`.card[data-card="${CSS.escape(id)}"]`)?.classList.add(mark);
+                    surface.querySelector(`.card[data-card="${CSS.escape(id)}"]`)?.classList.add('is-linked');
+                    // A value goes from what is read, or what drives, to the other.
+                    const into = key === 'reads' || key === 'drivenBy';
+                    runs.push({ from: into ? id : card.id, to: into ? card.id : id, mark });
                 } else {
                     elsewhere.push(`${sheetOf(other).name}.${other.name} (${how})`);
                 }
             }
         }
+        // Those not connected with it blur, so it and its connections stand out.
+        if (card && runs.length > 0) surface.querySelector(`.card[data-card="${CSS.escape(card.id)}"]`)?.classList.add('is-linked');
+        surface.classList.toggle('has-links', runs.length > 0);
+        linkRuns = runs;
+        paintLinks();
         sheetPlace.classList.toggle('has-links-elsewhere', elsewhere.length > 0);
         const base = sheetPlace.dataset.baseTitle ?? sheetPlace.title;
         sheetPlace.title = elsewhere.length > 0 ? `${base}\nConnected on other sheets: ${elsewhere.join(', ')}` : base;
@@ -4225,10 +4265,12 @@ export const createCardCanvas = (
      * Lays again, and draws again, every line on a shape of `standIns` (each
      * a shape as it is while being moved or stretched), so a line follows
      * the shapes it joins as the pointer moves, not only when they are put
-     * down; a line moving with them moves as they do.
+     * down; a line moving with them moves as they do; and so do the chosen
+     * shape's connections.
      */
     const followLines = (standIns: ReadonlyMap<string, Card>): void => {
         const cards = sheet().cards.map((card) => standIns.get(card.id) ?? card);
+        if (linkRuns.length > 0) paintLinks(standIns);
         for (const line of sheet().cards) {
             const own = line.line;
             if (!own || standIns.has(line.id)) continue;
@@ -6465,7 +6507,8 @@ export const createCardCanvas = (
         copy.querySelectorAll('.card-handle, .canvas-band, .card-pin, .canvas-stroke').forEach((each) => each.remove());
         copy.querySelectorAll('.is-active').forEach((each) => each.classList.remove('is-active'));
         // A shape's connections are shown on screen only.
-        copy.querySelectorAll('.is-read, .is-reader, .is-driven, .is-driver').forEach((each) => each.classList.remove('is-read', 'is-reader', 'is-driven', 'is-driver'));
+        copy.classList.remove('has-links');
+        copy.querySelector('.canvas-links')?.remove();
         if (back) {
             flipped = true;
             draw();
