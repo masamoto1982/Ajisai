@@ -94,6 +94,8 @@ import {
     TRIGGER,
     PICTURE_EXTRA,
     NEXT_EXTRA,
+    SHOW_EXTRA,
+    CHECK_EXTRA,
     namesTrigger,
     stateMovers,
     movesStates,
@@ -588,12 +590,18 @@ export const createCardCanvas = (
         const shapes = engineShapes(sheets);
         const globals = { [TRIGGER]: trigger === null ? NIL_VALUE : { t: 'str', v: trigger } as GuestValue };
         // What edits a Next value is open by the time the run starts.
-        void runExclusive(async () => engine.update(shapes, globals, nextWanted(shapes)))
+        let sweep = false;
+        void runExclusive(async () => {
+            sweep = everyNext;
+            return engine.update(shapes, globals, nextWanted(shapes));
+        })
             .then(({ results, extras, changed }) => {
                 for (const id of changed) unpainted.add(id);
                 if (run !== generation) return;
                 values = results;
                 extraValues = extras;
+                if (sweep) markNextErrors();
+                markOwnErrors();
                 ring();
                 applyEffects();
                 paintValues(unpainted);
@@ -645,7 +653,7 @@ export const createCardCanvas = (
     };
     /**
      * Says that `of`'s formulas are now in its new language, and what that
-     * did: how many shapes now show an error, and which of its shapes have a
+     * did: how many shapes now have a formula in error, and which of its shapes have a
      * name the language uses (each to be renamed).
      */
     const announceLanguage = (of: Sheet, before: number) => (results: ReadonlyMap<string, ShapeResult>): void => {
@@ -653,7 +661,7 @@ export const createCardCanvas = (
         const failing = errorCount(results, extraValues);
         const clashing = of.cards.filter((card) => written.reserved(card.name)).map((card) => card.name);
         let text = `${of.name}'s formulas are now ${written.name}.`;
-        if (failing.total > 0) text += ` ${failing.total} ${failing.total === 1 ? 'shape shows' : 'shapes show'} an error (${failing.where}${before > 0 ? `; ${before} did before` : ''})`;
+        if (failing.total > 0) text += ` ${failing.total} ${failing.total === 1 ? 'shape has' : 'shapes have'} a formula in error (${failing.where}${before > 0 ? `; ${before} did before` : ''})`;
         if (clashing.length > 0) {
             text += `${failing.total > 0 ? ';' : ''} ${clashing.length === 1 ? 'a name' : `${clashing.length} names`} ${written.name} uses (${clashing.slice(0, 5).join(', ')}${clashing.length > 5 ? ', …' : ''}) must be renamed`;
         }
@@ -761,6 +769,49 @@ export const createCardCanvas = (
     /** The error each state's Next value had when it last tried to move on and could not, by the state's id; cleared when it moves, starts over or its Next value is changed. */
     const stuck = new Map<string, string>();
     /**
+     * After every state's Next value is worked out (a sheet's language just
+     * changed), marks each state whose Next value is in error as if it had
+     * tried to move on, and unmarks each whose Next value is now sound, so
+     * every error counted is seen (M-03).
+     */
+    const markNextErrors = (): void => {
+        for (const card of bookCards(sheets)) {
+            if (card.cell?.kind !== 'state') continue;
+            const result = extraValues.get(card.id)?.get(NEXT_EXTRA);
+            if (result?.error !== undefined) {
+                if (stuck.get(card.id) !== result.error) unpainted.add(card.id);
+                stuck.set(card.id, result.error);
+            } else if ((result || !card.next || card.next.trim() === '') && stuck.delete(card.id)) unpainted.add(card.id);
+        }
+    };
+    /**
+     * Why `card`'s own formulas that show nothing on the shape cannot do
+     * their work: its dropdown's options, a rule of its conditional style,
+     * its Show when; one reason a line.
+     */
+    const ownErrors = (card: Card): string[] => {
+        const own = extraValues.get(card.id);
+        if (!own) return [];
+        const lines: string[] = [];
+        const options = card.cell?.kind === 'dropdown' ? own.get('options') : undefined;
+        if (options?.error !== undefined) lines.push(`Options: ${options.error}`);
+        (card.rules ?? []).forEach((_rule, index) => {
+            const result = own.get(ruleExtra(index));
+            if (result?.error !== undefined) lines.push(`Conditional style, rule ${index + 1}: ${result.error}`);
+        });
+        const show = own.get(SHOW_EXTRA);
+        if (show?.error !== undefined) lines.push(`Show when: ${show.error}`);
+        return lines;
+    };
+    /** The shapes marked for an error in their own formulas (`ownErrors`) as last painted, so a change of that is painted again. */
+    let ownMarked = new Set<string>();
+    const markOwnErrors = (): void => {
+        const now = new Set(bookCards(sheets).filter((card) => ownErrors(card).length > 0).map((card) => card.id));
+        for (const id of now) if (!ownMarked.has(id)) unpainted.add(id);
+        for (const id of ownMarked) if (!now.has(id)) unpainted.add(id);
+        ownMarked = now;
+    };
+    /**
      * Gives `card`'s cell the look of its conditional style's rule that
      * holds now, or its own style when none does. The shape's line and
      * shadow stay its own.
@@ -794,9 +845,11 @@ export const createCardCanvas = (
         if (mark) mark.title = problems.join('\n');
         // A state whose Next value failed when it last tried to move on keeps its value, marked, saying why (B-3).
         const failed = stuck.get(card.id);
-        element?.classList.toggle('has-next-error', failed !== undefined);
+        // Its own formulas in error that show nothing else (options, a rule, Show when) share that mark (M-03).
+        const own = ownErrors(card);
+        element?.classList.toggle('has-next-error', failed !== undefined || own.length > 0);
         const nextMark = element?.querySelector<HTMLElement>('.card-next-mark');
-        if (nextMark) nextMark.title = failed === undefined ? '' : `Stayed as it was: its Next value has an error: ${failed}`;
+        if (nextMark) nextMark.title = [...(failed === undefined ? [] : [`Stayed as it was: its Next value has an error: ${failed}`]), ...own].join('\n');
     };
 
     /** What the shapes' effects drive now; nothing until the first working out. */
@@ -1613,7 +1666,7 @@ export const createCardCanvas = (
         paper.append(mark);
         const nextMark = el('span', 'card-next-mark');
         nextMark.setAttribute('role', 'img');
-        nextMark.setAttribute('aria-label', 'Next value error');
+        nextMark.setAttribute('aria-label', 'Formula error');
         paper.append(nextMark);
         const drawMark = el('span', 'card-draw-mark');
         drawMark.setAttribute('role', 'img');
@@ -2222,6 +2275,9 @@ export const createCardCanvas = (
         lines.push(...(driven.problems.get(card.id) ?? []));
         const failed = stuck.get(card.id);
         if (failed !== undefined) lines.push(`Next value: ${failed}`);
+        lines.push(...ownErrors(card));
+        const check = extraValues.get(card.id)?.get(CHECK_EXTRA);
+        if (card.check && check?.error !== undefined) lines.push(`Validation: ${check.error}`);
         return lines;
     };
     const paintErrorDetail = (card: Card | undefined): void => {
