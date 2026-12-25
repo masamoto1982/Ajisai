@@ -3638,7 +3638,22 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 /* A keys shape: the keys held now. While it listens, a small blue dot in
    its corner says so; it goes when a field or a value shape takes the keys. */
 .card-keys {
+    display: inline-flex;
+    gap: 0.4em;
+    font-size: 1.5em;
+    line-height: 1;
     white-space: nowrap;
+}
+
+/* Each key it takes, written as its mark: faint grey until held, then
+   deep blue and bold, as what can be operated. */
+.card-key {
+    color: oklch(0.74 0 0);
+
+    &.is-held {
+        color: oklch(0.44 0.13 262.2);
+        font-weight: 700;
+    }
 }
 
 .canvas-surface.is-listening .card-cell.is-keys::after {

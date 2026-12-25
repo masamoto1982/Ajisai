@@ -1159,10 +1159,16 @@ export const createCardCanvas = (
     /** Draws a keys shape in `shown`: the keys held down now, or a key's mark when none is. */
     const paintKeys = (card: Card, cell: HTMLElement, shown: HTMLElement, held: readonly string[]): void => {
         cell.classList.remove('is-number', 'is-over-zero');
-        const arrows: Readonly<Record<string, string>> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
+        const arrows: Readonly<Record<string, string>> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: '␣', Enter: '⏎' };
         const short = (code: string): string => arrows[code] ?? code.replace(/^(?:Key|Digit)/u, '');
-        shown.replaceChildren(el('span', 'card-keys', held.length > 0 ? held.map(short).join(' ') : '⌨'));
         const taken = acceptedKeys(card.cell?.text ?? '', extraValues.get(card.id)?.get(ACCEPT_EXTRA));
+        // The keys it takes, written as their marks (← → Space), faint until held, then deep blue, so it says what it listens for and what is down.
+        const keys = 'keys' in taken && taken.keys.length > 0 ? taken.keys : held;
+        const line = el('span', 'card-keys');
+        for (const code of keys) line.append(el('span', held.includes(code) ? 'card-key is-held' : 'card-key', short(code)));
+        for (const code of held) if (!keys.includes(code)) line.append(el('span', 'card-key is-held', short(code)));
+        if (keys.length === 0 && held.length === 0) line.append(el('span', 'card-key', 'no keys'));
+        shown.replaceChildren(line);
         cell.title = 'keys' in taken ? `Takes ${taken.keys.join(', ') || 'no keys'} while it listens` : taken.problem;
         cell.classList.toggle('is-error', 'problem' in taken);
     };
