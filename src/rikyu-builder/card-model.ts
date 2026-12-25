@@ -162,6 +162,8 @@ export interface Card {
     groups?: readonly string[];
     /** Whether it is fixed to the canvas: not moved, resized, turned or deleted until let go. */
     locked?: boolean;
+    /** Whether its corners are rounded (roundedCorners), one radius for every outline. */
+    rounded?: boolean;
 }
 
 /**
@@ -445,6 +447,69 @@ export const cardOutline = (corners: number): string | null => {
     if (corners === ELLIPSE) return 'ellipse(50% 50% at 50% 50%)';
     const percent = (at: number): string => `${Math.round(at * 10000) / 100}%`;
     return `polygon(${outlineCorners(corners).map(([x, y]) => `${percent(x)} ${percent(y)}`).join(', ')})`;
+};
+
+/**
+ * `points` (an outline's corners as fractions of a `width` by `height`
+ * box) with every corner rounded by one radius in pixels, the same on
+ * every outline however it is stretched: each corner is cut where a circle
+ * of that radius touches both its sides, and the arc between drawn in
+ * short steps; on a short side the radius shrinks so two arcs never
+ * overlap. Fractions again, of the same box.
+ */
+export const roundedCorners = (points: readonly (readonly [number, number])[], width: number, height: number, radius = SQUARE): [number, number][] => {
+    const px = points.map(([x, y]) => [x * width, y * height] as const);
+    const out: [number, number][] = [];
+    const n = px.length;
+    for (let i = 0; i < n; i += 1) {
+        const p = px[i]!;
+        const a = px[(i + n - 1) % n]!;
+        const b = px[(i + 1) % n]!;
+        const [ux, uy, ul] = [a[0] - p[0], a[1] - p[1], Math.hypot(a[0] - p[0], a[1] - p[1])];
+        const [vx, vy, vl] = [b[0] - p[0], b[1] - p[1], Math.hypot(b[0] - p[0], b[1] - p[1])];
+        const angle = ul > 0 && vl > 0 ? Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (ul * vl)))) : Math.PI;
+        if (angle > Math.PI - 1e-3) {
+            out.push([p[0], p[1]]);
+            continue;
+        }
+        const half = Math.tan(angle / 2);
+        // How far along each side the arc begins: the radius's, or half the shorter side.
+        const along = Math.min(radius / half, ul / 2, vl / 2);
+        const r = along * half;
+        const t1 = [p[0] + (ux / ul) * along, p[1] + (uy / ul) * along] as const;
+        const t2 = [p[0] + (vx / vl) * along, p[1] + (vy / vl) * along] as const;
+        const [bx, by] = [ux / ul + vx / vl, uy / ul + vy / vl];
+        const bl = Math.hypot(bx, by);
+        const reach = r / Math.sin(angle / 2);
+        const c = [p[0] + (bx / bl) * reach, p[1] + (by / bl) * reach] as const;
+        const from = Math.atan2(t1[1] - c[1], t1[0] - c[0]);
+        let sweep = Math.atan2(t2[1] - c[1], t2[0] - c[0]) - from;
+        while (sweep > Math.PI) sweep -= 2 * Math.PI;
+        while (sweep < -Math.PI) sweep += 2 * Math.PI;
+        const steps = 8;
+        for (let k = 0; k <= steps; k += 1) {
+            const at = from + (sweep * k) / steps;
+            out.push([c[0] + r * Math.cos(at), c[1] + r * Math.sin(at)]);
+        }
+    }
+    const round = (at: number): number => Math.round(at * 10000) / 10000;
+    return out.map(([x, y]) => [round(width > 0 ? x / width : 0), round(height > 0 ? y / height : 0)]);
+};
+
+/** Whether `card`'s corners can be rounded: an outline with corners, not an ellipse nor a joined or turned one. */
+export const canRound = (card: Pick<Card, 'corners' | 'path'>): boolean => !card.path && card.corners !== ELLIPSE;
+
+/** `card`'s outline's corners as fractions of its box, rounded when it says so. */
+export const shapeCorners = (card: Pick<Card, 'corners' | 'path' | 'rounded' | 'rows' | 'columns'>): [number, number][] =>
+    card.rounded && canRound(card)
+        ? roundedCorners(outlineCorners(card.corners), card.columns * SQUARE, card.rows * SQUARE)
+        : outlineCorners(card.corners);
+
+/** `card`'s outline as a CSS clip-path (null for a plain rectangle), rounded when it says so. */
+export const shapeOutline = (card: Pick<Card, 'corners' | 'path' | 'rounded' | 'rows' | 'columns'>): string | null => {
+    if (!(card.rounded && canRound(card))) return cardOutline(card.corners);
+    const percent = (at: number): string => `${Math.round(at * 10000) / 100}%`;
+    return `polygon(${shapeCorners(card).map(([x, y]) => `${percent(x)} ${percent(y)}`).join(', ')})`;
 };
 
 /** How a card's value is set within its outline, across and down. */
@@ -1275,6 +1340,7 @@ export interface SavedCard {
     readonly line?: { readonly points: Ring; readonly arrows: CardLine['arrows']; readonly from?: string; readonly to?: string };
     readonly groups?: readonly string[];
     readonly locked?: boolean;
+    readonly rounded?: boolean;
 }
 
 /**
@@ -1324,7 +1390,8 @@ export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true, n
         ...(card.path ? { path: card.path } : {}),
         ...(card.line ? { line: savedLine(card.line, cards) } : {}),
         ...(card.groups && card.groups.length > 0 ? { groups: card.groups } : {}),
-        ...(card.locked ? { locked: true } : {})
+        ...(card.locked ? { locked: true } : {}),
+        ...(card.rounded ? { rounded: true } : {})
         };
     });
 
@@ -1539,6 +1606,7 @@ export const readSavedCards = (
             if (groups.length > 0) card.groups = groups;
         }
         if (saved.locked === true) card.locked = true;
+        if (saved.rounded === true) card.rounded = true;
         // An effect names the shape it drives, found once every sheet is read.
         if (saved.effects !== undefined) pendingEffects.push([card, saved.effects]);
         if (card.cell && kind === undefined) undecided.push(card);

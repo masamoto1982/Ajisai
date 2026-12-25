@@ -8,6 +8,10 @@ import {
     deleteTarget,
     outlineCorners,
     outlineName,
+    roundedCorners,
+    ELLIPSE,
+    shapeCorners,
+    shapeOutline,
     alignCards,
     arrangeOnPage,
     bookCards,
@@ -307,6 +311,50 @@ describe('arranging cards', () => {
         expect(restackCards(cards, [b, c], 'front')).toBe(true);
         expect(order(cards)).toEqual([1, 0, 2, 3]);
         expect(restackCards(cards, [b, c], 'front')).toBe(false);
+    });
+});
+
+describe('rounded corners', () => {
+    it('cuts every corner where a circle of one radius in pixels touches its sides, however the box is stretched', () => {
+        // A 96 by 32 rectangle: each corner's arc starts 8 pixels along both sides.
+        const points = roundedCorners([[0, 0], [1, 0], [1, 1], [0, 1]], 96, 32);
+        const px = points.map(([x, y]) => [x * 96, y * 32]);
+        expect(px[0]![0]).toBeCloseTo(0);
+        expect(px[0]![1]).toBeCloseTo(8);
+        expect(px[8]![0]).toBeCloseTo(8);
+        expect(px[8]![1]).toBeCloseTo(0);
+        // Every point stays within the box, and each arc point is 8 pixels from its centre.
+        for (const [x, y] of points) {
+            expect(x).toBeGreaterThanOrEqual(0);
+            expect(x).toBeLessThanOrEqual(1);
+            expect(y).toBeGreaterThanOrEqual(0);
+            expect(y).toBeLessThanOrEqual(1);
+        }
+        for (const [x, y] of px.slice(0, 9)) expect(Math.hypot(x! - 8, y! - 8)).toBeCloseTo(8);
+    });
+
+    it('shrinks the radius on a short side so two arcs never overlap', () => {
+        const px = roundedCorners([[0, 0], [1, 0], [1, 1], [0, 1]], 96, 8).map(([x, y]) => [x * 96, y * 8]);
+        expect(px[0]![1]).toBeCloseTo(4);
+    });
+
+    it('rounds only a shape that says so, and leaves an ellipse alone', () => {
+        const card = blank();
+        expect(shapeOutline(card)).toBeNull();
+        expect(shapeCorners(card)).toEqual(outlineCorners(4));
+        card.rounded = true;
+        expect(shapeOutline(card)).toMatch(/^polygon\(/u);
+        expect(shapeCorners(card).length).toBe(4 * 9);
+        card.corners = ELLIPSE;
+        expect(shapeOutline(card)).toBe('ellipse(50% 50% at 50% 50%)');
+    });
+
+    it('is saved and read back', () => {
+        const card = blank();
+        card.rounded = true;
+        const read = readSavedCards(JSON.parse(JSON.stringify(saveCards([card]))), makeId);
+        expect(read[0]!.rounded).toBe(true);
+        expect(saveCards([blank()])[0]).not.toHaveProperty('rounded');
     });
 });
 

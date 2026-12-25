@@ -34,7 +34,6 @@ import {
     alignCards,
     arrangeOnPage,
     bookCards,
-    cardOutline,
     CORNER_CHOICES,
     ELLIPSE,
     cardRect,
@@ -57,6 +56,9 @@ import {
     type BoxPart,
     newCardAt,
     outlineCorners,
+    canRound,
+    shapeCorners,
+    shapeOutline,
     overlapPairs,
     outlineName,
     styleCards,
@@ -1651,7 +1653,7 @@ export const createCardCanvas = (
         JSON.stringify([
             // Its name, which its tag shows while names are shown, so a rename shows at once (S-14).
             card.name, card.rows, card.columns, card.corners, card.align, card.style, selection?.cardId === card.id ? 2 : picked.has(card.id) ? 1 : 0,
-            card.path ?? null, card.line ?? null, card.locked === true,
+            card.path ?? null, card.line ?? null, card.locked === true, card.rounded === true,
             card.image ? [card.image.fit, card.image.src.length, card.image.src.slice(-24)] : null
         ]);
 
@@ -1662,7 +1664,7 @@ export const createCardCanvas = (
         placeElement(element, cardRect(card));
         // The card is its cell, cut to its outline; the shade under it draws
         // the outline's edge and shadow the same way for every outline.
-        const outline = card.path ? ringsClipPath(card.path) : cardOutline(card.corners);
+        const outline = card.path ? ringsClipPath(card.path) : shapeOutline(card);
         const { style } = card;
         // A shape with no fill casts no shadow: the desk shows through it.
         if (style.fill !== 'none') {
@@ -1873,7 +1875,7 @@ export const createCardCanvas = (
         } else if (card.corners === ELLIPSE) {
             for (const [name, value] of [['cx', '50'], ['cy', '50'], ['rx', '50'], ['ry', '50']] as const) path.setAttribute(name, value);
         } else {
-            path.setAttribute('points', outlineCorners(card.corners).map(([x, y]) => `${x * 100},${y * 100}`).join(' '));
+            path.setAttribute('points', shapeCorners(card).map(([x, y]) => `${x * 100},${y * 100}`).join(' '));
         }
         path.setAttribute('fill', 'none');
         path.setAttribute('stroke', cssColor(line));
@@ -1922,7 +1924,7 @@ export const createCardCanvas = (
             if (card.corners === ELLIPSE) {
                 for (const [name, value] of [['cx', x + w / 2], ['cy', y + h / 2], ['rx', w / 2], ['ry', h / 2]] as const) shape.setAttribute(name, String(value));
             } else {
-                shape.setAttribute('points', outlineCorners(card.corners).map(([px, py]) => `${x + px * w},${y + py * h}`).join(' '));
+                shape.setAttribute('points', shapeCorners(card).map(([px, py]) => `${x + px * w},${y + py * h}`).join(' '));
             }
             return shape;
         };
@@ -2294,6 +2296,19 @@ export const createCardCanvas = (
             scroller.focus({ preventScroll: true });
         }
     });
+    /** Rounds the chosen shapes' corners, or makes them sharp again. */
+    const roundCorners = (round: boolean): void => {
+        let changedAny = false;
+        for (const card of chosenCards()) {
+            if (!canRound(card) || (card.rounded === true) === round) continue;
+            if (round) card.rounded = true;
+            else delete card.rounded;
+            changedAny = true;
+        }
+        if (!changedAny) return;
+        draw();
+        onChanged();
+    };
     /** Gives the chosen shapes the outline of `corners` corners (0, an ellipse). */
     const reshape = (corners: number): void => {
         let changedAny = false;
@@ -5354,7 +5369,17 @@ export const createCardCanvas = (
             {
                 label: 'Outline',
                 detail: el('span', undefined, own.size === 1 ? outlineName([...own][0]!) : ''),
-                side: CORNER_CHOICES.map((corners): MenuEntry => ({ label: mark(corners, outlineName(corners)), icon: outlineIcon(corners), run: () => reshape(corners) }))
+                side: [
+                    ...CORNER_CHOICES.map((corners): MenuEntry => ({ label: mark(corners, outlineName(corners)), icon: outlineIcon(corners), run: () => reshape(corners) })),
+                    ...(chosenCards().some(canRound) ? [
+                        'separator' as const,
+                        {
+                            label: chosenCards().filter(canRound).every((card) => card.rounded) ? 'Round corners ✓' : 'Round corners',
+                            title: 'Rounds every corner by one radius, the same on any outline',
+                            run: () => roundCorners(!chosenCards().filter(canRound).every((card) => card.rounded))
+                        }
+                    ] : [])
+                ]
             },
             'separator',
             { label: 'Cut', shortcut: 'Ctrl+X', run: () => { cutCards(); } },
