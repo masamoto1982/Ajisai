@@ -2841,17 +2841,15 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     /* The page lies in the middle of the desk, with as much desk above it
        as below and left as right; only where the desk is too small for
        that does it keep its least room, a little on every side (on a
-       phone, room at the foot for the buttons there); while a
-       shape's connections show at the desk's foot, the foot's room grows
-       by their strip (--desk-foot), so the page scrolls clear of it. */
+       phone, room at the foot for the buttons there, --desk-foot). */
     display: grid;
     grid-template-columns: minmax(var(--space-md), 1fr) auto minmax(var(--space-md), 1fr);
-    grid-template-rows: minmax(var(--space-md), 1fr) auto minmax(var(--desk-foot, var(--desk-foot-least, var(--space-md))), 1fr);
+    grid-template-rows: minmax(var(--space-md), 1fr) auto minmax(var(--desk-foot, var(--space-md)), 1fr);
 
     /* A phone keeps the buttons that turn the sheets at the desk's foot,
        so there the page scrolls clear of them. */
     @media (width <= 768px) {
-        --desk-foot-least: calc(var(--space-md) + 3rem);
+        --desk-foot: calc(var(--space-md) + 3rem);
     }
 
     /* The selected card's glow shows where the keys go; the canvas itself
@@ -2995,6 +2993,31 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     filter:
         drop-shadow(0 0 0.5px oklch(0% 0 0 / 0.1))
         drop-shadow(0 1px 2px oklch(0% 0 0 / 0.12));
+}
+
+/* The chosen shape's connections glow behind the shapes they are with
+   (src/rikyu-builder/SPECIFICATION.md): a shape it reads blue, one that
+   reads it green, one it drives or that drives it orange, the glow
+   following each outline as its shadow does. */
+.card:is(.is-read, .is-reader, .is-driven, .is-driver) .card-shade {
+    filter: drop-shadow(0 0 2px var(--link-glow)) drop-shadow(0 0 7px var(--link-glow));
+}
+
+.card.is-read { --link-glow: oklch(0.62 0.17 262.2); }
+.card.is-reader { --link-glow: oklch(0.65 0.15 162); }
+.card:is(.is-driven, .is-driver) { --link-glow: oklch(0.75 0.16 70); }
+
+@media print {
+    .card:is(.is-read, .is-reader, .is-driven, .is-driver) .card-shade {
+        filter: none;
+    }
+}
+
+/* A shape on another sheet is connected with the chosen one: the sheet's
+   button wears a ring in the colour of a connection, naming the shapes in
+   its tooltip. */
+.canvas-sheet-place.has-links-elsewhere {
+    box-shadow: 0 0 0 2px oklch(0.62 0.17 262.2 / 0.6), 0 1px 4px oklch(0% 0 0 / 0.12);
 }
 
 .card-shade-edge {
@@ -3887,49 +3910,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     overflow: hidden;
     color: var(--color-text-light);
     text-overflow: ellipsis;
-}
-
-/* The chosen shape's connections, at the desk's foot, left. */
-.canvas-kashin {
-    position: absolute;
-    left: var(--space-sm);
-    /* Above the sheet's name at the desk's foot, so it never covers it. */
-    bottom: calc(var(--space-sm) * 2 + 2.2rem);
-    z-index: 1300;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-xs) var(--space-sm);
-    max-width: min(60%, 40rem);
-    padding: var(--space-xs) var(--space-sm);
-    border-radius: var(--radius-main);
-    background: oklch(1 0 0 / 0.92);
-    box-shadow: 0 1px 4px oklch(0% 0 0 / 0.12);
-    /* A press between its 仮身 goes to the shape under it. */
-    pointer-events: none;
-
-    & .kashin {
-        pointer-events: auto;
-    }
-
-    &[hidden] {
-        display: none;
-    }
-
-    @media print {
-        display: none;
-    }
-}
-
-.kashin-group {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-}
-
-.kashin-label {
-    color: var(--color-text-light);
-    font-size: 0.75rem;
 }
 
 /* At rest, the formula shown with its shape names as 仮身, over the field

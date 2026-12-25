@@ -506,9 +506,6 @@ export const createCardCanvas = (
     sheetPlace.setAttribute('aria-haspopup', 'menu');
     // The chosen shape's connections, as 仮身 at the desk's foot: what it
     // reads, what reads it, what it drives, what drives it.
-    const kashinBar = el('div', 'canvas-kashin');
-    kashinBar.setAttribute('role', 'navigation');
-    kashinBar.setAttribute('aria-label', 'Connections');
     // The sheet's name between the buttons that turn the sheets: on a wide
     // desk the buttons stand at its sides, on a narrow one beside the name.
     const foot = el('div', 'canvas-foot');
@@ -522,7 +519,7 @@ export const createCardCanvas = (
     errorDetail.setAttribute('role', 'status');
     errorDetail.setAttribute('aria-label', 'Why the selected shape is in error');
     errorDetail.hidden = true;
-    work.append(scroller, foot, message, kashinBar, errorDetail);
+    work.append(scroller, foot, message, errorDetail);
     root.append(formulaBar, work);
 
     /**
@@ -2447,36 +2444,40 @@ export const createCardCanvas = (
         surface.querySelector(`.card[data-card="${CSS.escape(card.id)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         scroller.focus({ preventScroll: true });
     };
-    /** The chosen shape's connections at the desk's foot, and its formula's names as 仮身 in the bar while it is not written in. */
+    /** The kinds of connection a shape may have with the chosen one, each glowing behind it in its own colour. */
+    const LINK_KINDS = [
+        ['reads', 'is-read', 'read by it'], ['readBy', 'is-reader', 'reads it'],
+        ['drives', 'is-driven', 'driven by it'], ['drivenBy', 'is-driver', 'drives it']
+    ] as const;
+    /**
+     * The chosen shape's connections, shown behind the shapes themselves:
+     * each shape it reads, that reads it, that it drives or that drives it
+     * glows behind its outline in that connection's colour, so the page
+     * itself says how the shapes stand; one on another sheet marks the
+     * sheet's button, naming it. And its formula's names as 仮身 in the bar
+     * while it is not written in.
+     */
     const paintKashin = (card: Card | undefined): void => {
         const reader = sheet();
         const own = card && !flipped ? connections().get(card.id) : undefined;
-        const groups: [string, string, Set<string> | undefined][] = [
-            ['Reads', '読む', own?.reads], ['Read by', '読まれる', own?.readBy],
-            ['Drives', '動かす', own?.drives], ['Driven by', '動かされる', own?.drivenBy]
-        ];
-        const shown = groups.filter(([, , ids]) => ids && ids.size > 0);
-        kashinBar.replaceChildren();
-        kashinBar.hidden = shown.length === 0;
-        for (const [label, japanese, ids] of shown) {
-            const group = el('div', 'kashin-group');
-            const head = el('span', 'kashin-label', label);
-            head.title = japanese;
-            group.append(head);
-            for (const id of ids!) {
+        for (const [, mark] of LINK_KINDS) {
+            surface.querySelectorAll(`.card.${mark}`).forEach((each) => each.classList.remove(mark));
+        }
+        const elsewhere: string[] = [];
+        for (const [key, mark, how] of LINK_KINDS) {
+            for (const id of own?.[key] ?? []) {
                 const other = anyCard(id);
                 if (!other) continue;
-                // What an effect drives is named on its 仮身: player · Fill, Play sound.
-                const effects = label === 'Drives' ? (card!.effects ?? []).filter((effect) => effect.target === id)
-                    : label === 'Driven by' ? (other.effects ?? []).filter((effect) => effect.target === card!.id) : [];
-                const parts = [...new Set(effects.map((effect) => EFFECT_ITEM_NAMES[effect.item]))].join(', ');
-                group.append(kashinChip(other, reader, undefined, parts || undefined));
+                if (sheetOf(other) === reader) {
+                    surface.querySelector(`.card[data-card="${CSS.escape(id)}"]`)?.classList.add(mark);
+                } else {
+                    elsewhere.push(`${sheetOf(other).name}.${other.name} (${how})`);
+                }
             }
-            kashinBar.append(group);
         }
-        // While the connections show, the page scrolls clear of them too, so no shape stays under them (B-7).
-        const room = kashinBar.hidden ? '' : `calc(var(--space-md) + 3rem + ${kashinBar.offsetHeight}px)`;
-        if (scroller.style.getPropertyValue('--desk-foot') !== room) scroller.style.setProperty('--desk-foot', room);
+        sheetPlace.classList.toggle('has-links-elsewhere', elsewhere.length > 0);
+        const base = sheetPlace.dataset.baseTitle ?? sheetPlace.title;
+        sheetPlace.title = elsewhere.length > 0 ? `${base}\nConnected on other sheets: ${elsewhere.join(', ')}` : base;
         // The formula bar: names as 仮身, only at rest.
         formulaKashin.replaceChildren();
         const text = card && card.cell && card.cell.kind !== 'text' && card.cell.kind !== 'string' && card.cell.kind !== 'checkbox' && card.cell.kind !== 'button' ? card.cell.text : '';
@@ -5615,6 +5616,7 @@ export const createCardCanvas = (
         sheetPlace.title = elsewhere.length > 0
             ? `A clock runs on ${elsewhere.join(', ')}: press to stop it or go there (Ctrl+PageUp / Ctrl+PageDown turn one sheet)`
             : 'Go to another sheet (Ctrl+PageUp / Ctrl+PageDown turn one sheet)';
+        sheetPlace.dataset.baseTitle = sheetPlace.title;
         sheetPlace.setAttribute('aria-label', `${sheet().name}, sheet ${active + 1} of ${sheets.length}${elsewhere.length > 0 ? `, a clock runs on ${elsewhere.join(', ')}` : ''}: go to another sheet`);
         previousBtn.hidden = active === 0;
         const last = active === sheets.length - 1;
