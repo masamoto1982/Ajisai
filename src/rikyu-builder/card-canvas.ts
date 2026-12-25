@@ -5416,7 +5416,7 @@ export const createCardCanvas = (
         const box = surface.getBoundingClientRect();
         const point = { x: at.x - box.left, y: at.y - box.top };
         const make = (corners: number): void => {
-            const card = newCardAt(sheet().cards, makeId(), point, corners, sheet().cards, sheetNames(sheets));
+            const card = newCardAt(sheet().cards, makeId(), point, corners, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
             if (!card) return;
             if (!rectHolds(page(), cardRect(card))) {
                 say('There is no room for a new shape there: it would run past the page\'s edge.');
@@ -5678,7 +5678,7 @@ export const createCardCanvas = (
 
     const addSheet = (): void => {
         // A new sheet is written in the language of the one it follows.
-        sheets.push(newSheet(sheets, makeId, false, sheet().language));
+        sheets.push(newSheet(sheets, makeId, false, sheet().language, Math.random, (name) => rules.reserved(name)));
         showSheetAt(sheets.length - 1);
         changed();
     };
@@ -6383,7 +6383,7 @@ export const createCardCanvas = (
      * as far as the page allows.
      */
     const placeTable = (rows: string[][], point: { x: number; y: number }, filename: string): void => {
-        const card = newCardAt([], makeId(), point, 4, bookCards(sheets), sheetNames(sheets));
+        const card = newCardAt([], makeId(), point, 4, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
         if (!card) return;
         const { across, down } = tableFit(card, rows);
         if (across < 1 || down < 1) {
@@ -6402,7 +6402,7 @@ export const createCardCanvas = (
      * proportions, unless it would run past the page.
      */
     const placeImage = (image: Omit<CardImage, 'fit'>, point: { x: number; y: number } | null): void => {
-        const card = newCardAt([], makeId(), point ?? { x: SQUARE * 2, y: SQUARE * 2 }, 4, bookCards(sheets), sheetNames(sheets));
+        const card = newCardAt([], makeId(), point ?? { x: SQUARE * 2, y: SQUARE * 2 }, 4, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
         if (!card) return;
         Object.assign(card, imageCardSize(image.width, image.height));
         card.image = { ...image, fit: 'stretch' };
