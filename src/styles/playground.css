@@ -3287,17 +3287,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     overflow: clip visible;
 }
 
-/* A button's key keeps its height round its trimmed label. */
-.card-text.align-middle .card-button {
-    padding-block: calc(0.2em + (1.25em - 1cap) / 2);
-}
-
-/* A button's key stands alone in its shape, centred by its own box, so its
-   label's trimmed line does not shift it. */
-.card-cell-value:has(> .card-button) {
-    display: flex;
-}
-
 /* A checkbox: a box as tall as the shape's text, in blue (what can be
    operated, in the design language), filled deep blue with a white tick
    when ticked. A click on it ticks or unticks it. */
@@ -3348,22 +3337,19 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .card-button {
     display: inline-block;
     max-width: 100%;
-    padding: 0.2em 0.8em;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    border: 1px solid oklch(0.44 0.13 262.2);
-    border-radius: 0.4em;
-    background: oklch(1 0 0);
-    color: oklch(0.44 0.13 262.2);
-    cursor: pointer;
-    box-shadow: 0 1px 0 oklch(0.44 0.13 262.2 / 0.35);
+}
 
-    &:active {
-        background: oklch(0.95 0.028 262.2);
-        transform: translateY(1px);
-        box-shadow: none;
-    }
+/* The shape is the key, framed by its own line as a table is: its label
+   alone, in the shape's text colour, dimming while it is pressed. */
+.card:has(.card-button):active .card-button {
+    opacity: 0.6;
+}
+
+.card-cell:has(.card-button) {
+    cursor: pointer;
 }
 
 /* A slider or a knob fills its shape, but a margin by which the shape is
@@ -3544,11 +3530,10 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     position: relative;
     flex: 1 1 auto;
     align-self: stretch;
-    border-radius: 4px;
+    /* No panel of its own: the shape's line frames the field, crossed faintly through its middle. */
     background:
         linear-gradient(oklch(0.9 0 0), oklch(0.9 0 0)) center / 1px 100% no-repeat,
-        linear-gradient(oklch(0.9 0 0), oklch(0.9 0 0)) center / 100% 1px no-repeat,
-        oklch(0.98 0 0);
+        linear-gradient(oklch(0.9 0 0), oklch(0.9 0 0)) center / 100% 1px no-repeat;
     cursor: crosshair;
 }
 
@@ -3616,20 +3601,28 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+.card-cell:has(.card-clock-toggle) {
+    cursor: pointer;
+}
+
 .card-clock-toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.6em;
+    width: 1.4em;
     height: 1.4em;
-    border: 1px solid oklch(0.44 0.13 262.2);
-    border-radius: 0.4em;
     color: oklch(0.44 0.13 262.2);
-    font-size: 0.8em;
     cursor: pointer;
 
-    .is-running & {
-        background: oklch(0.95 0.028 262.2);
+    & svg {
+        width: 100%;
+        height: 100%;
+        fill: currentcolor;
+        stroke: currentcolor;
+    }
+
+    &:hover {
+        color: oklch(0.36 0.13 262.2);
     }
 }
 
@@ -3642,22 +3635,48 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     font-size: 0.75em;
 }
 
-/* A keys shape: the keys held now. While it listens, a small blue dot in
-   its corner says so; it goes when a field or a value shape takes the keys. */
+/* A keys shape: a caret, as where typing goes, blinking in deep blue
+   while it listens and standing faint grey when a field or a value shape
+   has taken the keys; the keys held, in deep blue, while any are. */
 .card-keys {
+    display: inline-flex;
+    line-height: 1;
     white-space: nowrap;
+
+    &.is-held {
+        color: oklch(0.44 0.13 262.2);
+        font-size: 1.5em;
+        font-weight: 700;
+    }
 }
 
-.canvas-surface.is-listening .card-cell.is-keys::after {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: oklch(0.44 0.13 262.2);
-    content: '';
-    pointer-events: none;
+.card-keys-caret {
+    width: 2px;
+    height: 1.4em;
+    background: oklch(0.8 0 0);
+
+    .canvas-surface.is-listening & {
+        background: oklch(0.44 0.13 262.2);
+        animation: card-keys-blink 1.06s steps(1) infinite;
+    }
+
+    @media print {
+        visibility: hidden;
+    }
+}
+
+@keyframes card-keys-blink {
+    50% {
+        opacity: 0;
+    }
+}
+
+/* The caret is centred by its box, not trimmed as letters are. */
+.card-text.align-middle .card-cell-value:has(> .card-keys) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-box: normal;
 }
 
 /* A dropdown: its choice, then the arrow that opens its options, in the
@@ -3709,13 +3728,16 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 /* Every row the same height (TABLE_ROW_PX) and every column a set width,
    so only the rows in sight are made and nothing shifts as more are. Ruled
-   as a Numbers table is: faintly, across and down between columns but not
-   round its edges, the names' row bold over a firmer rule, and as wide as
-   its shape at least. */
+   faintly, across and down between columns but not down its outer edges,
+   rows banded white and grey as a spreadsheet's alternating colours are,
+   the names' row grey and bold over a firmer rule and kept in sight while
+   the rows scroll, and as wide as its shape at least. Each square owns its
+   rules (separate borders), so the names' row keeps its rule as it sticks. */
 .card-table {
     min-width: 100%;
     table-layout: fixed;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
     font-size: 12px;
     line-height: 1.2;
     white-space: nowrap;
@@ -3732,6 +3754,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     overflow: hidden;
     border: none;
     border-bottom: 1px solid oklch(0.92 0 0);
+    /* Centred by its letters, as a shape's value is (text-box), not by its line box, which sits them high. */
+    text-box: trim-both cap alphabetic;
     font-weight: normal;
     text-align: left;
     text-overflow: ellipsis;
@@ -3743,21 +3767,25 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 .card-table .is-head .card-table-square {
     position: sticky;
+    z-index: 1;
     top: 0;
-    background: oklch(1 0 0);
+    background: oklch(0.9 0 0);
     border-bottom-color: oklch(0.52 0 0);
     font-weight: 600;
+}
+
+.card-table tr.is-banded .card-table-square {
+    background: oklch(0.965 0 0);
+}
+
+.card-table .is-head .card-table-square + .card-table-square {
+    border-left-color: oklch(0.82 0 0);
 }
 
 /* A faint line down between columns, none at the table's outer edges,
    which the shape's own line frames. */
 .card-table .card-table-square + .card-table-square {
     border-left: 1px solid oklch(0.92 0 0);
-}
-
-/* The last row's rule would lie along the shape's own line. */
-.card-table tbody tr:last-child .card-table-square {
-    border-bottom: none;
 }
 
 .card-table-square.is-number {
@@ -3838,7 +3866,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .card-drop-box {
     display: inline-flex;
     align-items: center;
-    gap: 0.3em;
+    gap: 0.5em;
     max-width: 100%;
     min-width: 0;
 }
@@ -3859,8 +3887,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     flex: none;
     width: 0;
     height: 0;
-    border-inline: 0.32em solid transparent;
-    border-top: 0.4em solid oklch(0.542 0.254 262.2);
+    /* As large as the clock's ▶ turned down (its 7.8 by 6.6 of 12, at 1.4em), in the same deep blue. */
+    border-inline: 0.455em solid transparent;
+    border-top: 0.77em solid oklch(0.44 0.13 262.2);
     /* A larger target than the arrow it draws. */
     padding: 0;
     outline: 0.35em solid transparent;

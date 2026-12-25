@@ -34,7 +34,6 @@ import {
     alignCards,
     arrangeOnPage,
     bookCards,
-    cardOutline,
     CORNER_CHOICES,
     ELLIPSE,
     cardRect,
@@ -57,6 +56,10 @@ import {
     type BoxPart,
     newCardAt,
     outlineCorners,
+    canRound,
+    shapeCorners,
+    shapeOutline,
+    shapeRings,
     overlapPairs,
     outlineName,
     styleCards,
@@ -975,7 +978,7 @@ export const createCardCanvas = (
         cell.removeAttribute('title');
     };
 
-    /** Draws a button in `shown`: its label on a blue-edged key, pressed by a click; its value is how many times it has been. */
+    /** Draws a button in `shown`: its label alone, the shape being the key, pressed by a click anywhere on it; its value is how many times it has been. */
     const paintButton = (cell: HTMLElement, shown: HTMLElement, label: string, presses: number): void => {
         cell.classList.remove('is-number', 'is-over-zero');
         const button = el('span', 'card-button', label);
@@ -1128,7 +1131,15 @@ export const createCardCanvas = (
             shown.replaceChildren(clock);
         }
         toggle.parentElement!.classList.toggle('is-right', card.align.across === 'right');
-        toggle.textContent = running ? '❚❚' : '▶';
+        // The key alone, framed by the shape's own line as a table is: ▶ drawn so its weight, not its box,
+        // stands at the middle (as a player's play mark is set right of its box's middle), ❚❚ while running.
+        const mark = running ? 'pause' : 'play';
+        if (toggle.dataset.mark !== mark) {
+            toggle.dataset.mark = mark;
+            toggle.innerHTML = running
+                ? '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2.2" height="8" rx="0.4"/><rect x="6.8" y="2" width="2.2" height="8" rx="0.4"/></svg>'
+                : '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.4 2.1 10 6 3.4 9.9Z" stroke-linejoin="round" stroke-width="0.8"/></svg>';
+        }
         toggle.setAttribute('aria-label', running ? `Stop ${card.name}` : `Start ${card.name}`);
         toggle.title = running ? 'Running: click to stop' : 'Stopped: click to start';
         count.textContent = String(ticks);
@@ -1151,10 +1162,11 @@ export const createCardCanvas = (
     /** Draws a keys shape in `shown`: the keys held down now, or a key's mark when none is. */
     const paintKeys = (card: Card, cell: HTMLElement, shown: HTMLElement, held: readonly string[]): void => {
         cell.classList.remove('is-number', 'is-over-zero');
-        const arrows: Readonly<Record<string, string>> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
+        const arrows: Readonly<Record<string, string>> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: '␣', Enter: '⏎' };
         const short = (code: string): string => arrows[code] ?? code.replace(/^(?:Key|Digit)/u, '');
-        shown.replaceChildren(el('span', 'card-keys', held.length > 0 ? held.map(short).join(' ') : '⌨'));
         const taken = acceptedKeys(card.cell?.text ?? '', extraValues.get(card.id)?.get(ACCEPT_EXTRA));
+        // A caret, as where typing goes, blinking while it listens; the keys held, in deep blue, while any are.
+        shown.replaceChildren(held.length > 0 ? el('span', 'card-keys is-held', held.map(short).join(' ')) : el('span', 'card-keys card-keys-caret'));
         cell.title = 'keys' in taken ? `Takes ${taken.keys.join(', ') || 'no keys'} while it listens` : taken.problem;
         cell.classList.toggle('is-error', 'problem' in taken);
     };
@@ -1364,7 +1376,8 @@ export const createCardCanvas = (
             return square;
         };
         const rowOf = (r: number): HTMLElement => {
-            const row = el('tr', r === 0 ? 'is-head' : '');
+            // Every other row below the names' row grey, the first white, as a spreadsheet's alternating colours.
+            const row = el('tr', r === 0 ? 'is-head' : r % 2 === 0 ? 'is-banded' : '');
             for (let c = 0; c < width; c += 1) row.append(squareOf(r, c));
             return row;
         };
@@ -1641,7 +1654,7 @@ export const createCardCanvas = (
         JSON.stringify([
             // Its name, which its tag shows while names are shown, so a rename shows at once (S-14).
             card.name, card.rows, card.columns, card.corners, card.align, card.style, selection?.cardId === card.id ? 2 : picked.has(card.id) ? 1 : 0,
-            card.path ?? null, card.line ?? null, card.locked === true,
+            card.path ?? null, card.line ?? null, card.locked === true, card.rounded === true,
             card.image ? [card.image.fit, card.image.src.length, card.image.src.slice(-24)] : null
         ]);
 
@@ -1652,7 +1665,7 @@ export const createCardCanvas = (
         placeElement(element, cardRect(card));
         // The card is its cell, cut to its outline; the shade under it draws
         // the outline's edge and shadow the same way for every outline.
-        const outline = card.path ? ringsClipPath(card.path) : cardOutline(card.corners);
+        const outline = card.path ? ringsClipPath(shapeRings(card)) : shapeOutline(card);
         const { style } = card;
         // A shape with no fill casts no shadow: the desk shows through it.
         if (style.fill !== 'none') {
@@ -1858,12 +1871,12 @@ export const createCardCanvas = (
                 ? document.createElementNS(SVG, 'ellipse')
                 : document.createElementNS(SVG, 'polygon');
         if (card.path) {
-            path.setAttribute('d', ringsPath(card.path));
+            path.setAttribute('d', ringsPath(shapeRings(card)));
             path.setAttribute('fill-rule', 'evenodd');
         } else if (card.corners === ELLIPSE) {
             for (const [name, value] of [['cx', '50'], ['cy', '50'], ['rx', '50'], ['ry', '50']] as const) path.setAttribute(name, value);
         } else {
-            path.setAttribute('points', outlineCorners(card.corners).map(([x, y]) => `${x * 100},${y * 100}`).join(' '));
+            path.setAttribute('points', shapeCorners(card).map(([x, y]) => `${x * 100},${y * 100}`).join(' '));
         }
         path.setAttribute('fill', 'none');
         path.setAttribute('stroke', cssColor(line));
@@ -1902,7 +1915,7 @@ export const createCardCanvas = (
             const { x, y, width: w, height: h } = cardRect(card);
             if (card.path) {
                 const drawnPath = document.createElementNS(SVG, 'path');
-                drawnPath.setAttribute('d', ringsPath(card.path, w, h));
+                drawnPath.setAttribute('d', ringsPath(shapeRings(card), w, h));
                 drawnPath.setAttribute('transform', `translate(${x} ${y})`);
                 drawnPath.setAttribute('fill-rule', 'evenodd');
                 drawnPath.setAttribute('clip-rule', 'evenodd');
@@ -1912,7 +1925,7 @@ export const createCardCanvas = (
             if (card.corners === ELLIPSE) {
                 for (const [name, value] of [['cx', x + w / 2], ['cy', y + h / 2], ['rx', w / 2], ['ry', h / 2]] as const) shape.setAttribute(name, String(value));
             } else {
-                shape.setAttribute('points', outlineCorners(card.corners).map(([px, py]) => `${x + px * w},${y + py * h}`).join(' '));
+                shape.setAttribute('points', shapeCorners(card).map(([px, py]) => `${x + px * w},${y + py * h}`).join(' '));
             }
             return shape;
         };
@@ -2284,6 +2297,19 @@ export const createCardCanvas = (
             scroller.focus({ preventScroll: true });
         }
     });
+    /** Rounds the chosen shapes' corners, or makes them sharp again. */
+    const roundCorners = (round: boolean): void => {
+        let changedAny = false;
+        for (const card of chosenCards()) {
+            if (!canRound(card) || (card.rounded === true) === round) continue;
+            if (round) card.rounded = true;
+            else delete card.rounded;
+            changedAny = true;
+        }
+        if (!changedAny) return;
+        draw();
+        onChanged();
+    };
     /** Gives the chosen shapes the outline of `corners` corners (0, an ellipse). */
     const reshape = (corners: number): void => {
         let changedAny = false;
@@ -2449,7 +2475,8 @@ export const createCardCanvas = (
         chip.append(el('span', 'kashin-name', name));
         const value = kashinValue(card);
         if (parts) chip.append(el('span', 'kashin-parts', parts));
-        if (value !== '') chip.append(el('span', 'kashin-value', value));
+        // In the formula bar the name alone, so the formula reads as written; its value is in the tooltip.
+        if (value !== '' && !inBar) chip.append(el('span', 'kashin-value', value));
         const now = value === '' ? '' : ` (now ${value})`;
         chip.title = inBar
             ? `${home.name}.${card.name}${now}: ${MAC ? '⌘' : 'Ctrl'}+click goes to it`
@@ -2493,7 +2520,9 @@ export const createCardCanvas = (
      */
     const paintKashin = (card: Card | undefined): void => {
         const reader = sheet();
-        const own = card && !flipped ? connections().get(card.id) : undefined;
+        // Only one shape chosen alone shows its connections: several chosen
+        // together are being copied, moved or sized, and nothing blurs then.
+        const own = card && !flipped && picked.size === 0 ? connections().get(card.id) : undefined;
         surface.querySelectorAll('.card.is-linked').forEach((each) => each.classList.remove('is-linked'));
         const elsewhere: string[] = [];
         const runs: typeof linkRuns = [];
@@ -3990,8 +4019,9 @@ export const createCardCanvas = (
         // A click on a drawing makes the point clicked its value, in the drawing's own units.
         const drawn = (event.target as HTMLElement).closest<HTMLCanvasElement>('.card-drawing');
         const drawnAt = drawn ? drawingPointAt(card, drawn, event) : null;
+        // A button, a clock and a dropdown are each their whole shape: a click anywhere on it uses it, as a drag still moves it.
         const control = (event.target as HTMLElement).closest('.card-check, .card-button, .card-clock-toggle') !== null || square !== null ||
-            drawnAt !== null || card.cell?.kind === 'dropdown';
+            drawnAt !== null || card.cell?.kind === 'dropdown' || card.cell?.kind === 'button' || card.cell?.kind === 'clock';
         if (selection?.cardId !== card.id) select({ cardId: card.id });
         if (card.locked && !control && event.pointerType !== 'touch') {
             // A shape fixed to the canvas stays put: a drag from it draws a
@@ -4091,7 +4121,11 @@ export const createCardCanvas = (
         });
         follow(event, (move) => {
             const box = boxTo(surfacePoint(move));
-            if (!band.isConnected) surface.append(band);
+            if (!band.isConnected) {
+                surface.append(band);
+                // Choosing several is work on shapes as shapes: no shape's connections show meanwhile.
+                paintKashin(undefined);
+            }
             Object.assign(band.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` });
         }, (travelled, last) => {
             band.remove();
@@ -5336,7 +5370,17 @@ export const createCardCanvas = (
             {
                 label: 'Outline',
                 detail: el('span', undefined, own.size === 1 ? outlineName([...own][0]!) : ''),
-                side: CORNER_CHOICES.map((corners): MenuEntry => ({ label: mark(corners, outlineName(corners)), icon: outlineIcon(corners), run: () => reshape(corners) }))
+                side: [
+                    ...CORNER_CHOICES.map((corners): MenuEntry => ({ label: mark(corners, outlineName(corners)), icon: outlineIcon(corners), run: () => reshape(corners) })),
+                    ...(chosenCards().some(canRound) ? [
+                        'separator' as const,
+                        {
+                            label: chosenCards().filter(canRound).every((card) => card.rounded) ? 'Round corners ✓' : 'Round corners',
+                            title: 'Rounds every corner by one radius, the same on any outline',
+                            run: () => roundCorners(!chosenCards().filter(canRound).every((card) => card.rounded))
+                        }
+                    ] : [])
+                ]
             },
             'separator',
             { label: 'Cut', shortcut: 'Ctrl+X', run: () => { cutCards(); } },
