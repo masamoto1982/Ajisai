@@ -679,17 +679,24 @@ export const createCardCanvas = (
         results: ReadonlyMap<string, ShapeResult>,
         extras: ReadonlyMap<string, ReadonlyMap<string, ShapeResult>>
     ): { total: number; where: string } => {
-        const shows = (card: Card): boolean => {
-            const kind = card.cell?.kind;
-            const own = extras.get(card.id);
-            if (kind === 'board') return own?.get(PICTURE_EXTRA)?.error !== undefined;
-            if (kind === 'clock') return 'problem' in clockRate(card.cell!.text, own?.get(RATE_EXTRA));
-            if (kind === 'keys') return 'problem' in acceptedKeys(card.cell!.text, own?.get(ACCEPT_EXTRA));
-            if ([...(own?.values() ?? [])].some((result) => result.error !== undefined)) return true;
-            return results.get(card.id)?.error !== undefined;
-        };
+        const shows = (card: Card): boolean => hasFormulaError(card, results, extras);
         const counts = sheets.map((each) => [each.name, each.cards.filter(shows).length] as const).filter(([, count]) => count > 0);
         return { total: counts.reduce((sum, [, count]) => sum + count, 0), where: counts.map(([name, count]) => `${name} ${count}`).join(', ') };
+    };
+    /** Whether `card` has a formula in error, as `errorCount` counts it. */
+    const hasFormulaError = (
+        card: Card,
+        results: ReadonlyMap<string, ShapeResult>,
+        extras: ReadonlyMap<string, ReadonlyMap<string, ShapeResult>>
+    ): boolean => {
+        if (card.line) return false;
+        const kind = card.cell?.kind;
+        const own = extras.get(card.id);
+        if (kind === 'board') return own?.get(PICTURE_EXTRA)?.error !== undefined;
+        if (kind === 'clock') return 'problem' in clockRate(card.cell!.text, own?.get(RATE_EXTRA));
+        if (kind === 'keys') return 'problem' in acceptedKeys(card.cell!.text, own?.get(ACCEPT_EXTRA));
+        if ([...(own?.values() ?? [])].some((result) => result.error !== undefined)) return true;
+        return results.get(card.id)?.error !== undefined;
     };
     /**
      * How many shapes would have a formula in error with `of`'s formulas in
@@ -2612,7 +2619,7 @@ export const createCardCanvas = (
      * and else named apart; the copies are then
      * the ones chosen, and one undo takes them all away.
      */
-    const placeCopies = (originals: readonly Card[], done: string, from = sheet().name): void => {
+    const placeCopies = (originals: readonly Card[], done: string, from = sheet().name, written = languageOf(sheet())): void => {
         editor?.blur();
         const copies = duplicateCards(sheet().cards, originals, makeId, page(), sheet().cards, sheetNames(sheets), (name) => rules.reserved(name, sheet()),
             { rules, from, dest: sheet() });
@@ -2630,9 +2637,18 @@ export const createCardCanvas = (
         }
         const shapes = copies.filter((card) => !card.line);
         const lines = copies.length - shapes.length;
-        say(`${done} as ${shapes.map((card) => card.name).join(', ')}${lines === 0 ? '' : lines === 1 ? ', with the line between them' : `, with the ${lines} lines between them`}.`);
+        const text = `${done} as ${shapes.map((card) => card.name).join(', ')}${lines === 0 ? '' : lines === 1 ? ', with the line between them' : `, with the ${lines} lines between them`}.`;
+        say(text);
         draw();
-        changed();
+        onChanged();
+        const read = languageOf(sheet());
+        // Shapes written in another language are laid all the same (undo takes them back), and how many then fail is said (M-10).
+        recompute(written === read ? undefined : (results) => {
+            const failing = shapes.filter((card) => hasFormulaError(card, results, extraValues)).length;
+            if (failing === 0) return;
+            const one = shapes.length === 1;
+            say(`${text} ${one ? 'It was' : 'They were'} written in ${written} and ${one ? 'is' : 'are'} read as ${read} here: ${one ? 'it has' : `${failing} ${failing === 1 ? 'has' : 'have'}`} a formula in error.`);
+        });
         surface.querySelector(`.card[data-card="${copies[0]!.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         scroller.focus({ preventScroll: true });
     };
@@ -2664,6 +2680,8 @@ export const createCardCanvas = (
     let clipboardText = '';
     /** The sheet the clipboard's shapes were copied from, whose names their formulas were written with. */
     let clipboardSheet = '';
+    /** The language that sheet's formulas were written in when they were copied. */
+    let clipboardLanguage = '';
     /** Copies the chosen shapes; false when there is nothing to copy. */
     const copyChosen = (): boolean => {
         const chosen = chosenCards();
@@ -2674,6 +2692,7 @@ export const createCardCanvas = (
         }
         clipboard = structuredClone(withLines(chosen));
         clipboardSheet = sheet().name;
+        clipboardLanguage = languageOf(sheet());
         const shapes = clipboard.filter((card) => !card.line);
         // Other programs get what the shapes say: each one's text or formula, else its name.
         clipboardText = shapes.map((card) => (card.cell?.text ?? '').trim() || card.name).join('\n');
@@ -2693,7 +2712,7 @@ export const createCardCanvas = (
     };
     const pasteCards = (): void => {
         if (clipboard.length === 0) return;
-        placeCopies(clipboard, 'Pasted', clipboardSheet);
+        placeCopies(clipboard, 'Pasted', clipboardSheet, clipboardLanguage);
     };
 
     // ── Selecting and editing cards ──────────────────────────────────────────
