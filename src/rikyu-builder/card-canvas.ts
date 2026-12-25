@@ -1128,7 +1128,15 @@ export const createCardCanvas = (
             shown.replaceChildren(clock);
         }
         toggle.parentElement!.classList.toggle('is-right', card.align.across === 'right');
-        toggle.textContent = running ? '❚❚' : '▶';
+        // The key alone, framed by the shape's own line as a table is: ▶ drawn so its weight, not its box,
+        // stands at the middle (as a player's play mark is set right of its box's middle), ❚❚ while running.
+        const mark = running ? 'pause' : 'play';
+        if (toggle.dataset.mark !== mark) {
+            toggle.dataset.mark = mark;
+            toggle.innerHTML = running
+                ? '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2.2" height="8" rx="0.4"/><rect x="6.8" y="2" width="2.2" height="8" rx="0.4"/></svg>'
+                : '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.4 2.1 10 6 3.4 9.9Z" stroke-linejoin="round" stroke-width="0.8"/></svg>';
+        }
         toggle.setAttribute('aria-label', running ? `Stop ${card.name}` : `Start ${card.name}`);
         toggle.title = running ? 'Running: click to stop' : 'Stopped: click to start';
         count.textContent = String(ticks);
