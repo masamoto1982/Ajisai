@@ -2277,7 +2277,7 @@ export const createCardCanvas = (
             return;
         }
         say('');
-        copyName(card.name);
+        copyNewName(card.name);
         draw();
         changed();
     };
@@ -2776,13 +2776,20 @@ export const createCardCanvas = (
     /** The language that sheet's formulas were written in when they were copied. */
     let clipboardLanguage = '';
     /**
-     * The name a rename last put on the system clipboard, so it can be typed
-     * into a formula at once; Paste on the canvas takes it for its own, as it
-     * does what Copy put there, so a rename leaves copied shapes pasteable.
+     * The name last put on the system clipboard by selecting or renaming a
+     * sheet or shape, so it can be typed into a formula at once; Paste on the
+     * canvas takes it for its own, as it does what Copy put there, so choosing
+     * where to paste leaves copied shapes pasteable.
      */
     let namedText = '';
-    /** Puts the name a sheet or shape was just given on the system clipboard, saying so. */
+    /** Puts the name of the sheet or shape just selected on the system clipboard, quietly. */
     const copyName = (name: string): void => {
+        namedText = name;
+        // Written where the browser allows it (a press or a key); elsewhere it is left as it was.
+        void navigator.clipboard?.writeText(name).catch(() => undefined);
+    };
+    /** Puts the name a sheet or shape was just given on the system clipboard, saying so. */
+    const copyNewName = (name: string): void => {
         namedText = name;
         void navigator.clipboard?.writeText(name).then(
             () => say(`Renamed to ${name}, now on the clipboard`),
@@ -2829,6 +2836,8 @@ export const createCardCanvas = (
         if (selection && selection.cardId !== next?.cardId) tableCursors.delete(selection.cardId);
         selection = next;
         picked = new Set();
+        const card = next ? selectedCard() : undefined;
+        if (card && !card.line) copyName(card.name);
         draw();
         paintListening();
     };
@@ -5683,6 +5692,7 @@ export const createCardCanvas = (
         if (quieted) recompute();
         active = index;
         flipped = false;
+        copyName(sheet().name);
         selection = null;
         picked = new Set();
         say('');
@@ -6065,7 +6075,7 @@ export const createCardCanvas = (
             const problem = nameProblem(sheets, shown, typed, rules, reservedBy(typed) ?? guest().name);
             if (problem === null && renameSheet(sheets, shown, typed, rules)) {
                 say('');
-                copyName(shown.name);
+                copyNewName(shown.name);
                 changed();
                 return true;
             }
@@ -6509,6 +6519,7 @@ export const createCardCanvas = (
         say('');
         sheet().cards.push(card);
         selection = { cardId: card.id };
+        copyName(card.name);
         picked = new Set();
         draw();
         changed();
