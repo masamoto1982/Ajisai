@@ -49,8 +49,8 @@ describe('S-11: a shape of another sheet named alone', () => {
     });
     it('names every shape of every sheet through its sheet, and the home sheet\'s alone', () => {
         const sheets = [
-            { id: 's1', name: 'Sheet1', orientation: 'landscape' as const, cards: [{ name: 'span' }] },
-            { id: 's3', name: 'Sheet3', orientation: 'landscape' as const, cards: [{ name: 'month' }] }
+            { id: 's1', name: 'Sheet1', children: [{ name: 'span' }] },
+            { id: 's3', name: 'Sheet3', children: [{ name: 'month' }] }
         ] as unknown as Parameters<typeof readableNames>[0];
         expect([...readableNames(sheets, sheets[1]!)].sort()).toEqual(['MONTH', 'SHEET1.SPAN', 'SHEET3.MONTH']);
     });

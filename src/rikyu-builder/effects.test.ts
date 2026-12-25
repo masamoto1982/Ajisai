@@ -187,10 +187,10 @@ describe('a shape as driven', () => {
         const sheet = newSheet([], makeId, true);
         const [a, b] = [shape('a'), shape('b')];
         a.effects = [{ target: b.id, item: 'fill', when: 'x' }];
-        sheet.cards = [a, b];
+        sheet.children = [a, b];
         const saved = saveBook([sheet], 0);
-        expect(saved.sheets[0]!.cards[0]!.effects).toEqual([{ target: `${sheet.name}.b`, item: 'fill', when: 'x' }]);
-        const read = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId).sheets[0]!.cards;
+        expect(saved.book.children[0]!.children![0]!.effects).toEqual([{ target: `${sheet.name}.b`, item: 'fill', when: 'x' }]);
+        const read = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId).sheets[0]!.children;
         expect(read[0]!.effects).toEqual([{ target: read[1]!.id, item: 'fill', when: 'x' }]);
     });
 });

@@ -117,7 +117,7 @@ describe('a state moved on by a clock', () => {
     it('saves the value it holds as plain data, as before', () => {
         const { workbook } = watched('[ 1/3 2 ]', 'clk DROP s 2 MUL', 's');
         for (let tick = 1; tick <= 3; tick += 1) workbook.press('Sheet1.clk');
-        const saved = saveBook(workbook.sheets, 0).sheets[0]!.cards.find((card) => card.name === 's')!.cell as { held?: unknown };
+        const saved = saveBook(workbook.sheets, 0).book.children[0]!.children!.find((card) => card.name === 's')!.cell as { held?: unknown };
         expect(JSON.parse(JSON.stringify(saved.held))).toEqual({ t: 'list', items: [{ t: 'num', n: '8', d: '3' }, { t: 'num', n: '16', d: '1' }] });
         expect(JSON.stringify(saved.held)).not.toContain('own');
         expect(workbook.reopened().shown()['Sheet1.s']).toBe(workbook.shown()['Sheet1.s']);

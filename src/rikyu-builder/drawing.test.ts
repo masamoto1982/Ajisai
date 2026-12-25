@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ALIGN, DEFAULT_STYLE, SQUARE, duplicateCards, engineShapes, readSavedCards, saveCards, setCorners, type Card } from './card-model';
+import { makeSheet, DEFAULT_ALIGN, DEFAULT_STYLE, SQUARE, duplicateCards, engineShapes, readSavedCards, saveCards, setCorners, type Card } from './card-model';
 import {
     boxRings, CURVE_POINTS, drawnTextRoom, groupCards, linePorts, insideRings, joinOutlines, lockCards, outlineRings,
     dropLooseLines, joinsTwo, linkCurve, pixelRings, ringArea, ringsClipPath, routeLine, turnCards, ungroupCards, withGroups
@@ -259,7 +259,7 @@ describe('saving drawn shapes', () => {
         // A shape may now take the name an old line had.
         expect(readSavedCards([line('lens'), shape('line1', 0)], () => `id-${(n += 1)}`).map((each) => each.name)).toEqual(['line1']);
         // No formula reads a line.
-        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: read }]).map((each) => each.name)).toEqual(['box', 'lens']);
+        expect(engineShapes([makeSheet('s', 'Sheet1', 'landscape', read)]).map((each) => each.name)).toEqual(['box', 'lens']);
     });
 
     it('refuses saved points that are not points', () => {

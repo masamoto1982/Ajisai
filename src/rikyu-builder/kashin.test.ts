@@ -5,10 +5,10 @@ import { connectionsOf, formulaParts } from './kashin';
 let ids = 0;
 const makeId = (): string => `k${(ids += 1)}`;
 const shape = (sheet: Sheet, name: string, text = ''): Card => {
-    const card = newCard(sheet.cards, makeId());
+    const card = newCard(sheet.children, makeId());
     card.name = name;
     if (text) setCardText(card, text);
-    sheet.cards.push(card);
+    sheet.children.push(card);
     return card;
 };
 // Every word that is not a number or an upper-case Word is a name.

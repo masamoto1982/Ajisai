@@ -9,7 +9,7 @@ import { zoneValue } from '../../rikyu-builder/time-values';
 import { loadLuaGuest, luaLiteral } from './lua-guest';
 import { luaReferences, luaTokens } from './lua-lexer';
 import { readDrawing } from '../../rikyu-builder/draw-items';
-import { stateMovers, type Card, type Sheet } from '../../rikyu-builder/card-model';
+import { makeSheet, stateMovers, type Card, type Sheet } from '../../rikyu-builder/card-model';
 
 let lua: GuestLanguage;
 beforeAll(async () => {
@@ -228,9 +228,9 @@ describe('inputs in a Lua workbook', () => {
 describe('what moves a Lua state on', () => {
     const card = (id: string, name: string, cell: Card['cell']): Card =>
         ({ id, name, x: 0, y: 0, rows: 1, columns: 1, corners: 4, align: { across: 'center', down: 'middle' }, style: {}, cell } as unknown as Card);
-    const sheets: Sheet[] = [{ id: 's1', name: 'Sheet1', orientation: 'landscape', cards: [
+    const sheets: Sheet[] = [makeSheet('s1', 'Sheet1', 'landscape', [
         card('a', 'game', { kind: 'state', text: '{}' }), card('b', 'keys', { kind: 'keys', text: '' }), card('c', 'clk', { kind: 'clock', text: '', ticks: 0 })
-    ] }];
+    ])];
     const movers = (text: string): ReturnType<typeof stateMovers> => {
         const read = lua.read(text);
         if ('error' in read) throw new Error(read.error);

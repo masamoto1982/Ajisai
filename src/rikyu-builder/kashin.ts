@@ -51,10 +51,10 @@ export const connectionsOf = (sheets: readonly Sheet[], read: (text: string, she
         }
         return found;
     };
-    const everyCard = sheets.flatMap((sheet) => sheet.cards.map((card) => [card, sheet] as const));
+    const everyCard = sheets.flatMap((sheet) => sheet.children.map((card) => [card, sheet] as const));
     const ids = new Set(everyCard.map(([card]) => card.id));
     for (const sheet of sheets) {
-        for (const card of sheet.cards) {
+        for (const card of sheet.children) {
             of(card.id);
             const names = shapeFormulas(card).flatMap((text) => read(text, sheet) ?? []);
             if (names.length > 0) {

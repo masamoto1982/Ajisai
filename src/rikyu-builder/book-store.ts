@@ -139,7 +139,7 @@ export const createBookSaver = (
 
 /** What a workbook file says it is, so a file of anything else is refused. */
 export const WORKBOOK_FILE_FORMAT = 'rikyu-builder-workbook';
-const WORKBOOK_FILE_VERSION = 1;
+const WORKBOOK_FILE_VERSION = 2;
 
 export interface WorkbookFile {
     readonly format: typeof WORKBOOK_FILE_FORMAT;
@@ -168,7 +168,8 @@ export const readWorkbookFile = (text: string): { book: unknown } | { error: str
     if (typeof file.version !== 'number' || file.version > WORKBOOK_FILE_VERSION) {
         return { error: 'The workbook was saved by a newer Rikyu Builder.' };
     }
-    const book = file.book as { sheets?: unknown } | null | undefined;
-    if (book === null || typeof book !== 'object' || !Array.isArray(book.sheets)) return { error: 'The file holds no workbook.' };
+    // A workbook is one tree of shapes, its sheets the outermost shape's children; one saved before that holds `sheets`.
+    const book = file.book as { sheets?: unknown; book?: { children?: unknown } } | null | undefined;
+    if (book === null || typeof book !== 'object' || !(Array.isArray(book.sheets) || Array.isArray(book.book?.children))) return { error: 'The file holds no workbook.' };
     return { book };
 };
