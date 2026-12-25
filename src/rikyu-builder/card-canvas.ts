@@ -975,7 +975,7 @@ export const createCardCanvas = (
         cell.removeAttribute('title');
     };
 
-    /** Draws a button in `shown`: its label on a blue-edged key, pressed by a click; its value is how many times it has been. */
+    /** Draws a button in `shown`: its label alone, the shape being the key, pressed by a click anywhere on it; its value is how many times it has been. */
     const paintButton = (cell: HTMLElement, shown: HTMLElement, label: string, presses: number): void => {
         cell.classList.remove('is-number', 'is-over-zero');
         const button = el('span', 'card-button', label);
@@ -4002,8 +4002,9 @@ export const createCardCanvas = (
         // A click on a drawing makes the point clicked its value, in the drawing's own units.
         const drawn = (event.target as HTMLElement).closest<HTMLCanvasElement>('.card-drawing');
         const drawnAt = drawn ? drawingPointAt(card, drawn, event) : null;
+        // A button, a clock and a dropdown are each their whole shape: a click anywhere on it uses it, as a drag still moves it.
         const control = (event.target as HTMLElement).closest('.card-check, .card-button, .card-clock-toggle') !== null || square !== null ||
-            drawnAt !== null || card.cell?.kind === 'dropdown';
+            drawnAt !== null || card.cell?.kind === 'dropdown' || card.cell?.kind === 'button' || card.cell?.kind === 'clock';
         if (selection?.cardId !== card.id) select({ cardId: card.id });
         if (card.locked && !control && event.pointerType !== 'touch') {
             // A shape fixed to the canvas stays put: a drag from it draws a

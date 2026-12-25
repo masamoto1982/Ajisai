@@ -803,7 +803,11 @@ export const setInputKind = (
         const text = formula ?? (typed ? write({ t: 'str', v: card.cell!.text.trim() }) : known ? write(known) : '');
         if (kind === 'checkbox') card.cell = { kind, text: '', checked: known?.t === 'bool' && known.v };
         // A button's label is only what is typed: with none, it shows its name, which the formula bar shows faintly as a hint.
-        else if (kind === 'button') card.cell = { kind, text: typed ? card.cell!.text.trim() : '', presses: 0 };
+        else if (kind === 'button') {
+            card.cell = { kind, text: typed ? card.cell!.text.trim() : '', presses: 0 };
+            // The shape itself is the key: one still in the plain white and black takes the blue of what can be operated.
+            if (card.style.fill === DEFAULT_STYLE.fill && card.style.textColor === DEFAULT_STYLE.textColor) card.style = { ...card.style, fill: 'blue-4', textColor: 'white' };
+        }
         else if (kind === 'dropdown') card.cell = { kind, text: '', choice: known };
         // A slider's or a knob's range is 0 to 100 until one is written: a whole number within it stays where it is.
         else if (kind === 'slider' || kind === 'knob') card.cell = { kind, text: '', notch: defaultNotch(known) };
