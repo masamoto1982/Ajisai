@@ -3870,7 +3870,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .card-drop-box {
     display: inline-flex;
     align-items: center;
-    gap: 0.3em;
+    gap: 0.5em;
     max-width: 100%;
     min-width: 0;
 }
@@ -3891,8 +3891,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     flex: none;
     width: 0;
     height: 0;
-    border-inline: 0.32em solid transparent;
-    border-top: 0.4em solid oklch(0.542 0.254 262.2);
+    /* As large as the clock's ▶ turned down (its 7.8 by 6.6 of 12, at 1.4em), in the same deep blue. */
+    border-inline: 0.455em solid transparent;
+    border-top: 0.77em solid oklch(0.44 0.13 262.2);
     /* A larger target than the arrow it draws. */
     padding: 0;
     outline: 0.35em solid transparent;
