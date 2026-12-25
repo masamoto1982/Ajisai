@@ -1364,7 +1364,8 @@ export const createCardCanvas = (
             return square;
         };
         const rowOf = (r: number): HTMLElement => {
-            const row = el('tr', r === 0 ? 'is-head' : '');
+            // Every other row below the names' row grey, the first white, as a spreadsheet's alternating colours.
+            const row = el('tr', r === 0 ? 'is-head' : r % 2 === 0 ? 'is-banded' : '');
             for (let c = 0; c < width; c += 1) row.append(squareOf(r, c));
             return row;
         };

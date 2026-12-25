@@ -3709,13 +3709,16 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 /* Every row the same height (TABLE_ROW_PX) and every column a set width,
    so only the rows in sight are made and nothing shifts as more are. Ruled
-   as a Numbers table is: faintly, across and down between columns but not
-   round its edges, the names' row bold over a firmer rule, and as wide as
-   its shape at least. */
+   faintly, across and down between columns but not down its outer edges,
+   rows banded white and grey as a spreadsheet's alternating colours are,
+   the names' row grey and bold over a firmer rule and kept in sight while
+   the rows scroll, and as wide as its shape at least. Each square owns its
+   rules (separate borders), so the names' row keeps its rule as it sticks. */
 .card-table {
     min-width: 100%;
     table-layout: fixed;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
     font-size: 12px;
     line-height: 1.2;
     white-space: nowrap;
@@ -3743,21 +3746,25 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 .card-table .is-head .card-table-square {
     position: sticky;
+    z-index: 1;
     top: 0;
-    background: oklch(1 0 0);
+    background: oklch(0.9 0 0);
     border-bottom-color: oklch(0.52 0 0);
     font-weight: 600;
+}
+
+.card-table tr.is-banded .card-table-square {
+    background: oklch(0.965 0 0);
+}
+
+.card-table .is-head .card-table-square + .card-table-square {
+    border-left-color: oklch(0.82 0 0);
 }
 
 /* A faint line down between columns, none at the table's outer edges,
    which the shape's own line frames. */
 .card-table .card-table-square + .card-table-square {
     border-left: 1px solid oklch(0.92 0 0);
-}
-
-/* The last row's rule would lie along the shape's own line. */
-.card-table tbody tr:last-child .card-table-square {
-    border-bottom: none;
 }
 
 .card-table-square.is-number {
