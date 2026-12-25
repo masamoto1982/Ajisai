@@ -23,6 +23,16 @@ describe('undo and redo', () => {
         expect(history.redo()).toBe('d');
     });
 
+    it('amends the state it stands at, so a follow-on change is undone with it (M-08)', () => {
+        const history = createHistory();
+        history.reset('a');
+        history.record('b');
+        history.amend('b+');
+        expect(history.undo()).toBe('a');
+        expect(history.redo()).toBe('b+');
+        expect(history.canRedo()).toBe(false);
+    });
+
     it('keeps at most its limit, dropping the oldest', () => {
         const history = createHistory(3);
         history.reset('a');

@@ -92,6 +92,7 @@ import {
     type CardImage,
     type ImageFit,
     TRIGGER,
+    DEFAULT_CARD,
     PICTURE_EXTRA,
     NEXT_EXTRA,
     SHOW_EXTRA,
@@ -602,6 +603,7 @@ export const createCardCanvas = (
                 extraValues = extras;
                 if (sweep) markNextErrors();
                 markOwnErrors();
+                fitFormulaTables();
                 ring();
                 applyEffects();
                 paintValues(unpainted);
@@ -2542,6 +2544,9 @@ export const createCardCanvas = (
             card.cell = { ...card.cell, text };
             unpainted.add(card.id);
             changedValue(card, before);
+            // A table still the size it was made is widened to its formula's table once, when that first shows (M-08).
+            if (text.trim() !== '' && card.rows === DEFAULT_CARD.rows && card.columns === DEFAULT_CARD.columns) fitPending.set(card.id, current);
+            else fitPending.delete(card.id);
             return;
         }
         // A Text shape keeps what is typed as its characters, empty or not.
@@ -6207,6 +6212,49 @@ export const createCardCanvas = (
         onChanged();
     };
 
+    /**
+     * The tables given a formula while still the size a new shape is made,
+     * by id, each with the step that gave it the formula: each is widened
+     * once, when its formula first gives a table, to show its column names
+     * and rows, as a pasted table grows; never again as its value changes,
+     * and never one whose size was set by hand. The widening is part of
+     * the step that wrote the formula, so an undo takes both back.
+     */
+    const fitPending = new Map<string, string>();
+    const fitFormulaTables = (): void => {
+        let grown = false;
+        for (const [id, step] of [...fitPending]) {
+            const card = anyCard(id);
+            if (!card || card.cell?.kind !== 'table' || card.cell.text.trim() === '' || card.rows !== DEFAULT_CARD.rows || card.columns !== DEFAULT_CARD.columns) {
+                fitPending.delete(id);
+                continue;
+            }
+            const value = values.get(id)?.value;
+            const view = value ? tableViewOf(value) : null;
+            if (!view) continue;
+            fitPending.delete(id);
+            const { places, grouping } = card.style;
+            // About two thousand rows are enough to measure by, as a table's columns are measured.
+            const every = Math.max(1, Math.floor(view.rows.length / 2000));
+            const sampled = view.rows.filter((_row, index) => index % every === 0 || index === view.rows.length - 1);
+            const grid: TableGrid = [view.names, ...sampled.map((row) => row.map((each) => viewSquareText(each, places, grouping === true)))];
+            const fit = tableFit(card, grid);
+            // No column is typed into on a formula's table, so none is kept empty beside its columns.
+            const across = Math.min(fit.across, Math.ceil((tableColumnWidths(grid.length, view.names.length, (r, c) => grid[r]?.[c] ?? '').reduce((sum, width) => sum + width, 0) + 16) / SQUARE));
+            if (across <= card.columns && fit.down <= card.rows) continue;
+            resizeCard(card, Math.max(card.rows, fit.down), Math.max(card.columns, across));
+            unpainted.add(id);
+            grown = true;
+            if (step === current) {
+                const state = snapshot();
+                history.amend(state);
+                current = state;
+            } else onChanged();
+        }
+        if (!grown) return;
+        draw();
+        saveSession();
+    };
     /** How many rows a table of `rows` (as pasted or dropped, names first when `named`) holds, as the messages say it (V-14). */
     const rowsSaid = (rows: number, named: boolean): string => {
         const body = Math.max(0, named ? rows - 1 : rows);
