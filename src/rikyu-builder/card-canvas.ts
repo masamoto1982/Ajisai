@@ -2277,6 +2277,7 @@ export const createCardCanvas = (
             return;
         }
         say('');
+        copyName(card.name);
         draw();
         changed();
     };
@@ -2774,6 +2775,20 @@ export const createCardCanvas = (
     let clipboardSheet = '';
     /** The language that sheet's formulas were written in when they were copied. */
     let clipboardLanguage = '';
+    /**
+     * The name a rename last put on the system clipboard, so it can be typed
+     * into a formula at once; Paste on the canvas takes it for its own, as it
+     * does what Copy put there, so a rename leaves copied shapes pasteable.
+     */
+    let namedText = '';
+    /** Puts the name a sheet or shape was just given on the system clipboard, saying so. */
+    const copyName = (name: string): void => {
+        namedText = name;
+        void navigator.clipboard?.writeText(name).then(
+            () => say(`Renamed to ${name}, now on the clipboard`),
+            () => say(`Renamed to ${name}`)
+        );
+    };
     /** Copies the chosen shapes; false when there is nothing to copy. */
     const copyChosen = (): boolean => {
         const chosen = chosenCards();
@@ -6050,6 +6065,7 @@ export const createCardCanvas = (
             const problem = nameProblem(sheets, shown, typed, rules, reservedBy(typed) ?? guest().name);
             if (problem === null && renameSheet(sheets, shown, typed, rules)) {
                 say('');
+                copyName(shown.name);
                 changed();
                 return true;
             }
@@ -6464,14 +6480,16 @@ export const createCardCanvas = (
         if (!file) {
             // The shapes copied here, while the system clipboard still holds what was copied with them.
             const text = event.clipboardData?.getData('text/plain') ?? '';
+            // What Copy or a rename put there is the canvas's own; anything else came from elsewhere.
+            const ours = text === '' || text === clipboardText || text === namedText;
             // Text pasted on a selected table fills it from its chosen square, as a spreadsheet's paste does.
             const table = picked.size === 0 && selection ? selectedCard() : undefined;
-            if (table?.cell?.kind === 'table' && table.cell.text.trim() === '' && !drawMode && !editor && text !== '' && text !== clipboardText) {
+            if (table?.cell?.kind === 'table' && table.cell.text.trim() === '' && !drawMode && !editor && !ours) {
                 event.preventDefault();
                 pasteSquares(table, text);
                 return;
             }
-            if (clipboard.length === 0 || drawMode || editor || (text !== clipboardText && text !== '')) return;
+            if (clipboard.length === 0 || drawMode || editor || !ours) return;
             event.preventDefault();
             pasteCards();
             return;
