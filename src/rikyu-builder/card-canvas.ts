@@ -5368,7 +5368,22 @@ export const createCardCanvas = (
             }
             const before = saveBook(sheets, 0).sheets.map((each) => JSON.stringify(each));
             const was = sheets;
-            ({ sheets } = readSavedBook({ grid: SQUARE, sheets: target, active: 0 }, makeId, rules));
+            // A shape the step leaves with its sheet's name and its own keeps its id, so what was worked out
+            // for it stands and only what the step changed is worked out again (M-11); a step that changes
+            // a language or shared code works everything out afresh, as before.
+            const turning = (target as { name?: unknown; language?: string }[]).some((each) => {
+                const there = typeof each.name === 'string' ? sheetNamed(each.name) : undefined;
+                return there !== undefined && languageOf(there) !== (each.language ?? firstLanguage);
+            });
+            const ids = new Map<string, string>();
+            if (!turning && libraryChanged.length === 0) {
+                for (const each of was) for (const card of each.cards) if (!card.line) ids.set(`${each.name.toUpperCase()}\u0000${card.name.toUpperCase()}`, card.id);
+            }
+            ({ sheets } = readSavedBook({ grid: SQUARE, sheets: target, active: 0 }, makeId, rules,
+                (sheetName, name) => ids.get(`${sheetName.toUpperCase()}\u0000${name.toUpperCase()}`)));
+            // A state marked for its Next value's error was unmarked when its id changed; with the id kept, it is unmarked here.
+            for (const id of stuck.keys()) unpainted.add(id);
+            stuck.clear();
             keepMoving(was, !moves, ticks);
             // The sheet shown is the first the step changed, once what clocks and keys moved has kept its value (B-2):
             // a state a clock moves, on another sheet, is not taken back, so it is no change to go to.

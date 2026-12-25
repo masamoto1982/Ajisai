@@ -1471,7 +1471,9 @@ export const readSavedCards = (
     pitch: number = SQUARE,
     undecided: Card[] = [],
     pendingEffects: [Card, unknown][] = [],
-    pendingStill: [Card, unknown][] = []
+    pendingStill: [Card, unknown][] = [],
+    /** The id a shape of this name is to keep, if any; else it is given a new one. */
+    keepId: (name: string) => string | undefined = () => undefined
 ): Card[] => {
     if (!Array.isArray(value)) return [];
     const cards: Card[] = [];
@@ -1499,7 +1501,7 @@ export const readSavedCards = (
         const style = readStyle(saved.style);
         const kind = kindOf(saved.cell);
         const card: Card = {
-            id: makeId(), name, x, y, rows: DEFAULT_CARD.rows, columns: DEFAULT_CARD.columns, corners, align, style,
+            id: (isLine ? undefined : keepId(name)) ?? makeId(), name, x, y, rows: DEFAULT_CARD.rows, columns: DEFAULT_CARD.columns, corners, align, style,
             cell: readSavedCell(saved.cell)
         };
         const rules = readRules(saved.rules);
@@ -1928,8 +1930,26 @@ const mendSheetNames = (sheets: Sheet[], renamed: Map<string, string>): void => 
     });
 };
 
-export const readSavedBook = (value: unknown, makeId: () => string, rules?: NameRules): { sheets: Sheet[]; active: number } => {
+/**
+ * Reads a saved workbook. With `keepId`, a shape gets the id it names for
+ * its sheet's and its own name as saved (undo and redo keep the ids of the
+ * shapes they leave as they were, so what was worked out for them stands),
+ * each id at most once; any other shape gets a new id.
+ */
+export const readSavedBook = (
+    value: unknown,
+    makeId: () => string,
+    rules?: NameRules,
+    keepId?: (sheet: string, name: string) => string | undefined
+): { sheets: Sheet[]; active: number } => {
     const sheets: Sheet[] = [];
+    const given = new Set<string>();
+    const keeping = (sheet: string) => (name: string): string | undefined => {
+        const id = keepId?.(sheet, name);
+        if (id === undefined || given.has(id)) return undefined;
+        given.add(id);
+        return id;
+    };
     const renamed = new Map<string, string>();
     /** Each sheet's shapes whose saved names were mended, the old name to the new. */
     const shapesMended = new Map<Sheet, Map<string, string>>();
@@ -1939,7 +1959,7 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
     let active = 0;
     if (Array.isArray(value)) {
         const mended = new Map<string, string>();
-        const cards = readSavedCards(value, makeId, [], mended, OLD_SQUARE, undecided, pendingEffects, pendingStill);
+        const cards = readSavedCards(value, makeId, [], mended, OLD_SQUARE, undecided, pendingEffects, pendingStill, keeping('Sheet1'));
         const sheet: Sheet = { id: makeId(), name: 'Sheet1', orientation: standing(undefined, cards), cards };
         sheets.push(sheet);
         if (mended.size > 0) shapesMended.set(sheet, mended);
@@ -1954,7 +1974,7 @@ export const readSavedBook = (value: unknown, makeId: () => string, rules?: Name
             if (typeof name !== 'string') continue;
             // A shape's name is its sheet's own: only the shapes before it on its sheet take one.
             const mended = new Map<string, string>();
-            const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, [], mended, pitch, undecided, pendingEffects, pendingStill);
+            const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, [], mended, pitch, undecided, pendingEffects, pendingStill, keeping(name));
             const written = (item as Record<string, unknown>).language;
             const language = typeof written === 'string' ? written : bookLanguage;
             const sheet: Sheet = { id: makeId(), name, orientation: standing((item as Record<string, unknown>).orientation, cards), cards, ...(language === undefined ? {} : { language }) };
