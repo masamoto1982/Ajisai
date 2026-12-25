@@ -394,6 +394,56 @@ describe('saving cards', () => {
     });
 });
 
+describe('reading a step back for undo and redo (M-11)', () => {
+    const saved = {
+        grid: SQUARE,
+        sheets: [
+            {
+                name: 'Stock',
+                cards: [
+                    { name: 'onhand', x: 0, y: 0, cell: { kind: 'formula', text: '5' } },
+                    { name: 'short', x: 200, y: 0, cell: { kind: 'formula', text: 'onhand 2 MUL' } },
+                    { line: { from: 'onhand', to: 'short', points: [[0, 0], [10, 0]] } },
+                    { name: 'received', x: 400, y: 0, cell: { kind: 'state', text: '0' }, next: 'onhand', still: ['Stock.onhand'] }
+                ]
+            },
+            { name: 'Orders', cards: [{ name: 'onhand', x: 0, y: 0, cell: { kind: 'formula', text: 'Stock.onhand' } }] }
+        ],
+        active: 0
+    };
+    const idsOf = (sheets: readonly Sheet[]): Map<string, string> =>
+        new Map(sheets.flatMap((sheet) => sheet.cards.filter((card) => !card.line).map((card) => [`${sheet.name}.${card.name}`, card.id] as const)));
+
+    it('keeps the id of each shape by its sheet\'s name and its own, and the lines and inputs read join the kept ids', () => {
+        const now = readSavedBook(saved, makeId, rules).sheets;
+        const before = idsOf(now);
+        const back = readSavedBook(saveBook(now, 0), makeId, rules, (sheet, name) => before.get(`${sheet}.${name}`)).sheets;
+        expect(idsOf(back)).toEqual(before);
+        const [onhand, short, line, received] = back[0]!.cards;
+        expect(line!.line).toMatchObject({ from: onhand!.id, to: short!.id });
+        expect(received!.still).toEqual([onhand!.id]);
+        // The two shapes named onhand, one a sheet, keep each its own id.
+        expect(back[1]!.cards[0]!.id).toBe(before.get('Orders.onhand'));
+    });
+
+    it('gives a shape renamed since the step a new id when the rename is undone, and no id twice', () => {
+        const now = readSavedBook(saved, makeId, rules).sheets;
+        const step = saveBook(now, 0);
+        const old = idsOf(now);
+        expect(renameCard(now, now[0]!.cards[1]!, 'shortage', rules)).toBe(true);
+        const current = idsOf(now);
+        const back = readSavedBook(step, makeId, rules, (sheet, name) => current.get(`${sheet}.${name}`)).sheets;
+        const after = idsOf(back);
+        expect(after.get('Stock.short')).not.toBe(old.get('Stock.short'));
+        expect(after.get('Stock.onhand')).toBe(old.get('Stock.onhand'));
+        expect(back[0]!.cards[2]!.line).toMatchObject({ from: after.get('Stock.onhand'), to: after.get('Stock.short') });
+        // An id named for two shapes is given to the first alone.
+        const twice = readSavedBook(step, makeId, rules, () => 'same').sheets.flatMap((sheet) => sheet.cards.map((card) => card.id));
+        expect(twice.filter((id) => id === 'same')).toHaveLength(1);
+        expect(new Set(twice).size).toBe(twice.length);
+    });
+});
+
 describe('sheets', () => {
     it('names sheets apart, and each sheet\'s cards apart from one another (K-01)', () => {
         const first = newSheet([], makeId, true);

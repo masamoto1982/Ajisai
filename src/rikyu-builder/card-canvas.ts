@@ -92,8 +92,11 @@ import {
     type CardImage,
     type ImageFit,
     TRIGGER,
+    DEFAULT_CARD,
     PICTURE_EXTRA,
     NEXT_EXTRA,
+    SHOW_EXTRA,
+    CHECK_EXTRA,
     namesTrigger,
     stateMovers,
     movesStates,
@@ -588,12 +591,19 @@ export const createCardCanvas = (
         const shapes = engineShapes(sheets);
         const globals = { [TRIGGER]: trigger === null ? NIL_VALUE : { t: 'str', v: trigger } as GuestValue };
         // What edits a Next value is open by the time the run starts.
-        void runExclusive(async () => engine.update(shapes, globals, nextWanted(shapes)))
+        let sweep = false;
+        void runExclusive(async () => {
+            sweep = everyNext;
+            return engine.update(shapes, globals, nextWanted(shapes));
+        })
             .then(({ results, extras, changed }) => {
                 for (const id of changed) unpainted.add(id);
                 if (run !== generation) return;
                 values = results;
                 extraValues = extras;
+                if (sweep) markNextErrors();
+                markOwnErrors();
+                fitFormulaTables();
                 ring();
                 applyEffects();
                 paintValues(unpainted);
@@ -645,7 +655,7 @@ export const createCardCanvas = (
     };
     /**
      * Says that `of`'s formulas are now in its new language, and what that
-     * did: how many shapes now show an error, and which of its shapes have a
+     * did: how many shapes now have a formula in error, and which of its shapes have a
      * name the language uses (each to be renamed).
      */
     const announceLanguage = (of: Sheet, before: number) => (results: ReadonlyMap<string, ShapeResult>): void => {
@@ -653,7 +663,7 @@ export const createCardCanvas = (
         const failing = errorCount(results, extraValues);
         const clashing = of.cards.filter((card) => written.reserved(card.name)).map((card) => card.name);
         let text = `${of.name}'s formulas are now ${written.name}.`;
-        if (failing.total > 0) text += ` ${failing.total} ${failing.total === 1 ? 'shape shows' : 'shapes show'} an error (${failing.where}${before > 0 ? `; ${before} did before` : ''})`;
+        if (failing.total > 0) text += ` ${failing.total} ${failing.total === 1 ? 'shape has' : 'shapes have'} a formula in error (${failing.where}${before > 0 ? `; ${before} did before` : ''})`;
         if (clashing.length > 0) {
             text += `${failing.total > 0 ? ';' : ''} ${clashing.length === 1 ? 'a name' : `${clashing.length} names`} ${written.name} uses (${clashing.slice(0, 5).join(', ')}${clashing.length > 5 ? ', …' : ''}) must be renamed`;
         }
@@ -671,17 +681,24 @@ export const createCardCanvas = (
         results: ReadonlyMap<string, ShapeResult>,
         extras: ReadonlyMap<string, ReadonlyMap<string, ShapeResult>>
     ): { total: number; where: string } => {
-        const shows = (card: Card): boolean => {
-            const kind = card.cell?.kind;
-            const own = extras.get(card.id);
-            if (kind === 'board') return own?.get(PICTURE_EXTRA)?.error !== undefined;
-            if (kind === 'clock') return 'problem' in clockRate(card.cell!.text, own?.get(RATE_EXTRA));
-            if (kind === 'keys') return 'problem' in acceptedKeys(card.cell!.text, own?.get(ACCEPT_EXTRA));
-            if ([...(own?.values() ?? [])].some((result) => result.error !== undefined)) return true;
-            return results.get(card.id)?.error !== undefined;
-        };
+        const shows = (card: Card): boolean => hasFormulaError(card, results, extras);
         const counts = sheets.map((each) => [each.name, each.cards.filter(shows).length] as const).filter(([, count]) => count > 0);
         return { total: counts.reduce((sum, [, count]) => sum + count, 0), where: counts.map(([name, count]) => `${name} ${count}`).join(', ') };
+    };
+    /** Whether `card` has a formula in error, as `errorCount` counts it. */
+    const hasFormulaError = (
+        card: Card,
+        results: ReadonlyMap<string, ShapeResult>,
+        extras: ReadonlyMap<string, ReadonlyMap<string, ShapeResult>>
+    ): boolean => {
+        if (card.line) return false;
+        const kind = card.cell?.kind;
+        const own = extras.get(card.id);
+        if (kind === 'board') return own?.get(PICTURE_EXTRA)?.error !== undefined;
+        if (kind === 'clock') return 'problem' in clockRate(card.cell!.text, own?.get(RATE_EXTRA));
+        if (kind === 'keys') return 'problem' in acceptedKeys(card.cell!.text, own?.get(ACCEPT_EXTRA));
+        if ([...(own?.values() ?? [])].some((result) => result.error !== undefined)) return true;
+        return results.get(card.id)?.error !== undefined;
     };
     /**
      * How many shapes would have a formula in error with `of`'s formulas in
@@ -761,6 +778,49 @@ export const createCardCanvas = (
     /** The error each state's Next value had when it last tried to move on and could not, by the state's id; cleared when it moves, starts over or its Next value is changed. */
     const stuck = new Map<string, string>();
     /**
+     * After every state's Next value is worked out (a sheet's language just
+     * changed), marks each state whose Next value is in error as if it had
+     * tried to move on, and unmarks each whose Next value is now sound, so
+     * every error counted is seen (M-03).
+     */
+    const markNextErrors = (): void => {
+        for (const card of bookCards(sheets)) {
+            if (card.cell?.kind !== 'state') continue;
+            const result = extraValues.get(card.id)?.get(NEXT_EXTRA);
+            if (result?.error !== undefined) {
+                if (stuck.get(card.id) !== result.error) unpainted.add(card.id);
+                stuck.set(card.id, result.error);
+            } else if ((result || !card.next || card.next.trim() === '') && stuck.delete(card.id)) unpainted.add(card.id);
+        }
+    };
+    /**
+     * Why `card`'s own formulas that show nothing on the shape cannot do
+     * their work: its dropdown's options, a rule of its conditional style,
+     * its Show when; one reason a line.
+     */
+    const ownErrors = (card: Card): string[] => {
+        const own = extraValues.get(card.id);
+        if (!own) return [];
+        const lines: string[] = [];
+        const options = card.cell?.kind === 'dropdown' ? own.get('options') : undefined;
+        if (options?.error !== undefined) lines.push(`Options: ${options.error}`);
+        (card.rules ?? []).forEach((_rule, index) => {
+            const result = own.get(ruleExtra(index));
+            if (result?.error !== undefined) lines.push(`Conditional style, rule ${index + 1}: ${result.error}`);
+        });
+        const show = own.get(SHOW_EXTRA);
+        if (show?.error !== undefined) lines.push(`Show when: ${show.error}`);
+        return lines;
+    };
+    /** The shapes marked for an error in their own formulas (`ownErrors`) as last painted, so a change of that is painted again. */
+    let ownMarked = new Set<string>();
+    const markOwnErrors = (): void => {
+        const now = new Set(bookCards(sheets).filter((card) => ownErrors(card).length > 0).map((card) => card.id));
+        for (const id of now) if (!ownMarked.has(id)) unpainted.add(id);
+        for (const id of ownMarked) if (!now.has(id)) unpainted.add(id);
+        ownMarked = now;
+    };
+    /**
      * Gives `card`'s cell the look of its conditional style's rule that
      * holds now, or its own style when none does. The shape's line and
      * shadow stay its own.
@@ -794,9 +854,11 @@ export const createCardCanvas = (
         if (mark) mark.title = problems.join('\n');
         // A state whose Next value failed when it last tried to move on keeps its value, marked, saying why (B-3).
         const failed = stuck.get(card.id);
-        element?.classList.toggle('has-next-error', failed !== undefined);
+        // Its own formulas in error that show nothing else (options, a rule, Show when) share that mark (M-03).
+        const own = ownErrors(card);
+        element?.classList.toggle('has-next-error', failed !== undefined || own.length > 0);
         const nextMark = element?.querySelector<HTMLElement>('.card-next-mark');
-        if (nextMark) nextMark.title = failed === undefined ? '' : `Stayed as it was: its Next value has an error: ${failed}`;
+        if (nextMark) nextMark.title = [...(failed === undefined ? [] : [`Stayed as it was: its Next value has an error: ${failed}`]), ...own].join('\n');
     };
 
     /** What the shapes' effects drive now; nothing until the first working out. */
@@ -1613,7 +1675,7 @@ export const createCardCanvas = (
         paper.append(mark);
         const nextMark = el('span', 'card-next-mark');
         nextMark.setAttribute('role', 'img');
-        nextMark.setAttribute('aria-label', 'Next value error');
+        nextMark.setAttribute('aria-label', 'Formula error');
         paper.append(nextMark);
         const drawMark = el('span', 'card-draw-mark');
         drawMark.setAttribute('role', 'img');
@@ -2222,6 +2284,9 @@ export const createCardCanvas = (
         lines.push(...(driven.problems.get(card.id) ?? []));
         const failed = stuck.get(card.id);
         if (failed !== undefined) lines.push(`Next value: ${failed}`);
+        lines.push(...ownErrors(card));
+        const check = extraValues.get(card.id)?.get(CHECK_EXTRA);
+        if (card.check && check?.error !== undefined) lines.push(`Validation: ${check.error}`);
         return lines;
     };
     const paintErrorDetail = (card: Card | undefined): void => {
@@ -2231,6 +2296,8 @@ export const createCardCanvas = (
         if (lines.length === 0) {
             formula.removeAttribute('aria-describedby');
             if (errorDetail.childElementCount > 0) errorDetail.replaceChildren();
+            // Forget the text too, or the same reason next time is taken as already written (M-02).
+            delete errorDetail.dataset.text;
             return;
         }
         formula.setAttribute('aria-describedby', errorDetail.id);
@@ -2477,6 +2544,9 @@ export const createCardCanvas = (
             card.cell = { ...card.cell, text };
             unpainted.add(card.id);
             changedValue(card, before);
+            // A table still the size it was made is widened to its formula's table once, when that first shows (M-08).
+            if (text.trim() !== '' && card.rows === DEFAULT_CARD.rows && card.columns === DEFAULT_CARD.columns) fitPending.set(card.id, current);
+            else fitPending.delete(card.id);
             return;
         }
         // A Text shape keeps what is typed as its characters, empty or not.
@@ -2554,7 +2624,7 @@ export const createCardCanvas = (
      * and else named apart; the copies are then
      * the ones chosen, and one undo takes them all away.
      */
-    const placeCopies = (originals: readonly Card[], done: string, from = sheet().name): void => {
+    const placeCopies = (originals: readonly Card[], done: string, from = sheet().name, written = languageOf(sheet())): void => {
         editor?.blur();
         const copies = duplicateCards(sheet().cards, originals, makeId, page(), sheet().cards, sheetNames(sheets), (name) => rules.reserved(name, sheet()),
             { rules, from, dest: sheet() });
@@ -2572,9 +2642,18 @@ export const createCardCanvas = (
         }
         const shapes = copies.filter((card) => !card.line);
         const lines = copies.length - shapes.length;
-        say(`${done} as ${shapes.map((card) => card.name).join(', ')}${lines === 0 ? '' : lines === 1 ? ', with the line between them' : `, with the ${lines} lines between them`}.`);
+        const text = `${done} as ${shapes.map((card) => card.name).join(', ')}${lines === 0 ? '' : lines === 1 ? ', with the line between them' : `, with the ${lines} lines between them`}.`;
+        say(text);
         draw();
-        changed();
+        onChanged();
+        const read = languageOf(sheet());
+        // Shapes written in another language are laid all the same (undo takes them back), and how many then fail is said (M-10).
+        recompute(written === read ? undefined : (results) => {
+            const failing = shapes.filter((card) => hasFormulaError(card, results, extraValues)).length;
+            if (failing === 0) return;
+            const one = shapes.length === 1;
+            say(`${text} ${one ? 'It was' : 'They were'} written in ${written} and ${one ? 'is' : 'are'} read as ${read} here: ${one ? 'it has' : `${failing} ${failing === 1 ? 'has' : 'have'}`} a formula in error.`);
+        });
         surface.querySelector(`.card[data-card="${copies[0]!.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         scroller.focus({ preventScroll: true });
     };
@@ -2606,6 +2685,8 @@ export const createCardCanvas = (
     let clipboardText = '';
     /** The sheet the clipboard's shapes were copied from, whose names their formulas were written with. */
     let clipboardSheet = '';
+    /** The language that sheet's formulas were written in when they were copied. */
+    let clipboardLanguage = '';
     /** Copies the chosen shapes; false when there is nothing to copy. */
     const copyChosen = (): boolean => {
         const chosen = chosenCards();
@@ -2616,6 +2697,7 @@ export const createCardCanvas = (
         }
         clipboard = structuredClone(withLines(chosen));
         clipboardSheet = sheet().name;
+        clipboardLanguage = languageOf(sheet());
         const shapes = clipboard.filter((card) => !card.line);
         // Other programs get what the shapes say: each one's text or formula, else its name.
         clipboardText = shapes.map((card) => (card.cell?.text ?? '').trim() || card.name).join('\n');
@@ -2635,7 +2717,7 @@ export const createCardCanvas = (
     };
     const pasteCards = (): void => {
         if (clipboard.length === 0) return;
-        placeCopies(clipboard, 'Pasted', clipboardSheet);
+        placeCopies(clipboard, 'Pasted', clipboardSheet, clipboardLanguage);
     };
 
     // ── Selecting and editing cards ──────────────────────────────────────────
@@ -5291,7 +5373,22 @@ export const createCardCanvas = (
             }
             const before = saveBook(sheets, 0).sheets.map((each) => JSON.stringify(each));
             const was = sheets;
-            ({ sheets } = readSavedBook({ grid: SQUARE, sheets: target, active: 0 }, makeId, rules));
+            // A shape the step leaves with its sheet's name and its own keeps its id, so what was worked out
+            // for it stands and only what the step changed is worked out again (M-11); a step that changes
+            // a language or shared code works everything out afresh, as before.
+            const turning = (target as { name?: unknown; language?: string }[]).some((each) => {
+                const there = typeof each.name === 'string' ? sheetNamed(each.name) : undefined;
+                return there !== undefined && languageOf(there) !== (each.language ?? firstLanguage);
+            });
+            const ids = new Map<string, string>();
+            if (!turning && libraryChanged.length === 0) {
+                for (const each of was) for (const card of each.cards) if (!card.line) ids.set(`${each.name.toUpperCase()}\u0000${card.name.toUpperCase()}`, card.id);
+            }
+            ({ sheets } = readSavedBook({ grid: SQUARE, sheets: target, active: 0 }, makeId, rules,
+                (sheetName, name) => ids.get(`${sheetName.toUpperCase()}\u0000${name.toUpperCase()}`)));
+            // A state marked for its Next value's error was unmarked when its id changed; with the id kept, it is unmarked here.
+            for (const id of stuck.keys()) unpainted.add(id);
+            stuck.clear();
             keepMoving(was, !moves, ticks);
             // The sheet shown is the first the step changed, once what clocks and keys moved has kept its value (B-2):
             // a state a clock moves, on another sheet, is not taken back, so it is no change to go to.
@@ -6115,6 +6212,49 @@ export const createCardCanvas = (
         onChanged();
     };
 
+    /**
+     * The tables given a formula while still the size a new shape is made,
+     * by id, each with the step that gave it the formula: each is widened
+     * once, when its formula first gives a table, to show its column names
+     * and rows, as a pasted table grows; never again as its value changes,
+     * and never one whose size was set by hand. The widening is part of
+     * the step that wrote the formula, so an undo takes both back.
+     */
+    const fitPending = new Map<string, string>();
+    const fitFormulaTables = (): void => {
+        let grown = false;
+        for (const [id, step] of [...fitPending]) {
+            const card = anyCard(id);
+            if (!card || card.cell?.kind !== 'table' || card.cell.text.trim() === '' || card.rows !== DEFAULT_CARD.rows || card.columns !== DEFAULT_CARD.columns) {
+                fitPending.delete(id);
+                continue;
+            }
+            const value = values.get(id)?.value;
+            const view = value ? tableViewOf(value) : null;
+            if (!view) continue;
+            fitPending.delete(id);
+            const { places, grouping } = card.style;
+            // About two thousand rows are enough to measure by, as a table's columns are measured.
+            const every = Math.max(1, Math.floor(view.rows.length / 2000));
+            const sampled = view.rows.filter((_row, index) => index % every === 0 || index === view.rows.length - 1);
+            const grid: TableGrid = [view.names, ...sampled.map((row) => row.map((each) => viewSquareText(each, places, grouping === true)))];
+            const fit = tableFit(card, grid);
+            // No column is typed into on a formula's table, so none is kept empty beside its columns.
+            const across = Math.min(fit.across, Math.ceil((tableColumnWidths(grid.length, view.names.length, (r, c) => grid[r]?.[c] ?? '').reduce((sum, width) => sum + width, 0) + 16) / SQUARE));
+            if (across <= card.columns && fit.down <= card.rows) continue;
+            resizeCard(card, Math.max(card.rows, fit.down), Math.max(card.columns, across));
+            unpainted.add(id);
+            grown = true;
+            if (step === current) {
+                const state = snapshot();
+                history.amend(state);
+                current = state;
+            } else onChanged();
+        }
+        if (!grown) return;
+        draw();
+        saveSession();
+    };
     /** How many rows a table of `rows` (as pasted or dropped, names first when `named`) holds, as the messages say it (V-14). */
     const rowsSaid = (rows: number, named: boolean): string => {
         const body = Math.max(0, named ? rows - 1 : rows);

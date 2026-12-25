@@ -8,6 +8,8 @@ export interface History {
     readonly reset: (state: string) => void;
     /** Records `state` after a change; the same state as now is no change. Answers whether it was recorded. */
     readonly record: (state: string) => boolean;
+    /** Puts `state` in place of the one the workbook stands at, so that a change made of itself just after one is undone with it. */
+    readonly amend: (state: string) => void;
     /** The state before this one, or `null` when there is none. */
     readonly undo: () => string | null;
     /** The state after this one, or `null` when there is none. */
@@ -32,6 +34,9 @@ export const createHistory = (limit = 100): History => {
             if (states.length > limit) states.shift();
             at = states.length - 1;
             return true;
+        },
+        amend: (state) => {
+            if (at >= 0) states[at] = state;
         },
         undo: () => (at > 0 ? states[(at -= 1)]! : null),
         redo: () => (at < states.length - 1 ? states[(at += 1)]! : null),

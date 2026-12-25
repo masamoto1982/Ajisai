@@ -31,16 +31,36 @@ export class AjisaiInterpreter {
     execute(code: string): Promise<any>;
     /**
      * The one value `text` leaves, given `values` (JSON: each written name
-     * to its value in the shared form), worked out apart from the session:
-     * the value in the shared form with `own` and `exact`, or
-     * `{ error }`.
+     * to its value in the shared form, or `{ held: n }` for a value kept
+     * here, one sent whole with `keep: true` to be kept), worked out apart
+     * from the session: the value in the shared form with `own` and
+     * `exact`, or, a Vector, a Record or a tensor, with the number it is
+     * now kept by (`held`) instead; or `{ error }`. Either way `took`
+     * names the values sent that are now kept, each with its number.
      */
     guest_evaluate(text: string, values: string): any;
     /**
-     * `{ names, plain }`: the names `text` refers to that no Word defines,
-     * and whether it is plain words; or `{ error }` when it cannot be read.
+     * How many values are kept, for tests that what is let go is gone.
+     */
+    guest_held_count(): number;
+    /**
+     * How Ajisai writes the value kept by `id`, or nothing when none is.
+     */
+    guest_held_exact(id: number): string | undefined;
+    /**
+     * The lossless form of the value kept by `id`, or nothing when none is.
+     */
+    guest_held_own(id: number): string | undefined;
+    /**
+     * `{ names, bound, plain }`: the names `text` refers to that no Word
+     * defines and it does not bind itself, the names it binds, and whether
+     * it is plain words; or `{ error }` when it cannot be read.
      */
     guest_read(text: string): any;
+    /**
+     * Lets go of the value kept by `id`: Rikyu Builder no longer holds it.
+     */
+    guest_release(id: number): void;
     /**
      * `text` with each reference `replacements` (JSON: a reference as
      * read, to what to write instead) names rewritten (`interpreter::guest`).

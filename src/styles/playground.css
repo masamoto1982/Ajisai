@@ -2077,9 +2077,10 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
-/* A state whose Next value failed when it last tried to move on: an
-   orange corner at its bottom-right, saying why when pointed at, till it
-   next moves; on screen only. */
+/* A state whose Next value failed when it last tried to move on (or is
+   found in error when a sheet's language changes), or a shape whose
+   options, conditional style or Show when formula is in error: an orange
+   corner at its bottom-right, saying why when pointed at; on screen only. */
 .card-next-mark {
     display: none;
     position: absolute;

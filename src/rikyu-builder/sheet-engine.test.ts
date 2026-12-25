@@ -95,6 +95,15 @@ describe('working a workbook out', () => {
         });
     });
 
+    it('names another sheet\'s shape in error with its sheet, and one on its own sheet alone (M-04)', () => {
+        expect(shown([
+            shape('onhand', '1 ADD', 'formula', 'Stock'),
+            shape('lines', 'stock.onhand 2 MUL', 'formula', 'Orders'),
+            shape('onhand', '1 ADD', 'formula', 'Orders'),
+            shape('here', 'onhand 2 MUL', 'formula', 'Orders')
+        ])).toMatchObject({ lines: 'Refers to Stock.onhand, which has an error', here: 'Refers to onhand, which has an error' });
+    });
+
     it('says a formula that fails reading a deleted sheet or shape reads what was deleted', () => {
         const engine = new SheetEngine(toy);
         engine.gone = new Map([['SHEET2', 'sheet'], ['COST', 'shape']]);
