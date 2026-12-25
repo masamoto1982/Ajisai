@@ -3728,6 +3728,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     overflow: hidden;
     border: none;
     border-bottom: 1px solid oklch(0.92 0 0);
+    /* Centred by its letters, as a shape's value is (text-box), not by its line box, which sits them high. */
+    text-box: trim-both cap alphabetic;
     font-weight: normal;
     text-align: left;
     text-overflow: ellipsis;
