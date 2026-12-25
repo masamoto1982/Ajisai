@@ -3639,21 +3639,36 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
    its corner says so; it goes when a field or a value shape takes the keys. */
 .card-keys {
     display: inline-flex;
-    gap: 0.4em;
-    font-size: 1.5em;
     line-height: 1;
     white-space: nowrap;
-}
 
-/* Each key it takes, written as its mark: faint grey until held, then
-   deep blue and bold, as what can be operated. */
-.card-key {
-    color: oklch(0.74 0 0);
+    & svg {
+        display: block;
+        width: 2.4em;
+        height: auto;
+        fill: currentcolor;
+        opacity: 0.75;
+    }
+
+    & .card-keys-frame {
+        fill: none;
+        stroke: currentcolor;
+        stroke-width: 1;
+    }
 
     &.is-held {
         color: oklch(0.44 0.13 262.2);
+        font-size: 1.5em;
         font-weight: 700;
     }
+}
+
+/* The drawn mark is centred by its box, not trimmed as letters are. */
+.card-text.align-middle .card-cell-value:has(> .card-keys) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-box: normal;
 }
 
 .canvas-surface.is-listening .card-cell.is-keys::after {
