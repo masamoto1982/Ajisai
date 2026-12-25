@@ -2493,7 +2493,9 @@ export const createCardCanvas = (
      */
     const paintKashin = (card: Card | undefined): void => {
         const reader = sheet();
-        const own = card && !flipped ? connections().get(card.id) : undefined;
+        // Only one shape chosen alone shows its connections: several chosen
+        // together are being copied, moved or sized, and nothing blurs then.
+        const own = card && !flipped && picked.size === 0 ? connections().get(card.id) : undefined;
         surface.querySelectorAll('.card.is-linked').forEach((each) => each.classList.remove('is-linked'));
         const elsewhere: string[] = [];
         const runs: typeof linkRuns = [];
@@ -4091,7 +4093,11 @@ export const createCardCanvas = (
         });
         follow(event, (move) => {
             const box = boxTo(surfacePoint(move));
-            if (!band.isConnected) surface.append(band);
+            if (!band.isConnected) {
+                surface.append(band);
+                // Choosing several is work on shapes as shapes: no shape's connections show meanwhile.
+                paintKashin(undefined);
+            }
             Object.assign(band.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` });
         }, (travelled, last) => {
             band.remove();
