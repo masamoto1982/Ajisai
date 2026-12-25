@@ -203,8 +203,9 @@ describe('naming cards', () => {
 describe('placing cards', () => {
     it('places a new card right of the others with a fresh name', () => {
         const first = blank();
-        const second = newCard([first], makeId());
-        expect(second.name).toBe('shape2');
+        const second = newCard([first], makeId(), [first], [], new Date(2026, 11, 26, 6, 58, 30));
+        // A new shape is named by the minute it is made.
+        expect(second.name).toBe('_202612260658');
         expect(second.x).toBe(first.x + first.columns * SQUARE + 4 * SQUARE);
         expect(second.y).toBe(first.y);
     });
@@ -512,15 +513,20 @@ describe('sheets', () => {
         const at = new Date(2026, 11, 25, 12, 18, 54);
         const first = newSheet([], makeId, true, undefined, at);
         const second = newSheet([first], makeId, true, undefined, at);
-        // A new sheet is named by when it was made, never by where it stands.
-        expect([first.name, second.name]).toEqual(['Sheet_20261225_121854', 'Sheet_20261225_121854_2']);
+        // A new sheet is named by when it was made, never by where it stands;
+        // its first shape, made that minute too, is named apart from it.
+        expect([first.name, second.name]).toEqual(['_202612251218', '_202612251218_3']);
+        expect(bookCards([first, second]).map((card) => card.name)).toEqual(['_202612251218_2', '_202612251218_2']);
         first.name = 'Sheet1';
         second.name = 'Sheet2';
+        first.cards[0]!.name = 'shape1';
+        second.cards[0]!.name = 'shape1';
         // A name is its sheet's own: each sheet may have its shape1.
         expect(bookCards([first, second]).map((card) => card.name)).toEqual(['shape1', 'shape1']);
         // A card added to one sheet is named apart from that sheet's cards.
-        const third = newCard(second.cards, makeId());
-        expect(third.name).toBe('shape2');
+        const third = newCard(second.cards, makeId(), second.cards, [], at);
+        expect(third.name).toBe('_202612251218');
+        third.name = 'shape2';
         expect(nameProblem([first, second], second.cards[0]!, 'shape1', rules, 'Test')).toBeNull();
         second.cards.push(third);
         expect(nameProblem([first, second], third, 'SHAPE1', rules, 'Test')).toMatch(/another shape on Sheet2 has it as shape1/u);
@@ -530,7 +536,7 @@ describe('sheets', () => {
         expect(sheetNameFree([first, second], first, 'sheet2')).toBe(false);
         expect(sheetNameFree([first, second], first, 'Sheet1')).toBe(true);
         expect(sheetNameFree([first, second], first, 'SHAPE2')).toBe(false);
-        expect(newCard(second.cards, makeId(), second.cards, ['shape3']).name).toBe('shape4');
+        expect(newCard(second.cards, makeId(), second.cards, ['_202612251218'], at).name).toBe('_202612251218_2');
     });
 
     it('reads a shape through its sheet, and renames both kinds of reference', () => {
@@ -539,8 +545,10 @@ describe('sheets', () => {
         first.name = 'Sheet1';
         second.name = 'Sheet2';
         const price = first.cards[0]!;
+        price.name = 'shape1';
         setCardText(price, '120');
         const total = second.cards[0]!;
+        total.name = 'shape1';
         setCardText(total, 'Sheet1.shape1 shape1');
         // A shape may not take a sheet's name; renamed, it is renamed through its sheet too.
         expect(renameCard([first, second], price, 'sheet2', rules)).toBe(false);
@@ -595,12 +603,12 @@ describe('sheets', () => {
             active: 7
         }, makeId);
         expect(messy.sheets.map((sheet) => [sheet.name, sheet.cards.map((card) => card.name)]))
-            .toEqual([['A', ['x']], [expect.stringMatching(/^Sheet_\d{8}_\d{6}$/u), ['y']], ['B', ['X', 'z']], ['My_data', []], [expect.stringMatching(/^Sheet_\d{8}_\d{6}(?:_2)?$/u), []]]);
+            .toEqual([['A', ['x']], [expect.stringMatching(/^_\d{12}$/u), ['y']], ['B', ['X', 'z']], ['My_data', []], [expect.stringMatching(/^_\d{12}(?:_2)?$/u), []]]);
         expect(messy.sheets[1]!.name).not.toBe(messy.sheets[4]!.name);
         expect(messy.active).toBe(4);
         for (const value of [null, {}, 'x', { sheets: [] }]) {
             const fresh = readSavedBook(value, makeId);
-            expect(fresh.sheets.map((sheet) => [sheet.name, sheet.cards.length])).toEqual([[expect.stringMatching(/^Sheet_\d{8}_\d{6}$/u), 1]]);
+            expect(fresh.sheets.map((sheet) => [sheet.name, sheet.cards.length])).toEqual([[expect.stringMatching(/^_\d{12}$/u), 1]]);
         }
     });
 });
@@ -651,10 +659,11 @@ describe('a shape\'s style', () => {
 
 describe('a new shape made where it is wanted', () => {
     it('rests on the grid where it was asked for, a rectangle 32 by 96 pixels and any other outline round', () => {
-        const rect = newCardAt([], makeId(), { x: 61, y: 30 }, 4)!;
+        const now = new Date(2026, 11, 26, 6, 58);
+        const rect = newCardAt([], makeId(), { x: 61, y: 30 }, 4, [], [], now)!;
         expect([rect.x, rect.y, rect.columns, rect.rows, rect.corners]).toEqual([64, 32, 12, 4, 4]);
-        const circle = newCardAt([rect], makeId(), { x: 200, y: 0 }, 1)!;
-        expect([circle.columns, circle.rows, circle.corners, circle.name]).toEqual([12, 12, 1, 'shape2']);
+        const circle = newCardAt([rect], makeId(), { x: 200, y: 0 }, 1, [rect], [], now)!;
+        expect([rect.name, circle.columns, circle.rows, circle.corners, circle.name]).toEqual(['_202612260658', 12, 12, 1, '_202612260658_2']);
         const lens = newCardAt([rect, circle], makeId(), { x: 400, y: 0 }, 2)!;
         expect([lens.columns, lens.rows]).toEqual([7, 12]);
     });
@@ -726,13 +735,14 @@ describe('a new sheet', () => {
         const at = new Date(2027, 0, 4, 9, 5, 7);
         const first = newSheet([], makeId, true, undefined, at);
         expect(first.cards).toHaveLength(1);
-        expect(first.name).toBe('Sheet_20270104_090507');
+        expect(first.name).toBe('_202701040905');
         const second = newSheet([first], makeId, false, undefined, at);
         expect(second.cards).toEqual([]);
-        expect(second.name).toBe('Sheet_20270104_090507_2');
+        // The first sheet's shape took _2.
+        expect(second.name).toBe('_202701040905_3');
         // A deleted sheet leaves no gap to explain: names say when, not where.
-        expect(freshSheetName([second], at)).toBe('Sheet_20270104_090507');
-        expect(freshSheetName([first, second], new Date(2027, 0, 4, 9, 5, 8))).toBe('Sheet_20270104_090508');
+        expect(freshSheetName([second], at)).toBe('_202701040905');
+        expect(freshSheetName([first, second], new Date(2027, 0, 4, 9, 6, 59))).toBe('_202701040906');
     });
 });
 
@@ -758,6 +768,17 @@ describe('duplicating shapes', () => {
         expect(copy.cell).toEqual(price.cell);
         expect(copy.style).toEqual(price.style);
         expect([copy.rows, copy.columns, copy.corners]).toEqual([price.rows, price.columns, price.corners]);
+    });
+
+    it('names a copy of a shape named by a moment by the moment it is copied', () => {
+        const one = at(32, 32, 4, 12, '_202612260658');
+        const two = at(32, 200, 4, 12, '_202612260658_2');
+        const now = new Date(2026, 11, 26, 6, 58, 40);
+        // Copied the same minute, each takes the next free number of that minute, never a later minute's name.
+        const copies = duplicateCards([one, two], [one, two], makeId, page, [one, two], [], (name) => name === '_202612260658_4', undefined, now)!;
+        expect(copies.map((copy) => copy.name)).toEqual(['_202612260658_3', '_202612260658_5']);
+        const later = duplicateCards([one], [one], makeId, page, [one], [], () => false, undefined, new Date(2026, 11, 26, 7, 1))!;
+        expect(later[0]!.name).toBe('_202612260701');
     });
 
     it('names a copy of shape3 shape4, skipping names its sheet, a sheet or the language takes', () => {

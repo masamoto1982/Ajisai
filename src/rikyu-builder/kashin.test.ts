@@ -12,7 +12,7 @@ const shape = (sheet: Sheet, name: string, text = ''): Card => {
     return card;
 };
 // Every word that is not a number or an upper-case Word is a name.
-const read = (text: string): string[] => text.split(/\s+/u).filter((word) => /^[a-z][\w.]*$/iu.test(word) && word !== word.toUpperCase());
+const read = (text: string): string[] => text.split(/\s+/u).filter((word) => /^[a-z_][\w.]*$/iu.test(word) && word !== word.toUpperCase());
 
 describe('connections', () => {
     it('finds what a shape reads, what reads it, what it drives and what drives it, across sheets', () => {

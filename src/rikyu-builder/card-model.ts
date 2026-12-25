@@ -920,6 +920,12 @@ export const nameFrom = (name: string): string => {
     return (/^[0-9]/u.test(mended) ? `_${mended}` : mended).slice(0, MAX_NAME);
 };
 
+/** A new shape's name: stamped with `now` (`stampName`), apart from every card of `cards` and `reserved` (the sheets' names), ignoring case. */
+export const freshShapeName = (cards: readonly Card[], reserved: readonly string[] = [], now: Date = new Date()): string => {
+    const taken = new Set([...cards.map((card) => card.name), ...reserved].map((name) => name.toUpperCase()));
+    return stampName(now, (name) => !taken.has(name.toUpperCase()));
+};
+
 /** The first `shape1`, `shape2`, ... that no card, nor any of `reserved` (the sheets' names), is named (names ignore case). */
 export const freshCardName = (cards: readonly Card[], stem = 'shape', reserved: readonly string[] = []): string => {
     const taken = new Set([...cards.map((card) => card.name), ...reserved].map((name) => name.toUpperCase()));
@@ -1259,9 +1265,9 @@ export const freshCardPlace = (cards: readonly Card[]): { x: number; y: number }
  * A new card, placed among `cards` (the cards of its sheet) and named apart
  * from `named` (every card of the workbook, which `cards` are by default).
  */
-export const newCard = (cards: readonly Card[], id: string, named: readonly Card[] = cards, reserved: readonly string[] = []): Card => ({
+export const newCard = (cards: readonly Card[], id: string, named: readonly Card[] = cards, reserved: readonly string[] = [], now: Date = new Date()): Card => ({
     id,
-    name: freshCardName(named, 'shape', reserved),
+    name: freshShapeName(named, reserved, now),
     ...freshCardPlace(cards),
     ...DEFAULT_CARD,
     align: DEFAULT_ALIGN,
@@ -1283,7 +1289,8 @@ export const newCardAt = (
     at: { readonly x: number; readonly y: number },
     corners: number,
     named: readonly Card[] = cards,
-    reserved: readonly string[] = []
+    reserved: readonly string[] = [],
+    now: Date = new Date()
 ): Card | null => {
     if (!isCorners(corners)) return null;
     const rows = corners === 4 ? DEFAULT_CARD.rows : DEFAULT_CARD.columns;
@@ -1291,7 +1298,7 @@ export const newCardAt = (
     const columns = corners === LENS ? 7 : DEFAULT_CARD.columns;
     const card: Card = {
         id,
-        name: freshCardName(named, 'shape', reserved),
+        name: freshShapeName(named, reserved, now),
         x: snapToGrid(at.x),
         y: snapToGrid(at.y),
         rows,
@@ -1685,7 +1692,7 @@ export interface Sheet {
  * keeps its original's name where no card of `named` (every card of the
  * workbook) has it, as when a cut shape is pasted back; else it is named
  * after its original (`price` → `price1`, `shape3` → `shape4`: the first
- * number free), apart from `named`, `reserved` (the sheets' names) and
+ * number free; a stamped name is stamped anew, `stampName`), apart from `named`, `reserved` (the sheets' names) and
  * what `taken` says the language uses.
  * A copied formula is the same text, so it reads what its original read.
  * Where no copy fits clear of every shape, the copies lie over what is
@@ -1707,7 +1714,8 @@ export const duplicateCards = (
      * copy instead, read on `dest`, and an effect that drives one drives
      * its copy (`pointCopiesAtCopies`).
      */
-    among?: { readonly rules: NameRules; readonly from: string; readonly dest: Sheet }
+    among?: { readonly rules: NameRules; readonly from: string; readonly dest: Sheet },
+    now: Date = new Date()
 ): Card[] | null => {
     if (chosen.length === 0) return null;
     const rects = chosen.map(cardRect);
@@ -1749,7 +1757,7 @@ export const duplicateCards = (
     // them that need new names, all have the same number added, the least
     // that leaves every new name free: a1, b1 and c0 copied as a2, b2 and
     // c1, as a group of shapes numbered alike stays so.
-    const numbered = chosen.filter((card) => !card.line && /[0-9]$/u.test(card.name) && nameTaken(card.name));
+    const numbered = chosen.filter((card) => !card.line && !isStampName(card.name) && /[0-9]$/u.test(card.name) && nameTaken(card.name));
     const shift = new Map<string, string>();
     if (numbered.length >= 2) {
         const parts = numbered.map((card) => {
@@ -1777,10 +1785,14 @@ export const duplicateCards = (
         // A copy whose original is gone (a cut shape pasted back) keeps its name, where nothing else has it.
         const free = ![...named, ...copies].some((other) => !other.line && other.name.toUpperCase() === upper)
             && !reserved.some((each) => each.toUpperCase() === upper) && !taken(card.name);
-        let name = shift.get(card.id) ?? (free ? card.name : freshCardName([...named, ...copies], stem, refused));
+        // A copy of a stamped shape is stamped with the moment it is made.
+        const fresh = (): string => isStampName(card.name)
+            ? stampName(now, (each) => !nameTaken(each, [...copies.filter((other) => !other.line).map((other) => other.name), ...refused]))
+            : freshCardName([...named, ...copies], stem, refused);
+        let name = shift.get(card.id) ?? (free ? card.name : fresh());
         while (taken(name)) {
             refused.push(name);
-            name = freshCardName([...named, ...copies], stem, refused);
+            name = fresh();
         }
         const copy: Card = { ...card, id: makeId(), name, x: card.x + dx, y: card.y + dy, cell: card.cell && { ...card.cell } };
         copyOf.set(card.id, copy.id);
@@ -1890,20 +1902,28 @@ export const renameSheet = (sheets: readonly Sheet[], sheet: Sheet, name: string
 };
 
 /**
- * The next sheet's name: `Sheet_` and the moment it is made, by the local
- * clock, to the second (`Sheet_20261225_121854`), so no name says where a
- * sheet stands among the others, which a deleted or moved sheet would make
- * untrue; a name already taken that second gains `_2`, `_3` and so on.
+ * A name stamped with `now` by the local clock, to the minute, behind `_`
+ * as a name may not start with a digit (`_202612260658`), so no name says
+ * where a sheet or shape stands among the others, which a deleted or moved
+ * one would make untrue; a name `free` refuses (taken that minute) gains
+ * `_2`, `_3` and so on.
  */
-export const freshSheetName = (sheets: readonly Sheet[], now: Date = new Date()): string => {
+export const stampName = (now: Date, free: (name: string) => boolean): string => {
     const two = (n: number): string => String(n).padStart(2, '0');
-    const stamp = `Sheet_${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}_${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
-    if (sheetNameFree(sheets, null, stamp)) return stamp;
+    const stamp = `_${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}${two(now.getHours())}${two(now.getMinutes())}`;
+    if (free(stamp)) return stamp;
     for (let n = 2; ; n += 1) {
         const name = `${stamp}_${n}`;
-        if (sheetNameFree(sheets, null, name)) return name;
+        if (free(name)) return name;
     }
 };
+
+/** Whether `name` is one `stampName` makes. */
+export const isStampName = (name: string): boolean => /^_[0-9]{12}(?:_[0-9]+)?$/u.test(name);
+
+/** The next sheet's name: stamped with `now` (`stampName`), apart from every sheet and shape. */
+export const freshSheetName = (sheets: readonly Sheet[], now: Date = new Date()): string =>
+    stampName(now, (name) => sheetNameFree(sheets, null, name));
 
 /** Every card of the workbook, sheet by sheet. */
 export const bookCards = (sheets: readonly Sheet[]): Card[] => sheets.flatMap((sheet) => sheet.cards);
@@ -1915,7 +1935,7 @@ export const newSheet = (sheets: readonly Sheet[], makeId: () => string, withSha
     id: makeId(),
     name,
     orientation: 'landscape',
-    cards: withShape ? [newCard([], makeId(), [], [...sheetNames(sheets), name])] : [],
+    cards: withShape ? [newCard([], makeId(), [], [...sheetNames(sheets), name], now)] : [],
     ...(language === undefined ? {} : { language })
     };
 };
