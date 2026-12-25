@@ -453,8 +453,11 @@ fn accumulating_walk(
     let n = columns.nums.len();
     let scan = walk == FusedWalk::Scan;
     // `[ ADD ]` on integers — the commonest fold, and often over a short row —
-    // is one loop over the whole column, with nothing set up for chunks.
-    if let Some((schema, flipped, x)) = single {
+    // is one loop over the whole column, with nothing set up for chunks. Only
+    // when it is the block's one instruction: any other (the `GCD` whose
+    // answer `DEPTH` drops in `[ 1/2 ] 0 [ 0 GCD DEPTH ADD ] FOLD`) may
+    // decline, so the chunked walk below runs it.
+    if let Some((schema, flipped, x)) = single.filter(|_| block.instrs.len() == 1) {
         let whole = Lanes::Columns {
             nums: &columns.nums,
             dens: &columns.dens,
