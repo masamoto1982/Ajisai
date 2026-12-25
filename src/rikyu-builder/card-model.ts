@@ -468,7 +468,8 @@ export const roundedCorners = (points: readonly (readonly [number, number])[], w
         const [ux, uy, ul] = [a[0] - p[0], a[1] - p[1], Math.hypot(a[0] - p[0], a[1] - p[1])];
         const [vx, vy, vl] = [b[0] - p[0], b[1] - p[1], Math.hypot(b[0] - p[0], b[1] - p[1])];
         const angle = ul > 0 && vl > 0 ? Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (ul * vl)))) : Math.PI;
-        if (angle > Math.PI - 1e-3) {
+        // A corner all but straight (one of a drawn curve's many) is left as it is.
+        if (angle > Math.PI - 0.2) {
             out.push([p[0], p[1]]);
             continue;
         }
@@ -496,8 +497,12 @@ export const roundedCorners = (points: readonly (readonly [number, number])[], w
     return out.map(([x, y]) => [round(width > 0 ? x / width : 0), round(height > 0 ? y / height : 0)]);
 };
 
-/** Whether `card`'s corners can be rounded: an outline with corners, not an ellipse nor a joined or turned one. */
-export const canRound = (card: Pick<Card, 'corners' | 'path'>): boolean => !card.path && card.corners !== ELLIPSE;
+/** Whether `card`'s corners can be rounded: any outline with corners, its own form (joined, turned, drawn) too, but not an ellipse. */
+export const canRound = (card: Pick<Card, 'corners' | 'path'>): boolean => (card.path ? card.path.length > 0 : card.corners !== ELLIPSE);
+
+/** `card`'s own form's rings (fractions of its box), each rounded when it says so: holes too, a hollow corner filleted. */
+export const shapeRings = (card: Pick<Card, 'corners' | 'path' | 'rounded' | 'rows' | 'columns'>): readonly Ring[] =>
+    card.path && card.rounded ? card.path.map((ring) => roundedCorners(ring, card.columns * SQUARE, card.rows * SQUARE)) : card.path ?? [];
 
 /** `card`'s outline's corners as fractions of its box, rounded when it says so. */
 export const shapeCorners = (card: Pick<Card, 'corners' | 'path' | 'rounded' | 'rows' | 'columns'>): [number, number][] =>

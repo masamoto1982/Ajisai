@@ -12,6 +12,7 @@ import {
     ELLIPSE,
     shapeCorners,
     shapeOutline,
+    shapeRings,
     alignCards,
     arrangeOnPage,
     bookCards,
@@ -347,6 +348,20 @@ describe('rounded corners', () => {
         expect(shapeCorners(card).length).toBe(4 * 9);
         card.corners = ELLIPSE;
         expect(shapeOutline(card)).toBe('ellipse(50% 50% at 50% 50%)');
+    });
+
+    it('rounds a shape of its own form ring by ring, a hollow corner too', () => {
+        const card = blank();
+        card.columns = 12;
+        card.rows = 12;
+        // An L: five outward corners and one hollow one.
+        card.path = [[[0, 0], [0.5, 0], [0.5, 0.5], [1, 0.5], [1, 1], [0, 1]]];
+        expect(shapeRings(card)).toEqual(card.path);
+        card.rounded = true;
+        const [ring] = shapeRings(card);
+        expect(ring!.length).toBe(6 * 9);
+        // The hollow corner at (0.5, 0.5) is filleted: no point of the ring reaches it.
+        expect(ring!.some(([x, y]) => x === 0.5 && y === 0.5)).toBe(false);
     });
 
     it('is saved and read back', () => {

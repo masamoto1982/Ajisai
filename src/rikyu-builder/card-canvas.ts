@@ -59,6 +59,7 @@ import {
     canRound,
     shapeCorners,
     shapeOutline,
+    shapeRings,
     overlapPairs,
     outlineName,
     styleCards,
@@ -1664,7 +1665,7 @@ export const createCardCanvas = (
         placeElement(element, cardRect(card));
         // The card is its cell, cut to its outline; the shade under it draws
         // the outline's edge and shadow the same way for every outline.
-        const outline = card.path ? ringsClipPath(card.path) : shapeOutline(card);
+        const outline = card.path ? ringsClipPath(shapeRings(card)) : shapeOutline(card);
         const { style } = card;
         // A shape with no fill casts no shadow: the desk shows through it.
         if (style.fill !== 'none') {
@@ -1870,7 +1871,7 @@ export const createCardCanvas = (
                 ? document.createElementNS(SVG, 'ellipse')
                 : document.createElementNS(SVG, 'polygon');
         if (card.path) {
-            path.setAttribute('d', ringsPath(card.path));
+            path.setAttribute('d', ringsPath(shapeRings(card)));
             path.setAttribute('fill-rule', 'evenodd');
         } else if (card.corners === ELLIPSE) {
             for (const [name, value] of [['cx', '50'], ['cy', '50'], ['rx', '50'], ['ry', '50']] as const) path.setAttribute(name, value);
@@ -1914,7 +1915,7 @@ export const createCardCanvas = (
             const { x, y, width: w, height: h } = cardRect(card);
             if (card.path) {
                 const drawnPath = document.createElementNS(SVG, 'path');
-                drawnPath.setAttribute('d', ringsPath(card.path, w, h));
+                drawnPath.setAttribute('d', ringsPath(shapeRings(card), w, h));
                 drawnPath.setAttribute('transform', `translate(${x} ${y})`);
                 drawnPath.setAttribute('fill-rule', 'evenodd');
                 drawnPath.setAttribute('clip-rule', 'evenodd');
