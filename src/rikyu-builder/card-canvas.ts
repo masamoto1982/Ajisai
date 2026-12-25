@@ -158,7 +158,7 @@ import { drawingPoint, paintDrawing, readDrawing, type Drawing } from './draw-it
 import { parseDelimited, pasteInto, rowsInSight, setSquare, TABLE_ROW_PX, tableBox, tableColumnWidths, tableView, viewSquareText, widestRow, type TableGrid, type TableView } from './table-values';
 import { notTimeReason } from './time-values';
 import {
-    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, connectorCurve, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
+    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, linkCurve, groupCards, joinOutlines, lockCards, outerGroup,
     onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, dropLooseLines, toPixels, turnCards, ungroupCards, withGroups,
     type Arrows, type Join, type Point, type Turn
 } from './drawing';
@@ -1929,8 +1929,8 @@ export const createCardCanvas = (
     };
 
     /**
-     * The chosen shape's connections on its sheet, as curves run as lines
-     * between shapes run (a parabola from side to side), each pointing the
+     * The chosen shape's connections on its sheet, as arcs passing beside
+     * the shapes between (linkCurve), each pointing the
      * way its value goes: from a shape it depends on, amber, into it, and
      * from it into a shape that depends on it, green; dashed where an effect
      * is the link. Painted over the shapes, on screen only (paintKashin).
@@ -1948,7 +1948,7 @@ export const createCardCanvas = (
         for (const run of linkRuns) {
             const [from, to] = [find(run.from), find(run.to)];
             if (!from || !to) continue;
-            const points = connectorCurve(from, to);
+            const points = linkCurve(from, to);
             const last = points.length - 1;
             const curve = document.createElementNS(SVG, 'polyline');
             curve.setAttribute('class', `link-curve ${run.mark}`);

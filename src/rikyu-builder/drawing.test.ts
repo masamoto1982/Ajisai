@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_ALIGN, DEFAULT_STYLE, SQUARE, duplicateCards, engineShapes, readSavedCards, saveCards, setCorners, type Card } from './card-model';
 import {
     boxRings, CURVE_POINTS, drawnTextRoom, groupCards, linePorts, insideRings, joinOutlines, lockCards, outlineRings,
-    dropLooseLines, joinsTwo, pixelRings, ringArea, ringsClipPath, routeLine, turnCards, ungroupCards, withGroups
+    dropLooseLines, joinsTwo, linkCurve, pixelRings, ringArea, ringsClipPath, routeLine, turnCards, ungroupCards, withGroups
 } from './drawing';
 
 const card = (id: string, x: number, y: number, columns: number, rows: number, corners = 4, extra: Partial<Card> = {}): Card => ({
@@ -303,5 +303,27 @@ describe('the room a drawn outline holds for its value', () => {
 
     it('boxes a flat line in one square', () => {
         expect(boxRings([[[3, 20], [50, 20]]])).toMatchObject({ x: 0, y: 16, rows: 1, columns: 7 });
+    });
+});
+
+describe('linkCurve', () => {
+    it('joins shapes one above the other right side to right side, bowing out to the right, wider the further apart', () => {
+        const top = card('a', 0, 0, 12, 4);
+        const near = card('b', 0, 5 * SQUARE, 12, 4);
+        const far = card('c', 0, 10 * SQUARE, 12, 4);
+        const right = 12 * SQUARE;
+        const reach = (points: readonly (readonly [number, number])[]): number => Math.max(...points.map(([x]) => x));
+        const toNear = linkCurve(top, near);
+        const toFar = linkCurve(top, far);
+        expect(toNear[0]).toEqual([right, 2 * SQUARE]);
+        expect(toFar.at(-1)).toEqual([right, 12 * SQUARE]);
+        expect(reach(toNear)).toBeGreaterThan(right);
+        expect(reach(toFar)).toBeGreaterThan(reach(toNear));
+    });
+
+    it('joins shapes side by side top to top, bowing up', () => {
+        const points = linkCurve(card('a', 0, 4 * SQUARE, 4, 4), card('b', 10 * SQUARE, 4 * SQUARE, 4, 4));
+        expect(points[0]).toEqual([2 * SQUARE, 4 * SQUARE]);
+        expect(Math.min(...points.map(([, y]) => y))).toBeLessThan(4 * SQUARE);
     });
 });
