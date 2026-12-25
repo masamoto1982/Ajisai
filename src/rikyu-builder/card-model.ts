@@ -921,9 +921,10 @@ export const nameFrom = (name: string): string => {
 };
 
 /**
- * A new shape's name: drawn at random (`randomName`), apart from every card
- * of `cards` and `reserved` (the sheets' names), ignoring case, and from
- * what `refused` refuses (the language's own words).
+ * A new shape's name: drawn at random (`randomName`), as a new sheet's is,
+ * apart from every card of `cards` (every shape of the workbook, where the
+ * caller gives them all) and `reserved` (the sheets' names), ignoring case,
+ * and from what `refused` refuses (the language's own words).
  */
 export const freshShapeName = (
     cards: readonly Card[],
@@ -1953,7 +1954,7 @@ export const newSheet = (
     id: makeId(),
     name,
     orientation: 'landscape',
-    cards: withShape ? [newCard([], makeId(), [], [...sheetNames(sheets), name], random, refused)] : [],
+    cards: withShape ? [newCard([], makeId(), bookCards(sheets), [...sheetNames(sheets), name], random, refused)] : [],
     ...(language === undefined ? {} : { language })
     };
 };

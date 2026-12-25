@@ -5416,7 +5416,7 @@ export const createCardCanvas = (
         const box = surface.getBoundingClientRect();
         const point = { x: at.x - box.left, y: at.y - box.top };
         const make = (corners: number): void => {
-            const card = newCardAt(sheet().cards, makeId(), point, corners, sheet().cards, sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
+            const card = newCardAt(sheet().cards, makeId(), point, corners, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
             if (!card) return;
             if (!rectHolds(page(), cardRect(card))) {
                 say('There is no room for a new shape there: it would run past the page\'s edge.');

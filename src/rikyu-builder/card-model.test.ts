@@ -518,10 +518,11 @@ describe('sheets', () => {
         // A new sheet is named at random, never by where it stands; a draw a
         // sheet or shape already has, ignoring case, or the language's word, is drawn again.
         const first = newSheet([], makeId, true, undefined, draws('sheet', 'sheet', 'shape'));
-        const second = newSheet([first], makeId, true, undefined, draws('sheet', 'shape', 'tabla', 'kumop', 'shape'), (name) => name === 'tabla');
+        const second = newSheet([first], makeId, true, undefined, draws('sheet', 'shape', 'tabla', 'kumop', 'shape', 'polek'), (name) => name === 'tabla');
         expect([first.name, second.name]).toEqual(['sheet', 'kumop']);
-        // Each sheet's first shape is its own sheet's: both may be shape.
-        expect(bookCards([first, second]).map((card) => card.name)).toEqual(['shape', 'shape']);
+        // A drawn name is apart from every sheet and shape of the workbook,
+        // sheets and shapes alike, though a name given by hand may repeat on another sheet.
+        expect(bookCards([first, second]).map((card) => card.name)).toEqual(['shape', 'polek']);
         first.name = 'Sheet1';
         second.name = 'Sheet2';
         first.cards[0]!.name = 'shape1';
