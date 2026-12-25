@@ -543,7 +543,10 @@ const workOutText = (
     for (const [name, source] of reads) {
         const read = results.get(source);
         if (!read || read.error !== undefined) {
-            return { error: `Refers to ${byId.get(source)?.name ?? name}, which has an error` };
+            // Read through its sheet, it is named with its sheet, so one name on several sheets is told apart (M-04).
+            const target = byId.get(source);
+            const said = !target ? name : name.includes('.') ? `${target.sheet}.${target.name}` : target.name;
+            return { error: `Refers to ${said}, which has an error` };
         }
         values[name] = read.value;
     }
