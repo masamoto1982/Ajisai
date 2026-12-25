@@ -2231,6 +2231,8 @@ export const createCardCanvas = (
         if (lines.length === 0) {
             formula.removeAttribute('aria-describedby');
             if (errorDetail.childElementCount > 0) errorDetail.replaceChildren();
+            // Forget the text too, or the same reason next time is taken as already written (M-02).
+            delete errorDetail.dataset.text;
             return;
         }
         formula.setAttribute('aria-describedby', errorDetail.id);
