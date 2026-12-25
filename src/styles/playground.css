@@ -2995,29 +2995,35 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         drop-shadow(0 1px 2px oklch(0% 0 0 / 0.12));
 }
 
-/* The chosen shape's connections glow behind the shapes they are with
-   (src/rikyu-builder/SPECIFICATION.md): a shape it reads blue, one that
-   reads it green, one it drives or that drives it orange, the glow
-   following each outline as its shadow does. */
-.card:is(.is-read, .is-reader, .is-driven, .is-driver) .card-shade {
-    filter: drop-shadow(0 0 2px var(--link-glow)) drop-shadow(0 0 7px var(--link-glow));
+/* The chosen shape's connections, drawn in the shapes' own outlines as the
+   Ajisai editor's dictionary colours a word button's frame
+   (src/rikyu-builder/SPECIFICATION.md): a shape it depends on (one it
+   reads, or one whose effects drive it) amber, as a word another word
+   calls is; a shape that depends on it (one that reads it, or one it
+   drives) green, as a word nothing calls is; an effect's link dashed. A
+   shape with no line of its own glows in that colour behind its outline
+   instead. On screen only. */
+.card.is-read, .card.is-driver { --link-colour: var(--color-dependency); }
+.card.is-reader, .card.is-driven { --link-colour: var(--color-non-dependency); }
+
+.card:is(.is-read, .is-reader, .is-driven, .is-driver) .card-line > * {
+    stroke: var(--link-colour);
+    stroke-width: 2px;
 }
 
-.card.is-read { --link-glow: oklch(0.62 0.17 262.2); }
-.card.is-reader { --link-glow: oklch(0.65 0.15 162); }
-.card:is(.is-driven, .is-driver) { --link-glow: oklch(0.75 0.16 70); }
+.card:is(.is-driven, .is-driver):not(.is-read, .is-reader) .card-line > * {
+    stroke-dasharray: 4 3;
+}
 
-@media print {
-    .card:is(.is-read, .is-reader, .is-driven, .is-driver) .card-shade {
-        filter: none;
-    }
+.card:is(.is-read, .is-reader, .is-driven, .is-driver):not(:has(.card-line)) .card-shade {
+    filter: drop-shadow(0 0 2px var(--link-colour)) drop-shadow(0 0 6px var(--link-colour));
 }
 
 /* A shape on another sheet is connected with the chosen one: the sheet's
-   button wears a ring in the colour of a connection, naming the shapes in
-   its tooltip. */
+   button wears an amber ring, naming the shapes in its tooltip. */
 .canvas-sheet-place.has-links-elsewhere {
-    box-shadow: 0 0 0 2px oklch(0.62 0.17 262.2 / 0.6), 0 1px 4px oklch(0% 0 0 / 0.12);
+    border-color: var(--color-dependency);
+    box-shadow: 0 0 0 1px var(--color-dependency), 0 1px 4px oklch(0% 0 0 / 0.12);
 }
 
 .card-shade-edge {

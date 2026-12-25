@@ -2444,16 +2444,17 @@ export const createCardCanvas = (
         surface.querySelector(`.card[data-card="${CSS.escape(card.id)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         scroller.focus({ preventScroll: true });
     };
-    /** The kinds of connection a shape may have with the chosen one, each glowing behind it in its own colour. */
+    /** The kinds of connection a shape may have with the chosen one, each marked on its outline. */
     const LINK_KINDS = [
         ['reads', 'is-read', 'read by it'], ['readBy', 'is-reader', 'reads it'],
         ['drives', 'is-driven', 'driven by it'], ['drivenBy', 'is-driver', 'drives it']
     ] as const;
     /**
-     * The chosen shape's connections, shown behind the shapes themselves:
-     * each shape it reads, that reads it, that it drives or that drives it
-     * glows behind its outline in that connection's colour, so the page
-     * itself says how the shapes stand; one on another sheet marks the
+     * The chosen shape's connections, shown on the shapes themselves, as
+     * the Ajisai editor colours a word button's frame: each shape it
+     * depends on (reads, or is driven by) outlined amber, each that depends
+     * on it (reads it, or is driven by it) green, so the page itself says
+     * how the shapes stand; one on another sheet marks the
      * sheet's button, naming it. And its formula's names as 仮身 in the bar
      * while it is not written in.
      */
@@ -6463,6 +6464,8 @@ export const createCardCanvas = (
         });
         copy.querySelectorAll('.card-handle, .canvas-band, .card-pin, .canvas-stroke').forEach((each) => each.remove());
         copy.querySelectorAll('.is-active').forEach((each) => each.classList.remove('is-active'));
+        // A shape's connections are shown on screen only.
+        copy.querySelectorAll('.is-read, .is-reader, .is-driven, .is-driver').forEach((each) => each.classList.remove('is-read', 'is-reader', 'is-driven', 'is-driver'));
         if (back) {
             flipped = true;
             draw();
