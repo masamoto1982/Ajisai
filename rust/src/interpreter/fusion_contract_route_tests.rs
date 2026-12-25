@@ -63,6 +63,12 @@ const PROGRAMS: &[&str] = &[
     "1 60 RANGE 0 [ GCD ] FOLD",
     "1 60 RANGE 0 [ 'E' BIND 'A' BIND A E GCD A ADD ] SCAN",
     "1 60 RANGE [ 0 ] [ GCD ] FOLD",
+    // A `GCD` whose answer `DEPTH` drops still runs on every element: on a
+    // rational it is NIL, and the accumulator meets that NIL.
+    "[ 1/2 ] 0 [ 0 GCD 0 GCD DEPTH ADD ] FOLD",
+    "[ 1/2 ] 0 [ 0 GCD DEPTH ADD ] SCAN",
+    "[ 3 1/2 ] 0 [ 4 GCD NIL? NOT 1 0 SELECT ADD ] FOLD",
+    "1 60 RANGE 0 [ 0 GCD DEPTH ADD ] FOLD",
     "1 60 RANGE [ 1/2 GCD ] MAP",
     "1 60 RANGE [ 2 DIV 4 GCD ] MAP",
     "1 60 RANGE [ NIL? ] MAP",
