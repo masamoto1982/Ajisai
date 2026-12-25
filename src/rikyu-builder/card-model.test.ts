@@ -446,9 +446,13 @@ describe('reading a step back for undo and redo (M-11)', () => {
 
 describe('sheets', () => {
     it('names sheets apart, and each sheet\'s cards apart from one another (K-01)', () => {
-        const first = newSheet([], makeId, true);
-        const second = newSheet([first], makeId, true);
-        expect([first.name, second.name]).toEqual(['Sheet1', 'Sheet2']);
+        const at = new Date(2026, 11, 25, 12, 18, 54);
+        const first = newSheet([], makeId, true, undefined, at);
+        const second = newSheet([first], makeId, true, undefined, at);
+        // A new sheet is named by when it was made, never by where it stands.
+        expect([first.name, second.name]).toEqual(['Sheet_20261225_121854', 'Sheet_20261225_121854_2']);
+        first.name = 'Sheet1';
+        second.name = 'Sheet2';
         // A name is its sheet's own: each sheet may have its shape1.
         expect(bookCards([first, second]).map((card) => card.name)).toEqual(['shape1', 'shape1']);
         // A card added to one sheet is named apart from that sheet's cards.
@@ -469,6 +473,8 @@ describe('sheets', () => {
     it('reads a shape through its sheet, and renames both kinds of reference', () => {
         const first = newSheet([], makeId, true);
         const second = newSheet([first], makeId, true);
+        first.name = 'Sheet1';
+        second.name = 'Sheet2';
         const price = first.cards[0]!;
         setCardText(price, '120');
         const total = second.cards[0]!;
@@ -526,11 +532,12 @@ describe('sheets', () => {
             active: 7
         }, makeId);
         expect(messy.sheets.map((sheet) => [sheet.name, sheet.cards.map((card) => card.name)]))
-            .toEqual([['A', ['x']], ['Sheet1', ['y']], ['B', ['X', 'z']], ['My_data', []], ['Sheet2', []]]);
+            .toEqual([['A', ['x']], [expect.stringMatching(/^Sheet_\d{8}_\d{6}$/u), ['y']], ['B', ['X', 'z']], ['My_data', []], [expect.stringMatching(/^Sheet_\d{8}_\d{6}(?:_2)?$/u), []]]);
+        expect(messy.sheets[1]!.name).not.toBe(messy.sheets[4]!.name);
         expect(messy.active).toBe(4);
         for (const value of [null, {}, 'x', { sheets: [] }]) {
             const fresh = readSavedBook(value, makeId);
-            expect(fresh.sheets.map((sheet) => [sheet.name, sheet.cards.length])).toEqual([['Sheet1', 1]]);
+            expect(fresh.sheets.map((sheet) => [sheet.name, sheet.cards.length])).toEqual([[expect.stringMatching(/^Sheet_\d{8}_\d{6}$/u), 1]]);
         }
     });
 });
@@ -631,6 +638,8 @@ describe('saying why a name is refused', () => {
     it('names the rule a name breaks, and where the name already is', () => {
         const first = newSheet([], makeId, true);
         const second = newSheet([first], makeId);
+        first.name = 'Sheet1';
+        second.name = 'Sheet2';
         const card = newCard(second.cards, makeId(), bookCards([first, second]));
         second.cards.push(card);
         const problem = (name: string): string | null => nameProblem([first, second], card, name, rules, 'Toy');
@@ -650,13 +659,17 @@ describe('saying why a name is refused', () => {
 });
 
 describe('a new sheet', () => {
-    it('is an empty page, numbered after the highest sheet', () => {
-        const first = newSheet([], makeId, true);
+    it('is an empty page, named by the moment it is made', () => {
+        const at = new Date(2027, 0, 4, 9, 5, 7);
+        const first = newSheet([], makeId, true, undefined, at);
         expect(first.cards).toHaveLength(1);
-        const second = newSheet([first], makeId);
+        expect(first.name).toBe('Sheet_20270104_090507');
+        const second = newSheet([first], makeId, false, undefined, at);
         expect(second.cards).toEqual([]);
-        second.name = 'Sheet17';
-        expect(freshSheetName([first, second])).toBe('Sheet18');
+        expect(second.name).toBe('Sheet_20270104_090507_2');
+        // A deleted sheet leaves no gap to explain: names say when, not where.
+        expect(freshSheetName([second], at)).toBe('Sheet_20270104_090507');
+        expect(freshSheetName([first, second], new Date(2027, 0, 4, 9, 5, 8))).toBe('Sheet_20270104_090508');
     });
 });
 
