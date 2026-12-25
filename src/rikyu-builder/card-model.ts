@@ -1813,18 +1813,17 @@ export const renameSheet = (sheets: readonly Sheet[], sheet: Sheet, name: string
 };
 
 /**
- * The next sheet's name: `Sheet` and the number after the highest any
- * sheet so named has (a deleted sheet's number is not used again while a
- * later one stands), the first after it that no sheet or shape is named.
+ * The next sheet's name: `Sheet_` and the moment it is made, by the local
+ * clock, to the second (`Sheet_20261225_121854`), so no name says where a
+ * sheet stands among the others, which a deleted or moved sheet would make
+ * untrue; a name already taken that second gains `_2`, `_3` and so on.
  */
-export const freshSheetName = (sheets: readonly Sheet[]): string => {
-    let highest = 0;
-    for (const sheet of sheets) {
-        const numbered = /^sheet([0-9]{1,9})$/iu.exec(sheet.name);
-        if (numbered) highest = Math.max(highest, Number(numbered[1]));
-    }
-    for (let n = highest + 1; ; n += 1) {
-        const name = `Sheet${n}`;
+export const freshSheetName = (sheets: readonly Sheet[], now: Date = new Date()): string => {
+    const two = (n: number): string => String(n).padStart(2, '0');
+    const stamp = `Sheet_${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}_${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
+    if (sheetNameFree(sheets, null, stamp)) return stamp;
+    for (let n = 2; ; n += 1) {
+        const name = `${stamp}_${n}`;
         if (sheetNameFree(sheets, null, name)) return name;
     }
 };
@@ -1833,13 +1832,16 @@ export const freshSheetName = (sheets: readonly Sheet[]): string => {
 export const bookCards = (sheets: readonly Sheet[]): Card[] => sheets.flatMap((sheet) => sheet.cards);
 
 /** A new sheet: an empty page, or, for a new workbook (`withShape`), one holding a first card; written in `language` if given. */
-export const newSheet = (sheets: readonly Sheet[], makeId: () => string, withShape = false, language?: string): Sheet => ({
+export const newSheet = (sheets: readonly Sheet[], makeId: () => string, withShape = false, language?: string, now: Date = new Date()): Sheet => {
+    const name = freshSheetName(sheets, now);
+    return {
     id: makeId(),
-    name: freshSheetName(sheets),
+    name,
     orientation: 'landscape',
-    cards: withShape ? [newCard([], makeId(), [], [...sheetNames(sheets), freshSheetName(sheets)])] : [],
+    cards: withShape ? [newCard([], makeId(), [], [...sheetNames(sheets), name])] : [],
     ...(language === undefined ? {} : { language })
-});
+    };
+};
 
 /** The workbook as the session saves it: its sheets in tab order, and the one shown. */
 export interface SavedBook {

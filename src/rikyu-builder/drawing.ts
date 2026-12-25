@@ -382,7 +382,7 @@ const curveLength = (points: readonly Point[]): number =>
  * alike, the one leaving the start across when the shapes lie further apart
  * across than down.
  */
-const connectorCurve = (from: Card | Point, to: Card | Point): Point[] => {
+export const connectorCurve = (from: Card | Point, to: Card | Point): Point[] => {
     const isCard = (end: Card | Point): end is Card => !Array.isArray(end);
     const box = (end: Card | Point): Rect => (isCard(end) ? boxOf(end) : { x: end[0], y: end[1], width: 0, height: 0 });
     const [a, b] = [box(from), box(to)];
@@ -611,4 +611,31 @@ export const onRings = (point: Point, rings: readonly Ring[], reach: number): bo
         const t = run === 0 ? 0 : Math.max(0, Math.min(1, ((px - x0) * ex + (py - y0) * ey) / run));
         return Math.hypot(px - (x0 + t * ex), py - (y0 + t * ey)) <= reach;
     }));
+};
+
+/**
+ * The curve that shows a connection between `from` and `to` (the chosen
+ * shape's connections, not a line of the sheet): two shapes one above the
+ * other are joined right side to right side by an arc bowing out to the
+ * right, and two side by side top to top by an arc bowing up, the further
+ * apart the wider, so it passes beside the shapes between them, not over
+ * them; two apart both ways as a line between them runs (connectorCurve).
+ */
+export const linkCurve = (from: Card, to: Card): Point[] => {
+    const [a, b] = [boxOf(from), boxOf(to)];
+    const apartAcross = Math.max(a.x, b.x) - Math.min(a.x + a.width, b.x + b.width) > 0;
+    const apartDown = Math.max(a.y, b.y) - Math.min(a.y + a.height, b.y + b.height) > 0;
+    if (apartAcross === apartDown) return connectorCurve(from, to);
+    const side = apartDown ? 1 : 0;
+    const [p0, p2] = [linePorts(from)[side]!.at, linePorts(to)[side]!.at];
+    const bow = (run: number): number => 0.6 * Math.abs(run) + 2 * SQUARE;
+    const p1: Point = apartDown
+        ? [Math.max(p0[0], p2[0]) + bow(p2[1] - p0[1]), (p0[1] + p2[1]) / 2]
+        : [(p0[0] + p2[0]) / 2, Math.min(p0[1], p2[1]) - bow(p2[0] - p0[0])];
+    return Array.from({ length: CURVE_POINTS }, (_, i) => {
+        const t = i / (CURVE_POINTS - 1);
+        const u = 1 - t;
+        const [w0, w1, w2] = [u * u, 2 * u * t, t * t];
+        return [w0 * p0[0] + w1 * p1[0] + w2 * p2[0], w0 * p0[1] + w1 * p1[1] + w2 * p2[1]] as const;
+    });
 };

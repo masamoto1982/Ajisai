@@ -158,7 +158,7 @@ import { drawingPoint, paintDrawing, readDrawing, type Drawing } from './draw-it
 import { parseDelimited, pasteInto, rowsInSight, setSquare, TABLE_ROW_PX, tableBox, tableColumnWidths, tableView, viewSquareText, widestRow, type TableGrid, type TableView } from './table-values';
 import { notTimeReason } from './time-values';
 import {
-    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, groupCards, joinOutlines, lockCards, outerGroup,
+    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, linkCurve, groupCards, joinOutlines, lockCards, outerGroup,
     onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, dropLooseLines, toPixels, turnCards, ungroupCards, withGroups,
     type Arrows, type Join, type Point, type Turn
 } from './drawing';
@@ -506,9 +506,6 @@ export const createCardCanvas = (
     sheetPlace.setAttribute('aria-haspopup', 'menu');
     // The chosen shape's connections, as 仮身 at the desk's foot: what it
     // reads, what reads it, what it drives, what drives it.
-    const kashinBar = el('div', 'canvas-kashin');
-    kashinBar.setAttribute('role', 'navigation');
-    kashinBar.setAttribute('aria-label', 'Connections');
     // The sheet's name between the buttons that turn the sheets: on a wide
     // desk the buttons stand at its sides, on a narrow one beside the name.
     const foot = el('div', 'canvas-foot');
@@ -522,7 +519,7 @@ export const createCardCanvas = (
     errorDetail.setAttribute('role', 'status');
     errorDetail.setAttribute('aria-label', 'Why the selected shape is in error');
     errorDetail.hidden = true;
-    work.append(scroller, foot, message, kashinBar, errorDetail);
+    work.append(scroller, foot, message, errorDetail);
     root.append(formulaBar, work);
 
     /**
@@ -1285,7 +1282,7 @@ export const createCardCanvas = (
     /** The square each table last showed chosen, by the table's id: a cursor that moved is brought into sight, one left alone is not. */
     const tableShownCursors = new Map<string, string>();
     /** What a table last painted was painted from, by the table's id, so the same paint is not done twice (V-06). */
-    const tablePainted = new Map<string, { readonly from: unknown; readonly cursor: string; readonly format: string; readonly wrap: HTMLElement }>();
+    const tablePainted = new Map<string, { readonly from: unknown; readonly cursor: string; readonly format: string; readonly spare: boolean; readonly wrap: HTMLElement }>();
     /** Each column's width, by what the table is painted from: measured once per change. */
     const tableWidths = new WeakMap<object, { readonly format: string; readonly widths: number[] }>();
     /** A formula's table as rows to show, by its value: worked out once per value. */
@@ -1296,8 +1293,9 @@ export const createCardCanvas = (
     };
     /**
      * Draws `card` as a table: its squares as typed, with one empty row and
-     * column more to type into, the square chosen marked while it is
-     * selected; or, `view` given, the table a formula gave, to read only.
+     * column more to type into while it is selected (left out otherwise, so
+     * an unselected table shows only what it holds), the square chosen
+     * marked while it is selected; or, `view` given, the table a formula gave, to read only.
      * Only the rows in sight are made, and more as it is scrolled, so a
      * table of a hundred thousand rows costs what one of fifty does (V-03).
      */
@@ -1311,11 +1309,13 @@ export const createCardCanvas = (
         // A formula's table writes its numbers as the shape's Decimal places and Digit grouping say (B-1).
         const { places, grouping } = card.style;
         const format = view ? `${places ?? ''}:${grouping === true}` : '';
+        const spare = !view && selection?.cardId === card.id;
         const painted = tablePainted.get(card.id);
-        if (painted && painted.from === from && painted.cursor === cursorKey && painted.format === format && painted.wrap.parentElement === shown) return;
+        if (painted && painted.from === from && painted.cursor === cursorKey && painted.format === format && painted.spare === spare && painted.wrap.parentElement === shown) return;
         const head = view ? view.names : grid[0] ?? [];
-        const width = view ? view.names.length : widestRow(grid) + 1;
-        const height = view ? view.rows.length + 1 : Math.max(1, grid.length) + 1;
+        const more = spare ? 1 : 0;
+        const width = view ? view.names.length : Math.max(1, widestRow(grid) + more);
+        const height = view ? view.rows.length + 1 : Math.max(1, grid.length) + more;
         const text = (r: number, c: number): string => view
             ? r === 0 ? view.names[c] ?? '' : viewSquareText(view.rows[r - 1]?.[c], places, grouping === true)
             : (r === 0 ? head[c] : grid[r]?.[c]) ?? '';
@@ -1334,13 +1334,26 @@ export const createCardCanvas = (
             columns.append(column);
         }
         table.style.width = `${widths.reduce((sum, each) => sum + each, 0)}px`;
+        const isNumber = (r: number, c: number): boolean => view
+            ? view.rows[r - 1]?.[c]?.t === 'num'
+            : /^[+-]?[\d,]*\.?\d+(?:[eE][+-]?\d+)?$/u.test(text(r, c).trim());
+        // A column's name stands over its values as they stand: to the right
+        // over a column of numbers (judged by its first rows, however long it is).
+        const numberColumns = Array.from({ length: width }, (_, c) => {
+            let numbers = 0;
+            for (let r = 1; r < Math.min(height, 201); r += 1) {
+                if (text(r, c).trim() === '') continue;
+                if (!isNumber(r, c)) return false;
+                numbers += 1;
+            }
+            return numbers > 0;
+        });
         const squareOf = (r: number, c: number): HTMLElement => {
             const written = text(r, c);
             const square = el(r === 0 ? 'th' : 'td', 'card-table-square', written);
             square.dataset.row = String(r);
             square.dataset.column = String(c);
-            if (view && r > 0 && view.rows[r - 1]?.[c]?.t === 'num') square.classList.add('is-number');
-            if (!view && r > 0 && /^[+-]?[\d,]*\.?\d+(?:[eE][+-]?\d+)?$/u.test(written.trim())) square.classList.add('is-number');
+            if (r === 0 ? numberColumns[c] : isNumber(r, c)) square.classList.add('is-number');
             // A square shaped as a date or a time that names none is kept as text, marked, saying why (S-15).
             const notTime = !view && r > 0 ? notTimeReason(written) : null;
             if (notTime !== null) {
@@ -1409,7 +1422,7 @@ export const createCardCanvas = (
                 fill(wrap.scrollTop);
             });
         }, { passive: true });
-        tablePainted.set(card.id, { from, cursor: cursorKey, format, wrap });
+        tablePainted.set(card.id, { from, cursor: cursorKey, format, spare, wrap });
     };
     /** Writes `text` into the square at `row` and `column` of the table `card`, a change undone as any is. */
     const writeSquare = (card: Card, row: number, column: number, text: string): void => {
@@ -1915,6 +1928,39 @@ export const createCardCanvas = (
         overlaps.replaceChildren(...parts);
     };
 
+    /**
+     * The chosen shape's connections on its sheet, as arcs passing beside
+     * the shapes between (linkCurve), each pointing the
+     * way its value goes: from a shape it depends on, amber, into it, and
+     * from it into a shape that depends on it, green; dashed where an effect
+     * is the link. Painted over the shapes, on screen only (paintKashin).
+     */
+    const links = document.createElementNS(SVG, 'svg');
+    links.setAttribute('class', 'canvas-links');
+    links.setAttribute('aria-hidden', 'true');
+    let linkRuns: { readonly from: string; readonly to: string; readonly mark: string }[] = [];
+    const paintLinks = (standIns?: ReadonlyMap<string, Card>): void => {
+        const { width, height } = page();
+        links.setAttribute('width', String(width));
+        links.setAttribute('height', String(height));
+        const find = (id: string): Card | undefined => standIns?.get(id) ?? sheet().cards.find((card) => card.id === id);
+        const parts: SVGElement[] = [];
+        for (const run of linkRuns) {
+            const [from, to] = [find(run.from), find(run.to)];
+            if (!from || !to) continue;
+            const points = linkCurve(from, to);
+            const last = points.length - 1;
+            const curve = document.createElementNS(SVG, 'polyline');
+            curve.setAttribute('class', `link-curve ${run.mark}`);
+            curve.setAttribute('points', points.map(([x, y]) => `${x},${y}`).join(' '));
+            const head = document.createElementNS(SVG, 'polygon');
+            head.setAttribute('class', `link-head ${run.mark}`);
+            head.setAttribute('points', arrowHead(points[last - 1]!, points[last]!, 1.5).map(([x, y]) => `${x},${y}`).join(' '));
+            parts.push(curve, head);
+        }
+        links.replaceChildren(...parts);
+    };
+
     let languageShown: string | null = null;
     /** Tells the app when the shown sheet's language is another than last told. */
     const noteLanguage = (): void => {
@@ -1958,7 +2004,7 @@ export const createCardCanvas = (
         // Only what changed is taken out or put in: anything else on the
         // surface goes, and each shape stands in the sheet's order, the
         // later in front; over them all, the outlines of shapes lain over.
-        elements.push(overlaps);
+        elements.push(overlaps, links);
         const wanted = new Set<Element>(elements);
         for (const child of [...surface.children]) {
             if (!wanted.has(child)) child.remove();
@@ -2431,36 +2477,48 @@ export const createCardCanvas = (
         surface.querySelector(`.card[data-card="${CSS.escape(card.id)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         scroller.focus({ preventScroll: true });
     };
-    /** The chosen shape's connections at the desk's foot, and its formula's names as 仮身 in the bar while it is not written in. */
+    /** The kinds of connection a shape may have with the chosen one, each drawn as a curve between them. */
+    const LINK_KINDS = [
+        ['reads', 'is-read', 'read by it'], ['readBy', 'is-reader', 'reads it'],
+        ['drives', 'is-driven', 'driven by it'], ['drivenBy', 'is-driver', 'drives it']
+    ] as const;
+    /**
+     * The chosen shape's connections, shown on the page itself: the shapes
+     * not connected with it blur, and a curve runs from each shape it
+     * depends on (reads, or is driven by) into it, amber, as the Ajisai
+     * editor frames a word another word calls, and from it into each that
+     * depends on it (reads it, or is driven by it), green (paintLinks); one on another sheet marks the
+     * sheet's button, naming it. And its formula's names as 仮身 in the bar
+     * while it is not written in.
+     */
     const paintKashin = (card: Card | undefined): void => {
         const reader = sheet();
         const own = card && !flipped ? connections().get(card.id) : undefined;
-        const groups: [string, string, Set<string> | undefined][] = [
-            ['Reads', '読む', own?.reads], ['Read by', '読まれる', own?.readBy],
-            ['Drives', '動かす', own?.drives], ['Driven by', '動かされる', own?.drivenBy]
-        ];
-        const shown = groups.filter(([, , ids]) => ids && ids.size > 0);
-        kashinBar.replaceChildren();
-        kashinBar.hidden = shown.length === 0;
-        for (const [label, japanese, ids] of shown) {
-            const group = el('div', 'kashin-group');
-            const head = el('span', 'kashin-label', label);
-            head.title = japanese;
-            group.append(head);
-            for (const id of ids!) {
+        surface.querySelectorAll('.card.is-linked').forEach((each) => each.classList.remove('is-linked'));
+        const elsewhere: string[] = [];
+        const runs: typeof linkRuns = [];
+        for (const [key, mark, how] of LINK_KINDS) {
+            for (const id of own?.[key] ?? []) {
                 const other = anyCard(id);
-                if (!other) continue;
-                // What an effect drives is named on its 仮身: player · Fill, Play sound.
-                const effects = label === 'Drives' ? (card!.effects ?? []).filter((effect) => effect.target === id)
-                    : label === 'Driven by' ? (other.effects ?? []).filter((effect) => effect.target === card!.id) : [];
-                const parts = [...new Set(effects.map((effect) => EFFECT_ITEM_NAMES[effect.item]))].join(', ');
-                group.append(kashinChip(other, reader, undefined, parts || undefined));
+                if (!other || !card) continue;
+                if (sheetOf(other) === reader) {
+                    surface.querySelector(`.card[data-card="${CSS.escape(id)}"]`)?.classList.add('is-linked');
+                    // A value goes from what is read, or what drives, to the other.
+                    const into = key === 'reads' || key === 'drivenBy';
+                    runs.push({ from: into ? id : card.id, to: into ? card.id : id, mark });
+                } else {
+                    elsewhere.push(`${sheetOf(other).name}.${other.name} (${how})`);
+                }
             }
-            kashinBar.append(group);
         }
-        // While the connections show, the page scrolls clear of them too, so no shape stays under them (B-7).
-        const room = kashinBar.hidden ? '' : `calc(var(--space-md) + 3rem + ${kashinBar.offsetHeight}px)`;
-        if (surface.style.marginBottom !== room) surface.style.marginBottom = room;
+        // Those not connected with it blur, so it and its connections stand out.
+        if (card && runs.length > 0) surface.querySelector(`.card[data-card="${CSS.escape(card.id)}"]`)?.classList.add('is-linked');
+        surface.classList.toggle('has-links', runs.length > 0);
+        linkRuns = runs;
+        paintLinks();
+        sheetPlace.classList.toggle('has-links-elsewhere', elsewhere.length > 0);
+        const base = sheetPlace.dataset.baseTitle ?? sheetPlace.title;
+        sheetPlace.title = elsewhere.length > 0 ? `${base}\nConnected on other sheets: ${elsewhere.join(', ')}` : base;
         // The formula bar: names as 仮身, only at rest.
         formulaKashin.replaceChildren();
         const text = card && card.cell && card.cell.kind !== 'text' && card.cell.kind !== 'string' && card.cell.kind !== 'checkbox' && card.cell.kind !== 'button' ? card.cell.text : '';
@@ -4207,10 +4265,12 @@ export const createCardCanvas = (
      * Lays again, and draws again, every line on a shape of `standIns` (each
      * a shape as it is while being moved or stretched), so a line follows
      * the shapes it joins as the pointer moves, not only when they are put
-     * down; a line moving with them moves as they do.
+     * down; a line moving with them moves as they do; and so do the chosen
+     * shape's connections.
      */
     const followLines = (standIns: ReadonlyMap<string, Card>): void => {
         const cards = sheet().cards.map((card) => standIns.get(card.id) ?? card);
+        if (linkRuns.length > 0) paintLinks(standIns);
         for (const line of sheet().cards) {
             const own = line.line;
             if (!own || standIns.has(line.id)) continue;
@@ -5599,6 +5659,7 @@ export const createCardCanvas = (
         sheetPlace.title = elsewhere.length > 0
             ? `A clock runs on ${elsewhere.join(', ')}: press to stop it or go there (Ctrl+PageUp / Ctrl+PageDown turn one sheet)`
             : 'Go to another sheet (Ctrl+PageUp / Ctrl+PageDown turn one sheet)';
+        sheetPlace.dataset.baseTitle = sheetPlace.title;
         sheetPlace.setAttribute('aria-label', `${sheet().name}, sheet ${active + 1} of ${sheets.length}${elsewhere.length > 0 ? `, a clock runs on ${elsewhere.join(', ')}` : ''}: go to another sheet`);
         previousBtn.hidden = active === 0;
         const last = active === sheets.length - 1;
@@ -6427,6 +6488,14 @@ export const createCardCanvas = (
         editor?.blur();
         const { width, height } = page();
         pageStyle.textContent = `@page { size: ${sheet().orientation}; margin: 0; }`;
+        // The sheet is printed by its face, its shapes, even while its back
+        // shows (where Print is): the face is drawn for the copy, and the
+        // back drawn again once it is taken.
+        const back = flipped;
+        if (back) {
+            flipped = false;
+            draw();
+        }
         const copy = surface.cloneNode(true) as HTMLElement;
         // A copied canvas is blank: each drawing is drawn into the copy again, at three times its size so the paper shows it sharp (V-02).
         const pictures = [...surface.querySelectorAll<HTMLCanvasElement>('canvas.card-drawing')];
@@ -6437,6 +6506,13 @@ export const createCardCanvas = (
         });
         copy.querySelectorAll('.card-handle, .canvas-band, .card-pin, .canvas-stroke').forEach((each) => each.remove());
         copy.querySelectorAll('.is-active').forEach((each) => each.classList.remove('is-active'));
+        // A shape's connections are shown on screen only.
+        copy.classList.remove('has-links');
+        copy.querySelector('.canvas-links')?.remove();
+        if (back) {
+            flipped = true;
+            draw();
+        }
         const svg = document.createElementNS(SVG, 'svg');
         svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
         svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
