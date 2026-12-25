@@ -3657,8 +3657,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 /* Every row the same height (TABLE_ROW_PX) and every column a set width,
    so only the rows in sight are made and nothing shifts as more are. Ruled
-   as a Numbers table is: across only, faintly, the names' row bold over a
-   firmer rule, and as wide as its shape at least. */
+   as a Numbers table is: faintly, across and down between columns but not
+   round its edges, the names' row bold over a firmer rule, and as wide as
+   its shape at least. */
 .card-table {
     min-width: 100%;
     table-layout: fixed;
@@ -3694,6 +3695,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     background: oklch(1 0 0);
     border-bottom-color: oklch(0.52 0 0);
     font-weight: 600;
+}
+
+/* A faint line down between columns, none at the table's outer edges,
+   which the shape's own line frames. */
+.card-table .card-table-square + .card-table-square {
+    border-left: 1px solid oklch(0.92 0 0);
 }
 
 /* The last row's rule would lie along the shape's own line. */
