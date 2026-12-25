@@ -2277,6 +2277,7 @@ export const createCardCanvas = (
             return;
         }
         say('');
+        copyNewName(card.name);
         draw();
         changed();
     };
@@ -2774,6 +2775,27 @@ export const createCardCanvas = (
     let clipboardSheet = '';
     /** The language that sheet's formulas were written in when they were copied. */
     let clipboardLanguage = '';
+    /**
+     * The name last put on the system clipboard by selecting or renaming a
+     * sheet or shape, so it can be typed into a formula at once; Paste on the
+     * canvas takes it for its own, as it does what Copy put there, so choosing
+     * where to paste leaves copied shapes pasteable.
+     */
+    let namedText = '';
+    /** Puts the name of the sheet or shape just selected on the system clipboard, quietly. */
+    const copyName = (name: string): void => {
+        namedText = name;
+        // Written where the browser allows it (a press or a key); elsewhere it is left as it was.
+        void navigator.clipboard?.writeText(name).catch(() => undefined);
+    };
+    /** Puts the name a sheet or shape was just given on the system clipboard, saying so. */
+    const copyNewName = (name: string): void => {
+        namedText = name;
+        void navigator.clipboard?.writeText(name).then(
+            () => say(`Renamed to ${name}, now on the clipboard`),
+            () => say(`Renamed to ${name}`)
+        );
+    };
     /** Copies the chosen shapes; false when there is nothing to copy. */
     const copyChosen = (): boolean => {
         const chosen = chosenCards();
@@ -2814,6 +2836,8 @@ export const createCardCanvas = (
         if (selection && selection.cardId !== next?.cardId) tableCursors.delete(selection.cardId);
         selection = next;
         picked = new Set();
+        const card = next ? selectedCard() : undefined;
+        if (card && !card.line) copyName(card.name);
         draw();
         paintListening();
     };
@@ -5668,6 +5692,7 @@ export const createCardCanvas = (
         if (quieted) recompute();
         active = index;
         flipped = false;
+        copyName(sheet().name);
         selection = null;
         picked = new Set();
         say('');
@@ -6050,6 +6075,7 @@ export const createCardCanvas = (
             const problem = nameProblem(sheets, shown, typed, rules, reservedBy(typed) ?? guest().name);
             if (problem === null && renameSheet(sheets, shown, typed, rules)) {
                 say('');
+                copyNewName(shown.name);
                 changed();
                 return true;
             }
@@ -6464,14 +6490,16 @@ export const createCardCanvas = (
         if (!file) {
             // The shapes copied here, while the system clipboard still holds what was copied with them.
             const text = event.clipboardData?.getData('text/plain') ?? '';
+            // What Copy or a rename put there is the canvas's own; anything else came from elsewhere.
+            const ours = text === '' || text === clipboardText || text === namedText;
             // Text pasted on a selected table fills it from its chosen square, as a spreadsheet's paste does.
             const table = picked.size === 0 && selection ? selectedCard() : undefined;
-            if (table?.cell?.kind === 'table' && table.cell.text.trim() === '' && !drawMode && !editor && text !== '' && text !== clipboardText) {
+            if (table?.cell?.kind === 'table' && table.cell.text.trim() === '' && !drawMode && !editor && !ours) {
                 event.preventDefault();
                 pasteSquares(table, text);
                 return;
             }
-            if (clipboard.length === 0 || drawMode || editor || (text !== clipboardText && text !== '')) return;
+            if (clipboard.length === 0 || drawMode || editor || !ours) return;
             event.preventDefault();
             pasteCards();
             return;
@@ -6491,6 +6519,7 @@ export const createCardCanvas = (
         say('');
         sheet().cards.push(card);
         selection = { cardId: card.id };
+        copyName(card.name);
         picked = new Set();
         draw();
         changed();
