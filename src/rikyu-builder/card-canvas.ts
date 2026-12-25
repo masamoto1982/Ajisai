@@ -1162,17 +1162,8 @@ export const createCardCanvas = (
         const arrows: Readonly<Record<string, string>> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: '␣', Enter: '⏎' };
         const short = (code: string): string => arrows[code] ?? code.replace(/^(?:Key|Digit)/u, '');
         const taken = acceptedKeys(card.cell?.text ?? '', extraValues.get(card.id)?.get(ACCEPT_EXTRA));
-        // A large ⌨ says what it is; the keys held, in deep blue, while any are.
-        if (held.length > 0) shown.replaceChildren(el('span', 'card-keys is-held', held.map(short).join(' ')));
-        else {
-            // Drawn, not a character, so it stands at the middle at any size, as the clock's ▶ does.
-            const keyboard = el('span', 'card-keys');
-            const keyRow = (y: number, from: number, count: number): string =>
-                Array.from({ length: count }, (_, i) => `<rect x="${from + i * 3.2}" y="${y}" width="2.2" height="2" rx="0.4"/>`).join('');
-            keyboard.innerHTML = `<svg viewBox="0 0 24 15" aria-hidden="true"><rect class="card-keys-frame" x="0.75" y="0.75" width="22.5" height="13.5" rx="2"/>${keyRow(3, 3, 6)}${keyRow(6.2, 4.6, 5)}<rect x="6.2" y="9.6" width="11.6" height="2" rx="0.4"/></svg>`;
-            keyboard.setAttribute('aria-label', 'Keys');
-            shown.replaceChildren(keyboard);
-        }
+        // A caret, as where typing goes, blinking while it listens; the keys held, in deep blue, while any are.
+        shown.replaceChildren(held.length > 0 ? el('span', 'card-keys is-held', held.map(short).join(' ')) : el('span', 'card-keys card-keys-caret'));
         cell.title = 'keys' in taken ? `Takes ${taken.keys.join(', ') || 'no keys'} while it listens` : taken.problem;
         cell.classList.toggle('is-error', 'problem' in taken);
     };

@@ -3635,26 +3635,13 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     font-size: 0.75em;
 }
 
-/* A keys shape: the keys held now. While it listens, a small blue dot in
-   its corner says so; it goes when a field or a value shape takes the keys. */
+/* A keys shape: a caret, as where typing goes, blinking in deep blue
+   while it listens and standing faint grey when a field or a value shape
+   has taken the keys; the keys held, in deep blue, while any are. */
 .card-keys {
     display: inline-flex;
     line-height: 1;
     white-space: nowrap;
-
-    & svg {
-        display: block;
-        width: 2.4em;
-        height: auto;
-        fill: currentcolor;
-        opacity: 0.75;
-    }
-
-    & .card-keys-frame {
-        fill: none;
-        stroke: currentcolor;
-        stroke-width: 1;
-    }
 
     &.is-held {
         color: oklch(0.44 0.13 262.2);
@@ -3663,24 +3650,33 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
-/* The drawn mark is centred by its box, not trimmed as letters are. */
+.card-keys-caret {
+    width: 2px;
+    height: 1.4em;
+    background: oklch(0.8 0 0);
+
+    .canvas-surface.is-listening & {
+        background: oklch(0.44 0.13 262.2);
+        animation: card-keys-blink 1.06s steps(1) infinite;
+    }
+
+    @media print {
+        visibility: hidden;
+    }
+}
+
+@keyframes card-keys-blink {
+    50% {
+        opacity: 0;
+    }
+}
+
+/* The caret is centred by its box, not trimmed as letters are. */
 .card-text.align-middle .card-cell-value:has(> .card-keys) {
     display: flex;
     justify-content: center;
     align-items: center;
     text-box: normal;
-}
-
-.canvas-surface.is-listening .card-cell.is-keys::after {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: oklch(0.44 0.13 262.2);
-    content: '';
-    pointer-events: none;
 }
 
 /* A dropdown: its choice, then the arrow that opens its options, in the
