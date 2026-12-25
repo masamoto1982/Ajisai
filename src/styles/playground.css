@@ -3632,6 +3632,15 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     white-space: pre;
 }
 
+/* A table fills its shape to the edge, so the shape's line is the table's
+   one frame, never a second one inside it. */
+.card-cell.is-table .card-text {
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    padding: 0;
+}
+
 .card-cell.is-table .card-cell-value {
     width: 100%;
     height: 100%;
@@ -3647,8 +3656,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 }
 
 /* Every row the same height (TABLE_ROW_PX) and every column a set width,
-   so only the rows in sight are made and nothing shifts as more are. */
+   so only the rows in sight are made and nothing shifts as more are. Ruled
+   as a Numbers table is: across only, faintly, the names' row bold over a
+   firmer rule, and as wide as its shape at least. */
 .card-table {
+    min-width: 100%;
     table-layout: fixed;
     border-collapse: collapse;
     font-size: 12px;
@@ -3663,9 +3675,10 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .card-table-square {
     box-sizing: border-box;
     height: 22px;
-    padding: 0 6px;
+    padding: 0 8px;
     overflow: hidden;
-    border: 0.5px solid var(--color-border);
+    border: none;
+    border-bottom: 1px solid oklch(0.92 0 0);
     font-weight: normal;
     text-align: left;
     text-overflow: ellipsis;
@@ -3678,8 +3691,14 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .card-table .is-head .card-table-square {
     position: sticky;
     top: 0;
-    background: oklch(96% 0 0);
+    background: oklch(1 0 0);
+    border-bottom-color: oklch(0.52 0 0);
     font-weight: 600;
+}
+
+/* The last row's rule would lie along the shape's own line. */
+.card-table tbody tr:last-child .card-table-square {
+    border-bottom: none;
 }
 
 .card-table-square.is-number {

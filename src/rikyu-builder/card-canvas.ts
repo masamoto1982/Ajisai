@@ -1285,7 +1285,7 @@ export const createCardCanvas = (
     /** The square each table last showed chosen, by the table's id: a cursor that moved is brought into sight, one left alone is not. */
     const tableShownCursors = new Map<string, string>();
     /** What a table last painted was painted from, by the table's id, so the same paint is not done twice (V-06). */
-    const tablePainted = new Map<string, { readonly from: unknown; readonly cursor: string; readonly format: string; readonly wrap: HTMLElement }>();
+    const tablePainted = new Map<string, { readonly from: unknown; readonly cursor: string; readonly format: string; readonly spare: boolean; readonly wrap: HTMLElement }>();
     /** Each column's width, by what the table is painted from: measured once per change. */
     const tableWidths = new WeakMap<object, { readonly format: string; readonly widths: number[] }>();
     /** A formula's table as rows to show, by its value: worked out once per value. */
@@ -1296,8 +1296,9 @@ export const createCardCanvas = (
     };
     /**
      * Draws `card` as a table: its squares as typed, with one empty row and
-     * column more to type into, the square chosen marked while it is
-     * selected; or, `view` given, the table a formula gave, to read only.
+     * column more to type into while it is selected (left out otherwise, so
+     * an unselected table shows only what it holds), the square chosen
+     * marked while it is selected; or, `view` given, the table a formula gave, to read only.
      * Only the rows in sight are made, and more as it is scrolled, so a
      * table of a hundred thousand rows costs what one of fifty does (V-03).
      */
@@ -1311,11 +1312,13 @@ export const createCardCanvas = (
         // A formula's table writes its numbers as the shape's Decimal places and Digit grouping say (B-1).
         const { places, grouping } = card.style;
         const format = view ? `${places ?? ''}:${grouping === true}` : '';
+        const spare = !view && selection?.cardId === card.id;
         const painted = tablePainted.get(card.id);
-        if (painted && painted.from === from && painted.cursor === cursorKey && painted.format === format && painted.wrap.parentElement === shown) return;
+        if (painted && painted.from === from && painted.cursor === cursorKey && painted.format === format && painted.spare === spare && painted.wrap.parentElement === shown) return;
         const head = view ? view.names : grid[0] ?? [];
-        const width = view ? view.names.length : widestRow(grid) + 1;
-        const height = view ? view.rows.length + 1 : Math.max(1, grid.length) + 1;
+        const more = spare ? 1 : 0;
+        const width = view ? view.names.length : Math.max(1, widestRow(grid) + more);
+        const height = view ? view.rows.length + 1 : Math.max(1, grid.length) + more;
         const text = (r: number, c: number): string => view
             ? r === 0 ? view.names[c] ?? '' : viewSquareText(view.rows[r - 1]?.[c], places, grouping === true)
             : (r === 0 ? head[c] : grid[r]?.[c]) ?? '';
@@ -1334,13 +1337,26 @@ export const createCardCanvas = (
             columns.append(column);
         }
         table.style.width = `${widths.reduce((sum, each) => sum + each, 0)}px`;
+        const isNumber = (r: number, c: number): boolean => view
+            ? view.rows[r - 1]?.[c]?.t === 'num'
+            : /^[+-]?[\d,]*\.?\d+(?:[eE][+-]?\d+)?$/u.test(text(r, c).trim());
+        // A column's name stands over its values as they stand: to the right
+        // over a column of numbers (judged by its first rows, however long it is).
+        const numberColumns = Array.from({ length: width }, (_, c) => {
+            let numbers = 0;
+            for (let r = 1; r < Math.min(height, 201); r += 1) {
+                if (text(r, c).trim() === '') continue;
+                if (!isNumber(r, c)) return false;
+                numbers += 1;
+            }
+            return numbers > 0;
+        });
         const squareOf = (r: number, c: number): HTMLElement => {
             const written = text(r, c);
             const square = el(r === 0 ? 'th' : 'td', 'card-table-square', written);
             square.dataset.row = String(r);
             square.dataset.column = String(c);
-            if (view && r > 0 && view.rows[r - 1]?.[c]?.t === 'num') square.classList.add('is-number');
-            if (!view && r > 0 && /^[+-]?[\d,]*\.?\d+(?:[eE][+-]?\d+)?$/u.test(written.trim())) square.classList.add('is-number');
+            if (r === 0 ? numberColumns[c] : isNumber(r, c)) square.classList.add('is-number');
             // A square shaped as a date or a time that names none is kept as text, marked, saying why (S-15).
             const notTime = !view && r > 0 ? notTimeReason(written) : null;
             if (notTime !== null) {
@@ -1409,7 +1425,7 @@ export const createCardCanvas = (
                 fill(wrap.scrollTop);
             });
         }, { passive: true });
-        tablePainted.set(card.id, { from, cursor: cursorKey, format, wrap });
+        tablePainted.set(card.id, { from, cursor: cursorKey, format, spare, wrap });
     };
     /** Writes `text` into the square at `row` and `column` of the table `card`, a change undone as any is. */
     const writeSquare = (card: Card, row: number, column: number, text: string): void => {
