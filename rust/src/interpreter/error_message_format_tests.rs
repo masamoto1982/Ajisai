@@ -156,3 +156,23 @@ fn a_shape_mismatch_past_the_rank_reports_rather_than_panics() {
     let message = crate::error::AjisaiError::shape_mismatch(&[2], &[3], 1).to_string();
     assert!(message.contains("axis 1 is 1 and 1"), "{message}");
 }
+
+/// A String used as a position into a Vector (an empty Lua table crosses as
+/// `[ ]`, so a Record was likely meant) is said to have met a Vector; any
+/// other malformed index keeps the plain message. Only the text differs:
+/// the condition is `invalidInteger` either way.
+#[tokio::test]
+async fn get_by_a_string_on_a_vector_says_the_container_is_a_vector() {
+    let mut interp = Interpreter::new();
+    let error = interp.execute("[ ] 'code' GET").await.unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "GET: expected a well-formed index into a Vector, got String; only a Record is read by a String key"
+    );
+    let mut interp = Interpreter::new();
+    let error = interp.execute("[ 1 2 ] 1/2 GET").await.unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "GET: expected a well-formed index, got 1/2"
+    );
+}

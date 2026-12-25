@@ -55,13 +55,17 @@ where
 /// itself a well-formed index (non-integer, wrong shape)", distinct from
 /// `indexOutOfBounds` (a well-formed index outside bounds, which is a NIL
 /// projection, not this ERROR). The message names an index, which is what
-/// this caller of the shared helper knows the integer was for.
+/// this caller of the shared helper knows the integer was for. A String
+/// there was most likely meant as a Record's key (an empty Lua table crosses
+/// as an empty Vector), so the message says the container is a Vector.
 fn require_index_operand(value: &Value) -> Result<i64> {
     extract_position_from_value(value).map_err(|e| {
-        AjisaiError::declared(
-            "invalidInteger",
-            format!("expected a well-formed index, got {}", e.got),
-        )
+        let message = if e.got == "String" {
+            "expected a well-formed index into a Vector, got String; only a Record is read by a String key".to_string()
+        } else {
+            format!("expected a well-formed index, got {}", e.got)
+        };
+        AjisaiError::declared("invalidInteger", message)
     })
 }
 
