@@ -2449,7 +2449,8 @@ export const createCardCanvas = (
         chip.append(el('span', 'kashin-name', name));
         const value = kashinValue(card);
         if (parts) chip.append(el('span', 'kashin-parts', parts));
-        if (value !== '') chip.append(el('span', 'kashin-value', value));
+        // In the formula bar the name alone, so the formula reads as written; its value is in the tooltip.
+        if (value !== '' && !inBar) chip.append(el('span', 'kashin-value', value));
         const now = value === '' ? '' : ` (now ${value})`;
         chip.title = inBar
             ? `${home.name}.${card.name}${now}: ${MAC ? '⌘' : 'Ctrl'}+click goes to it`
