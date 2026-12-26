@@ -2144,6 +2144,29 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 /* A shape's name, outside its top-left corner, while Show names is on: small,
    never taking a press, never printed. */
+/* A shape written in a language other than its sheet's names it at its
+   top-right, outside the outline: the language boundary, on screen only. */
+.card-language {
+    position: absolute;
+    bottom: 100%;
+    right: 0;
+    z-index: 3;
+    padding: 0 3px;
+    border: 1px solid var(--color-border, oklch(0.85 0 0));
+    border-radius: 3px;
+    background: oklch(1 0 0 / 0.9);
+    color: var(--color-text-light);
+    font-family: var(--font-stack-mono);
+    font-size: 10px;
+    line-height: 1.3;
+    white-space: nowrap;
+    pointer-events: auto;
+
+    @media print {
+        display: none;
+    }
+}
+
 .card-name-tag {
     display: none;
     position: absolute;

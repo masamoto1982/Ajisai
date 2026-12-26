@@ -54,15 +54,24 @@ export const TRIGGER = 'TRIGGER';
  * shape's name) it is about; a name asked of no sheet is a sheet's, which
  * formulas on every sheet write, so it is asked of every language in use.
  */
+/**
+ * Where a formula's language is decided: the shape that names it, a sheet
+ * or any shape with a language of its own (`scopeOf`).
+ */
+export type Scope = Pick<Card, 'language'>;
+
+/** The shape whose language `card`'s formulas are in: `card`, if it names one, else its sheet. */
+export const scopeOf = (card: Card, sheet: Sheet): Scope => (card.language !== undefined ? card : sheet);
+
 export interface NameRules {
     /** The names `text` refers to, as written (`price`, `Sheet1.price`), or null when it cannot be read. */
-    references(text: string, sheet?: Sheet): readonly string[] | null;
+    references(text: string, sheet?: Scope): readonly string[] | null;
     /** `text` with each reference `replacements` names (upper-cased, as `references` gives it) written as it says. */
-    rename(text: string, replacements: ReadonlyMap<string, string>, sheet?: Sheet): string;
+    rename(text: string, replacements: ReadonlyMap<string, string>, sheet?: Scope): string;
     /** Whether `name` already means something in the language of `sheet`, or, with none, in any language in use. */
-    reserved(name: string, sheet?: Sheet): boolean;
+    reserved(name: string, sheet?: Scope): boolean;
     /** Whether `text`, entered in a shape, is text rather than a formula, given the shapes' names (upper-cased). */
-    isPlainText(text: string, shapeNames: ReadonlySet<string>, sheet?: Sheet): boolean;
+    isPlainText(text: string, shapeNames: ReadonlySet<string>, sheet?: Scope): boolean;
 }
 
 export interface CardCell {
@@ -974,7 +983,9 @@ export const nameProblem = (
     const isSheet = own !== null && sheets.includes(own as Sheet);
     // A shape's name is its own sheet's: another sheet may have a shape of the same name.
     const home = own === null || isSheet ? null : sheets.find((sheet) => sheet.children.includes(own as Card)) ?? null;
-    if (rules.reserved(name, home ?? undefined)) return `'${name}' cannot be a name: ${language} already uses it`;
+    // A shape's name is read on its sheet, and in its own formulas: neither language may use it.
+    const ownScope = home && own && (own as Card).language !== undefined ? own as Card : null;
+    if (rules.reserved(name, home ?? undefined) || (ownScope !== null && rules.reserved(name, ownScope))) return `'${name}' cannot be a name: ${language} already uses it`;
     for (const sheet of sheets) {
         if (sheet !== own && sheet.name.toUpperCase() === upper) {
             return `'${name}' cannot be a name: the sheet ${sheet.name} has it${sheet.name === name ? '' : ' (names ignore case)'}`;
@@ -999,7 +1010,7 @@ export const nameProblem = (
  */
 export const renameCard = (sheets: readonly Sheet[], card: Card, name: string, rules: NameRules): boolean => {
     const home = sheets.find((sheet) => sheet.children.includes(card));
-    if (!home || !isCardName(name) || rules.reserved(name, home)) return false;
+    if (!home || !isCardName(name) || rules.reserved(name, home) || (card.language !== undefined && rules.reserved(name, card))) return false;
     if (home.children.some((other) => other !== card && other.name.toUpperCase() === name.toUpperCase())) return false;
     if (sheets.some((sheet) => sheet.name.toUpperCase() === name.toUpperCase())) return false;
     const from = card.name;
@@ -1043,17 +1054,19 @@ const sheetRename = (from: string, to: string): Rewrite => (written) => {
 /** Every formula of `sheets`' shapes with the references `rewrite` reaches rewritten, each read on its own sheet. */
 const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Rewrite): void => {
     for (const sheet of sheets) {
-        const renamed = (text: string): string => {
-            const names = rules.references(text, sheet);
-            if (!names) return text;
-            const replacements = new Map<string, string>();
-            for (const name of names) {
-                const to = rewrite(name, sheet);
-                if (to !== null && to !== name) replacements.set(name.toUpperCase(), to);
-            }
-            return replacements.size === 0 ? text : rules.rename(text, replacements, sheet);
-        };
         for (const card of sheet.children) {
+            // Each formula is read in its own shape's language, and its names on its own sheet.
+            const scope = scopeOf(card, sheet);
+            const renamed = (text: string): string => {
+                const names = rules.references(text, scope);
+                if (!names) return text;
+                const replacements = new Map<string, string>();
+                for (const name of names) {
+                    const to = rewrite(name, sheet);
+                    if (to !== null && to !== name) replacements.set(name.toUpperCase(), to);
+                }
+                return replacements.size === 0 ? text : rules.rename(text, replacements, scope);
+            };
             if (card.rules?.some((rule) => renamed(rule.when) !== rule.when)) {
                 card.rules = card.rules.map((rule) => ({ ...rule, when: renamed(rule.when) }));
             }
@@ -1650,6 +1663,8 @@ export const readSavedCards = (
         }
         if (saved.locked === true) card.locked = true;
         if (saved.rounded === true) card.rounded = true;
+        // The language its formulas are written in, where it names one apart from its sheet's.
+        if (!isLine && typeof saved.language === 'string' && saved.language !== '') card.language = saved.language;
         // An effect names the shape it drives, found once every sheet is read.
         if (saved.effects !== undefined) pendingEffects.push([card, saved.effects]);
         if (card.cell && kind === undefined) undecided.push(card);
@@ -2203,7 +2218,7 @@ export const readSavedBook = (
         for (const sheet of sheets) {
             const names = new Set(sheet.children.map((card) => card.name.toUpperCase()));
             for (const card of sheet.children) {
-                if (undecided.includes(card) && card.cell && rules.isPlainText(card.cell.text, names, sheet)) card.cell = { kind: 'text', text: card.cell.text };
+                if (undecided.includes(card) && card.cell && rules.isPlainText(card.cell.text, names, scopeOf(card, sheet))) card.cell = { kind: 'text', text: card.cell.text };
             }
         }
     }
@@ -2220,6 +2235,7 @@ export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
     sheets.flatMap((sheet) => sheet.children.filter((card) => !card.line).map((card): EngineShape => {
         const shape = {
             id: card.id, name: card.name, sheet: sheet.name, cell: card.cell,
+            ...((card.language ?? sheet.language) === undefined ? {} : { language: card.language ?? sheet.language }),
             // A state's random numbers go on from where its last move left them, else from its start seed.
             ...(card.cell?.kind === 'state' ? { seed: card.cell.held !== undefined && card.cell.seed !== undefined ? card.cell.seed : card.seed ?? DEFAULT_SEED } : {})
         };
@@ -2288,7 +2304,7 @@ export const reachedShapes = (
     names: readonly string[],
     reader: Sheet,
     sheets: readonly Sheet[],
-    namesOf?: (text: string, sheet: Sheet) => readonly string[] | null
+    namesOf?: (text: string, scope: Scope) => readonly string[] | null
 ): Set<string> => {
     const reached = new Set<string>();
     const walk = (read: readonly string[], on: Sheet): void => {
@@ -2297,7 +2313,7 @@ export const reachedShapes = (
                 if (card.line || reached.has(card.id) || !namesReach(read, card, home, on)) continue;
                 reached.add(card.id);
                 if (!namesOf || card.cell?.kind !== 'formula') continue;
-                const further = namesOf(card.cell.text, home);
+                const further = namesOf(card.cell.text, scopeOf(card, home));
                 if (further) walk(further, home);
             }
         }

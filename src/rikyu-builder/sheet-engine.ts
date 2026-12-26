@@ -21,6 +21,8 @@ export interface EngineShape {
     readonly name: string;
     /** The name of the sheet it stands on. */
     readonly sheet: string;
+    /** The language its formulas are written in, by its name: its own, else its sheet's; none for the first a workbook may have. */
+    readonly language?: string;
     /**
      * What it holds: a formula, plain text, an input (a checkbox ticked or
      * not; a dropdown and its choice; a board and the square last clicked),
@@ -177,13 +179,13 @@ export class SheetEngine {
 
     /**
      * Works shapes out in `guest`, or, given a function, each shape in the
-     * language its sheet (by name) is written in; a value crosses from one
+     * language it is written in (its own, else its sheet's); a value crosses from one
      * language to another in the shared form.
      */
-    constructor(guest: GuestLanguage | ((sheet: string) => GuestLanguage)) {
+    constructor(guest: GuestLanguage | ((shape: EngineShape) => GuestLanguage)) {
         this.guestFor = typeof guest === 'function' ? guest : () => guest;
     }
-    private readonly guestFor: (sheet: string) => GuestLanguage;
+    private readonly guestFor: (shape: EngineShape) => GuestLanguage;
 
     /**
      * Forgets everything worked out: the guest's library changed, so any
@@ -208,9 +210,9 @@ export class SheetEngine {
      * reads, so a change no state moves on from costs nothing there.
      */
     update(shapes: readonly EngineShape[], globals: Readonly<Record<string, GuestValue>> = {}, next: ReadonlySet<string> = NONE): Worked {
-        const guestOf = (sheet: string): GuestLanguage => this.cachedGuest(this.guestFor(sheet));
+        const guestOf = (shape: EngineShape): GuestLanguage => this.cachedGuest(this.guestFor(shape));
         // What decides a shape's value: its cell and the language it is written in.
-        const cellOf = (shape: EngineShape): string => `${guestOf(shape.sheet).name}\u0000${cellKey(shape)}`;
+        const cellOf = (shape: EngineShape): string => `${guestOf(shape).name}\u0000${cellKey(shape)}`;
         // Values only an extra formula may read, by name (upper-cased), and whether they changed since the last time.
         const globalValues = new Map(Object.entries(globals).map(([name, value]) => [name.toUpperCase(), value]));
         const globalsKey = JSON.stringify([...globalValues]);
@@ -224,7 +226,7 @@ export class SheetEngine {
         /** Shapes to work out again whatever their sources do. */
         const stale = new Set<string>();
         for (const shape of shapes) {
-            const shapePlan = plan(shape, byName, sheets, guestOf(shape.sheet), this.gone);
+            const shapePlan = plan(shape, byName, sheets, guestOf(shape), this.gone);
             plans.set(shape.id, shapePlan);
             const before = this.kept.get(shape.id);
             if (!before || before.cell !== cellOf(shape) || !samePlan(before.plan, shapePlan)) stale.add(shape.id);
@@ -260,7 +262,7 @@ export class SheetEngine {
             const before = this.kept.get(id)?.result;
             const again = !before || stale.has(id) || shapePlan.reads.some(([, source]) => changed.has(source));
             if (again) {
-                settle(id, workOut(byId.get(id)!, shapePlan, byId, results, guestOf(byId.get(id)!.sheet)));
+                settle(id, workOut(byId.get(id)!, shapePlan, byId, results, guestOf(byId.get(id)!)));
             } else {
                 results.set(id, before);
             }
@@ -289,7 +291,7 @@ export class SheetEngine {
             }
             const mine = new Map<string, KeptExtra>();
             const shown = new Map<string, ShapeResult>();
-            const guest = guestOf(shape.sheet);
+            const guest = guestOf(shape);
             for (const [purpose, written] of shape.extras) {
                 // A Next value not asked for is not worked out, nor kept: worked out later, it starts afresh.
                 if (purpose === NEXT && !next.has(shape.id)) continue;

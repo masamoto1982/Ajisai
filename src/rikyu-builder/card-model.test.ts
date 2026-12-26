@@ -39,6 +39,7 @@ import {
     freshSheetName,
     type NameRules,
     newCard,
+    scopeOf,
     newSheet,
     readSavedBook,
     readSavedCards,
@@ -516,6 +517,43 @@ describe('reading a step back for undo and redo (M-11)', () => {
 });
 
 describe('sheets', () => {
+    it('reads a shape\'s formulas in the language it names, else its sheet\'s', () => {
+        const home = newSheet([], makeId, true, 'Lua');
+        const own = home.children[0]!;
+        expect(scopeOf(own, home)).toBe(home);
+        own.language = 'Ajisai';
+        expect(scopeOf(own, home)).toBe(own);
+        expect(engineShapes([home])[0]!.language).toBe('Ajisai');
+        delete own.language;
+        expect(engineShapes([home])[0]!.language).toBe('Lua');
+        // Saved with the shape, read back with it.
+        own.language = 'Ajisai';
+        expect(readSavedBook(JSON.parse(JSON.stringify(saveBook([home], 0))), makeId).sheets[0]!.children[0]!.language).toBe('Ajisai');
+    });
+
+    it('rewrites each formula in its own shape\'s language when a shape is renamed', () => {
+        const home = newSheet([], makeId, true);
+        const price = home.children[0]!;
+        price.name = 'price';
+        const total = newCard(home.children, makeId(), home.children);
+        total.name = 'total';
+        total.language = 'Lua';
+        total.cell = { kind: 'formula', text: 'price + 1' };
+        home.children.push(total);
+        const seen: (string | undefined)[] = [];
+        const scoped: NameRules = {
+            references: (text, scope) => { seen.push(scope?.language); return text.match(/[A-Za-z_]\w*/gu) ?? []; },
+            rename: (text, replacements) => text.replace(/[A-Za-z_]\w*/gu, (word) => replacements.get(word.toUpperCase()) ?? word),
+            reserved: (name, scope) => scope?.language === 'Lua' && name === 'end',
+            isPlainText: () => false
+        };
+        expect(renameCard([home], price, 'cost', scoped)).toBe(true);
+        expect(total.cell.text).toBe('cost + 1');
+        expect(seen).toContain('Lua');
+        // A name the shape's own language keeps cannot be its own.
+        expect(renameCard([home], total, 'end', scoped)).toBe(false);
+    });
+
     it('saves the workbook as one tree of shapes: each sheet a shape, its shapes its children', () => {
         const first = newSheet([], makeId, true);
         const second = newSheet([first], makeId, true, 'Lua');
