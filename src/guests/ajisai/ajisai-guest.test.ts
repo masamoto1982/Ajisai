@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import * as wasm from '../../wasm/generated/ajisai_core.js';
 import type { AjisaiInterpreter } from '../../wasm-interpreter-types';
 import type { GuestValue } from '../../rikyu-builder/guest-language';
-import { ajisaiGuest } from './ajisai-guest';
+import { ajisaiGuest, definedWords } from './ajisai-guest';
 
 wasm.initSync({ module: readFileSync(new URL('../../wasm/generated/ajisai_core_bg.wasm', import.meta.url)) });
 
@@ -134,5 +134,21 @@ describe('dates and times', () => {
         }
         expect(guest.reserved('date')).toBe(false);
         expect(guest.reserved('time')).toBe(false);
+    });
+});
+
+describe('the Words shared code defines', () => {
+    it('finds each DEF but those kept to the code itself', () => {
+        expect(definedWords("[ 2 MUL ] 'DOUBLE' DEF\n[ 1 ADD ] '_HELP' DEF\n[ ] 'TAX-RATE' DEF")).toEqual(['DOUBLE', 'TAX-RATE']);
+    });
+});
+
+describe('the words a formula is offered', () => {
+    it('holds the Core Words, the common functions and the shared code’s Words', () => {
+        const own = ajisaiGuest(new wasm.AjisaiInterpreter() as unknown as AjisaiInterpreter);
+        own.setLibrary?.("[ 2 MUL ] 'DOUBLE' DEF");
+        const words = own.words?.() ?? [];
+        expect(words).toEqual(expect.arrayContaining(['MAP', 'MUL', 'COALESCE', 'NUMBER-TEXT', 'DOUBLE']));
+        expect(words.some((word) => word.startsWith('_'))).toBe(false);
     });
 });

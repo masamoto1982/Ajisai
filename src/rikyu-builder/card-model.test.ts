@@ -92,7 +92,6 @@ import {
     risingSounds,
     makeSheet,
     orientationOf,
-    nameAt,
     takesNames,
     type Card,
     type Sheet
@@ -1506,17 +1505,7 @@ describe('Delete with one shape selected (S-02)', () => {
     });
 });
 
-describe('writing a shape name into a formula by pointing at it', () => {
-    it('keeps the name apart from a name, number or bracket before it', () => {
-        expect(nameAt('qty', 3, 'price')).toBe(' price');
-        expect(nameAt('12', 2, 'price')).toBe(' price');
-        expect(nameAt('[ a ]', 5, 'price')).toBe(' price');
-        expect(nameAt('qty*', 4, 'price')).toBe('price');
-        expect(nameAt('(', 1, 'price')).toBe('price');
-        expect(nameAt('qty ', 4, 'price')).toBe('price');
-        expect(nameAt('', 0, 'price')).toBe('price');
-        expect(nameAt('qty MUL', 0, 'price')).toBe('price');
-    });
+describe('offering names while a formula is typed', () => {
     it('takes names in formulas, not in text or labels', () => {
         const card = (cell: Card['cell']): Card => {
             const made = blank();

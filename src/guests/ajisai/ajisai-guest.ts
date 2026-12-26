@@ -109,20 +109,33 @@ const keeper = (interpreter: AjisaiInterpreter) => {
     return { sent, taken };
 };
 
+/** The Words `code` defines by `'NAME' DEF`, but those it keeps to itself (`_NT_ONE`). */
+export const definedWords = (code: string): string[] =>
+    [...code.matchAll(/'([^'\s]+)'\s+DEF(?=\s|$)/gu)].map((match) => match[1]!).filter((name) => !name.startsWith('_'));
+
 export const ajisaiGuest = (interpreter: AjisaiInterpreter): GuestLanguage => {
     // Every formula has the common functions, whether or not the workbook
     // has shared code.
     interpreter.guest_set_library(RIKYU_BUILDER_WORDS, '');
     const kept = keeper(interpreter);
+    let core: string[] | null = null;
+    let shared: string[] = [];
     return {
         name: 'Ajisai',
         read: (text) => interpreter.guest_read(text),
         evaluate: (text, values) => kept.taken(interpreter.guest_evaluate(text, kept.sent(values)) as Answer, values),
         rename: (text, replacements) => replacements.size === 0 ? text : interpreter.guest_rename(text, JSON.stringify(Object.fromEntries(replacements))),
         reserved: (name) => interpreter.guest_reserved(name),
+        words: () => {
+            core ??= interpreter.collect_core_words_info().map(([name]) => name);
+            return [...new Set([...core, ...definedWords(RIKYU_BUILDER_WORDS), ...shared])];
+        },
         // The workbook's shared code holds the Words its formulas call, so a
         // workbook works out the same wherever it is opened.
-        setLibrary: (code) => interpreter.guest_set_library(RIKYU_BUILDER_WORDS, code) ?? null,
+        setLibrary: (code) => {
+            shared = definedWords(code);
+            return interpreter.guest_set_library(RIKYU_BUILDER_WORDS, code) ?? null;
+        },
         chartCode: AJISAI_CHART_CODE
     };
 };

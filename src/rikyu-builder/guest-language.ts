@@ -88,6 +88,12 @@ export interface GuestLanguage {
     /** Whether `name` already means something in the language, so no shape may take it. */
     reserved(name: string): boolean;
     /**
+     * The words a formula may call, as the language spells them, offered
+     * while a formula is typed: its own words and functions, the common
+     * functions, and what the workbook's shared code defines.
+     */
+    words?(): readonly string[];
+    /**
      * How the language writes a List, a Record, NIL and the truth values,
      * for writing a value into a formula (Rikyu Builder's own when not given).
      * A shape shows its value in Rikyu Builder's notation whatever the language.

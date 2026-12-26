@@ -6,7 +6,7 @@ import type { GuestLanguage, GuestValue } from '../../rikyu-builder/guest-langua
 import { evaluateShapes, isPlainText, SheetEngine, type EngineShape } from '../../rikyu-builder/sheet-engine';
 import { showValue } from '../../rikyu-builder/value-display';
 import { zoneValue } from '../../rikyu-builder/time-values';
-import { loadLuaGuest, luaLiteral } from './lua-guest';
+import { definedFunctions, loadLuaGuest, luaLiteral } from './lua-guest';
 import { luaReferences, luaTokens } from './lua-lexer';
 import { readDrawing } from '../../rikyu-builder/draw-items';
 import { makeSheet, stateMovers, type Card, type Sheet } from '../../rikyu-builder/card-model';
@@ -343,5 +343,12 @@ describe("Rikyu Builder's dates and times in Lua", () => {
     it('reserves their names', () => {
         expect(lua.reserved('to_datetime')).toBe(true);
         expect(lua.reserved('date')).toBe(false);
+    });
+});
+
+describe('the functions shared code defines', () => {
+    it('finds function statements and functions given to a name', () => {
+        expect(definedFunctions('function tax(x) return x end\nlocal half = function(x) return x / 2 end\nfunction util.round(x) end'))
+            .toEqual(['tax', 'util.round', 'half']);
     });
 });

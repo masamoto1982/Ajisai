@@ -9,6 +9,7 @@
 // which asks the workbook's guest language, in turn with runs.
 
 import { isGuestError, type GuestCatalog, type GuestLanguage, type GuestValue, type Notation } from './guest-language';
+import { offerSuggestions } from './suggestions';
 import { isPlainText, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
 import {
     driveShapes,
@@ -69,7 +70,6 @@ import {
     TEXT_SIZES,
     type CardStyle,
     type LineStyle,
-    nameAt,
     nameProblem,
     newSheet,
     readSavedBook,
@@ -2719,6 +2719,22 @@ export const createCardCanvas = (
             at += written.length;
         }
     };
+    /**
+     * The names offered while `card`'s formula is typed: the other shapes
+     * of its sheet by name, every other sheet's shapes through their sheet
+     * (`Sheet2.price`), then its language's words. None for words that are
+     * not a formula (a Text shape, a label).
+     */
+    const formulaNames = (card: Card | undefined): readonly string[] => {
+        if (!card || card.line || !takesNames(card)) return [];
+        const home = sheetOf(card);
+        const byName = (a: string, b: string): number => a.localeCompare(b);
+        const own = home.children.filter((each) => each !== card && !each.line).map((each) => each.name).sort(byName);
+        const others = sheets.filter((each) => each !== home)
+            .flatMap((each) => each.children.filter((shape) => !shape.line).map((shape) => `${each.name}.${shape.name}`)).sort(byName);
+        return [...own, ...others, ...(guestOf(cardScope(card)).words?.() ?? [])];
+    };
+    offerSuggestions(formula, () => formulaNames(selection ? selectedCard() : undefined));
     formula.addEventListener('focus', () => paintKashin(selection ? selectedCard() : undefined));
     formula.addEventListener('blur', () => paintKashin(selection ? selectedCard() : undefined));
 
@@ -2970,8 +2986,6 @@ export const createCardCanvas = (
     };
 
     let editor: HTMLTextAreaElement | null = null;
-    /** The shape `editor` writes in, while it is open. */
-    let editing: Card | null = null;
 
     /**
      * Puts the moving gradient's animations on `cell` at the formula bar's
@@ -3641,7 +3655,7 @@ export const createCardCanvas = (
         input.value = initial ?? card.cell?.text ?? '';
         text.append(input);
         editor = input;
-        editing = card;
+        const offered = offerSuggestions(input, () => formulaNames(card));
         input.focus();
         input.setSelectionRange(input.value.length, input.value.length);
         let finished = false;
@@ -3649,7 +3663,7 @@ export const createCardCanvas = (
             if (finished) return;
             finished = true;
             editor = null;
-            editing = null;
+            offered.dispose();
             scroller.removeEventListener('scroll', follow);
             window.removeEventListener('resize', follow);
             window.visualViewport?.removeEventListener('resize', follow);
@@ -4003,42 +4017,6 @@ export const createCardCanvas = (
 
     // Presses are taken over the whole desk, not the page alone, so a box
     // can be started beside the page, as on a drawing program's pasteboard.
-    /**
-     * While a formula is being written, in its shape or in the formula bar,
-     * a press on another shape writes that shape's name into it at the
-     * caret, as a spreadsheet's click on a cell writes its reference, and the
-     * formula stays open (a tap on a touch screen; a drag still scrolls).
-     * False, doing nothing, when no formula is being written or the press is
-     * on no other shape.
-     */
-    const pointName = (event: PointerEvent): boolean => {
-        const field = editor ?? (document.activeElement === formula ? formula : null);
-        const writing = editor ? editing : selectedCard();
-        if (!field || !writing || !takesNames(writing)) return false;
-        const target = cellUnder(event.clientX, event.clientY)?.card;
-        if (!target || target === writing || target.line) return false;
-        event.preventDefault();
-        const put = (): void => {
-            const home = sheetOf(writing);
-            const there = sheetOf(target);
-            const name = there === home ? target.name : `${there.name}.${target.name}`;
-            const at = field.selectionStart;
-            field.setRangeText(nameAt(field.value, at, name), at, field.selectionEnd, 'end');
-            field.dispatchEvent(new Event('input'));
-            field.focus({ preventScroll: true });
-        };
-        if (event.pointerType !== 'touch') {
-            put();
-            return true;
-        }
-        const done = new AbortController();
-        scroller.addEventListener('pointerup', (up) => {
-            done.abort();
-            if (Math.hypot(up.clientX - event.clientX, up.clientY - event.clientY) < 10) put();
-        }, { signal: done.signal });
-        scroller.addEventListener('pointercancel', () => done.abort(), { signal: done.signal });
-        return true;
-    };
     scroller.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 && event.button !== 2) return;
         // A sheet's back holds its own controls, and no shapes to take.
@@ -4050,7 +4028,6 @@ export const createCardCanvas = (
         // The desk's scroll bars scroll it.
         const frame = scroller.getBoundingClientRect();
         if (event.clientX - frame.left >= scroller.clientWidth || event.clientY - frame.top >= scroller.clientHeight) return;
-        if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && pointName(event)) return;
         const touch = event.pointerType === 'touch';
         pressMenuShown = false;
         longPressHeld = false;
