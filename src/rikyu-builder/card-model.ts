@@ -164,6 +164,14 @@ export interface Card {
     locked?: boolean;
     /** Whether its corners are rounded (roundedCorners), one radius for every outline. */
     rounded?: boolean;
+    /**
+     * The shapes inside it, back to front, placed from its top-left. A sheet
+     * is a shape with children (the workbook's outermost shape's child), and
+     * nothing else tells it from any other shape.
+     */
+    children?: Card[];
+    /** The language its formulas, and its children's, are written in, by its name; without one, its parent's. */
+    language?: string;
 }
 
 /**
@@ -777,8 +785,8 @@ export const inputKind = (card: Card): InputKind => {
  * while none does (S-11).
  */
 export const readableNames = (sheets: readonly Sheet[], home: Sheet): Set<string> => {
-    const names = new Set(home.cards.map((card) => card.name.toUpperCase()));
-    for (const sheet of sheets) for (const card of sheet.cards) names.add(`${sheet.name}.${card.name}`.toUpperCase());
+    const names = new Set(home.children.map((card) => card.name.toUpperCase()));
+    for (const sheet of sheets) for (const card of sheet.children) names.add(`${sheet.name}.${card.name}`.toUpperCase());
     return names;
 };
 
@@ -965,7 +973,7 @@ export const nameProblem = (
     const upper = name.toUpperCase();
     const isSheet = own !== null && sheets.includes(own as Sheet);
     // A shape's name is its own sheet's: another sheet may have a shape of the same name.
-    const home = own === null || isSheet ? null : sheets.find((sheet) => sheet.cards.includes(own as Card)) ?? null;
+    const home = own === null || isSheet ? null : sheets.find((sheet) => sheet.children.includes(own as Card)) ?? null;
     if (rules.reserved(name, home ?? undefined)) return `'${name}' cannot be a name: ${language} already uses it`;
     for (const sheet of sheets) {
         if (sheet !== own && sheet.name.toUpperCase() === upper) {
@@ -973,7 +981,7 @@ export const nameProblem = (
         }
         // A sheet's name is no shape's anywhere, so `Sheet1.price` always reads through a sheet.
         if (!isSheet && sheet !== home) continue;
-        const other = sheet.cards.find((card) => card !== own && card.name.toUpperCase() === upper);
+        const other = sheet.children.find((card) => card !== own && card.name.toUpperCase() === upper);
         if (other) {
             return isSheet
                 ? `'${name}' cannot be a sheet's name: a shape on ${sheet.name} has it${other.name === name ? '' : ` as ${other.name} (names ignore case)`}`
@@ -990,9 +998,9 @@ export const nameProblem = (
  * formulas, and `Sheet.name` through its sheet in any.
  */
 export const renameCard = (sheets: readonly Sheet[], card: Card, name: string, rules: NameRules): boolean => {
-    const home = sheets.find((sheet) => sheet.cards.includes(card));
+    const home = sheets.find((sheet) => sheet.children.includes(card));
     if (!home || !isCardName(name) || rules.reserved(name, home)) return false;
-    if (home.cards.some((other) => other !== card && other.name.toUpperCase() === name.toUpperCase())) return false;
+    if (home.children.some((other) => other !== card && other.name.toUpperCase() === name.toUpperCase())) return false;
     if (sheets.some((sheet) => sheet.name.toUpperCase() === name.toUpperCase())) return false;
     const from = card.name;
     card.name = name;
@@ -1045,7 +1053,7 @@ const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Re
             }
             return replacements.size === 0 ? text : rules.rename(text, replacements, sheet);
         };
-        for (const card of sheet.cards) {
+        for (const card of sheet.children) {
             if (card.rules?.some((rule) => renamed(rule.when) !== rule.when)) {
                 card.rules = card.rules.map((rule) => ({ ...rule, when: renamed(rule.when) }));
             }
@@ -1371,6 +1379,9 @@ export interface SavedCard {
     readonly groups?: readonly string[];
     readonly locked?: boolean;
     readonly rounded?: boolean;
+    readonly language?: string;
+    /** The shapes inside it, saved as it is. */
+    readonly children?: readonly SavedCard[];
 }
 
 /**
@@ -1421,7 +1432,9 @@ export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true, n
         ...(card.line ? { line: savedLine(card.line, cards) } : {}),
         ...(card.groups && card.groups.length > 0 ? { groups: card.groups } : {}),
         ...(card.locked ? { locked: true } : {}),
-        ...(card.rounded ? { rounded: true } : {})
+        ...(card.rounded ? { rounded: true } : {}),
+        ...(card.language === undefined ? {} : { language: card.language }),
+        ...(card.children ? { children: saveCards(card.children, keep, nameOf) } : {})
         };
     });
 
@@ -1682,14 +1695,13 @@ const regrid = (card: Card, pitch: number): void => {
  * are unique across the workbook, so a reference names a card the same way
  * from any sheet.
  */
-export interface Sheet {
-    readonly id: string;
-    name: string;
-    /** Which way its page stands: wider than high, or higher than wide. */
-    orientation: Orientation;
-    cards: Card[];
-    /** The language its formulas are written in, by its name; without one, the first a workbook may have. */
-    language?: string;
+/**
+ * A sheet: a shape with children, one of the workbook's outermost shape's
+ * children, shown one at a time on the desk. Its rows and columns are its
+ * page's, and which way the page stands is which of them is the longer.
+ */
+export interface Sheet extends Card {
+    children: Card[];
 }
 
 // ── The page ────────────────────────────────────────────────────────────────
@@ -1855,7 +1867,7 @@ export const pointCopiesAtCopies = (
         if (copy && !original.line) names.set(original.name.toUpperCase(), copy.name);
     }
     if (names.size === 0) return;
-    rewriteFormulas([{ ...dest, cards: copies.filter((copy) => !copy.line) as Card[] }], rules, (written) => {
+    rewriteFormulas([{ ...dest, children: copies.filter((copy) => !copy.line) as Card[] }], rules, (written) => {
         const { head, tail } = splitReference(written);
         if (tail === null) return names.get(head.toUpperCase()) ?? null;
         return head.toUpperCase() === from.toUpperCase() ? names.get(tail.toUpperCase()) ?? null : null;
@@ -1884,6 +1896,16 @@ export const cardsFitPage = (cards: readonly Card[], orientation: Orientation): 
 
 export const isOrientation = (value: unknown): value is Orientation => value === 'landscape' || value === 'portrait';
 
+/** Which way `sheet`'s page stands: higher than wide is portrait, else landscape. */
+export const orientationOf = (sheet: Pick<Card, 'rows' | 'columns'>): Orientation => (sheet.rows > sheet.columns ? 'portrait' : 'landscape');
+
+/** Stands `sheet`'s page as `orientation`, its width and height those of a page standing so. */
+export const setOrientation = (sheet: Card, orientation: Orientation): void => {
+    const page = pageRect(orientation);
+    sheet.columns = page.width / SQUARE;
+    sheet.rows = page.height / SQUARE;
+};
+
 /**
  * Whether `name` can name a sheet: a sheet's name is read in a formula as a
  * shape's is (`Sheet1.price`), so it is shaped as a shape's name is.
@@ -1897,7 +1919,7 @@ export const isSheetName = (name: string): boolean => isCardName(name);
 export const sheetNameFree = (sheets: readonly Sheet[], sheet: Sheet | null, name: string): boolean => {
     const upper = name.toUpperCase();
     return !sheets.some((other) => other !== sheet && other.name.toUpperCase() === upper)
-        && !sheets.some((each) => each.cards.some((card) => card.name.toUpperCase() === upper));
+        && !sheets.some((each) => each.children.some((card) => card.name.toUpperCase() === upper));
 };
 
 /** The sheets' names, which no shape may take. */
@@ -1938,7 +1960,7 @@ export const freshSheetName = (sheets: readonly Sheet[], random: () => number = 
     randomName(random, (name) => sheetNameFree(sheets, null, name) && !refused(name));
 
 /** Every card of the workbook, sheet by sheet. */
-export const bookCards = (sheets: readonly Sheet[]): Card[] => sheets.flatMap((sheet) => sheet.cards);
+export const bookCards = (sheets: readonly Sheet[]): Card[] => sheets.flatMap((sheet) => sheet.children);
 
 /** A new sheet: an empty page, or, for a new workbook (`withShape`), one holding a first card; written in `language` if given. */
 export const newSheet = (
@@ -1950,48 +1972,75 @@ export const newSheet = (
     refused: (name: string) => boolean = () => false
 ): Sheet => {
     const name = freshSheetName(sheets, random, refused);
+    const children = withShape ? [newCard([], makeId(), bookCards(sheets), [...sheetNames(sheets), name], random, refused)] : [];
+    return makeSheet(makeId(), name, 'landscape', children, language);
+};
+
+/** A sheet named `name`: a plain shape the size of a page standing as `orientation`, holding `children`. */
+export const makeSheet = (id: string, name: string, orientation: Orientation, children: Card[], language?: string): Sheet => {
+    const page = pageRect(orientation);
     return {
-    id: makeId(),
-    name,
-    orientation: 'landscape',
-    cards: withShape ? [newCard([], makeId(), bookCards(sheets), [...sheetNames(sheets), name], random, refused)] : [],
-    ...(language === undefined ? {} : { language })
+        id, name, x: 0, y: 0, rows: page.height / SQUARE, columns: page.width / SQUARE,
+        corners: DEFAULT_CARD.corners, align: DEFAULT_ALIGN, style: DEFAULT_STYLE, cell: null, children,
+        ...(language === undefined ? {} : { language })
     };
 };
 
-/** The workbook as the session saves it: its sheets in tab order, and the one shown. */
+/** The saved form of the format this file writes. */
+export const BOOK_FORMAT = 2;
+
+/**
+ * The workbook as the session saves it: one tree of shapes. The workbook
+ * is the outermost shape, `book`, and keeps what belongs to all of it; its
+ * children are the sheets, in the order they are turned through, each saved
+ * as any shape is, with its own children inside it. `shown` names the path
+ * to the shape on the desk.
+ */
 export interface SavedBook {
+    readonly format: typeof BOOK_FORMAT;
     /** The grid's pitch the cards' sizes are counted in, in pixels. */
     readonly grid: number;
-    /** Its shared code for each language that keeps one with the workbook (Lua, Ajisai), by the language's name. */
-    readonly libraries?: Readonly<Record<string, string>>;
-    /** Whether each shape's name is shown beside it (Show names); off without it. */
-    readonly showNames?: boolean;
-    readonly sheets: readonly {
-        readonly name: string;
-        readonly orientation: Orientation;
-        /** The language the sheet's formulas are written in, by its name; without one, the first a workbook may have. */
-        readonly language?: string;
-        readonly cards: readonly SavedCard[];
-    }[];
-    readonly active: number;
+    readonly book: {
+        /** Its shared code for each language that keeps one with the workbook (Lua, Ajisai), by the language's name. */
+        readonly libraries?: Readonly<Record<string, string>>;
+        /** Whether each shape's name is shown beside it (Show names); off without it. */
+        readonly showNames?: boolean;
+        readonly children: readonly SavedCard[];
+    };
+    readonly shown: readonly string[];
 }
 
+/** Each shape's path from the workbook, `Sheet1.price`, by its id: how a saved effect or input names it. */
+const pathNames = (sheets: readonly Sheet[]): Map<string, string> => {
+    const names = new Map<string, string>();
+    const walk = (cards: readonly Card[], above: string): void => {
+        for (const card of cards) {
+            const path = above === '' ? card.name : `${above}.${card.name}`;
+            names.set(card.id, path);
+            if (card.children) walk(card.children, path);
+        }
+    };
+    walk(sheets, '');
+    return names;
+};
+
+/** The sheets as saved, each a shape with its children: what a workbook's `book.children` holds. */
+export const saveSheets = (sheets: readonly Sheet[], keep?: KeepHeld): SavedCard[] => {
+    const names = pathNames(sheets);
+    return saveCards(sheets, keep, (id) => names.get(id));
+};
+
 export const saveBook = (sheets: readonly Sheet[], active: number, libraries: Readonly<Record<string, string>> = {}, keep?: KeepHeld): SavedBook => {
-    // An effect's shape is saved as its sheet's name and its own, `Sheet1.price`.
-    const names = new Map(sheets.flatMap((sheet) => sheet.cards.map((card) => [card.id, `${sheet.name}.${card.name}`] as const)));
-    const nameOf = (id: string): string | undefined => names.get(id);
     const kept = Object.entries(libraries).filter(([, code]) => code.trim() !== '');
+    const shown = sheets[active];
     return {
+        format: BOOK_FORMAT,
         grid: SQUARE,
-        ...(kept.length === 0 ? {} : { libraries: Object.fromEntries(kept) }),
-        sheets: sheets.map((sheet) => ({
-            name: sheet.name,
-            orientation: sheet.orientation,
-            ...(sheet.language === undefined ? {} : { language: sheet.language }),
-            cards: saveCards(sheet.cards, keep, nameOf)
-        })),
-        active
+        book: {
+            ...(kept.length === 0 ? {} : { libraries: Object.fromEntries(kept) }),
+            children: saveSheets(sheets, keep)
+        },
+        shown: shown ? [shown.name] : []
     };
 };
 
@@ -2002,7 +2051,9 @@ export const saveBook = (sheets: readonly Sheet[], active: number, libraries: Re
  */
 export const savedLibraries = (value: unknown, fallback: string): Record<string, string> => {
     if (value === null || typeof value !== 'object') return {};
-    const saved = value as Record<string, unknown>;
+    const outer = value as Record<string, unknown>;
+    // Today's workbook keeps its shared code on its outermost shape, `book`.
+    const saved = outer.book !== null && typeof outer.book === 'object' ? { ...outer, ...(outer.book as Record<string, unknown>) } : outer;
     const libraries: Record<string, string> = {};
     if (saved.libraries !== null && typeof saved.libraries === 'object') {
         for (const [name, code] of Object.entries(saved.libraries as Record<string, unknown>)) {
@@ -2078,10 +2129,35 @@ export const readSavedBook = (
     if (Array.isArray(value)) {
         const mended = new Map<string, string>();
         const cards = readSavedCards(value, makeId, [], mended, OLD_SQUARE, undecided, pendingEffects, pendingStill, keeping('Sheet1'));
-        const sheet: Sheet = { id: makeId(), name: 'Sheet1', orientation: standing(undefined, cards), cards };
+        const sheet = makeSheet(makeId(), 'Sheet1', standing(undefined, cards), cards);
         sheets.push(sheet);
         if (mended.size > 0) shapesMended.set(sheet, mended);
+    } else if (value !== null && typeof value === 'object' && (value as Record<string, unknown>).format === BOOK_FORMAT) {
+        // Today's form: the outermost shape's children are the sheets, each a shape holding its own.
+        const saved = value as Record<string, unknown>;
+        const book = saved.book !== null && typeof saved.book === 'object' ? saved.book as Record<string, unknown> : {};
+        const pitch = saved.grid === SQUARE ? SQUARE : OLD_SQUARE;
+        for (const item of Array.isArray(book.children) ? book.children as unknown[] : []) {
+            if (item === null || typeof item !== 'object') continue;
+            const fields = item as Record<string, unknown>;
+            const name = fields.name;
+            if (typeof name !== 'string') continue;
+            const mended = new Map<string, string>();
+            const children = readSavedCards(fields.children, makeId, [], mended, pitch, undecided, pendingEffects, pendingStill, keeping(name));
+            // The sheet itself is read as any shape is, apart from its name, which the sheets' rule mends below.
+            const [shape] = readSavedCards([{ ...fields, name: 'sheet', children: undefined }], makeId, [], new Map(), pitch);
+            const orientation = typeof fields.rows === 'number' && typeof fields.columns === 'number' && fields.rows > fields.columns ? 'portrait' : 'landscape';
+            const sheet: Sheet = { ...(shape ?? makeSheet('', name, orientation, [])), id: makeId(), name, children };
+            setOrientation(sheet, orientation);
+            if (typeof fields.language === 'string') sheet.language = fields.language;
+            sheets.push(sheet);
+            if (mended.size > 0) shapesMended.set(sheet, mended);
+        }
+        const path = Array.isArray(saved.shown) ? saved.shown : [];
+        const at = sheets.findIndex((sheet) => sheet.name === path[0]);
+        if (at >= 0) active = at;
     } else if (value !== null && typeof value === 'object') {
+        // A workbook saved before every sheet was a shape: `sheets`, each with its `cards`.
         const saved = value as Record<string, unknown>;
         const pitch = saved.grid === SQUARE ? SQUARE : OLD_SQUARE;
         // A workbook saved when one language served every sheet named it once, for all of them.
@@ -2095,7 +2171,7 @@ export const readSavedBook = (
             const cards = readSavedCards((item as Record<string, unknown>).cards, makeId, [], mended, pitch, undecided, pendingEffects, pendingStill, keeping(name));
             const written = (item as Record<string, unknown>).language;
             const language = typeof written === 'string' ? written : bookLanguage;
-            const sheet: Sheet = { id: makeId(), name, orientation: standing((item as Record<string, unknown>).orientation, cards), cards, ...(language === undefined ? {} : { language }) };
+            const sheet = makeSheet(makeId(), name, standing((item as Record<string, unknown>).orientation, cards), cards, language);
             sheets.push(sheet);
             if (mended.size > 0) shapesMended.set(sheet, mended);
         }
@@ -2108,7 +2184,7 @@ export const readSavedBook = (
         if (!sheet) return undefined;
         const written = target.slice(dot + 1);
         const name = (shapesMended.get(sheet)?.get(written) ?? written).toUpperCase();
-        return sheet.cards.find((card) => card.name.toUpperCase() === name)?.id;
+        return sheet.children.find((card) => card.name.toUpperCase() === name)?.id;
     };
     for (const [card, saved] of pendingEffects) {
         const effects = readEffects(saved, idOf);
@@ -2125,8 +2201,8 @@ export const readSavedBook = (
             for (const [from, to] of mended) rewriteFormulas(sheets, rules, shapeRename(sheets, sheet, from, to));
         }
         for (const sheet of sheets) {
-            const names = new Set(sheet.cards.map((card) => card.name.toUpperCase()));
-            for (const card of sheet.cards) {
+            const names = new Set(sheet.children.map((card) => card.name.toUpperCase()));
+            for (const card of sheet.children) {
                 if (undecided.includes(card) && card.cell && rules.isPlainText(card.cell.text, names, sheet)) card.cell = { kind: 'text', text: card.cell.text };
             }
         }
@@ -2141,7 +2217,7 @@ export const readSavedBook = (
  */
 export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
     // A line is no shape: it has no name and no formula.
-    sheets.flatMap((sheet) => sheet.cards.filter((card) => !card.line).map((card): EngineShape => {
+    sheets.flatMap((sheet) => sheet.children.filter((card) => !card.line).map((card): EngineShape => {
         const shape = {
             id: card.id, name: card.name, sheet: sheet.name, cell: card.cell,
             // A state's random numbers go on from where its last move left them, else from its start seed.
@@ -2198,7 +2274,7 @@ export const namesReach = (names: readonly string[], card: Card, home: Sheet, re
 
 /** Whether the names `names`, read in a formula on `reader`, include TRIGGER, which no shape there is named. */
 export const namesTrigger = (names: readonly string[], reader: Sheet): boolean =>
-    !reader.cards.some((card) => card.name.toUpperCase() === TRIGGER) && names.some((name) => name.toUpperCase() === TRIGGER);
+    !reader.children.some((card) => card.name.toUpperCase() === TRIGGER) && names.some((name) => name.toUpperCase() === TRIGGER);
 
 /**
  * The shapes a formula on `reader` that reads `names` reaches, by id: each
@@ -2217,7 +2293,7 @@ export const reachedShapes = (
     const reached = new Set<string>();
     const walk = (read: readonly string[], on: Sheet): void => {
         for (const home of sheets) {
-            for (const card of home.cards) {
+            for (const card of home.children) {
                 if (card.line || reached.has(card.id) || !namesReach(read, card, home, on)) continue;
                 reached.add(card.id);
                 if (!namesOf || card.cell?.kind !== 'formula') continue;
@@ -2239,7 +2315,7 @@ export const reachedShapes = (
  */
 export const stateMovers = (names: readonly string[], reader: Sheet, sheets: readonly Sheet[], still: readonly string[] = []): { any: boolean; inputs: string[] } => ({
     any: namesTrigger(names, reader),
-    inputs: sheets.flatMap((home) => home.cards
+    inputs: sheets.flatMap((home) => home.children
         .filter((card) => movesStates(card) && !still.includes(card.id) && namesReach(names, card, home, reader))
         .map((card) => (home === reader ? card.name : `${home.name}.${card.name}`)))
 });

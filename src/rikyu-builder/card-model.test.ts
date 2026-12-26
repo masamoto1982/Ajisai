@@ -86,6 +86,8 @@ import {
     SHOW_EXTRA,
     CHECK_EXTRA,
     risingSounds,
+    makeSheet,
+    orientationOf,
     type Card,
     type Sheet
 } from './card-model';
@@ -107,7 +109,7 @@ const rules: NameRules = {
 };
 
 /** The cards as the one sheet of a workbook. */
-const oneSheet = (...cards: Card[]): Sheet[] => [{ id: 'sheet', name: 'Sheet1', orientation: 'landscape', cards }];
+const oneSheet = (...cards: Card[]): Sheet[] => [makeSheet('sheet', 'Sheet1', 'landscape', cards)];
 
 let ids = 0;
 const makeId = (): string => `c${(ids += 1)}`;
@@ -415,7 +417,7 @@ describe('saving cards', () => {
             }],
             active: 0
         }, makeId);
-        const rects = old.sheets[0]!.cards.map(cardRect).map((r) => [r.x, r.y, r.width, r.height]);
+        const rects = old.sheets[0]!.children.map(cardRect).map((r) => [r.x, r.y, r.width, r.height]);
         expect(rects).toEqual([[32, 32, 80, 24], [112, 32, 56, 56]]);
         // A workbook saved at today's pitch reads back as it was.
         const today = saveBook(old.sheets, 0);
@@ -437,7 +439,7 @@ describe('saving cards', () => {
             active: 0
         }, makeId, rules);
         expect(read.sheets.map((sheet) => sheet.name)).toEqual(['My_data']);
-        expect(read.sheets[0]!.cards.map((c) => [c.name, c.cell?.text])).toEqual([
+        expect(read.sheets[0]!.children.map((c) => [c.name, c.cell?.text])).toEqual([
             ['unit_price', '120'],
             ['__', 'unit_price 3 MUL'],
             // Not a reference: a sheet's name never held a space, so `My data.` never named this sheet.
@@ -459,7 +461,7 @@ describe('saving cards', () => {
             }],
             active: 0
         }, makeId, rules);
-        expect(read.sheets[0]!.cards.map((c) => c.cell?.kind)).toEqual(['formula', 'text', 'formula', 'text']);
+        expect(read.sheets[0]!.children.map((c) => c.cell?.kind)).toEqual(['formula', 'text', 'formula', 'text']);
     });
 });
 
@@ -481,39 +483,69 @@ describe('reading a step back for undo and redo (M-11)', () => {
         active: 0
     };
     const idsOf = (sheets: readonly Sheet[]): Map<string, string> =>
-        new Map(sheets.flatMap((sheet) => sheet.cards.filter((card) => !card.line).map((card) => [`${sheet.name}.${card.name}`, card.id] as const)));
+        new Map(sheets.flatMap((sheet) => sheet.children.filter((card) => !card.line).map((card) => [`${sheet.name}.${card.name}`, card.id] as const)));
 
     it('keeps the id of each shape by its sheet\'s name and its own, and the lines and inputs read join the kept ids', () => {
         const now = readSavedBook(saved, makeId, rules).sheets;
         const before = idsOf(now);
         const back = readSavedBook(saveBook(now, 0), makeId, rules, (sheet, name) => before.get(`${sheet}.${name}`)).sheets;
         expect(idsOf(back)).toEqual(before);
-        const [onhand, short, line, received] = back[0]!.cards;
+        const [onhand, short, line, received] = back[0]!.children;
         expect(line!.line).toMatchObject({ from: onhand!.id, to: short!.id });
         expect(received!.still).toEqual([onhand!.id]);
         // The two shapes named onhand, one a sheet, keep each its own id.
-        expect(back[1]!.cards[0]!.id).toBe(before.get('Orders.onhand'));
+        expect(back[1]!.children[0]!.id).toBe(before.get('Orders.onhand'));
     });
 
     it('gives a shape renamed since the step a new id when the rename is undone, and no id twice', () => {
         const now = readSavedBook(saved, makeId, rules).sheets;
         const step = saveBook(now, 0);
         const old = idsOf(now);
-        expect(renameCard(now, now[0]!.cards[1]!, 'shortage', rules)).toBe(true);
+        expect(renameCard(now, now[0]!.children[1]!, 'shortage', rules)).toBe(true);
         const current = idsOf(now);
         const back = readSavedBook(step, makeId, rules, (sheet, name) => current.get(`${sheet}.${name}`)).sheets;
         const after = idsOf(back);
         expect(after.get('Stock.short')).not.toBe(old.get('Stock.short'));
         expect(after.get('Stock.onhand')).toBe(old.get('Stock.onhand'));
-        expect(back[0]!.cards[2]!.line).toMatchObject({ from: after.get('Stock.onhand'), to: after.get('Stock.short') });
+        expect(back[0]!.children[2]!.line).toMatchObject({ from: after.get('Stock.onhand'), to: after.get('Stock.short') });
         // An id named for two shapes is given to the first alone.
-        const twice = readSavedBook(step, makeId, rules, () => 'same').sheets.flatMap((sheet) => sheet.cards.map((card) => card.id));
+        const twice = readSavedBook(step, makeId, rules, () => 'same').sheets.flatMap((sheet) => sheet.children.map((card) => card.id));
         expect(twice.filter((id) => id === 'same')).toHaveLength(1);
         expect(new Set(twice).size).toBe(twice.length);
     });
 });
 
 describe('sheets', () => {
+    it('saves the workbook as one tree of shapes: each sheet a shape, its shapes its children', () => {
+        const first = newSheet([], makeId, true);
+        const second = newSheet([first], makeId, true, 'Lua');
+        second.children[0]!.effects = [{ target: first.children[0]!.id, item: 'fill', when: 'x' }];
+        const saved = saveBook([first, second], 1);
+        expect(saved.format).toBe(2);
+        expect(saved.shown).toEqual([second.name]);
+        const [one, two] = saved.book.children;
+        // A sheet is saved as any shape is, with nothing of its own but its children.
+        expect(Object.keys(one!).sort()).toEqual(['align', 'cell', 'children', 'columns', 'corners', 'name', 'rows', 'style', 'x', 'y']);
+        expect([one!.columns, one!.rows]).toEqual([140, 99]);
+        expect(two!.language).toBe('Lua');
+        expect(two!.children![0]!.effects).toEqual([{ target: `${first.name}.${first.children[0]!.name}`, item: 'fill', when: 'x' }]);
+        const read = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId);
+        expect(read.active).toBe(1);
+        expect(read.sheets.map((sheet) => [sheet.name, sheet.language, sheet.children.map((card) => card.name)]))
+            .toEqual([[first.name, undefined, [first.children[0]!.name]], [second.name, 'Lua', [second.children[0]!.name]]]);
+        expect(read.sheets[1]!.children[0]!.effects).toEqual([{ target: read.sheets[0]!.children[0]!.id, item: 'fill', when: 'x' }]);
+        expect(saveBook(read.sheets, read.active)).toEqual(saved);
+    });
+
+    it('reads a workbook saved before sheets were shapes into the tree', () => {
+        const old = { grid: 8, libraries: { Lua: 'x = 1' }, showNames: true, sheets: [{ name: 'A', orientation: 'portrait', language: 'Lua', cards: [{ name: 'p', x: 0, y: 0, cell: { kind: 'formula', text: '1' } }] }], active: 0 };
+        const read = readSavedBook(old, makeId);
+        expect([read.sheets[0]!.columns, read.sheets[0]!.rows, read.sheets[0]!.language]).toEqual([99, 140, 'Lua']);
+        const today = saveBook(read.sheets, read.active, savedLibraries(old, 'Ajisai'));
+        expect(today.book.libraries).toEqual({ Lua: 'x = 1' });
+        expect(today.book.children[0]!.children!.map((card) => card.name)).toEqual(['p']);
+    });
+
     it('names sheets apart, and each sheet\'s cards apart from one another (K-01)', () => {
         // A new sheet is named at random, never by where it stands; a draw a
         // sheet or shape already has, ignoring case, or the language's word, is drawn again.
@@ -525,16 +557,16 @@ describe('sheets', () => {
         expect(bookCards([first, second]).map((card) => card.name)).toEqual(['shape', 'polek']);
         first.name = 'Sheet1';
         second.name = 'Sheet2';
-        first.cards[0]!.name = 'shape1';
-        second.cards[0]!.name = 'shape1';
+        first.children[0]!.name = 'shape1';
+        second.children[0]!.name = 'shape1';
         // A name is its sheet's own: each sheet may have its shape1.
         expect(bookCards([first, second]).map((card) => card.name)).toEqual(['shape1', 'shape1']);
         // A card added to one sheet is named apart from that sheet's cards.
-        const third = newCard(second.cards, makeId(), second.cards, [], draws('shapf'));
+        const third = newCard(second.children, makeId(), second.children, [], draws('shapf'));
         expect(third.name).toBe('shapf');
         third.name = 'shape2';
-        expect(nameProblem([first, second], second.cards[0]!, 'shape1', rules, 'Test')).toBeNull();
-        second.cards.push(third);
+        expect(nameProblem([first, second], second.children[0]!, 'shape1', rules, 'Test')).toBeNull();
+        second.children.push(third);
         expect(nameProblem([first, second], third, 'SHAPE1', rules, 'Test')).toMatch(/another shape on Sheet2 has it as shape1/u);
         // A sheet's name is shaped as a shape's is, and shares its names.
         for (const name of ['Sheet1', 'Sales', 'Q1_2026']) expect(isSheetName(name)).toBe(true);
@@ -542,7 +574,7 @@ describe('sheets', () => {
         expect(sheetNameFree([first, second], first, 'sheet2')).toBe(false);
         expect(sheetNameFree([first, second], first, 'Sheet1')).toBe(true);
         expect(sheetNameFree([first, second], first, 'SHAPE2')).toBe(false);
-        expect(newCard(second.cards, makeId(), second.cards, ['qvkox'], draws('qvkox', 'mulic', 'zenta'), (name) => name === 'mulic').name).toBe('zenta');
+        expect(newCard(second.children, makeId(), second.children, ['qvkox'], draws('qvkox', 'mulic', 'zenta'), (name) => name === 'mulic').name).toBe('zenta');
     });
 
     it('reads a shape through its sheet, and renames both kinds of reference', () => {
@@ -550,10 +582,10 @@ describe('sheets', () => {
         const second = newSheet([first], makeId, true);
         first.name = 'Sheet1';
         second.name = 'Sheet2';
-        const price = first.cards[0]!;
+        const price = first.children[0]!;
         price.name = 'shape1';
         setCardText(price, '120');
-        const total = second.cards[0]!;
+        const total = second.children[0]!;
         total.name = 'shape1';
         setCardText(total, 'Sheet1.shape1 shape1');
         // A shape may not take a sheet's name; renamed, it is renamed through its sheet too.
@@ -572,7 +604,7 @@ describe('sheets', () => {
         const first = newSheet([], makeId, true);
         const second = newSheet([first], makeId, true, 'Lua');
         const saved = JSON.parse(JSON.stringify(saveBook([first, second], 0, { Lua: 'x = 1', Ajisai: '  ' })));
-        expect(saved.libraries).toEqual({ Lua: 'x = 1' });
+        expect(saved.book.libraries).toEqual({ Lua: 'x = 1' });
         const read = readSavedBook(saved, makeId);
         expect(read.sheets.map((sheet) => sheet.language)).toEqual([undefined, 'Lua']);
         expect(savedLibraries(saved, 'Ajisai')).toEqual({ Lua: 'x = 1' });
@@ -587,14 +619,14 @@ describe('sheets', () => {
         const first = newSheet([], makeId, true);
         const second = newSheet([first], makeId, true);
         second.name = 'Calc';
-        setCardText(second.cards[0]!, 'card1 2 MUL');
+        setCardText(second.children[0]!, 'card1 2 MUL');
         const saved = saveBook([first, second], 1);
         const read = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId);
         expect(read.active).toBe(1);
         expect(saveBook(read.sheets, read.active)).toEqual(saved);
         // Before sheets, a session saved a bare list of cards.
         const old = readSavedBook([{ name: 'calc', rows: 2, columns: 2, cell: null }], makeId);
-        expect(old.sheets.map((sheet) => [sheet.name, sheet.cards.map((card) => card.name)])).toEqual([['Sheet1', ['calc']]]);
+        expect(old.sheets.map((sheet) => [sheet.name, sheet.children.map((card) => card.name)])).toEqual([['Sheet1', ['calc']]]);
         // A duplicate sheet name, or one a shape has, becomes a free one, and
         // a name saved with spaces keeps what it can; a card name its own
         // sheet already has is dropped, one another sheet has is kept.
@@ -608,13 +640,13 @@ describe('sheets', () => {
             ],
             active: 7
         }, makeId);
-        expect(messy.sheets.map((sheet) => [sheet.name, sheet.cards.map((card) => card.name)]))
+        expect(messy.sheets.map((sheet) => [sheet.name, sheet.children.map((card) => card.name)]))
             .toEqual([['A', ['x']], [expect.stringMatching(/^[a-z]{5}$/u), ['y']], ['B', ['X', 'z']], ['My_data', []], [expect.stringMatching(/^[a-z]{5}$/u), []]]);
         expect(messy.sheets[1]!.name).not.toBe(messy.sheets[4]!.name);
         expect(messy.active).toBe(4);
         for (const value of [null, {}, 'x', { sheets: [] }]) {
             const fresh = readSavedBook(value, makeId);
-            expect(fresh.sheets.map((sheet) => [sheet.name, sheet.cards.length])).toEqual([[expect.stringMatching(/^[a-z]{5}$/u), 1]]);
+            expect(fresh.sheets.map((sheet) => [sheet.name, sheet.children.length])).toEqual([[expect.stringMatching(/^[a-z]{5}$/u), 1]]);
         }
     });
 });
@@ -692,13 +724,16 @@ describe('a sheet\'s page', () => {
 
     it('is saved with its sheet; a sheet saved without one stands as its shapes allow', () => {
         const book = readSavedBook({ sheets: [{ name: 'A', orientation: 'portrait', cards: [] }] }, makeId);
-        expect(book.sheets[0]!.orientation).toBe('portrait');
-        expect(saveBook(book.sheets, 0).sheets[0]!.orientation).toBe('portrait');
+        expect(orientationOf(book.sheets[0]!)).toBe('portrait');
+        // Today a sheet is saved as any shape is: a page standing high is higher than it is wide.
+        const saved = saveBook(book.sheets, 0).book.children[0]!;
+        expect([saved.columns, saved.rows]).toEqual([99, 140]);
+        expect(orientationOf(readSavedBook(saveBook(book.sheets, 0), makeId).sheets[0]!)).toBe('portrait');
         // A shape low down fits only a page standing high.
         const tall = readSavedBook({ sheets: [{ name: 'B', cards: [{ name: 'low', x: 0, y: 120 * SQUARE }] }], grid: SQUARE }, makeId);
-        expect(tall.sheets[0]!.orientation).toBe('portrait');
-        expect(readSavedBook({ sheets: [{ name: 'C', orientation: 'sideways', cards: [] }] }, makeId).sheets[0]!.orientation).toBe('landscape');
-        expect(newSheet([], makeId, true).orientation).toBe('landscape');
+        expect(orientationOf(tall.sheets[0]!)).toBe('portrait');
+        expect(orientationOf(readSavedBook({ sheets: [{ name: 'C', orientation: 'sideways', cards: [] }] }, makeId).sheets[0]!)).toBe('landscape');
+        expect(orientationOf(newSheet([], makeId, true))).toBe('landscape');
     });
 
     it('holds a shape only wholly within it, and keeps an arrangement only if every shape stays on it', () => {
@@ -717,8 +752,8 @@ describe('saying why a name is refused', () => {
         const second = newSheet([first], makeId);
         first.name = 'Sheet1';
         second.name = 'Sheet2';
-        const card = newCard(second.cards, makeId(), bookCards([first, second]));
-        second.cards.push(card);
+        const card = newCard(second.children, makeId(), bookCards([first, second]));
+        second.children.push(card);
         const problem = (name: string): string | null => nameProblem([first, second], card, name, rules, 'Toy');
         expect(problem('price')).toBeNull();
         expect(problem('')).toBe('A name cannot be empty');
@@ -728,7 +763,7 @@ describe('saying why a name is refused', () => {
         expect(problem('mul')).toBe("'mul' cannot be a name: Toy already uses it");
         // Sheet1's shape1 is Sheet1's: this shape on Sheet2 may take it too (K-01), but not a name its own sheet has.
         expect(problem('SHAPE1')).toBeNull();
-        second.cards.push({ ...newCard(second.cards, makeId()), name: 'price' });
+        second.children.push({ ...newCard(second.children, makeId()), name: 'price' });
         expect(problem('PRICE')).toBe("'PRICE' cannot be a name: another shape on Sheet2 has it as price (names ignore case)");
         expect(problem('Sheet2')).toBe("'Sheet2' cannot be a name: the sheet Sheet2 has it");
         expect(problem(card.name)).toBeNull();
@@ -738,10 +773,10 @@ describe('saying why a name is refused', () => {
 describe('a new sheet', () => {
     it('is an empty page, named five letters drawn at random', () => {
         const first = newSheet([], makeId, true, undefined, draws('ronka', 'ronka', 'tesup'));
-        expect(first.cards).toHaveLength(1);
-        expect([first.name, first.cards[0]!.name]).toEqual(['ronka', 'tesup']);
+        expect(first.children).toHaveLength(1);
+        expect([first.name, first.children[0]!.name]).toEqual(['ronka', 'tesup']);
         const second = newSheet([first], makeId, false);
-        expect(second.cards).toEqual([]);
+        expect(second.children).toEqual([]);
         expect(second.name).toMatch(/^[a-z]{5}$/u);
         // A shape's name is taken for a sheet too.
         expect(freshSheetName([first, second], draws('tesup', 'ronka', 'wadil'))).toBe('wadil');
@@ -840,8 +875,8 @@ describe('duplicating shapes', () => {
         sum.next = 'b1';
         sum.still = [b.id, k.id];
         sum.effects = [{ target: a.id, item: 'fill', when: 'k' }, { target: k.id, item: 'fill', when: 'a1' }] as unknown as Card['effects'];
-        const dest: Sheet = { id: 'sheet', name: 'Sheet1', orientation: 'landscape', cards: [a, b, sum, k] };
-        const copies = duplicateCards(dest.cards, [a, b, sum], makeId, page, dest.cards, [], () => false, { rules, from: 'Sheet1', dest })!;
+        const dest: Sheet = makeSheet('sheet', 'Sheet1', 'landscape', [a, b, sum, k]);
+        const copies = duplicateCards(dest.children, [a, b, sum], makeId, page, dest.children, [], () => false, { rules, from: 'Sheet1', dest })!;
         expect(copies.map((copy) => copy.name)).toEqual(['a2', 'b2', 's2']);
         const copy = copies[2]!;
         expect(copy.cell?.text).toBe('a2 b2 ADD k ADD');
@@ -854,8 +889,8 @@ describe('duplicating shapes', () => {
         // The originals are as they were.
         expect(sum.cell?.text).toBe('a1 Sheet1.b1 ADD k ADD');
         // Pasted from another sheet, a reference through that sheet names the copy too.
-        const there: Sheet = { id: 'sheet2', name: 'Sheet2', orientation: 'landscape', cards: [] };
-        const pasted = duplicateCards([], [a, b, sum], makeId, page, [...dest.cards], [], () => false, { rules, from: 'Sheet1', dest: there })!;
+        const there: Sheet = makeSheet('sheet2', 'Sheet2', 'landscape', []);
+        const pasted = duplicateCards([], [a, b, sum], makeId, page, [...dest.children], [], () => false, { rules, from: 'Sheet1', dest: there })!;
         expect(pasted[2]!.cell?.text).toBe('a2 b2 ADD k ADD');
         // Where the names are free there, the copies keep them, and still read each other there.
         const kept = duplicateCards([], [a, b, sum], makeId, page, [], [], () => false, { rules, from: 'Sheet1', dest: there })!;
@@ -956,7 +991,7 @@ describe('inputs: checkboxes and dropdowns', () => {
         expect(readSavedValue({ t: 'list', items: [{ t: 'bool', v: 'yes' }] })).toBeNull();
         // A dropdown's options are renamed as a formula's are, and worked out as its extra formula.
         renameCard(oneSheet(tick, pick), tick, 'finished', rules);
-        const pickShape = engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [tick, pick] }])[1]!;
+        const pickShape = engineShapes([makeSheet('s', 'Sheet1', 'landscape', [tick, pick])])[1]!;
         expect(pickShape.extras).toEqual([['options', "[ 'S' 'M' ] price"]]);
     });
 });
@@ -995,7 +1030,7 @@ describe('conditional style', () => {
         renameCard(oneSheet(price, stock), price, 'cost', rules);
         expect(price.rules[0]!.when).toBe('cost 1000 GT');
         // A rule with no formula yet is not worked out.
-        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [price, stock] }])[0]!.extras).toEqual([['rule0', 'cost 1000 GT']]);
+        expect(engineShapes([makeSheet('s', 'Sheet1', 'landscape', [price, stock])])[0]!.extras).toEqual([['rule0', 'cost 1000 GT']]);
     });
 });
 
@@ -1024,7 +1059,7 @@ describe('validation', () => {
         expect(readSavedCards([{ name: 'a', check: { when: 'x', refuse: 'yes' } }], makeId)[0]!.check).toEqual({ when: 'x', message: '', refuse: false });
         renameCard(oneSheet(card), card, 'count', rules);
         expect(card.check.when).toBe('count 0 GT');
-        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[CHECK_EXTRA, 'count 0 GT']]);
+        expect(engineShapes([makeSheet('s', 'Sheet1', 'landscape', [card])])[0]!.extras).toEqual([[CHECK_EXTRA, 'count 0 GT']]);
     });
 });
 
@@ -1052,7 +1087,7 @@ describe('show when', () => {
         done.name = 'done';
         renameCard(oneSheet(card, done), done, 'finished', rules);
         expect(card.showWhen).toBe('finished');
-        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[SHOW_EXTRA, 'finished']]);
+        expect(engineShapes([makeSheet('s', 'Sheet1', 'landscape', [card])])[0]!.extras).toEqual([[SHOW_EXTRA, 'finished']]);
     });
 });
 
@@ -1080,7 +1115,7 @@ describe('boards', () => {
         expect(setInputKind([card], 'checkered', () => undefined, () => '')).toBe(true);
         expect(inputKind(card)).toBe('checkered');
         expect(card.cell).toEqual({ kind: 'board', text: '[ 1 2 ]', pick: null, checkered: true });
-        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[PICTURE_EXTRA, '[ 1 2 ]']]);
+        expect(engineShapes([makeSheet('s', 'Sheet1', 'landscape', [card])])[0]!.extras).toEqual([[PICTURE_EXTRA, '[ 1 2 ]']]);
         card.cell = { ...card.cell, pick: { t: 'list', items: [num(1), num(2)] } };
         const saved = saveCards([card]);
         expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
@@ -1202,7 +1237,7 @@ describe('states', () => {
         expect(saveCards(readSavedCards(JSON.parse(JSON.stringify(saved)), makeId))).toEqual(saved);
         renameCard(oneSheet(card), card, 'tally', rules);
         expect(card.next).toBe('tally 1 ADD');
-        expect(engineShapes([{ id: 's', name: 'Sheet1', orientation: 'landscape', cards: [card] }])[0]!.extras).toEqual([[NEXT_EXTRA, 'tally 1 ADD']]);
+        expect(engineShapes([makeSheet('s', 'Sheet1', 'landscape', [card])])[0]!.extras).toEqual([[NEXT_EXTRA, 'tally 1 ADD']]);
         setInputKind([card], 'value', () => undefined, () => '');
         expect(card.next).toBeUndefined();
         expect(card.cell).toEqual({ kind: 'formula', text: '0' });
@@ -1287,8 +1322,8 @@ describe('clocks and keys', () => {
         clock.cell = { kind: 'clock', text: '30', ticks: 99 };
         keys.cell = { kind: 'keys', text: '', keysHeld: ['ArrowLeft'], keysPressed: ['ArrowLeft'] };
         const saved = saveBook(oneSheet(clock, keys), 0);
-        expect(saved.sheets[0]!.cards.map((card) => card.cell)).toEqual([{ kind: 'clock', text: '30' }, { kind: 'keys', text: '' }]);
-        const back = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId).sheets[0]!.cards;
+        expect(saved.book.children[0]!.children!.map((card) => card.cell)).toEqual([{ kind: 'clock', text: '30' }, { kind: 'keys', text: '' }]);
+        const back = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId).sheets[0]!.children;
         expect(back.map((card) => card.cell)).toEqual([{ kind: 'clock', text: '30', ticks: 0 }, { kind: 'keys', text: '', keysHeld: [], keysPressed: [] }]);
         expect(engineShapes(oneSheet(clock)).find((shape) => shape.id === clock.id)?.extras).toEqual([['rate', '30']]);
     });
@@ -1301,11 +1336,11 @@ describe('clocks and keys', () => {
         state.seed = 7;
         state.undoAll = true;
         state.cell = { kind: 'state', text: '0', held: num(3), seed: 12345 };
-        const kept = saveBook(oneSheet(state), 0).sheets[0]!.cards[0]!;
+        const kept = saveBook(oneSheet(state), 0).book.children[0]!.children![0]!;
         expect(kept).toMatchObject({ seed: 7, undoAll: true, cell: { kind: 'state', text: '0', held: num(3), seed: 12345 } });
-        const started = saveBook(oneSheet(state), 0, {}, () => false).sheets[0]!.cards[0]!;
+        const started = saveBook(oneSheet(state), 0, {}, () => false).book.children[0]!.children![0]!;
         expect(started.cell).toEqual({ kind: 'state', text: '0' });
-        const back = readSavedBook(JSON.parse(JSON.stringify(saveBook(oneSheet(state), 0))), makeId).sheets[0]!.cards[0]!;
+        const back = readSavedBook(JSON.parse(JSON.stringify(saveBook(oneSheet(state), 0))), makeId).sheets[0]!.children[0]!;
         expect(back.seed).toBe(7);
         expect(back.undoAll).toBe(true);
         expect(back.cell).toMatchObject({ seed: 12345 });
@@ -1324,10 +1359,10 @@ describe('what moves a state on', () => {
         return card;
     };
     const book = (): Sheet[] => [
-        { id: 's1', name: 'Sheet1', orientation: 'landscape', cards: [
+        makeSheet('s1', 'Sheet1', 'landscape', [
             shape('agame', { kind: 'state', text: '0' }), shape('akeys', { kind: 'keys', text: '' }), shape('clk', { kind: 'clock', text: '', ticks: 0 }), shape('n', { kind: 'formula', text: '1' })
-        ] },
-        { id: 's2', name: 'Sheet2', orientation: 'landscape', cards: [shape('tick', { kind: 'button', text: '' })] }
+        ]),
+        makeSheet('s2', 'Sheet2', 'landscape', [shape('tick', { kind: 'button', text: '' })])
     ];
 
     it('counts clocks and keys among the inputs, as Ajisai reads them (upper-cased)', () => {
@@ -1337,16 +1372,16 @@ describe('what moves a state on', () => {
         // Reading no input, nor TRIGGER, nothing moves it.
         expect(stateMovers(['AGAME', 'N', 'ADD'], sheets[0]!, sheets)).toEqual({ any: false, inputs: [] });
         // A shape named TRIGGER is read as that shape.
-        sheets[0]!.cards.push(shape('trigger', { kind: 'formula', text: '1' }));
+        sheets[0]!.children.push(shape('trigger', { kind: 'formula', text: '1' }));
         expect(stateMovers(['TRIGGER'], sheets[0]!, sheets)).toEqual({ any: false, inputs: [] });
     });
 
     it('reaches through formula shapes, stopping at inputs, states and text (waves)', () => {
         const sheets = book();
-        sheets[0]!.cards.push(shape('g', { kind: 'formula', text: 'n Sheet2.tick agame' }), shape('h', { kind: 'formula', text: 'g' }), shape('label', { kind: 'text', text: 'clk' }));
+        sheets[0]!.children.push(shape('g', { kind: 'formula', text: 'n Sheet2.tick agame' }), shape('h', { kind: 'formula', text: 'g' }), shape('label', { kind: 'text', text: 'clk' }));
         const namesOf = (text: string): readonly string[] => rules.references(text)!.map((name) => name.toUpperCase());
         const ids = (names: string[]): string[] => [...reachedShapes(names, sheets[0]!, sheets, namesOf)]
-            .map((id) => sheets.flatMap((sheet) => sheet.cards).find((card) => card.id === id)!.name).sort();
+            .map((id) => sheets.flatMap((sheet) => sheet.children).find((card) => card.id === id)!.name).sort();
         expect(ids(['H'])).toEqual(['agame', 'g', 'h', 'n', 'tick']);
         // Text is not followed, nor is a state's start formula.
         expect(ids(['LABEL', 'AGAME'])).toEqual(['agame', 'label']);

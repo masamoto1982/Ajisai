@@ -52,7 +52,7 @@ describe('workbook files', () => {
         expect(readWorkbookFile('[1]')).toEqual({ error: 'The file is not a Rikyu Builder workbook.' });
         // An exported User Words file is JSON of another kind.
         expect(readWorkbookFile(JSON.stringify({ formatVersion: 3, words: [] }))).toEqual({ error: 'The file is not a Rikyu Builder workbook.' });
-        expect(readWorkbookFile(JSON.stringify({ format: WORKBOOK_FILE_FORMAT, version: 2, book: BOOK }))).toEqual({ error: 'The workbook was saved by a newer Rikyu Builder.' });
+        expect(readWorkbookFile(JSON.stringify({ format: WORKBOOK_FILE_FORMAT, version: 3, book: BOOK }))).toEqual({ error: 'The workbook was saved by a newer Rikyu Builder.' });
         expect(readWorkbookFile(JSON.stringify({ format: WORKBOOK_FILE_FORMAT, version: 1, book: { sheets: 'x' } }))).toEqual({ error: 'The file holds no workbook.' });
     });
 });

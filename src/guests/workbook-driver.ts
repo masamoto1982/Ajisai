@@ -68,7 +68,7 @@ export class Workbook {
     private find(at: string): { sheet: Sheet; card: Card } {
         const [sheetName, name] = at.split('.') as [string, string];
         const sheet = this.sheets.find((each) => each.name === sheetName)!;
-        const card = sheet.cards.find((each) => each.name === name);
+        const card = sheet.children.find((each) => each.name === name);
         if (!card) throw new Error(`no shape ${at}`);
         return { sheet, card };
     }
@@ -106,7 +106,7 @@ export class Workbook {
 
     /** The shapes `state`'s Next value reaches, directly or through formula shapes. */
     private reachOf(state: Card): Set<string> {
-        const reader = this.sheets.find((sheet) => sheet.cards.includes(state))!;
+        const reader = this.sheets.find((sheet) => sheet.children.includes(state))!;
         const names = this.rules.references(state.next!, reader);
         const reach = names ? reachedShapes(names, reader, this.sheets, (text, sheet) => this.rules.references(text, sheet)) : new Set<string>();
         for (const id of state.still ?? []) reach.delete(id);
@@ -122,10 +122,10 @@ export class Workbook {
      */
     private used(input: Card): void {
         this.trigger = input.name;
-        const home = this.sheets.find((sheet) => sheet.cards.includes(input))!;
-        const sheetOf = (card: Card): Sheet => this.sheets.find((sheet) => sheet.cards.includes(card))!;
+        const home = this.sheets.find((sheet) => sheet.children.includes(input))!;
+        const sheetOf = (card: Card): Sheet => this.sheets.find((sheet) => sheet.children.includes(card))!;
         const namesOf = (card: Card): readonly string[] => this.rules.references(card.next!, sheetOf(card)) ?? [];
-        const states = this.sheets.flatMap((reader) => reader.cards.filter((card) => card.cell?.kind === 'state' && card.next));
+        const states = this.sheets.flatMap((reader) => reader.children.filter((card) => card.cell?.kind === 'state' && card.next));
         const byChange = (card: Card): boolean => movesByChange(namesOf(card), sheetOf(card), this.sheets, card.still);
         const changing = states.filter((card) => !card.settles && byChange(card));
         const settling = states.filter((card) => card.settles);
@@ -176,7 +176,7 @@ export class Workbook {
     /** What every shape shows, by `Sheet.name`: its value as Rikyu Builder writes it, or its error. */
     shown(): Record<string, string> {
         const shown: Record<string, string> = {};
-        for (const sheet of this.sheets) for (const card of sheet.cards) {
+        for (const sheet of this.sheets) for (const card of sheet.children) {
             if (card.line) continue;
             const result = this.results.get(card.id)!;
             shown[`${sheet.name}.${card.name}`] = result.error !== undefined ? `error: ${result.error}` : showValue(result.value);
