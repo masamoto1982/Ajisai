@@ -3034,7 +3034,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .canvas-surface.has-links .card:not(.is-linked) {
     /* Faint enough that a name can still be read off it while a formula is typed. */
     filter: blur(0.5px);
-    opacity: 0.55;
+    opacity: 0.4;
 }
 
 .canvas-surface .card {
