@@ -1670,7 +1670,14 @@ export const createCardCanvas = (
         surface.style.width = `${width}px`;
         surface.style.height = `${height}px`;
         surface.dataset.orientation = orientationOf(sheet());
+        // An opened shape is enlarged to fill what shows of the desk, as a sheet's page does, up to six times its size.
+        const at = flipped ? null : openShape();
+        const room = 2 * 32;
+        zoom = at ? Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (scroller.clientHeight - room) / cardRect(at).height)) : 1;
+        surface.style.zoom = zoom === 1 ? '' : String(zoom);
     };
+    /** How many times larger the surface is drawn than its own pixels: above 1 while an opened shape is enlarged. */
+    let zoom = 1;
 
     /** Places `element` where `rect` is on the canvas. */
     const placeElement = (element: HTMLElement, rect: Rect): void => {
@@ -2076,6 +2083,7 @@ export const createCardCanvas = (
         say(card ? `${card.name} is open: what you make or paste goes into it. Escape goes back to ${homeOf(card).name}.` : '');
         draw();
         if (card) openedFrame.scrollIntoView({ block: 'center', inline: 'center' });
+        else scroller.scrollTo({ left: 0, top: 0 });
     };
     /** Goes back to what the opened shape lies on. */
     const openUp = (): void => {
@@ -3890,7 +3898,7 @@ export const createCardCanvas = (
     /** Where a pointer is on the canvas surface. */
     const surfacePoint = (event: PointerEvent): { x: number; y: number } => {
         const box = surface.getBoundingClientRect();
-        return { x: event.clientX - box.left, y: event.clientY - box.top };
+        return { x: (event.clientX - box.left) / zoom, y: (event.clientY - box.top) / zoom };
     };
 
     /**
@@ -4483,7 +4491,7 @@ export const createCardCanvas = (
         let shift = { x: 0, y: 0 };
         return (move: PointerEvent | null): void => {
             if (move) {
-                const at = snapRect({ ...cardRect(lead), x: lead.x + move.clientX - startX, y: lead.y + move.clientY - startY });
+                const at = snapRect({ ...cardRect(lead), x: lead.x + (move.clientX - startX) / zoom, y: lead.y + (move.clientY - startY) / zoom });
                 shift = {
                     x: Math.max(-least.x, Math.min(at.x - lead.x, pageWidth - most.x)),
                     y: Math.max(-least.y, Math.min(at.y - lead.y, pageHeight - most.y))
@@ -5626,7 +5634,7 @@ export const createCardCanvas = (
      */
     const openNewShapeMenu = (at: { x: number; y: number }): void => {
         const box = surface.getBoundingClientRect();
-        const point = { x: at.x - box.left, y: at.y - box.top };
+        const point = { x: (at.x - box.left) / zoom, y: (at.y - box.top) / zoom };
         const make = (corners: number): void => {
             const card = newCardAt(sheet().children, makeId(), point, corners, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
             if (!card) return;
@@ -6745,7 +6753,7 @@ export const createCardCanvas = (
         event.preventDefault();
         const file = files.find((each) => each.type === 'image/png');
         const box = surface.getBoundingClientRect();
-        const point = { x: event.clientX - box.left, y: event.clientY - box.top };
+        const point = { x: (event.clientX - box.left) / zoom, y: (event.clientY - box.top) / zoom };
         const csv = files.find((each) => /\.(csv|tsv)$/iu.test(each.name) || each.type === 'text/csv');
         if (!file && csv) {
             void csv.text().then((text) => placeTable(parseDelimited(text), point, csv.name));
@@ -6802,7 +6810,7 @@ export const createCardCanvas = (
         // Where the page shows, a little in from its top-left.
         const box = surface.getBoundingClientRect();
         const seen = scroller.getBoundingClientRect();
-        const point = { x: Math.max(0, seen.left - box.left) + SQUARE * 2, y: Math.max(0, seen.top - box.top) + SQUARE * 2 };
+        const point = { x: Math.max(0, seen.left - box.left) / zoom + SQUARE * 2, y: Math.max(0, seen.top - box.top) / zoom + SQUARE * 2 };
         void readPicture(file).then((read) => {
             if (typeof read === 'string') say(read);
             else placeImage(read, point);
@@ -6870,6 +6878,8 @@ export const createCardCanvas = (
             draw();
         }
         const copy = surface.cloneNode(true) as HTMLElement;
+        // Printed at its own size, however enlarged on screen.
+        copy.style.zoom = '';
         // A copied canvas is blank: each drawing is drawn into the copy again, at three times its size so the paper shows it sharp (V-02).
         const pictures = [...surface.querySelectorAll<HTMLCanvasElement>('canvas.card-drawing')];
         copy.querySelectorAll<HTMLCanvasElement>('canvas.card-drawing').forEach((blank, index) => {
