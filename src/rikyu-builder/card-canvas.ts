@@ -63,11 +63,13 @@ import {
     overlapPairs,
     outlineName,
     styleCards,
+    takesNames,
     TEXT_SIZE_NAMES,
     TEXT_SIZE_PX,
     TEXT_SIZES,
     type CardStyle,
     type LineStyle,
+    nameAt,
     nameProblem,
     newSheet,
     readSavedBook,
@@ -2393,7 +2395,6 @@ export const createCardCanvas = (
             return;
         }
         say('');
-        copyNewName(card.name);
         draw();
         changed();
     };
@@ -2898,27 +2899,6 @@ export const createCardCanvas = (
     let clipboardSheet = '';
     /** The language that sheet's formulas were written in when they were copied. */
     let clipboardLanguage = '';
-    /**
-     * The name last put on the system clipboard by selecting or renaming a
-     * sheet or shape, so it can be typed into a formula at once; Paste on the
-     * canvas takes it for its own, as it does what Copy put there, so choosing
-     * where to paste leaves copied shapes pasteable.
-     */
-    let namedText = '';
-    /** Puts the name of the sheet or shape just selected on the system clipboard, quietly. */
-    const copyName = (name: string): void => {
-        namedText = name;
-        // Written where the browser allows it (a press or a key); elsewhere it is left as it was.
-        void navigator.clipboard?.writeText(name).catch(() => undefined);
-    };
-    /** Puts the name a sheet or shape was just given on the system clipboard, saying so. */
-    const copyNewName = (name: string): void => {
-        namedText = name;
-        void navigator.clipboard?.writeText(name).then(
-            () => say(`Renamed to ${name}, now on the clipboard`),
-            () => say(`Renamed to ${name}`)
-        );
-    };
     /** Copies the chosen shapes; false when there is nothing to copy. */
     const copyChosen = (): boolean => {
         const chosen = chosenCards();
@@ -2959,8 +2939,6 @@ export const createCardCanvas = (
         if (selection && selection.cardId !== next?.cardId) tableCursors.delete(selection.cardId);
         selection = next;
         picked = new Set();
-        const card = next ? selectedCard() : undefined;
-        if (card && !card.line) copyName(card.name);
         draw();
         paintListening();
     };
@@ -2975,6 +2953,8 @@ export const createCardCanvas = (
     };
 
     let editor: HTMLTextAreaElement | null = null;
+    /** The shape `editor` writes in, while it is open. */
+    let editing: Card | null = null;
 
     /**
      * Puts the moving gradient's animations on `cell` at the formula bar's
@@ -3644,6 +3624,7 @@ export const createCardCanvas = (
         input.value = initial ?? card.cell?.text ?? '';
         text.append(input);
         editor = input;
+        editing = card;
         input.focus();
         input.setSelectionRange(input.value.length, input.value.length);
         let finished = false;
@@ -3651,6 +3632,7 @@ export const createCardCanvas = (
             if (finished) return;
             finished = true;
             editor = null;
+            editing = null;
             scroller.removeEventListener('scroll', follow);
             window.removeEventListener('resize', follow);
             window.visualViewport?.removeEventListener('resize', follow);
@@ -4004,6 +3986,42 @@ export const createCardCanvas = (
 
     // Presses are taken over the whole desk, not the page alone, so a box
     // can be started beside the page, as on a drawing program's pasteboard.
+    /**
+     * While a formula is being written, in its shape or in the formula bar,
+     * a press on another shape writes that shape's name into it at the
+     * caret, as a spreadsheet's click on a cell writes its reference, and the
+     * formula stays open (a tap on a touch screen; a drag still scrolls).
+     * False, doing nothing, when no formula is being written or the press is
+     * on no other shape.
+     */
+    const pointName = (event: PointerEvent): boolean => {
+        const field = editor ?? (document.activeElement === formula ? formula : null);
+        const writing = editor ? editing : selectedCard();
+        if (!field || !writing || !takesNames(writing)) return false;
+        const target = cellUnder(event.clientX, event.clientY)?.card;
+        if (!target || target === writing || target.line) return false;
+        event.preventDefault();
+        const put = (): void => {
+            const home = sheetOf(writing);
+            const there = sheetOf(target);
+            const name = there === home ? target.name : `${there.name}.${target.name}`;
+            const at = field.selectionStart;
+            field.setRangeText(nameAt(field.value, at, name), at, field.selectionEnd, 'end');
+            field.dispatchEvent(new Event('input'));
+            field.focus({ preventScroll: true });
+        };
+        if (event.pointerType !== 'touch') {
+            put();
+            return true;
+        }
+        const done = new AbortController();
+        scroller.addEventListener('pointerup', (up) => {
+            done.abort();
+            if (Math.hypot(up.clientX - event.clientX, up.clientY - event.clientY) < 10) put();
+        }, { signal: done.signal });
+        scroller.addEventListener('pointercancel', () => done.abort(), { signal: done.signal });
+        return true;
+    };
     scroller.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 && event.button !== 2) return;
         // A sheet's back holds its own controls, and no shapes to take.
@@ -4015,6 +4033,7 @@ export const createCardCanvas = (
         // The desk's scroll bars scroll it.
         const frame = scroller.getBoundingClientRect();
         if (event.clientX - frame.left >= scroller.clientWidth || event.clientY - frame.top >= scroller.clientHeight) return;
+        if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && pointName(event)) return;
         const touch = event.pointerType === 'touch';
         pressMenuShown = false;
         longPressHeld = false;
@@ -5892,7 +5911,6 @@ export const createCardCanvas = (
         active = index;
         flipped = false;
         backOf = null;
-        copyName(sheet().name);
         selection = null;
         picked = new Set();
         say('');
@@ -6364,7 +6382,6 @@ export const createCardCanvas = (
             const problem = nameProblem(sheets, shown, typed, rules, (isSheet ? reservedBy(typed) : reservedBy(typed, home) ?? reservedBy(typed, scope())) ?? guest().name);
             if (problem === null && (isSheet ? renameSheet(sheets, home, typed, rules) : renameCard(sheets, shown, typed, rules))) {
                 say('');
-                copyNewName(shown.name);
                 changed();
                 return true;
             }
@@ -6792,8 +6809,8 @@ export const createCardCanvas = (
         if (!file) {
             // The shapes copied here, while the system clipboard still holds what was copied with them.
             const text = event.clipboardData?.getData('text/plain') ?? '';
-            // What Copy or a rename put there is the canvas's own; anything else came from elsewhere.
-            const ours = text === '' || text === clipboardText || text === namedText;
+            // What Copy put there is the canvas's own; anything else came from elsewhere.
+            const ours = text === '' || text === clipboardText;
             // Text pasted on a selected table fills it from its chosen square, as a spreadsheet's paste does.
             const table = picked.size === 0 && selection ? selectedCard() : undefined;
             if (table?.cell?.kind === 'table' && table.cell.text.trim() === '' && !drawMode && !editor && !ours) {
@@ -6821,7 +6838,6 @@ export const createCardCanvas = (
         say('');
         sheet().children.push(card);
         selection = { cardId: card.id };
-        copyName(card.name);
         picked = new Set();
         draw();
         changed();
