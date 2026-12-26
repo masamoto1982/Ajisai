@@ -2170,7 +2170,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .card-name-tag {
     display: none;
     position: absolute;
-    bottom: 100%;
+    /* A little clear of the outline it names, so its letters never touch it. */
+    bottom: calc(100% + 3px);
     left: 0;
     z-index: 3;
     padding: 0 2px;
