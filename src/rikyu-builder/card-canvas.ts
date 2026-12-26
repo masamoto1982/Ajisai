@@ -5973,11 +5973,10 @@ export const createCardCanvas = (
             const siblings = openedSiblings(at);
             const place = siblings.indexOf(at);
             const path = openedPath(at);
-            // The button counts sheets alone, opened shape or not: which sheet this is, of how many.
-            sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-count', `Page ${active + 1}/${sheets.length}`));
+            sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-count', `Page ${place + 1}/${siblings.length}`));
             sheetPlace.title = `${at.name} is open: press to go back up (Escape goes back to ${homeOf(at).name})`;
             sheetPlace.dataset.baseTitle = sheetPlace.title;
-            sheetPlace.setAttribute('aria-label', `${path}, on sheet ${active + 1} of ${sheets.length}: go back up`);
+            sheetPlace.setAttribute('aria-label', `${path}, shape ${place + 1} of ${siblings.length}: go back up`);
             previousBtn.hidden = place <= 0;
             nextBtn.classList.remove('is-add');
             nextBtn.hidden = place >= siblings.length - 1;
