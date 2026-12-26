@@ -4037,3 +4037,17 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     border-radius: 50%;
     cursor: default;
 }
+
+/* A shape opened to fill the desk: the rest of the sheet lies under the desk, round it. */
+.canvas-opened {
+    position: absolute;
+    pointer-events: none;
+    background: oklch(1 0 0);
+    box-shadow: 0 0 0 1px var(--color-border, oklch(0.85 0 0)), 0 0 0 200vmax var(--color-desk);
+}
+
+@media print {
+    .canvas-opened {
+        display: none;
+    }
+}
