@@ -2141,6 +2141,7 @@ export const createCardCanvas = (
         pageTag.textContent = at ? openedPath(at) : sheet().name;
         pageTag.style.fontSize = zoom === 1 ? '' : `${10 / zoom}px`;
         pageTag.style.padding = zoom === 1 ? '' : `0 ${2 / zoom}px`;
+        pageTag.style.bottom = zoom === 1 ? '' : `calc(100% + ${3 / zoom}px)`;
         if (at) {
             placeElement(openedFrame, cardRect(at));
             openedFrame.replaceChildren(pageTag);
