@@ -408,7 +408,7 @@ describe('a language for each sheet', () => {
 
     it('works each sheet out in its own language, values crossing between them', () => {
         const languageOf = new Map([['A', toy], ['B', other]]);
-        const engine = new SheetEngine((sheet) => languageOf.get(sheet)!);
+        const engine = new SheetEngine((shape) => languageOf.get(shape.sheet)!);
         const price = { id: 'price', name: 'price', sheet: 'A', cell: { kind: 'formula' as const, text: '2 3 ADD' } };
         const total = { id: 'total', name: 'total', sheet: 'B', cell: { kind: 'formula' as const, text: 'A.price 1 PLUS' } };
         const first = engine.update([price, total]);
@@ -420,6 +420,17 @@ describe('a language for each sheet', () => {
         expect(again.changed.has('total')).toBe(true);
         expect(again.changed.has('price')).toBe(false);
         expect(again.results.get('total')?.error).toBeDefined();
+    });
+
+    it('works a shape out in the language it names for itself, apart from the rest of its sheet', () => {
+        const byName = new Map([['Toy', toy], ['Other', other]]);
+        const engine = new SheetEngine((shape) => byName.get(shape.language ?? 'Toy')!);
+        const price = { id: 'price', name: 'price', sheet: 'A', cell: { kind: 'formula' as const, text: '2 3 ADD' } };
+        const total = { id: 'total', name: 'total', sheet: 'A', language: 'Other', cell: { kind: 'formula' as const, text: 'price 1 PLUS' } };
+        const worked = engine.update([price, total]);
+        expect(worked.results.get('total')?.value).toEqual({ t: 'num', n: '6', d: '1' });
+        // Back in its sheet's language, the same text no longer reads.
+        expect(engine.update([price, { ...total, language: undefined }]).results.get('total')?.error).toBeDefined();
     });
 });
 

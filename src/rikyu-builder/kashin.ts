@@ -11,7 +11,7 @@
  * (動かす), and those whose effects drive it (動かされる).
  */
 
-import { namesReach, namesTrigger, type Card, type Sheet } from './card-model';
+import { namesReach, namesTrigger, scopeOf, type Card, type Scope, type Sheet } from './card-model';
 
 /** The kinds of shape a person uses, each of which moves on a state that reads TRIGGER on its sheet. */
 const INPUT_KINDS = new Set(['checkbox', 'dropdown', 'button', 'slider', 'knob', 'pad', 'board', 'clock', 'keys']);
@@ -41,7 +41,7 @@ export const shapeFormulas = (card: Card): string[] => {
  * Every shape's connections in the workbook `sheets`, `read` giving the
  * names a formula writes (null where it cannot be read).
  */
-export const connectionsOf = (sheets: readonly Sheet[], read: (text: string, sheet: Sheet) => readonly string[] | null): Map<string, Connections> => {
+export const connectionsOf = (sheets: readonly Sheet[], read: (text: string, scope: Scope) => readonly string[] | null): Map<string, Connections> => {
     const all = new Map<string, Connections>();
     const of = (id: string): Connections => {
         let found = all.get(id);
@@ -56,7 +56,7 @@ export const connectionsOf = (sheets: readonly Sheet[], read: (text: string, she
     for (const sheet of sheets) {
         for (const card of sheet.children) {
             of(card.id);
-            const names = shapeFormulas(card).flatMap((text) => read(text, sheet) ?? []);
+            const names = shapeFormulas(card).flatMap((text) => read(text, scopeOf(card, sheet)) ?? []);
             if (names.length > 0) {
                 // TRIGGER reads every input on the shape's sheet: any of them moves it.
                 const anyInput = namesTrigger(names, sheet);

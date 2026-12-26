@@ -78,6 +78,13 @@ import {
     resizeCard,
     saveBook,
     saveSheets,
+    scopeOf,
+    ancestorsOf,
+    enclosingRect,
+    parentOf,
+    treeOrder,
+    withDescendants,
+    type Scope,
     BOOK_FORMAT,
     orientationOf,
     setOrientation,
@@ -343,12 +350,39 @@ export const createCardCanvas = (
     let sheets: Sheet[] = [];
     let active = 0;
     const sheet = (): Sheet => sheets[active]!;
-    /** The language `of`'s formulas are written in, by its name. */
-    const languageOf = (of: Sheet): string => of.language ?? firstLanguage;
+    /** Whether a back shows, in place of the shown sheet's face. */
+    let flipped = false;
+    /** The shape whose back shows while `flipped`: null for the shown sheet's. */
+    let backOf: Card | null = null;
+    /**
+     * The shape opened to fill the desk, as a sheet does: only the shapes
+     * inside it are shown, on it, and what is made or pasted goes into it;
+     * null while the sheet itself is shown.
+     */
+    let opened: Card | null = null;
+    const openShape = (): Card | null => {
+        if (opened && !sheet().children.includes(opened)) opened = null;
+        return opened;
+    };
+    /** Whether `card` is seen: inside the opened shape, or any shape while the sheet itself is shown. */
+    const inOpened = (card: Card): boolean => {
+        const at = openShape();
+        return !at || ancestorsOf(card, sheet().children).includes(at);
+    };
+    /** The language `of`'s formulas are written in, by its name: for a shape, `scopeOf` it first, as a shape without one is in its sheet's. */
+    const languageOf = (of: Scope): string => of.language ?? firstLanguage;
     /** The guest that works out `of`'s formulas: its language once started (the first, until then). */
-    const guestOf = (of: Sheet): GuestLanguage => guests.get(languageOf(of)) ?? firstGuest;
-    /** The shown sheet's guest: the language the formulas written now are in. */
-    const guest = (): GuestLanguage => guestOf(sheet());
+    const guestOf = (of: Scope): GuestLanguage => guests.get(languageOf(of)) ?? firstGuest;
+    /** The language `card`'s formulas are in: its own, else that of the nearest shape it is inside that names one, else its sheet's. */
+    const cardScope = (card: Card): Scope => scopeOf(card, sheetOf(card));
+    /** What `card` lies on: the shape it is inside, else its sheet. */
+    const homeOf = (card: Card): Card => parentOf(card, sheetOf(card).children) ?? sheetOf(card);
+    /** The guest of what is written now: the selected shape's language, else the shown sheet's. */
+    const guest = (): GuestLanguage => {
+        if (flipped) return guestOf(backOf ? cardScope(backOf) : sheet());
+        const card = selection ? sheet().children.find((each) => each.id === selection!.cardId) : undefined;
+        return guestOf(card ? cardScope(card) : sheet());
+    };
     /** The sheet named `name` (upper-cased or as written). */
     const sheetNamed = (name: string): Sheet | undefined => sheets.find((each) => each.name.toUpperCase() === name.toUpperCase());
     let nextId = 0;
@@ -364,17 +398,18 @@ export const createCardCanvas = (
     /** The sheets and shapes deleted in this session, so a formula that reads one can say so. */
     const deleted = new Map<string, 'sheet' | 'shape'>();
     /** Works the shapes out, each in its sheet's language, doing again only what a change reaches. */
-    const engineFor = (guestFor: (of: Sheet) => GuestLanguage): SheetEngine => {
-        const made = new SheetEngine((name) => guestFor(sheetNamed(name) ?? sheet()));
+    const engineFor = (guestFor: (shape: EngineShape) => GuestLanguage): SheetEngine => {
+        const made = new SheetEngine(guestFor);
         made.gone = deleted;
         return made;
     };
-    const engine = engineFor(guestOf);
+    const engine = engineFor((shape) => guestOf(shape));
     /** The cards whose value changed since their cells were last painted. */
     let unpainted = new Set<string>();
     /** The language that already uses `name`: `of`'s, or, for a sheet's name (of no sheet), any language a sheet is written in; null when none does. */
-    const reservedBy = (name: string, of?: Sheet): string | null => {
-        const asked = of ? [guestOf(of)] : [...new Set(sheets.map(guestOf))];
+    const reservedBy = (name: string, of?: Scope): string | null => {
+        // Without a shape, every language in use: each sheet's, and each a shape names for itself.
+        const asked = of ? [guestOf(of)] : [...new Set([...sheets, ...bookCards(sheets).filter((card) => card.language !== undefined)].map(guestOf))];
         return asked.find((each) => each.reserved(name))?.name ?? null;
     };
     /** What the model asks of the guest languages, each of its own sheet's formulas. */
@@ -432,6 +467,12 @@ export const createCardCanvas = (
                 if (each === sheet()) rerouted = true;
             }
             if (routeLines(each.children) && each === sheet()) rerouted = true;
+            // A shape inside another is drawn in front of it, and goes where it goes in the stack.
+            const ordered = treeOrder(each.children);
+            if (ordered.some((card, index) => card !== each.children[index])) {
+                each.children = ordered;
+                if (each === sheet()) rerouted = true;
+            }
         }
         if (rerouted) {
             if (selection && !findCard(selection.cardId)) selection = null;
@@ -662,10 +703,11 @@ export const createCardCanvas = (
      * did: how many shapes now have a formula in error, and which of its shapes have a
      * name the language uses (each to be renamed).
      */
-    const announceLanguage = (of: Sheet, before: number) => (results: ReadonlyMap<string, ShapeResult>): void => {
-        const written = guestOf(of);
+    const announceLanguage = (of: Card, before: number) => (results: ReadonlyMap<string, ShapeResult>): void => {
+        const isSheet = sheets.includes(of as Sheet);
+        const written = guestOf(isSheet ? of : cardScope(of));
         const failing = errorCount(results, extraValues);
-        const clashing = of.children.filter((card) => written.reserved(card.name)).map((card) => card.name);
+        const clashing = (isSheet ? of.children ?? [] : [of]).filter((card) => written.reserved(card.name)).map((card) => card.name);
         let text = `${of.name}'s formulas are now ${written.name}.`;
         if (failing.total > 0) text += ` ${failing.total} ${failing.total === 1 ? 'shape has' : 'shapes have'} a formula in error (${failing.where}${before > 0 ? `; ${before} did before` : ''})`;
         if (clashing.length > 0) {
@@ -709,14 +751,18 @@ export const createCardCanvas = (
      * `name`, worked out apart, the shapes left as they are; null when the
      * language cannot be started.
      */
-    const foresee = async (of: Sheet, name: string): Promise<{ total: number; where: string } | null> => {
+    const foresee = async (of: Card, name: string): Promise<{ total: number; where: string } | null> => {
         try {
             const other = guests.get(name) ?? await languages.load(name);
             if (!guests.has(name)) {
                 guests.set(name, other);
                 applyLibrary(name);
             }
-            const trial = engineFor((each) => (each === of ? other : guestOf(each)));
+            // The shapes whose language `of` decides: itself, and, for a sheet, each of its shapes that names none of its own.
+            const ruled = new Set(sheets.includes(of as Sheet)
+                ? (of as Sheet).children.filter((card) => card.language === undefined).map((card) => card.id)
+                : [of.id]);
+            const trial = engineFor((each) => (ruled.has(each.id) ? other : guestOf(each)));
             const globals = { [TRIGGER]: trigger === null ? NIL_VALUE : { t: 'str', v: trigger } as GuestValue };
             const shapes = engineShapes(sheets);
             const states = new Set(shapes.filter((shape) => shape.cell?.kind === 'state').map((shape) => shape.id));
@@ -946,7 +992,7 @@ export const createCardCanvas = (
     /** The shown sheet's shapes as their effects drive them, back to front. */
     const shownCards = (): Card[] => {
         const reader = sheet();
-        return drivenOrder(reader.children, driven.drives).map((card) => drivenCard(card, driven.drives.get(card.id), imageOf(reader)));
+        return drivenOrder(reader.children.filter(inOpened), driven.drives).map((card) => drivenCard(card, driven.drives.get(card.id), imageOf(reader)));
     };
 
     /**
@@ -1624,7 +1670,14 @@ export const createCardCanvas = (
         surface.style.width = `${width}px`;
         surface.style.height = `${height}px`;
         surface.dataset.orientation = orientationOf(sheet());
+        // An opened shape is enlarged to fill what shows of the desk, as a sheet's page does, up to six times its size.
+        const at = flipped ? null : openShape();
+        const room = 2 * 32;
+        zoom = at ? Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (scroller.clientHeight - room) / cardRect(at).height)) : 1;
+        surface.style.zoom = zoom === 1 ? '' : String(zoom);
     };
+    /** How many times larger the surface is drawn than its own pixels: above 1 while an opened shape is enlarged. */
+    let zoom = 1;
 
     /** Places `element` where `rect` is on the canvas. */
     const placeElement = (element: HTMLElement, rect: Rect): void => {
@@ -1659,8 +1712,24 @@ export const createCardCanvas = (
             // Its name, which its tag shows while names are shown, so a rename shows at once (S-14).
             card.name, card.rows, card.columns, card.corners, card.align, card.style, selection?.cardId === card.id ? 2 : picked.has(card.id) ? 1 : 0,
             card.path ?? null, card.line ?? null, card.locked === true, card.rounded === true,
-            card.image ? [card.image.fit, card.image.src.length, card.image.src.slice(-24)] : null
+            card.image ? [card.image.fit, card.image.src.length, card.image.src.slice(-24)] : null,
+            boundaryLanguage(card), clipOf(card)
         ]);
+    /** How much of `card` the shapes it is inside cut away, as a CSS inset from its own box; null when none. */
+    const clipOf = (card: Card): string | null => {
+        if (card.line) return null;
+        const within = enclosingRect(card, sheetOf(card).children);
+        if (!within) return null;
+        const rect = cardRect(card);
+        const top = Math.max(0, within.y - rect.y);
+        const left = Math.max(0, within.x - rect.x);
+        const bottom = Math.max(0, rect.y + rect.height - (within.y + within.height));
+        const right = Math.max(0, rect.x + rect.width - (within.x + within.width));
+        return top + left + bottom + right === 0 ? null : `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+    };
+    /** The language `card` names for itself, where it is not its sheet's: the mark of a language boundary; null elsewhere. */
+    const boundaryLanguage = (card: Card): string | null =>
+        card.language !== undefined && !card.line && card.language !== languageOf(scopeOf(homeOf(card), sheetOf(card))) ? card.language : null;
 
     const cardElement = (card: Card): HTMLElement => {
         if (card.line) return lineElement(card);
@@ -1716,6 +1785,20 @@ export const createCardCanvas = (
         element.append(paper);
         // Its name, outside its top-left corner, while names are shown: never in the way of a press, never printed.
         element.append(el('span', 'card-name-tag', card.name));
+        // A shape written in a language other than its sheet's says which, at its top-right, on screen only.
+        const boundary = boundaryLanguage(card);
+        if (boundary !== null) {
+            const mark = el('span', 'card-language', boundary);
+            const home = homeOf(card);
+            mark.title = `${card.name}'s formulas are written in ${boundary}; the rest of ${home.name} in ${languageOf(scopeOf(home, sheetOf(card)))}`;
+            element.append(mark);
+        }
+        // A shape inside another is seen only within it: what runs past its outline is cut away.
+        const clip = clipOf(card);
+        if (clip !== null) {
+            element.classList.add('is-inside');
+            for (const part of element.querySelectorAll<HTMLElement>(':scope > .card-shade, :scope > .card-paper')) part.style.clipPath = clip;
+        }
         // A selected card is marked outside its edge, never inside, and
         // casts nothing: handles at its corners and edge midpoints that
         // shape it. Several chosen together each wear handles, and any of
@@ -1905,7 +1988,9 @@ export const createCardCanvas = (
     overlaps.setAttribute('aria-hidden', 'true');
     const paintOverlaps = (): void => {
         // A hidden shape (Show when, or an effect) lies over nothing that needs telling.
-        const pairs = overlapPairs(shownCards().filter((card) => driven.drives.get(card.id)?.shown ?? isShown(card, extraValues.get(card.id))));
+        // A shape inside another lies there by being put in, not over it by chance.
+        const pairs = overlapPairs(shownCards().filter((card) => driven.drives.get(card.id)?.shown ?? isShown(card, extraValues.get(card.id))))
+            .filter(([back, front]) => !ancestorsOf(front, sheet().children).includes(back) && !ancestorsOf(back, sheet().children).includes(front));
         const stacked = new Set(pairs.flatMap(([back, front]) => [back.id, front.id]));
         for (const element of surface.querySelectorAll<HTMLElement>('.card')) {
             element.classList.toggle('is-stacked', stacked.has(element.dataset.card ?? ''));
@@ -1981,11 +2066,32 @@ export const createCardCanvas = (
     let languageShown: string | null = null;
     /** Tells the app when the shown sheet's language is another than last told. */
     const noteLanguage = (): void => {
-        const now = languageOf(sheet());
+        // The language of what is written now: the selected shape's, else the shown sheet's.
+        const now = guest().name;
         if (now === languageShown) return;
         languageShown = now;
         callbacks.onLanguageShown?.(now);
     };
+    const openedFrame = el('div', 'canvas-opened');
+    openedFrame.setAttribute('aria-hidden', 'true');
+    /** Opens `card` to fill the desk, or the sheet itself for null. */
+    const openAt = (card: Card | null): void => {
+        editor?.blur();
+        opened = card;
+        selection = null;
+        picked = new Set();
+        say(card ? `${card.name} is open: what you make or paste goes into it. Escape goes back to ${homeOf(card).name}.` : '');
+        draw();
+        if (card) openedFrame.scrollIntoView({ block: 'center', inline: 'center' });
+        else scroller.scrollTo({ left: 0, top: 0 });
+    };
+    /** Goes back to what the opened shape lies on. */
+    const openUp = (): void => {
+        const at = openShape();
+        if (at) openAt(parentOf(at, sheet().children) ?? null);
+    };
+    /** The shapes lying on what the opened shape lies on, back to front. */
+    const openedSiblings = (at: Card): Card[] => sheet().children.filter((card) => !card.line && card.parent === at.parent);
     const draw = (): void => {
         noteLanguage();
         // The formula bar works on shapes, so it has no work, and is not
@@ -2018,6 +2124,12 @@ export const createCardCanvas = (
             return element;
         });
         drawn = kept;
+        // An opened shape is the page: the desk covers the rest of the sheet, round it.
+        const at = openShape();
+        if (at) {
+            placeElement(openedFrame, cardRect(at));
+            elements.unshift(openedFrame);
+        }
         // Only what changed is taken out or put in: anything else on the
         // surface goes, and each shape stands in the sheet's order, the
         // later in front; over them all, the outlines of shapes lain over.
@@ -2273,7 +2385,7 @@ export const createCardCanvas = (
         if (!card) return;
         const name = nameBox.value.trim();
         if (name === card.name) return;
-        const problem = nameProblem(sheets, card, name, rules, reservedBy(name, sheetOf(card)) ?? guest().name);
+        const problem = nameProblem(sheets, card, name, rules, reservedBy(name, sheetOf(card)) ?? reservedBy(name, cardScope(card)) ?? guest().name);
         if (problem !== null || !renameCard(sheets, card, name, rules)) {
             say(`${problem ?? `'${name}' cannot be a name`}. ${card.name} keeps its name.`);
             if (keep) nameBox.select();
@@ -2325,8 +2437,9 @@ export const createCardCanvas = (
     };
     const deleteCard = (cut = false): void => {
         const chosen = chosenCards();
-        const gone = chosen.filter((card) => !card.locked);
-        if (gone.length < chosen.length) say('A shape fixed to the canvas is not deleted: Let go of the canvas, in the shape menu, first.');
+        // A shape goes with every shape inside it.
+        const gone = withDescendants(chosen.filter((card) => !card.locked), sheet().children);
+        if (chosen.some((card) => card.locked)) say('A shape fixed to the canvas is not deleted: Let go of the canvas, in the shape menu, first.');
         if (gone.length === 0) return;
         sheet().children = sheet().children.filter((other) => !gone.includes(other));
         const shapes = gone.filter((card) => !card.line);
@@ -2335,9 +2448,9 @@ export const createCardCanvas = (
         picked = new Set();
         const names = shapes.map((card) => card.name).join(', ');
         // A line on a deleted shape goes with it (onChanged drops it).
-        if (gone.length === chosen.length && cut) {
+        if (!chosen.some((card) => card.locked) && cut) {
             say(`Cut ${names}. Paste (Ctrl+V) lays ${shapes.length === 1 ? 'it' : 'them'} on any sheet; till then, a formula that read ${shapes.length === 1 ? 'it' : 'them'} says so.`);
-        } else if (gone.length === chosen.length) {
+        } else if (!chosen.some((card) => card.locked)) {
             say(shapes.length === 0 ? (gone.length === 1 ? 'Deleted the line.' : `Deleted ${gone.length} lines.`)
                 : `Deleted ${names}, and any line on ${shapes.length === 1 ? 'it' : 'them'}; a formula that read ${shapes.length === 1 ? 'it' : 'them'} now says so.`);
         }
@@ -2524,6 +2637,8 @@ export const createCardCanvas = (
      * while it is not written in.
      */
     const paintKashin = (card: Card | undefined): void => {
+        // The selection moved: the editor's button follows the selected shape's language.
+        noteLanguage();
         const reader = sheet();
         // Only one shape chosen alone shows its connections: several chosen
         // together are being copied, moved or sized, and nothing blurs then.
@@ -2556,7 +2671,7 @@ export const createCardCanvas = (
         // The formula bar: names as 仮身, only at rest.
         formulaKashin.replaceChildren();
         const text = card && card.cell && card.cell.kind !== 'text' && card.cell.kind !== 'string' && card.cell.kind !== 'checkbox' && card.cell.kind !== 'button' ? card.cell.text : '';
-        const read = text && card && document.activeElement !== formula && !text.includes('\n') ? guestOf(sheetOf(card)).read(text) : null;
+        const read = text && card && document.activeElement !== formula && !text.includes('\n') ? guestOf(cardScope(card)).read(text) : null;
         const names = read && !isGuestError(read) ? read.names : [];
         const home = card ? sheetOf(card) : reader;
         // A name the formula binds is its own; one a shape here also has is marked, so the shape is not taken to be read (V-01).
@@ -2657,7 +2772,7 @@ export const createCardCanvas = (
             return;
         }
         const before = card.cell;
-        setCardText(card, text, isPlainText(text, readableNames(sheets, sheetOf(card)), guestOf(sheetOf(card))) ? 'text' : 'formula');
+        setCardText(card, text, isPlainText(text, readableNames(sheets, sheetOf(card)), guestOf(cardScope(card))) ? 'text' : 'formula');
         // Painted even if its value is the one it had: an empty cell shows nothing, a NIL shows NIL.
         unpainted.add(card.id);
         changedValue(card, before);
@@ -2724,6 +2839,9 @@ export const createCardCanvas = (
             say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}.`);
             return;
         }
+        // Pasted while a shape is open, the copies go into it.
+        const into = openShape();
+        if (into) for (const copy of copies) if (!copy.line && copy.parent === undefined) copy.parent = into.id;
         sheet().children.push(...copies);
         if (copies.length === 1) {
             selection = { cardId: copies[0]!.id };
@@ -2751,7 +2869,8 @@ export const createCardCanvas = (
     };
     /** `chosen` with every line of the sheet between two of its shapes: a line goes with its shapes, and only with both. */
     const withLines = (chosen: readonly Card[]): Card[] => {
-        const ids = new Set(chosen.filter((card) => !card.line).map((card) => card.id));
+        // A shape takes every shape inside it along.
+        const ids = new Set(withDescendants(chosen.filter((card) => !card.line), sheet().children).map((card) => card.id));
         const joins = (card: Card): boolean => ids.has(card.line?.from ?? '') && ids.has(card.line?.to ?? '');
         return sheet().children.filter((card) => card.line ? joins(card) : ids.has(card.id));
     };
@@ -3007,14 +3126,14 @@ export const createCardCanvas = (
     };
 
     /** Whether the formula `text`, on `reader`, reads TRIGGER (and no shape there has that name), so every input used on its sheet moves it. */
-    const readsTrigger = (text: string, reader: Sheet): boolean => {
-        const read = guestOf(reader).read(text);
+    const readsTrigger = (text: string, reader: Sheet, scope: Scope = reader): boolean => {
+        const read = guestOf(scope).read(text);
         return !isGuestError(read) && namesTrigger(read.names, reader);
     };
 
     /** The names each formula reads, by its language and text, so a walk through formula shapes at every tick reads each text once. */
     const namesRead = new Map<string, readonly string[] | null>();
-    const namesOf = (text: string, of: Sheet): readonly string[] | null => {
+    const namesOf = (text: string, of: Scope): readonly string[] | null => {
         const key = `${languageOf(of)}\u0000${text}`;
         if (namesRead.has(key)) return namesRead.get(key)!;
         if (namesRead.size > 4096) namesRead.clear();
@@ -3030,7 +3149,7 @@ export const createCardCanvas = (
     const reachOf = (state: Card): Set<string> => {
         if (!state.next) return new Set();
         const reader = sheetOf(state);
-        const names = namesOf(state.next, reader);
+        const names = namesOf(state.next, cardScope(state));
         const reach = names ? reachedShapes(names, reader, sheets, namesOf) : new Set<string>();
         // An input it reads only for its value moves it neither by its use nor by its change.
         for (const id of state.still ?? []) reach.delete(id);
@@ -3041,7 +3160,7 @@ export const createCardCanvas = (
     /** Whether `state` moves by change: its Next value reads no input, nor TRIGGER (`movesByChange`). */
     const byChange = (state: Card): boolean => {
         const reader = sheetOf(state);
-        const names = state.next ? namesOf(state.next, reader) : null;
+        const names = state.next ? namesOf(state.next, cardScope(state)) : null;
         return names !== null && movesByChange(names, reader, sheets, state.still);
     };
     /**
@@ -3054,7 +3173,7 @@ export const createCardCanvas = (
         // TRIGGER moves a state on any input of its own sheet.
         return allStates().filter((card) => {
             const reader = sheetOf(card);
-            const names = namesOf(card.next!, reader);
+            const names = namesOf(card.next!, cardScope(card));
             if (names === null) return false;
             if (reader === inputSheet && namesTrigger(names, reader)) return true;
             return !(card.still ?? []).includes(input.id) && namesReach(names, input, inputSheet, reader);
@@ -3731,7 +3850,10 @@ export const createCardCanvas = (
             return;
         }
         if (!selection) {
-            if (picked.size === 0) return;
+            if (picked.size === 0) {
+                if (event.key === 'Escape' && openShape()) openUp();
+                return;
+            }
             if (event.key === 'Delete' || event.key === 'Backspace') {
                 event.preventDefault();
                 deleteKey();
@@ -3776,7 +3898,7 @@ export const createCardCanvas = (
     /** Where a pointer is on the canvas surface. */
     const surfacePoint = (event: PointerEvent): { x: number; y: number } => {
         const box = surface.getBoundingClientRect();
-        return { x: event.clientX - box.left, y: event.clientY - box.top };
+        return { x: (event.clientX - box.left) / zoom, y: (event.clientY - box.top) / zoom };
     };
 
     /**
@@ -4164,7 +4286,7 @@ export const createCardCanvas = (
                 const box = boxTo(surfacePoint(last));
                 // A group is chosen when all of it is inside.
                 // A line is chosen by a click on it alone: a box chooses shapes.
-                const inside = sheet().children.filter((card) => !card.line && rectHolds(box, cardRect(card)));
+                const inside = sheet().children.filter((card) => !card.line && inOpened(card) && rectHolds(box, cardRect(card)));
                 pick(inside.filter((card) => withGroups(sheet().children, [card]).every((member) => inside.includes(member))));
             } else if (event.button === 2) {
                 openPressMenu(last.clientX, last.clientY);
@@ -4352,7 +4474,9 @@ export const createCardCanvas = (
      * the rest keep their places beside it. Let go over other cards, they
      * lie over them, in front, as they were while moving.
      */
-    const startMove = (cards: readonly Card[], lead: Card, startX: number, startY: number): ((move: PointerEvent | null) => void) => {
+    const startMove = (chosen: readonly Card[], lead: Card, startX: number, startY: number): ((move: PointerEvent | null) => void) => {
+        // A shape carries every shape inside it; one inside a chosen shape is not moved twice.
+        const cards = withDescendants(chosen.filter((card) => !ancestorsOf(card, sheet().children).some((above) => chosen.includes(above))), sheet().children).filter((card) => !card.line);
         const origins = cards.map((card) => ({ x: card.x, y: card.y }));
         const elements = cards.map((card) => surface.querySelector<HTMLElement>(`.card[data-card="${card.id}"]`));
         for (const element of elements) element?.classList.add('is-moving');
@@ -4367,7 +4491,7 @@ export const createCardCanvas = (
         let shift = { x: 0, y: 0 };
         return (move: PointerEvent | null): void => {
             if (move) {
-                const at = snapRect({ ...cardRect(lead), x: lead.x + move.clientX - startX, y: lead.y + move.clientY - startY });
+                const at = snapRect({ ...cardRect(lead), x: lead.x + (move.clientX - startX) / zoom, y: lead.y + (move.clientY - startY) / zoom });
                 shift = {
                     x: Math.max(-least.x, Math.min(at.x - lead.x, pageWidth - most.x)),
                     y: Math.max(-least.y, Math.min(at.y - lead.y, pageHeight - most.y))
@@ -4450,6 +4574,58 @@ export const createCardCanvas = (
         arrangeUnits(3, (units) => distributeCards(units, axis),
             'Choose three or more shapes or groups, not fixed to the canvas, to space evenly: drag a box around them on the empty canvas, or Ctrl+click each.');
     /** Moves the chosen shapes in front of or behind others, as a drawing program does; one undo puts them back. */
+    // ── Shapes inside shapes ────────────────────────────────────────────────
+    /**
+     * The shape the chosen shapes would be put into: of several, the one
+     * whose box holds all the others; of one, the smallest shape of the
+     * sheet whose box holds it, other than the one it is in already. None
+     * where no shape holds them, or where it lies inside one of them.
+     */
+    const containerFor = (cards: readonly Card[]): Card | null => {
+        const shapes = cards.filter((card) => !card.line);
+        const all = sheet().children;
+        const holds = (outer: Card, inner: Card): boolean => outer !== inner && rectHolds(cardRect(outer), cardRect(inner));
+        const fits = (into: Card, those: readonly Card[]): boolean =>
+            those.length > 0 && those.every((card) => holds(into, card) && card.parent !== into.id && !ancestorsOf(into, all).includes(card));
+        if (shapes.length >= 2) {
+            const into = shapes.find((each) => shapes.every((card) => card === each || holds(each, card)));
+            const rest = shapes.filter((card) => card !== into && !ancestorsOf(card, all).some((above) => shapes.includes(above)));
+            return into && fits(into, rest) ? into : null;
+        }
+        if (shapes.length !== 1) return null;
+        const card = shapes[0]!;
+        const area = (each: Card): number => each.rows * each.columns;
+        const around = all.filter((each) => !each.line && fits(each, [card])).sort((a, b) => area(a) - area(b));
+        return around[0] ?? null;
+    };
+    const putInto = (into: Card): void => {
+        const all = sheet().children;
+        const shapes = chosenCards().filter((card) => !card.line && card !== into && !ancestorsOf(card, all).some((above) => above !== into && chosenCards().includes(above)));
+        if (shapes.length === 0) return;
+        for (const card of shapes) card.parent = into.id;
+        selection = null;
+        picked = new Set(shapes.map((card) => card.id));
+        say(`Put ${shapes.map((card) => card.name).join(', ')} into ${into.name}.`);
+        linked = null;
+        onChanged();
+        draw();
+        recompute();
+    };
+    const takeOut = (): void => {
+        const all = sheet().children;
+        const shapes = chosenCards().filter((card) => !card.line && card.parent !== undefined);
+        if (shapes.length === 0) return;
+        for (const card of shapes) {
+            const above = parentOf(card, all);
+            if (above?.parent !== undefined) card.parent = above.parent;
+            else delete card.parent;
+        }
+        say(`Took ${shapes.map((card) => card.name).join(', ')} out.`);
+        linked = null;
+        onChanged();
+        draw();
+        recompute();
+    };
     const restack = (how: Restack): void => {
         if (!restackCards(sheet().children, chosenCards(), how)) {
             say(how === 'forward' ? 'Nothing lies over the chosen shapes to bring them in front of.'
@@ -4632,6 +4808,19 @@ export const createCardCanvas = (
                 detail: el('span', undefined, own.size === 1 ? ARROW_NAMES[[...own][0]!] : ''),
                 side: ARROWS.map((arrows): MenuEntry => ({ label: own.size === 1 && own.has(arrows) ? `${ARROW_NAMES[arrows]} ✓` : ARROW_NAMES[arrows], run: () => setArrows(arrows) }))
             });
+        }
+        const into = containerFor(cards);
+        if (into) {
+            entries.push({
+                label: `Put into ${into.name}`,
+                title: `Puts the chosen shapes inside ${into.name}: they move with it, are seen only within it, and are written in its language`,
+                run: () => putInto(into)
+            });
+        }
+        const inside = cards.filter((card) => !card.line && card.parent !== undefined);
+        if (inside.length > 0) {
+            const outer = new Set(inside.map((card) => parentOf(card, sheet().children)?.name));
+            entries.push({ label: outer.size === 1 ? `Take out of ${[...outer][0]}` : 'Take out', title: 'Moves the chosen shapes out of the shape they are inside, onto what that shape lies on', run: takeOut });
         }
         const grouped = cards.some((card) => outerGroup(card));
         if (cards.length >= 2) entries.push({ label: 'Group', shortcut: 'Ctrl+G', run: () => group(true) });
@@ -5070,7 +5259,7 @@ export const createCardCanvas = (
             const result = extraValues.get(card.id)?.get(NEXT_EXTRA);
             status.className = 'canvas-rule-status';
             const reader = sheetOf(card);
-            const read = card.next ? guestOf(reader).read(card.next) : null;
+            const read = card.next ? guestOf(cardScope(card)).read(card.next) : null;
             const { any: anyInput, inputs } = read && !isGuestError(read) ? stateMovers(read.names, reader, sheets, card.still) : { any: false, inputs: [] };
             paintUsed(read && !isGuestError(read) ? read.names : [], anyInput);
             // A state that reads no input moves when what it reads changes; itself, it moves only by that.
@@ -5417,6 +5606,9 @@ export const createCardCanvas = (
             ...(count === 1 && selection ? [{ label: 'Copy exact value', title: 'Copies the shape\'s value written exactly, every digit, as its language writes it', run: copyExactValue }] : []),
             // Emptying a shape, which Backspace did before it deleted, as Delete does.
             ...(count === 1 && selection ? [{ label: 'Clear contents', title: 'Empties the shape: its formula or text, a tick, a choice', run: clearSelected }] : []),
+            // A shape turns over as a sheet does, to its back: its name, standing, language, Print and Delete.
+            ...(count === 1 && selection ? [{ label: 'Open', title: 'Fills the desk with the shape, as a sheet: only the shapes inside it show, and what you make or paste goes into it', run: () => { const card = selectedCard(); if (card) openAt(card); } }] : []),
+            ...(count === 1 && selection ? [{ label: 'Turn over', title: 'Shows the shape\'s back, as a sheet\'s: its name, which way it stands, its language, Print and Delete', icon: menuIcon(ICONS.flip), run: () => { const card = selectedCard(); if (card) flip(true, card); } }] : []),
             { label: count === 1 ? 'Duplicate shape' : `Duplicate ${count} shapes`, shortcut: 'Ctrl+D', run: duplicate },
             { label: count === 1 ? 'Delete shape' : `Delete ${count} shapes`, shortcut: 'Del', run: () => deleteCard() }
         );
@@ -5442,14 +5634,16 @@ export const createCardCanvas = (
      */
     const openNewShapeMenu = (at: { x: number; y: number }): void => {
         const box = surface.getBoundingClientRect();
-        const point = { x: at.x - box.left, y: at.y - box.top };
+        const point = { x: (at.x - box.left) / zoom, y: (at.y - box.top) / zoom };
         const make = (corners: number): void => {
             const card = newCardAt(sheet().children, makeId(), point, corners, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
             if (!card) return;
-            if (!rectHolds(page(), cardRect(card))) {
-                say('There is no room for a new shape there: it would run past the page\'s edge.');
+            const into = openShape();
+            if (!rectHolds(into ? cardRect(into) : page(), cardRect(card))) {
+                say(into ? `There is no room for a new shape there: it would run past ${into.name}'s edge.` : 'There is no room for a new shape there: it would run past the page\'s edge.');
                 return;
             }
+            if (into) card.parent = into.id;
             placeNew(card);
         };
         // Beside the page, on the desk, no shape can be made: only undo and redo.
@@ -5464,7 +5658,7 @@ export const createCardCanvas = (
                 { label: 'Paste', shortcut: 'Ctrl+V', run: pasteCards },
                 'separator' as const
             ] : []),
-            { label: `Turn ${sheet().name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true) },
+            { label: `Turn ${(openShape() ?? sheet()).name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true, openShape()) },
             { label: `Show names${showNames ? ' ✓' : ''}`, title: 'Shows each shape\'s name outside its top-left corner, on screen only', run: () => setShowNames(!showNames) },
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry] : []),
             'separator',
@@ -5599,7 +5793,7 @@ export const createCardCanvas = (
         const live = (input: Card): boolean => input.cell?.kind === 'clock' || input.cell?.kind === 'keys';
         if (!byChange(card)) {
             return sheets.some((each) => each.children.some((input) => live(input) &&
-                ((!(card.still ?? []).includes(input.id) && namesReach(namesOf(next, reader) ?? [], input, each, reader)) || (each === reader && readsTrigger(next, reader)))));
+                ((!(card.still ?? []).includes(input.id) && namesReach(namesOf(next, cardScope(card)) ?? [], input, each, reader)) || (each === reader && readsTrigger(next, reader, cardScope(card))))));
         }
         // A state that moves by change moves with a clock or keys it reaches, or with a state they move.
         const reach = reachOf(card);
@@ -5683,6 +5877,7 @@ export const createCardCanvas = (
     // ── Sheets: turning through them, and each one's back ───────────────────
     const showSheetAt = (index: number): void => {
         if (index === active) return;
+        opened = null;
         editor?.blur();
         // Keys listen on the shown sheet alone: those left go quiet, letting go of what they held without moving anything.
         let quieted = false;
@@ -5696,6 +5891,7 @@ export const createCardCanvas = (
         if (quieted) recompute();
         active = index;
         flipped = false;
+        backOf = null;
         copyName(sheet().name);
         selection = null;
         picked = new Set();
@@ -5714,15 +5910,49 @@ export const createCardCanvas = (
 
     /** The sheet after this one, or a new one after the last. */
     const turnForward = (): void => {
+        const at = openShape();
+        if (at) {
+            const siblings = openedSiblings(at);
+            const next = siblings[siblings.indexOf(at) + 1];
+            if (next) openAt(next);
+            return;
+        }
         if (active < sheets.length - 1) showSheetAt(active + 1);
         else addSheet();
     };
     const turnBack = (): void => {
+        const at = openShape();
+        if (at) {
+            const siblings = openedSiblings(at);
+            const before = siblings[siblings.indexOf(at) - 1];
+            if (before) openAt(before);
+            return;
+        }
         if (active > 0) showSheetAt(active - 1);
     };
 
     /** The buttons at the page's sides: none before the first sheet, and + after the last; and the sheet's place among them. */
     function paintTurns(): void {
+        const at = openShape();
+        if (at) {
+            // An open shape's place: the shapes it lies in, from its sheet down, and which of its siblings it is.
+            const siblings = openedSiblings(at);
+            const place = siblings.indexOf(at);
+            const path = [sheet(), ...ancestorsOf(at, sheet().children).reverse(), at].map((each) => each.name).join(' › ');
+            sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-name', path), el('span', 'canvas-sheet-place-count', `${place + 1} / ${siblings.length}`));
+            sheetPlace.title = `${at.name} is open: press to go back up (Escape goes back to ${homeOf(at).name})`;
+            sheetPlace.dataset.baseTitle = sheetPlace.title;
+            sheetPlace.setAttribute('aria-label', `${path}, shape ${place + 1} of ${siblings.length}: go back up`);
+            previousBtn.hidden = place <= 0;
+            nextBtn.classList.remove('is-add');
+            nextBtn.hidden = place >= siblings.length - 1;
+            nextBtn.setAttribute('aria-label', 'Next shape');
+            nextBtn.title = 'The shape after this one, in the same shape';
+            const arrow = nextBtn.querySelector('svg');
+            if (arrow) arrow.innerHTML = ICONS.next;
+            return;
+        }
+        nextBtn.hidden = false;
         const name = el('span', 'canvas-sheet-place-name', sheet().name);
         const count = el('span', 'canvas-sheet-place-count', `${active + 1} / ${sheets.length}`);
         sheetPlace.replaceChildren(name, count);
@@ -5756,6 +5986,16 @@ export const createCardCanvas = (
     });
     sheetPlace.addEventListener('click', () => {
         const box = sheetPlace.getBoundingClientRect();
+        const at = openShape();
+        if (at) {
+            // Back up to any shape the open one lies in, or to its sheet.
+            const up = [...ancestorsOf(at, sheet().children)];
+            showPopupMenu({ x: box.left, y: box.top }, 'Open', [
+                ...up.map((each): MenuEntry => ({ label: each.name, run: () => openAt(each) })),
+                { label: sheet().name, title: 'The whole sheet', run: () => openAt(null) }
+            ]);
+            return;
+        }
         // Each sheet a clock runs on can have its clocks stopped from here, without going to it (B-5).
         const stops = sheets.filter((each) => runningClocks(each).length > 0).map((each): MenuEntry => ({
             label: `Stop clocks on ${each.name}`,
@@ -5813,6 +6053,7 @@ export const createCardCanvas = (
         for (const card of gone.children) deleted.set(card.name.toUpperCase(), 'shape');
         active = Math.min(active, sheets.length - 1);
         flipped = false;
+        backOf = null;
         selection = null;
         say(`Deleted ${gone.name}.`);
         draw();
@@ -5820,6 +6061,33 @@ export const createCardCanvas = (
     };
 
     /** Stands the shown sheet's page as `orientation`, if every shape still lies on it. */
+    /**
+     * Stands `card` as `orientation`, as a sheet's page is stood: its width
+     * and height change places, its top-left kept, if it then still lies on
+     * the page.
+     */
+    const turnShape = (card: Card, orientation: Orientation): void => {
+        if (orientationOf(card) === orientation || card.rows === card.columns) return;
+        if (card.locked) {
+            say(`${card.name} is fixed to the canvas: Let go of the canvas, in the shape menu, first.`);
+            return;
+        }
+        if (!rectHolds(page(), { x: card.x, y: card.y, width: card.rows * SQUARE, height: card.columns * SQUARE })) {
+            say(`${card.name} cannot stand ${orientation === 'portrait' ? 'upright' : 'wide'} here: it would lie past the page's edge. Move it first.`);
+            return;
+        }
+        resizeCard(card, card.columns, card.rows);
+        say('');
+        draw();
+        changed();
+    };
+    /** Deletes `shape`, from its back, and turns back to the sheet. */
+    const deleteShapeFromBack = (shape: Card): void => {
+        flip(false);
+        selection = null;
+        picked = new Set([shape.id]);
+        deleteCard();
+    };
     const turnPage = (orientation: Orientation): void => {
         const shown = sheet();
         if (orientationOf(shown) === orientation) return;
@@ -5837,7 +6105,6 @@ export const createCardCanvas = (
      * Turns the shown sheet over, to its back or to its face, as a card is
      * turned: the page narrows to an edge and opens again on the other side.
      */
-    let flipped = false;
     /**
      * A large editor over the page for code of many lines: numbered lines,
      * the line an error names (`Line 3: …`) marked, Ctrl+Enter or Apply
@@ -6021,8 +6288,9 @@ export const createCardCanvas = (
         return box;
     }
 
-    function flip(back: boolean): void {
+    function flip(back: boolean, of: Card | null = null): void {
         if (flipped === back) return;
+        backOf = back ? of : null;
         // The clocks stop while the sheet's back shows: nothing moves unseen.
         if (back) stopAll(true);
         editor?.blur();
@@ -6059,25 +6327,42 @@ export const createCardCanvas = (
      * shape is and read in formulas as `Sheet1.price`; which way its page
      * stands; printing; deleting it; and turning it back over.
      */
+    /**
+     * The back of the shape turned over: the shown sheet's, or any shape's
+     * on it, one and the same for both, as a sheet is a shape that holds
+     * shapes. Its name, which way it stands, its language, the workbook's
+     * shared code, Print and Delete.
+     */
     function sheetBack(): HTMLElement {
         surface.classList.add('is-back');
         followFormulaBar(surface);
-        const shown = sheet();
+        const home = sheet();
+        const shown: Card = backOf ?? home;
+        const isSheet = backOf === null;
+        const kind = isSheet ? 'sheet' : 'shape';
+        /** Where `shown`'s language is decided: itself if it names one, else its sheet. */
+        const scope = (): Scope => (isSheet ? home : cardScope(shown));
         const back = el('div', 'sheet-back');
-        const where = el('p', 'sheet-back-where', `${active + 1} / ${sheets.length}`);
-        where.title = `Sheet ${active + 1} of ${sheets.length}`;
+        // Which of its siblings it is: of the sheets, or of the shapes lying on what it lies on.
+        const holder = isSheet ? home : homeOf(shown);
+        const siblings = isSheet ? sheets : home.children.filter((card) => !card.line && (card.parent ?? home.id) === (holder === home ? home.id : holder.id));
+        const place = siblings.indexOf(shown as Sheet) + 1;
+        const where = el('p', 'sheet-back-where', `${place} / ${siblings.length}`);
+        where.title = isSheet ? `Sheet ${place} of ${sheets.length}` : `Shape ${place} of ${siblings.length} in ${holder.name}`;
         const name = el('input', 'sheet-back-name');
         name.value = shown.name;
         name.spellcheck = false;
         name.autocomplete = 'off';
         name.maxLength = 40;
-        name.setAttribute('aria-label', 'Sheet name');
-        name.title = 'The sheet\'s name, read in formulas as a shape\'s is (Sheet1.price): type a new one and press Enter';
+        name.setAttribute('aria-label', isSheet ? 'Sheet name' : 'Shape name');
+        name.title = isSheet
+            ? 'The sheet\'s name, read in formulas as a shape\'s is (Sheet1.price): type a new one and press Enter'
+            : `The shape's name, read in formulas (${home.name}.${shown.name}, or alone on ${home.name}): type a new one and press Enter`;
         const commit = (keep = false): boolean => {
             const typed = name.value.trim();
             if (typed === shown.name) return true;
-            const problem = nameProblem(sheets, shown, typed, rules, reservedBy(typed) ?? guest().name);
-            if (problem === null && renameSheet(sheets, shown, typed, rules)) {
+            const problem = nameProblem(sheets, shown, typed, rules, (isSheet ? reservedBy(typed) : reservedBy(typed, home) ?? reservedBy(typed, scope())) ?? guest().name);
+            if (problem === null && (isSheet ? renameSheet(sheets, home, typed, rules) : renameCard(sheets, shown, typed, rules))) {
                 say('');
                 copyNewName(shown.name);
                 changed();
@@ -6116,19 +6401,22 @@ export const createCardCanvas = (
             row.append(el('span', 'sheet-back-label', label), buttons);
             return row;
         };
-        const standing = setting('Page',
-            choice('Landscape', orientationOf(shown) === 'landscape', () => turnPage('landscape'), ICONS.landscape),
-            choice('Portrait', orientationOf(shown) === 'portrait', () => turnPage('portrait'), ICONS.portrait)
+        const turnTo = (orientation: Orientation): void => (isSheet ? turnPage(orientation) : turnShape(shown, orientation));
+        const standing = setting(isSheet ? 'Page' : 'Standing',
+            choice('Landscape', orientationOf(shown) === 'landscape', () => turnTo('landscape'), ICONS.landscape),
+            choice('Portrait', orientationOf(shown) === 'portrait', () => turnTo('portrait'), ICONS.portrait)
         );
         // Each sheet's own language, chosen on its back: sheets of one workbook may be written in different ones.
         const tongues: HTMLButtonElement[] = [];
         for (const name of languages.names) {
-            tongues.push(choice(name, name === languageOf(shown), () => {
-                if (name === languageOf(shown) || starting !== null) return;
+            tongues.push(choice(name, name === languageOf(scope()), () => {
+                if (name === languageOf(scope()) || starting !== null) return;
                 const before = errorCount(values, extraValues).total;
                 const change = (): void => {
                     startLanguages([name], () => {
-                        shown.language = name;
+                        // A shape given the language of what it lies on names none of its own: it follows that.
+                        if (!isSheet && name === languageOf(scopeOf(homeOf(shown), home))) delete shown.language;
+                        else shown.language = name;
                         noteLanguage();
                         linked = null;
                         changed();
@@ -6141,17 +6429,19 @@ export const createCardCanvas = (
                 say(`Working ${shown.name} out in ${name}…`);
                 void foresee(shown, name).then((failing) => {
                     if (failing === null) {
-                        say(`${name} could not be started; ${shown.name}'s formulas stay in ${guestOf(shown).name}.`);
+                        say(`${name} could not be started; ${shown.name}'s formulas stay in ${guestOf(scope()).name}.`);
                         return;
                     }
                     say('');
                     if (failing.total <= before) change();
-                    else if (window.confirm(`Write ${shown.name}'s formulas in ${name}? ${failing.total} ${failing.total === 1 ? 'shape' : 'shapes'} would have a formula in error (${failing.where})${before > 0 ? `, against ${before} now` : ''}. Other sheets keep their languages. Undo changes it back.`)) change();
+                    else if (window.confirm(`Write ${shown.name}'s formulas in ${name}? ${failing.total} ${failing.total === 1 ? 'shape' : 'shapes'} would have a formula in error (${failing.where})${before > 0 ? `, against ${before} now` : ''}. ${isSheet ? 'Other sheets keep their languages' : `The rest of ${home.name} stays in ${languageOf(home)}`}. Undo changes it back.`)) change();
                 });
             }));
         }
         const written = setting('Language', ...tongues);
-        written.title = `The language ${shown.name}'s formulas are written in; other sheets keep theirs`;
+        written.title = isSheet
+            ? `The language ${shown.name}'s formulas are written in; other sheets keep theirs, and a shape may name its own`
+            : `The language ${shown.name}'s formulas are written in; its sheet's (${languageOf(home)}) unless chosen here`;
         const credited = guest().credit;
         const credit = credited ? el('p', 'sheet-back-credit') : null;
         if (credit && credited) {
@@ -6165,8 +6455,12 @@ export const createCardCanvas = (
         // definitions every formula may use, which read no shape.
         const shared = guest().setLibrary ? sharedCode() : null;
         const actions = el('div', 'sheet-back-row');
-        const print = backButton('Print…', ICONS.print, 'Print this sheet', '', 'Print');
-        print.addEventListener('click', () => window.print());
+        const print = backButton('Print…', ICONS.print, `Print this ${kind}`, '', 'Print');
+        print.addEventListener('click', () => {
+            // A shape is printed alone, filling the paper; a sheet, its whole page.
+            printing = isSheet ? null : shown;
+            window.print();
+        });
         actions.append(print);
         if (callbacks.files) actions.append(...workbookFileButtons(callbacks.files));
         // A bar along the back's top: Turn back over at its start, which
@@ -6182,7 +6476,9 @@ export const createCardCanvas = (
         }
         over.addEventListener('click', () => flip(false));
         const bar = el('div', 'sheet-back-bar');
-        bar.append(over, where, sheets.length > 1 ? holdToDelete() : el('span', 'sheet-back-spacer'));
+        bar.append(over, where, isSheet
+            ? sheets.length > 1 ? holdToDelete() : el('span', 'sheet-back-spacer')
+            : shown.locked ? el('span', 'sheet-back-spacer') : holdToDelete(shown));
         const panel = el('div', 'sheet-back-panel');
         panel.append(name, standing, written, ...(shared ? [shared] : []), ...(credit ? [credit] : []), actions);
         back.append(bar, panel);
@@ -6228,8 +6524,9 @@ export const createCardCanvas = (
      * Delete sheet, which acts only when held: it fills as it is held and,
      * once full, asks before deleting; a click alone says to hold it.
      */
-    function holdToDelete(): HTMLButtonElement {
-        const button = backButton('Delete sheet', ICONS.trash, 'Hold to delete this sheet', 'sheet-back-delete', 'Delete');
+    function holdToDelete(shape: Card | null = null): HTMLButtonElement {
+        const kind = shape ? 'shape' : 'sheet';
+        const button = backButton(`Delete ${kind}`, ICONS.trash, `Hold to delete this ${kind}`, 'sheet-back-delete', 'Delete');
         button.style.setProperty('--hold', `${HOLD_TO_DELETE}ms`);
         let timer = 0;
         let held = false;
@@ -6244,13 +6541,14 @@ export const createCardCanvas = (
             timer = window.setTimeout(() => {
                 held = true;
                 release();
-                deleteSheet();
+                if (shape) deleteShapeFromBack(shape);
+                else deleteSheet();
             }, HOLD_TO_DELETE);
         });
         for (const type of ['pointerup', 'pointerleave', 'pointercancel'] as const) button.addEventListener(type, release);
         button.addEventListener('contextmenu', (event) => event.preventDefault());
         button.addEventListener('click', () => {
-            if (!held) say('Hold Delete sheet to delete this sheet.');
+            if (!held) say(`Hold Delete ${kind} to delete this ${kind}.`);
         });
         return button;
     }
@@ -6262,7 +6560,7 @@ export const createCardCanvas = (
             if (!(event.target as HTMLElement).closest('input, button')) flip(false);
             return;
         }
-        if (!cellUnder(event.clientX, event.clientY)) flip(true);
+        if (!cellUnder(event.clientX, event.clientY)) flip(true, openShape());
     });
 
     // ── The toolbar ──────────────────────────────────────────────────────────
@@ -6455,7 +6753,7 @@ export const createCardCanvas = (
         event.preventDefault();
         const file = files.find((each) => each.type === 'image/png');
         const box = surface.getBoundingClientRect();
-        const point = { x: event.clientX - box.left, y: event.clientY - box.top };
+        const point = { x: (event.clientX - box.left) / zoom, y: (event.clientY - box.top) / zoom };
         const csv = files.find((each) => /\.(csv|tsv)$/iu.test(each.name) || each.type === 'text/csv');
         if (!file && csv) {
             void csv.text().then((text) => placeTable(parseDelimited(text), point, csv.name));
@@ -6512,7 +6810,7 @@ export const createCardCanvas = (
         // Where the page shows, a little in from its top-left.
         const box = surface.getBoundingClientRect();
         const seen = scroller.getBoundingClientRect();
-        const point = { x: Math.max(0, seen.left - box.left) + SQUARE * 2, y: Math.max(0, seen.top - box.top) + SQUARE * 2 };
+        const point = { x: Math.max(0, seen.left - box.left) / zoom + SQUARE * 2, y: Math.max(0, seen.top - box.top) / zoom + SQUARE * 2 };
         void readPicture(file).then((read) => {
             if (typeof read === 'string') say(read);
             else placeImage(read, point);
@@ -6537,6 +6835,8 @@ export const createCardCanvas = (
     // to the paper. As the page is in the silver ratio it fills any A or B
     // paper edge to edge, standing the way the sheet does.
     let printed: HTMLElement | null = null;
+    /** The shape whose back's Print was pressed, printed alone; null for the shown sheet's page. */
+    let printing: Card | null = null;
     const pageStyle = document.createElement('style');
     document.head.append(pageStyle);
     /**
@@ -6563,8 +6863,12 @@ export const createCardCanvas = (
         printed?.remove();
         if (sheets.length === 0) return;
         editor?.blur();
-        const { width, height } = page();
-        pageStyle.textContent = `@page { size: ${orientationOf(sheet())}; margin: 0; }`;
+        // A shape printed alone is its own box, filling the paper standing as it does; else the sheet's page.
+        const alone = printing && sheet().children.includes(printing) ? printing : null;
+        printing = null;
+        const box = alone ? cardRect(alone) : page();
+        const { width, height } = box;
+        pageStyle.textContent = `@page { size: ${orientationOf(alone ?? sheet())}; margin: 0; }`;
         // The sheet is printed by its face, its shapes, even while its back
         // shows (where Print is): the face is drawn for the copy, and the
         // back drawn again once it is taken.
@@ -6574,6 +6878,8 @@ export const createCardCanvas = (
             draw();
         }
         const copy = surface.cloneNode(true) as HTMLElement;
+        // Printed at its own size, however enlarged on screen.
+        copy.style.zoom = '';
         // A copied canvas is blank: each drawing is drawn into the copy again, at three times its size so the paper shows it sharp (V-02).
         const pictures = [...surface.querySelectorAll<HTMLCanvasElement>('canvas.card-drawing')];
         copy.querySelectorAll<HTMLCanvasElement>('canvas.card-drawing').forEach((blank, index) => {
@@ -6581,7 +6887,7 @@ export const createCardCanvas = (
             if (!original) return;
             blank.replaceWith(printedPicture(original));
         });
-        copy.querySelectorAll('.card-handle, .canvas-band, .card-pin, .canvas-stroke').forEach((each) => each.remove());
+        copy.querySelectorAll('.card-handle, .canvas-band, .card-pin, .canvas-stroke, .card-language').forEach((each) => each.remove());
         copy.querySelectorAll('.is-active').forEach((each) => each.classList.remove('is-active'));
         // A shape's connections are shown on screen only.
         copy.classList.remove('has-links');
@@ -6591,10 +6897,19 @@ export const createCardCanvas = (
             draw();
         }
         const svg = document.createElementNS(SVG, 'svg');
-        svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+        svg.setAttribute('viewBox', `${box.x} ${box.y} ${width} ${height}`);
+        if (alone) {
+            // Only the shape is printed, with the shapes inside it: every other shape is left off the copy.
+            const kept = new Set(withLines(withDescendants([alone], sheet().children)).map((card) => card.id));
+            copy.querySelectorAll<HTMLElement>('.card[data-card]').forEach((each) => {
+                if (!kept.has(each.dataset.card ?? '')) each.style.visibility = 'hidden';
+            });
+        }
         svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
         const holder = document.createElementNS(SVG, 'foreignObject');
-        for (const [name, value] of [['x', '0'], ['y', '0'], ['width', String(width)], ['height', String(height)]] as const) holder.setAttribute(name, value);
+        // The copy is the whole page; the view picks out of it what is printed.
+        const whole = page();
+        for (const [name, value] of [['x', '0'], ['y', '0'], ['width', String(whole.width)], ['height', String(whole.height)]] as const) holder.setAttribute(name, value);
         holder.append(copy);
         svg.append(holder);
         printed = el('div', 'print-page');
@@ -6629,6 +6944,7 @@ export const createCardCanvas = (
             startLevels = null;
             linked = null;
             flipped = false;
+            backOf = null;
             history.reset((current = snapshot()));
             selection = null;
             draw();
@@ -6638,7 +6954,7 @@ export const createCardCanvas = (
     }
 
     return {
-        language: () => languageOf(sheet()),
+        language: () => guest().name,
         openSharedCode: () => openSharedEditor(),
         library: (name) => libraries.get(name) ?? '',
         setLibrary: setSharedCode,
