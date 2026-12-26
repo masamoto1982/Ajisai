@@ -2192,6 +2192,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* The shown page's own name tag, over the desk outside its top-left
+   corner: the same letters as a shape's, with no white behind them. */
+.page-name-tag {
+    background: none;
+}
+
 /* Text an effect drives bold. */
 .card-cell.is-bold .card-text {
     font-weight: 700;
@@ -2359,17 +2365,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
-.canvas-sheet-place-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-family: var(--font-stack-mono);
-    font-weight: var(--weight-bold);
-}
-
 .canvas-sheet-place-count {
     flex: none;
-    color: var(--color-text-light);
+    color: var(--color-text);
     font-variant-numeric: tabular-nums;
 }
 

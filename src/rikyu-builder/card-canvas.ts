@@ -556,8 +556,8 @@ export const createCardCanvas = (
     sheetPlace.setAttribute('aria-haspopup', 'menu');
     // The chosen shape's connections, as 仮身 at the desk's foot: what it
     // reads, what reads it, what it drives, what drives it.
-    // The sheet's name between the buttons that turn the sheets: on a wide
-    // desk the buttons stand at its sides, on a narrow one beside the name.
+    // The sheet's place between the buttons that turn the sheets: on a wide
+    // desk the buttons stand at its sides, on a narrow one beside the place.
     const foot = el('div', 'canvas-foot');
     foot.append(previousBtn, sheetPlace, nextBtn);
     // Why the selected shape is in error, whole, under the formula bar: read
@@ -2092,6 +2092,16 @@ export const createCardCanvas = (
         const at = openShape();
         if (at) openAt(parentOf(at, sheet().children) ?? null);
     };
+    /** Where an opened shape lies, from its sheet down: `home › form`. */
+    const openedPath = (at: Card): string => [sheet(), ...ancestorsOf(at, sheet().children).reverse(), at].map((each) => each.name).join(' › ');
+    /**
+     * The shown page's name, outside its top-left corner, as a shape's name
+     * stands outside its own, shown and hidden with them by Show names: the
+     * sheet's name, or where an opened shape lies. Kept the same size
+     * however much an opened shape is enlarged.
+     */
+    const pageTag = el('span', 'card-name-tag page-name-tag');
+    pageTag.setAttribute('aria-hidden', 'true');
     /** The shapes lying on what the opened shape lies on, back to front. */
     const openedSiblings = (at: Card): Card[] => sheet().children.filter((card) => !card.line && card.parent === at.parent);
     const draw = (): void => {
@@ -2128,9 +2138,15 @@ export const createCardCanvas = (
         drawn = kept;
         // An opened shape is the page: the desk covers the rest of the sheet, round it.
         const at = openShape();
+        pageTag.textContent = at ? openedPath(at) : sheet().name;
+        pageTag.style.fontSize = zoom === 1 ? '' : `${10 / zoom}px`;
+        pageTag.style.padding = zoom === 1 ? '' : `0 ${2 / zoom}px`;
         if (at) {
             placeElement(openedFrame, cardRect(at));
+            openedFrame.replaceChildren(pageTag);
             elements.unshift(openedFrame);
+        } else {
+            elements.unshift(pageTag);
         }
         // Only what changed is taken out or put in: anything else on the
         // surface goes, and each shape stands in the sheet's order, the
@@ -5956,8 +5972,8 @@ export const createCardCanvas = (
             // An open shape's place: the shapes it lies in, from its sheet down, and which of its siblings it is.
             const siblings = openedSiblings(at);
             const place = siblings.indexOf(at);
-            const path = [sheet(), ...ancestorsOf(at, sheet().children).reverse(), at].map((each) => each.name).join(' › ');
-            sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-name', path), el('span', 'canvas-sheet-place-count', `${place + 1} / ${siblings.length}`));
+            const path = openedPath(at);
+            sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-count', `Page ${place + 1}/${siblings.length}`));
             sheetPlace.title = `${at.name} is open: press to go back up (Escape goes back to ${homeOf(at).name})`;
             sheetPlace.dataset.baseTitle = sheetPlace.title;
             sheetPlace.setAttribute('aria-label', `${path}, shape ${place + 1} of ${siblings.length}: go back up`);
@@ -5971,9 +5987,8 @@ export const createCardCanvas = (
             return;
         }
         nextBtn.hidden = false;
-        const name = el('span', 'canvas-sheet-place-name', sheet().name);
-        const count = el('span', 'canvas-sheet-place-count', `${active + 1} / ${sheets.length}`);
-        sheetPlace.replaceChildren(name, count);
+        // The sheet's name stands at the page's top-left, as a shape's does; here only its place.
+        sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-count', `Page ${active + 1}/${sheets.length}`));
         // A clock running on another sheet is marked here, as it keeps running unseen (B-5).
         const elsewhere = sheets.filter((each, index) => index !== active && runningClocks(each).length > 0).map((each) => each.name);
         sheetPlace.classList.toggle('has-clock-elsewhere', elsewhere.length > 0);
