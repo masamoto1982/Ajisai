@@ -40,6 +40,9 @@ import {
     type NameRules,
     newCard,
     scopeOf,
+    treeOrder,
+    withDescendants,
+    enclosingRect,
     newSheet,
     readSavedBook,
     readSavedCards,
@@ -529,6 +532,37 @@ describe('sheets', () => {
         // Saved with the shape, read back with it.
         own.language = 'Ajisai';
         expect(readSavedBook(JSON.parse(JSON.stringify(saveBook([home], 0))), makeId).sheets[0]!.children[0]!.language).toBe('Ajisai');
+    });
+
+    it('keeps a shape inside another: saved nested from its corner, read back on the page, in its language', () => {
+        const home = newSheet([], makeId, true, 'Lua');
+        const form = home.children[0]!;
+        form.name = 'form';
+        Object.assign(form, { x: 80, y: 40, rows: 20, columns: 20 });
+        form.language = 'Ajisai';
+        const ok = newCard(home.children, makeId(), home.children);
+        Object.assign(ok, { name: 'ok', x: 96, y: 56, parent: form.id });
+        const deep = newCard(home.children, makeId(), home.children);
+        Object.assign(deep, { name: 'deep', x: 104, y: 64, parent: ok.id, language: 'Lua' });
+        // Put out of order, they are drawn each in front of the shape it is inside.
+        home.children = treeOrder([deep, form, ok]);
+        expect(home.children.map((card) => card.name)).toEqual(['form', 'ok', 'deep']);
+        expect(scopeOf(ok, home)).toBe(form);
+        expect(scopeOf(deep, home)).toBe(deep);
+        expect(withDescendants([form], home.children)).toHaveLength(3);
+        expect(enclosingRect(deep, home.children)).toMatchObject({ x: 96, y: 56 });
+        const saved = JSON.parse(JSON.stringify(saveBook([home], 0)));
+        const savedForm = saved.book.children[0].children[0];
+        expect(savedForm.children[0]).toMatchObject({ name: 'ok', x: 16, y: 16 });
+        expect(savedForm.children[0].children[0]).toMatchObject({ name: 'deep', x: 8, y: 8, language: 'Lua' });
+        const back = readSavedBook(saved, makeId).sheets[0]!;
+        const byName = new Map(back.children.map((card) => [card.name, card]));
+        expect(byName.get('ok')).toMatchObject({ x: 96, y: 56, parent: byName.get('form')!.id });
+        expect(byName.get('deep')).toMatchObject({ x: 104, y: 64, parent: byName.get('ok')!.id });
+        expect(engineShapes([back]).find((shape) => shape.name === 'ok')!.language).toBe('Ajisai');
+        // A loop of shapes each inside the other is broken.
+        const loop = treeOrder([{ ...form, parent: ok.id }, { ...ok }]);
+        expect(loop.filter((card) => card.parent === undefined)).toHaveLength(1);
     });
 
     it('rewrites each formula in its own shape\'s language when a shape is renamed', () => {

@@ -60,8 +60,100 @@ export const TRIGGER = 'TRIGGER';
  */
 export type Scope = Pick<Card, 'language'>;
 
-/** The shape whose language `card`'s formulas are in: `card`, if it names one, else its sheet. */
-export const scopeOf = (card: Card, sheet: Sheet): Scope => (card.language !== undefined ? card : sheet);
+/**
+ * The shape whose language `card`'s formulas are in: the nearest of `card`
+ * and the shapes it is inside that names one, else its sheet.
+ */
+export const scopeOf = (card: Card, sheet: Sheet): Scope => {
+    let at: Card | undefined = card;
+    const seen = new Set<string>();
+    while (at && !seen.has(at.id)) {
+        if (at.language !== undefined) return at;
+        seen.add(at.id);
+        const above: string | undefined = at.parent;
+        at = above === undefined ? undefined : sheet.children.find((each) => each.id === above);
+    }
+    return sheet;
+};
+
+// ── Shapes inside shapes ────────────────────────────────────────────────────
+
+/** The shape `card` is inside, among `cards` (its sheet's), if any. */
+export const parentOf = (card: Card, cards: readonly Card[]): Card | undefined =>
+    card.parent === undefined ? undefined : cards.find((each) => each.id === card.parent);
+
+/** The shapes `card` is inside, nearest first. */
+export const ancestorsOf = (card: Card, cards: readonly Card[]): Card[] => {
+    const found: Card[] = [];
+    let at = parentOf(card, cards);
+    while (at && !found.includes(at) && at !== card) {
+        found.push(at);
+        at = parentOf(at, cards);
+    }
+    return found;
+};
+
+/** Every shape inside `card`, however deep, in `cards`' order. */
+export const descendantsOf = (card: Card, cards: readonly Card[]): Card[] =>
+    cards.filter((each) => each !== card && ancestorsOf(each, cards).includes(card));
+
+/** `chosen` with every shape inside any of them, in `cards`' order. */
+export const withDescendants = (chosen: readonly Card[], cards: readonly Card[]): Card[] => {
+    const ids = new Set(chosen.map((card) => card.id));
+    return cards.filter((card) => ids.has(card.id) || ancestorsOf(card, cards).some((above) => ids.has(above.id)));
+};
+
+/**
+ * `cards` put in the order they are drawn, back to front: each shape right
+ * after the shape it is inside and that shape's earlier children, so a shape
+ * inside another is always in front of it and moves with it in the stack;
+ * otherwise as they were. A `parent` naming no shape of `cards` (or one
+ * inside the shape itself) is dropped.
+ */
+export const treeOrder = (cards: Card[]): Card[] => {
+    const byId = new Map(cards.map((card) => [card.id, card]));
+    for (const card of cards) {
+        if (card.parent !== undefined && (!byId.has(card.parent) || card.line || card.parent === card.id)) delete card.parent;
+    }
+    // A loop of shapes each inside the next is broken where it is found.
+    for (const card of cards) {
+        const seen = new Set<string>([card.id]);
+        let at = card.parent === undefined ? undefined : byId.get(card.parent);
+        while (at) {
+            if (seen.has(at.id)) {
+                delete card.parent;
+                break;
+            }
+            seen.add(at.id);
+            at = at.parent === undefined ? undefined : byId.get(at.parent);
+        }
+    }
+    const kids = new Map<string, Card[]>();
+    for (const card of cards) {
+        if (card.parent === undefined) continue;
+        if (!kids.has(card.parent)) kids.set(card.parent, []);
+        kids.get(card.parent)!.push(card);
+    }
+    if (kids.size === 0) return cards;
+    const ordered: Card[] = [];
+    const visit = (card: Card): void => {
+        ordered.push(card);
+        for (const kid of kids.get(card.id) ?? []) visit(kid);
+    };
+    for (const card of cards) if (card.parent === undefined) visit(card);
+    return ordered;
+};
+
+/** The box `card` is seen within: its page, cut by every shape it is inside; null when it lies inside none. */
+export const enclosingRect = (card: Card, cards: readonly Card[]): Rect | null => {
+    const above = ancestorsOf(card, cards);
+    if (above.length === 0) return null;
+    return above.map(cardRect).reduce((into, rect) => {
+        const x = Math.max(into.x, rect.x);
+        const y = Math.max(into.y, rect.y);
+        return { x, y, width: Math.max(0, Math.min(into.x + into.width, rect.x + rect.width) - x), height: Math.max(0, Math.min(into.y + into.height, rect.y + rect.height) - y) };
+    });
+};
 
 export interface NameRules {
     /** The names `text` refers to, as written (`price`, `Sheet1.price`), or null when it cannot be read. */
@@ -176,9 +268,14 @@ export interface Card {
     /**
      * The shapes inside it, back to front, placed from its top-left. A sheet
      * is a shape with children (the workbook's outermost shape's child), and
-     * nothing else tells it from any other shape.
+     * nothing else tells it from any other shape. On a sheet the list holds
+     * every shape inside the sheet, however deep, each placed on the page,
+     * and a shape inside another names it by `parent`; saved, each shape's
+     * children are nested in it, placed from its top-left.
      */
     children?: Card[];
+    /** The shape it is inside, by id, on its sheet; none for a shape that lies on the page itself. */
+    parent?: string;
     /** The language its formulas, and its children's, are written in, by its name; without one, its parent's. */
     language?: string;
 }
@@ -1416,14 +1513,24 @@ const savedCell = (cell: CardCell | null, keep: boolean): CardCell | null => {
     return cell;
 };
 
-export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true, nameOf: (id: string) => string | undefined = () => undefined): SavedCard[] =>
-    cards.map((card) => {
+export const saveCards = (
+    cards: readonly Card[],
+    keep: KeepHeld = () => true,
+    nameOf: (id: string) => string | undefined = () => undefined,
+    /** The top-left of the shape they are inside, which a saved shape is placed from. */
+    origin: { readonly x: number; readonly y: number } = { x: 0, y: 0 },
+    /** Every shape of their sheet, flat, where a shape inside another finds it (`parent`) and a line its ends. */
+    all: readonly Card[] = cards
+): SavedCard[] => {
+    // Only the shapes lying on what they are saved in come first; each takes the shapes inside it along.
+    const here = cards === all ? cards.filter((card) => card.parent === undefined || !all.some((each) => each.id === card.parent)) : cards;
+    return here.map((card) => {
         const effects = saveEffects(card.effects, nameOf);
         const still = (card.still ?? []).map(nameOf).filter((name): name is string => name !== undefined);
         return {
         name: card.name,
-        x: card.x,
-        y: card.y,
+        x: card.x - origin.x,
+        y: card.y - origin.y,
         rows: card.rows,
         columns: card.columns,
         corners: card.corners,
@@ -1442,14 +1549,19 @@ export const saveCards = (cards: readonly Card[], keep: KeepHeld = () => true, n
         ...(card.image ? { image: card.image } : {}),
         ...(effects ? { effects } : {}),
         ...(card.path ? { path: card.path } : {}),
-        ...(card.line ? { line: savedLine(card.line, cards) } : {}),
+        ...(card.line ? { line: savedLine(card.line, all) } : {}),
         ...(card.groups && card.groups.length > 0 ? { groups: card.groups } : {}),
         ...(card.locked ? { locked: true } : {}),
         ...(card.rounded ? { rounded: true } : {}),
         ...(card.language === undefined ? {} : { language: card.language }),
-        ...(card.children ? { children: saveCards(card.children, keep, nameOf) } : {})
+        // A sheet's shapes are a flat list of their own; any other shape's are those that name it as `parent`.
+        ...(card.children ? { children: saveCards(card.children, keep, nameOf) } : {}),
+        ...(!card.children && all.some((each) => each.parent === card.id)
+            ? { children: saveCards(all.filter((each) => each.parent === card.id), keep, nameOf, { x: card.x, y: card.y }, all) }
+            : {})
         };
     });
+};
 
 /** A line as saved: the shapes it runs between by name, as ids are the session's own. */
 const savedLine = (line: CardLine, cards: readonly Card[]): SavedCard['line'] => {
@@ -1671,6 +1783,16 @@ export const readSavedCards = (
         resizeCard(card, finite(saved.rows, DEFAULT_CARD.rows), finite(saved.columns, DEFAULT_CARD.columns));
         regrid(card, pitch);
         cards.push(card);
+        // The shapes inside it, placed from its top-left, are read into the same flat list, each naming it.
+        if (!isLine && Array.isArray(saved.children) && saved.children.length > 0) {
+            const inside = readSavedCards(saved.children, makeId, [...taken, ...cards], renamed, pitch, undecided, pendingEffects, pendingStill, keepId);
+            for (const kid of inside) {
+                kid.x += card.x;
+                kid.y += card.y;
+                kid.parent ??= card.id;
+            }
+            cards.push(...inside);
+        }
     }
     const named = (name: unknown): string | undefined => {
         if (typeof name !== 'string') return undefined;
@@ -1847,6 +1969,12 @@ export const duplicateCards = (
         copies.push(copy);
     }
     for (const copy of copies) {
+        // A copy stays inside its original's shape only when that shape is copied with it: then it is inside the copy.
+        if (copy.parent !== undefined) {
+            const into = copyOf.get(copy.parent);
+            if (into) copy.parent = into;
+            else delete copy.parent;
+        }
         if (!copy.line) continue;
         const from = copy.line.from && copyOf.get(copy.line.from);
         const to = copy.line.to && copyOf.get(copy.line.to);
@@ -2235,7 +2363,7 @@ export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
     sheets.flatMap((sheet) => sheet.children.filter((card) => !card.line).map((card): EngineShape => {
         const shape = {
             id: card.id, name: card.name, sheet: sheet.name, cell: card.cell,
-            ...((card.language ?? sheet.language) === undefined ? {} : { language: card.language ?? sheet.language }),
+            ...(scopeOf(card, sheet).language === undefined ? {} : { language: scopeOf(card, sheet).language }),
             // A state's random numbers go on from where its last move left them, else from its start seed.
             ...(card.cell?.kind === 'state' ? { seed: card.cell.held !== undefined && card.cell.seed !== undefined ? card.cell.seed : card.seed ?? DEFAULT_SEED } : {})
         };
