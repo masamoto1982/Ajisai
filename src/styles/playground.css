@@ -1039,6 +1039,14 @@ footer {
     }
 }
 
+/* The same list under the caret of a formula typed in a shape or the formula bar, over the canvas. */
+.canvas-suggestions {
+    position: fixed;
+    z-index: 1000;
+    max-width: min(320px, calc(100vw - 8px));
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+}
+
 
 /* ── Output ──────────────────────────────────────────────────────────────── */
 

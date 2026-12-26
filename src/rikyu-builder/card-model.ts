@@ -2680,12 +2680,12 @@ export const boardGrid = (value: GuestValue, show: (value: GuestValue) => string
     return { rows: rows.length, columns, squares, problems };
 };
 
-// ── Writing a shape's name into a formula by pointing at it ────────────────
+// ── Offering names while a formula is typed ─────────────────────────────────
 
 /**
- * Whether what is written in `card` is a formula (or may become one), so a
- * press on another shape while it is written in puts that shape's name in
- * it: not a Text shape's characters, nor a checkbox's, a button's or a
+ * Whether what is written in `card` is a formula (or may become one), so
+ * shapes' names and its language's words are offered while it is typed:
+ * not a Text shape's characters, nor a checkbox's, a button's or a
  * dropdown's label.
  */
 export const takesNames = (card: Card): boolean => {
@@ -2693,11 +2693,3 @@ export const takesNames = (card: Card): boolean => {
     return kind !== 'string' && kind !== 'checkbox' && kind !== 'button' && kind !== 'dropdown';
 };
 
-/**
- * `name` as it goes in at `at` of `text`: after a space where it would
- * otherwise run into the name, number or closing bracket before it, so
- * `price` pointed at after `qty` gives `qty price`, and after `qty*` or
- * `(` stays as it is, `qty*price`.
- */
-export const nameAt = (text: string, at: number, name: string): string =>
-    (at > 0 && /[\p{L}\p{N}_.)\]}'"]/u.test(text[at - 1] ?? '') ? ' ' : '') + name;

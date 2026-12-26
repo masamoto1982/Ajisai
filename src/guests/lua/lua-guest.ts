@@ -136,7 +136,17 @@ const LUA_NOTATION: Notation = {
 };
 
 /** The guest, over an engine the runtime is already loaded into. */
+/** The functions `code` defines (`function f(…)`, `f = function(…)`), by the names a formula calls them by. */
+export const definedFunctions = (code: string): string[] => [
+    ...[...code.matchAll(/\bfunction\s+([A-Za-z_][\w.]*)/gu)].map((match) => match[1]!),
+    ...[...code.matchAll(/^[ \t]*(?:local[ \t]+)?([A-Za-z_]\w*)[ \t]*=[ \t]*function\b/gmu)].map((match) => match[1]!)
+];
+
+/** What a formula may call before any shared code: Lua's keywords, the globals and libraries it is given, and the common functions. */
+const WORDS = [...KEYWORDS, ...SAFE_GLOBALS.filter((name) => name !== '_VERSION'), ...SAFE_LIBRARIES, ...COMMON_FUNCTIONS];
+
 export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']): GuestLanguage => {
+    let shared: string[] = [];
     const check = engine.global.get('rikyu_builder_check') as (code: string) => string;
     const run = engine.global.get('rikyu_builder_run') as (code: string, values: string, sheets: string) => string;
     const setLibrary = engine.global.get('rikyu_builder_set_library') as (code: string) => string;
@@ -200,7 +210,9 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
             return out;
         },
         reserved: (name) => RESERVED.has(name.toUpperCase()),
+        words: () => [...new Set([...WORDS, ...shared])],
         setLibrary: (code) => {
+            shared = definedFunctions(code);
             const problem = setLibrary(code);
             return problem === '' ? null : luaMessage(problem, code);
         },
