@@ -2911,12 +2911,13 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     flex: 1;
     margin: 0;
     /* The four text sizes (12, 17, 24, 68px): the heading is emphasis, its
-       items large, when each changed small; the heading and the names in
-       the deepest grey (4), the times in the mid grey kept for small notes (3). */
+       items large, when each changed small. The heading, above its items,
+       is the darkest, in the ink; the names a step lighter, in the deepest
+       grey (4); the times in the mid grey kept for small notes (3). */
     font-size: 24px;
     font-weight: 600;
     line-height: 1.2;
-    color: oklch(0.44 0 0);
+    color: var(--color-text);
 }
 
 /* Folded, only the fold button stays: beside the desk a narrow strip, on a
@@ -3030,7 +3031,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-sm);
     border: 0;
     background: transparent;
-    color: var(--color-text);
+    color: oklch(0.44 0 0);
     font: inherit;
     font-size: 17px;
     text-align: left;
