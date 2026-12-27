@@ -1694,10 +1694,26 @@ export const createCardCanvas = (
         // An opened shape is enlarged to fill what shows of the desk, as a sheet's page does, up to six times its size.
         const at = flipped ? null : openShape();
         const room = 2 * 32;
-        zoom = at ? Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (deskHeight() - room) / cardRect(at).height)) : 1;
+        // Away from a phone, a page larger than the desk is drawn smaller
+        // until the whole of it shows, never smaller than half; on a phone
+        // it keeps its size and the desk scrolls.
+        const narrow = typeof window.matchMedia === 'function' && window.matchMedia('(width <= 768px)').matches;
+        const fit = flipped || narrow || scroller.clientWidth === 0 ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - room) / height));
+        zoom = at ? Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (deskHeight() - room) / cardRect(at).height)) : fit;
         surface.style.zoom = zoom === 1 ? '' : String(zoom);
     };
-    /** How many times larger the surface is drawn than its own pixels: above 1 while an opened shape is enlarged. */
+    // The desk changes size with the window, so the page is fitted again.
+    if (typeof ResizeObserver !== 'undefined') {
+        let seenWidth = -1;
+        let seenHeight = -1;
+        new ResizeObserver(() => {
+            if ((scroller.clientWidth === seenWidth && scroller.clientHeight === seenHeight) || sheets.length === 0) return;
+            seenWidth = scroller.clientWidth;
+            seenHeight = scroller.clientHeight;
+            sizeSurface();
+        }).observe(scroller);
+    }
+    /** How many times larger the surface is drawn than its own pixels: above 1 while an opened shape is enlarged, below 1 while a page larger than the desk is fitted to it. */
     let zoom = 1;
 
     /** Places `element` where `rect` is on the canvas. */
