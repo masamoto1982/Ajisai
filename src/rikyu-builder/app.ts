@@ -4,7 +4,7 @@
 // the editor of each, if it has one, and knows none of them: Ajisai is one
 // guest, put together with it in `src/gui/gui-application.ts`.
 
-import { createBookSaver, type BookStore, type ProjectSummary } from './book-store';
+import { BOOK_STORE_BLOCKED, createBookSaver, type BookStore, type ProjectSummary } from './book-store';
 import { createCardCanvas, type CardCanvas, type WorkbookFiles } from './card-canvas';
 import { randomName } from './card-model';
 import type { GuestCatalog, GuestLanguage } from './guest-language';
@@ -26,7 +26,6 @@ export interface RikyuBuilderOptions {
     readonly bookStore: BookStore;
     readonly files: WorkbookFiles;
     readonly runExclusive: <T>(task: () => Promise<T>) => Promise<T>;
-    readonly showError: (error: Error) => void;
     /** The shown sheet's language changed: the header's editor button follows it. */
     readonly onLanguageShown?: (language: string) => void;
 }
@@ -62,7 +61,7 @@ export const projectNameProblem = (projects: readonly ProjectSummary[], key: str
 const newKey = (): string => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder => {
-    const { page, title, bookStore, showError } = options;
+    const { page, title, bookStore } = options;
     let canvas: CardCanvas | null = null;
     /** The project shown, whose workbook the canvas holds. */
     let shownKey: string | null = null;
@@ -77,7 +76,7 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
         bookStore,
         () => (canvas && shownKey !== null && switching === null ? { key: shownKey, book: canvas.save() } : null),
         () => {
-            showError(new Error('Failed to save the workbook; changes since the last save will not survive a reload.'));
+            panel.notice('The project could not be saved; changes since the last save will not survive a reload.');
         }
     );
     // Nothing is saved until the kept workbook has been read: a blank
@@ -85,12 +84,21 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
     // over the one it keeps.
     let bookOpened = false;
 
+    // Another tab, opened before an update, holds the store at its old version: say so, once, as nothing is read or saved till it lets go.
+    let toldBlocked = false;
+    window.addEventListener(BOOK_STORE_BLOCKED, () => {
+        if (toldBlocked) return;
+        toldBlocked = true;
+        panel.notice('Another Rikyu Builder tab, opened before an update, is holding the saved projects. Close or reload that tab; until then projects are neither read nor saved.');
+    });
     const failed = (what: string) => (error: unknown): void => {
         console.error(`[Rikyu Builder] ${what}:`, error);
-        showError(new Error(`${what}: ${error instanceof Error ? error.message : String(error)}`));
+        panel.notice(`${what}: ${error instanceof Error ? error.message : String(error)}`);
     };
     const refresh = async (): Promise<void> => {
         projects = await bookStore.list();
+        if (toldBlocked) panel.notice(null);
+        toldBlocked = false;
         panel.render(projects, shownKey);
     };
     /** Puts `book` on the canvas as project `key`; `then` once it shows. */
@@ -123,6 +131,9 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
                 await settle();
                 const key = newKey();
                 const name = freshName();
+                const now = new Date().toISOString();
+                // The list shows the project at once, before the store has kept it.
+                projects = [...projects, { key, name, createdAt: now, updatedAt: now }];
                 await new Promise<void>((resolve) => showProject(key, null, resolve));
                 await bookStore.save(key, shown.save(), name);
                 await refresh();
@@ -141,7 +152,12 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
                 await settle();
                 const original = projects.find((project) => project.key === key);
                 const book = key === shownKey ? shown.save() : await bookStore.load(key);
-                await bookStore.save(newKey(), book, copyName(projects, original?.name ?? freshName()));
+                const copy = newKey();
+                const name = copyName(projects, original?.name ?? freshName());
+                const now = new Date().toISOString();
+                projects = [...projects, { key: copy, name, createdAt: now, updatedAt: now }];
+                panel.render(projects, shownKey);
+                await bookStore.save(copy, book, name);
                 await refresh();
             })().catch(failed('The project could not be duplicated'));
         },
@@ -199,7 +215,7 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
             bookOpened = true;
         } catch (error) {
             console.error('[Rikyu Builder] Failed to open the saved workbook:', error);
-            showError(new Error('The saved workbook could not be read from its store, so changes to the Sheet are not saved until the page is loaded again.'));
+            panel.notice('The saved projects could not be read, so changes to the Sheet are not saved until the page is loaded again.');
         }
         if (key === null) {
             // A first visit: one project, of one blank sheet.
@@ -216,6 +232,10 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
             showProject(key, saved);
         }
         panel.render(projects, shownKey);
+        if (bookOpened && toldBlocked) {
+            panel.notice(null);
+            toldBlocked = false;
+        }
         show();
     };
 

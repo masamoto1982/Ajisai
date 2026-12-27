@@ -3023,6 +3023,21 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     padding-right: var(--space-2xs);
 }
 
+.project-notice {
+    margin: 0 var(--space-xs) var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: var(--radius-button);
+    background: var(--color-white);
+    box-shadow: 0 0 0 1px var(--color-border);
+    color: var(--color-text);
+    font-size: 0.75rem;
+    line-height: 1.5;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
 .project-name-field {
     flex: 1;
     min-width: 0;
@@ -3054,15 +3069,14 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
        an unseen grid of the shapes' own squares. */
     background: var(--color-desk);
     scrollbar-width: thin;
-    /* The page lies in the middle of the desk, with as much desk above it
-       as below and left as right; only where the desk is too small for
-       that does it keep its least room: a little on either side, and
-       twice that above it (under the formula bar) and below it, the same
-       at both edges (on a phone, room at the foot for the buttons there
+    /* The page keeps the same room from the desk's left edge (the project
+       list) as from its top (the formula bar), and at least as much at its
+       right and below; it lies as high on the desk as low wherever the desk
+       is taller than it (on a phone, room at the foot for the buttons there
        as well, --desk-foot). */
     --desk-edge: calc(2 * var(--space-md));
     display: grid;
-    grid-template-columns: minmax(var(--space-md), 1fr) auto minmax(var(--space-md), 1fr);
+    grid-template-columns: var(--desk-edge) auto minmax(var(--desk-edge), 1fr);
     grid-template-rows: minmax(var(--desk-edge), 1fr) auto minmax(var(--desk-foot, var(--desk-edge)), 1fr);
 
     /* A phone keeps the buttons that turn the sheets at the desk's foot,

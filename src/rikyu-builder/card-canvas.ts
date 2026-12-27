@@ -600,7 +600,8 @@ export const createCardCanvas = (
         if (message.textContent !== '' && starting === null) say('');
     }, { capture: true });
 
-    const findCard = (id: string | undefined): Card | undefined => sheet().children.find((card) => card.id === id);
+    // Before the first workbook is put on the canvas (its store still opening) there is no sheet, and no card.
+    const findCard = (id: string | undefined): Card | undefined => sheets[active]?.children.find((card) => card.id === id);
     const selectedCard = (): Card | undefined =>
         findCard(selection?.cardId ?? (picked.size === 1 ? [...picked][0] : undefined));
     /** The cards a card command acts on: those chosen whole, else the selected one, in the sheet's order. */
@@ -1683,8 +1684,8 @@ export const createCardCanvas = (
         // A sheet's back fits what shows of the desk, so its corners, where
         // its buttons stand, are always in view.
         if (flipped) {
-            // The desk's least room: 16px either side, 32px above and below (.canvas-scroll).
-            width = Math.max(240, Math.min(width, scroller.clientWidth - 2 * 16));
+            // The desk's least room: 32px on every side (.canvas-scroll).
+            width = Math.max(240, Math.min(width, scroller.clientWidth - 2 * 32));
             height = Math.max(240, Math.min(height, deskHeight() - 2 * 32));
         }
         surface.style.width = `${width}px`;

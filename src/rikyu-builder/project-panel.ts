@@ -17,6 +17,8 @@ export interface ProjectPanelActions {
 export interface ProjectPanel {
     readonly element: HTMLElement;
     readonly render: (projects: readonly ProjectSummary[], shown: string | null) => void;
+    /** Shows what keeps the projects from being read or saved above the list, or (null) takes it away. */
+    readonly notice: (text: string | null) => void;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -72,7 +74,12 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
     head.append(title, add);
     const list = document.createElement('ul');
     list.className = 'project-list';
-    element.append(head, list);
+    // What keeps the projects from being read or saved, said where they are listed: the editor's error area is not in sight on the Sheet.
+    const note = document.createElement('p');
+    note.className = 'project-notice';
+    note.setAttribute('role', 'status');
+    note.hidden = true;
+    element.append(head, note, list);
 
     let projects: readonly ProjectSummary[] = [];
     let shown: string | null = null;
@@ -189,6 +196,10 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
             shown = nextShown;
             if (renaming !== null && !projects.some((project) => project.key === renaming)) renaming = null;
             draw();
+        },
+        notice: (text) => {
+            note.textContent = text ?? '';
+            note.hidden = text === null;
         }
     };
 };
