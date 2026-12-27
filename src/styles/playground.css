@@ -2903,17 +2903,53 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .project-panel-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: var(--space-xs) var(--space-xs) var(--space-2xs) var(--space-sm);
+    gap: var(--space-2xs);
+    padding: var(--space-xs) var(--space-xs) var(--space-2xs);
 }
 
 .project-panel-title {
+    flex: 1;
     margin: 0;
     font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--color-text-light);
+}
+
+/* Folded, only the fold button stays: beside the desk a narrow strip, on a
+   phone the heading's line under the desk. Its chevron turns to point the
+   way the list comes back. */
+.project-panel.is-folded {
+    width: auto;
+
+    .project-panel-title,
+    .project-tool.is-new,
+    .project-list,
+    .project-notice {
+        display: none;
+    }
+
+    .project-tool.is-fold svg {
+        transform: rotate(180deg);
+    }
+
+    @media (width <= 768px) {
+        .project-panel-title {
+            display: block;
+        }
+
+        .project-tool.is-fold svg {
+            transform: rotate(90deg);
+        }
+    }
+}
+
+/* On a phone the list lies under the desk, so the chevron points down to fold it. */
+@media (width <= 768px) {
+    .project-panel:not(.is-folded) .project-tool.is-fold svg {
+        transform: rotate(-90deg);
+    }
 }
 
 .project-tool {
@@ -2960,19 +2996,19 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     scrollbar-width: thin;
 }
 
-/* Each row carries an edge of its own, unseen but on the shown one, drawn
-   inside its box: an edge drawn outside it would be cut off at the top of
-   the list, which scrolls. */
+/* The shown project is marked by one bar at its row's left end on a white
+   row, as an IDE marks the open file; no frame. Every row keeps the bar's
+   room, so nothing moves when another is opened. */
 .project-item {
     display: flex;
     align-items: center;
     gap: var(--space-2xs);
-    border: 1px solid transparent;
-    border-radius: var(--radius-button);
+    border-left: 3px solid transparent;
+    border-radius: 0 var(--radius-button) var(--radius-button) 0;
 
     &.is-shown {
         background: var(--color-white);
-        border-color: var(--color-border);
+        border-left-color: var(--color-text);
     }
 
     &:not(.is-shown):hover {
