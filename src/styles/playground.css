@@ -2912,8 +2912,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     margin: 0;
     /* The four text sizes (12, 17, 24, 68px): the heading is emphasis, its
        items large, when each changed small. The heading, above its items,
-       is the darkest, in the ink; the names a step lighter, in the deepest
-       grey (4); the times in the mid grey kept for small notes (3). */
+       is the darkest, in the ink; the names and the times a step lighter,
+       both in the deepest grey (4). */
     font-size: 24px;
     font-weight: 600;
     line-height: 1.2;
@@ -3056,7 +3056,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     flex: none;
     font-size: 12px;
     font-weight: 400;
-    color: oklch(0.52 0 0);
+    color: oklch(0.44 0 0);
     font-variant-numeric: tabular-nums;
 }
 
