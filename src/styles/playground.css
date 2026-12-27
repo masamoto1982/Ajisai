@@ -2904,7 +2904,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     display: flex;
     align-items: center;
     gap: var(--space-2xs);
-    padding: var(--space-xs) var(--space-xs) var(--space-2xs);
+    padding: var(--space-xs) var(--space-xs) var(--space-2xs) var(--space-sm);
 }
 
 .project-panel-title {
@@ -2918,41 +2918,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     font-weight: 600;
     line-height: 1.2;
     color: var(--color-text);
-}
-
-/* Folded, only the fold button stays: beside the desk a narrow strip, on a
-   phone the heading's line under the desk. Its chevron turns to point the
-   way the list comes back. */
-.project-panel.is-folded {
-    width: auto;
-
-    .project-panel-title,
-    .project-tool.is-new,
-    .project-list,
-    .project-notice {
-        display: none;
-    }
-
-    .project-tool.is-fold svg {
-        transform: rotate(180deg);
-    }
-
-    @media (width <= 768px) {
-        .project-panel-title {
-            display: block;
-        }
-
-        .project-tool.is-fold svg {
-            transform: rotate(90deg);
-        }
-    }
-}
-
-/* On a phone the list lies under the desk, so the chevron points down to fold it. */
-@media (width <= 768px) {
-    .project-panel:not(.is-folded) .project-tool.is-fold svg {
-        transform: rotate(-90deg);
-    }
 }
 
 .project-tool {
@@ -2989,14 +2954,13 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
-/* The projects stand under the heading as its items: each row starts where
-   the heading's word does, past the chevron, and its name further in. */
+/* The projects stand under the heading as its items, set in from it. */
 .project-list {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     margin: 0;
-    padding: 0 var(--space-xs) var(--space-xs) calc(var(--space-xs) + 1.75rem + var(--space-2xs));
+    padding: 0 var(--space-xs) var(--space-xs) calc(var(--space-sm) + 1rem);
     list-style: none;
     scrollbar-width: thin;
 }
@@ -3064,6 +3028,38 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     flex: none;
     display: flex;
     padding-right: var(--space-2xs);
+}
+
+/* New project, under the newest one and centred on the rows: round, as
+   the button after the last sheet that adds a sheet (.canvas-turn). */
+.project-add-row {
+    display: flex;
+    justify-content: center;
+    padding-top: var(--space-xs);
+}
+
+.project-add {
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border: var(--border-main);
+    border-radius: 50%;
+    background: var(--color-white);
+    box-shadow: 0 1px 4px oklch(0% 0 0 / 0.12);
+    color: var(--color-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+
+    &:hover {
+        border-color: var(--color-medium);
+    }
+
+    @media (width <= 768px) {
+        width: 2.25rem;
+        height: 2.25rem;
+    }
 }
 
 .project-notice {

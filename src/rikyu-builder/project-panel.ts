@@ -26,28 +26,8 @@ const ICONS = {
     add: 'M12 5v14M5 12h14',
     rename: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',
     duplicate: 'M9 9h11v11H9zM5 15H4V4h11v1',
-    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
-    // A chevron pointing the way the list goes: left (or up, on a phone) to fold it away.
-    fold: 'M15 6l-6 6 6 6'
+    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
 } as const;
-
-/** Where the browser remembers that the list is folded away, as a setting of this screen, not of any workbook. */
-const FOLDED_KEY = 'rikyu-builder.projects-folded';
-const readFolded = (): boolean => {
-    try {
-        return localStorage.getItem(FOLDED_KEY) === '1';
-    } catch {
-        return false;
-    }
-};
-const keepFolded = (folded: boolean): void => {
-    try {
-        if (folded) localStorage.setItem(FOLDED_KEY, '1');
-        else localStorage.removeItem(FOLDED_KEY);
-    } catch {
-        // A browser that keeps nothing folds the list for this visit only.
-    }
-};
 
 const icon = (path: string): SVGSVGElement => {
     const svg = document.createElementNS(SVG_NS, 'svg');
@@ -89,23 +69,19 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
     const title = document.createElement('h2');
     title.className = 'project-panel-title';
     title.textContent = 'Projects';
-    const add = iconButton('New project', ICONS.add, 'is-new');
+    // New project: a round button under the newest project, centred, as the
+    // round button after the last sheet adds a sheet.
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'project-add';
+    add.title = 'New project';
+    add.setAttribute('aria-label', 'New project');
+    add.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS.add}"/></svg>`;
     add.addEventListener('click', () => actions.create());
-    // Folds the list away, leaving only this button (a narrow strip beside the desk, or on a phone the heading under it), and unfolds it.
-    const fold = iconButton('Fold the project list', ICONS.fold, 'is-fold');
-    const setFolded = (folded: boolean): void => {
-        element.classList.toggle('is-folded', folded);
-        const label = folded ? 'Show the project list' : 'Fold the project list';
-        fold.title = label;
-        fold.setAttribute('aria-label', label);
-        fold.setAttribute('aria-expanded', String(!folded));
-    };
-    fold.addEventListener('click', () => {
-        const folded = !element.classList.contains('is-folded');
-        setFolded(folded);
-        keepFolded(folded);
-    });
-    head.append(fold, title, add);
+    const addRow = document.createElement('li');
+    addRow.className = 'project-add-row';
+    addRow.append(add);
+    head.append(title);
     const list = document.createElement('ul');
     list.className = 'project-list';
     // What keeps the projects from being read or saved, said where they are listed: the editor's error area is not in sight on the Sheet.
@@ -114,9 +90,6 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
     note.setAttribute('role', 'status');
     note.hidden = true;
     element.append(head, note, list);
-    list.id = `project-list-${Math.random().toString(36).slice(2)}`;
-    fold.setAttribute('aria-controls', list.id);
-    setFolded(readFolded());
 
     let projects: readonly ProjectSummary[] = [];
     let shown: string | null = null;
@@ -223,7 +196,7 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
     };
 
     const draw = (): void => {
-        list.replaceChildren(...projects.map(row));
+        list.replaceChildren(...projects.map(row), addRow);
     };
 
     return {
