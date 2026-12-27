@@ -2869,7 +2869,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         }
 
         & .canvas-scroll {
-            flex: none;
             min-height: 0;
             overflow: auto hidden;
         }
@@ -3096,6 +3095,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     position: relative;
     flex: 1;
     min-height: 0;
+    /* Never wider than what the project list leaves, so the buttons at its
+       sides stay in view. */
+    min-width: 0;
     display: flex;
     gap: var(--space-xs);
 }
@@ -3103,6 +3105,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .canvas-scroll {
     flex: 1;
     min-height: 12rem;
+    min-width: 0;
     overflow: auto;
     /* The desk around the page, a very light grey with no frame, so the
        white page reads as paper laid on it; a shape still comes to rest on
