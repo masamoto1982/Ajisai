@@ -2881,7 +2881,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
    footer are. */
 .project-panel {
     flex: none;
-    width: 15rem;
+    width: 17rem;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -2903,17 +2903,56 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .project-panel-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: var(--space-xs) var(--space-xs) var(--space-2xs) var(--space-sm);
+    gap: var(--space-2xs);
+    padding: var(--space-xs) var(--space-xs) var(--space-2xs);
 }
 
 .project-panel-title {
+    flex: 1;
     margin: 0;
-    font-size: 0.75rem;
+    /* The four text sizes (12, 17, 24, 68px): the heading is emphasis, its
+       items large, when each changed small. The heading, above its items,
+       is the darkest, in the ink; the names and the times a step lighter,
+       both in the deepest grey (4). */
+    font-size: 24px;
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-light);
+    line-height: 1.2;
+    color: var(--color-text);
+}
+
+/* Folded, only the fold button stays: beside the desk a narrow strip, on a
+   phone the heading's line under the desk. Its chevron turns to point the
+   way the list comes back. */
+.project-panel.is-folded {
+    width: auto;
+
+    .project-panel-title,
+    .project-tool.is-new,
+    .project-list,
+    .project-notice {
+        display: none;
+    }
+
+    .project-tool.is-fold svg {
+        transform: rotate(180deg);
+    }
+
+    @media (width <= 768px) {
+        .project-panel-title {
+            display: block;
+        }
+
+        .project-tool.is-fold svg {
+            transform: rotate(90deg);
+        }
+    }
+}
+
+/* On a phone the list lies under the desk, so the chevron points down to fold it. */
+@media (width <= 768px) {
+    .project-panel:not(.is-folded) .project-tool.is-fold svg {
+        transform: rotate(-90deg);
+    }
 }
 
 .project-tool {
@@ -2950,29 +2989,28 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* The projects stand under the heading as its items: each row starts where
+   the heading's word does, past the chevron, and its name further in. */
 .project-list {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     margin: 0;
-    padding: 0 var(--space-xs) var(--space-xs);
+    padding: 0 var(--space-xs) var(--space-xs) calc(var(--space-xs) + 1.75rem + var(--space-2xs));
     list-style: none;
     scrollbar-width: thin;
 }
 
-/* Each row carries an edge of its own, unseen but on the shown one, drawn
-   inside its box: an edge drawn outside it would be cut off at the top of
-   the list, which scrolls. */
+/* The shown project is marked by its row's background alone, white on the
+   list's grey: no frame and no bar. */
 .project-item {
     display: flex;
     align-items: center;
     gap: var(--space-2xs);
-    border: 1px solid transparent;
     border-radius: var(--radius-button);
 
     &.is-shown {
         background: var(--color-white);
-        border-color: var(--color-border);
     }
 
     &:not(.is-shown):hover {
@@ -2993,8 +3031,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-sm);
     border: 0;
     background: transparent;
-    color: var(--color-text);
+    color: oklch(0.44 0 0);
     font: inherit;
+    font-size: 17px;
     text-align: left;
     cursor: pointer;
 
@@ -3012,12 +3051,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     white-space: nowrap;
 }
 
-/* When it was last changed: a subscript to the name. */
+/* When it was last changed: a small note under the name's weight. */
 .project-changed {
     flex: none;
-    font-size: 0.75rem;
+    font-size: 12px;
     font-weight: 400;
-    color: var(--color-text-light);
+    color: oklch(0.44 0 0);
     font-variant-numeric: tabular-nums;
 }
 
@@ -3050,6 +3089,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     border: 1px solid var(--color-border);
     border-radius: var(--radius-main);
     font: inherit;
+    font-size: 17px;
     font-weight: 600;
     color: var(--input-text);
     background: var(--color-white);
