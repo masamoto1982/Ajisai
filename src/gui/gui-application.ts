@@ -547,7 +547,6 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                 open: () => fileIO.openJsonFile()
             },
             runExclusive: (task) => executionController.runExclusive(task),
-            showError,
             // The header's editor button is the shown sheet's language's
             // editor: Ajisai's own, or, for a language with none of its own,
             // its shared code in the large editor.

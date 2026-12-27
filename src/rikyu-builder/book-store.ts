@@ -81,12 +81,22 @@ const settle = <T>(request: IDBRequest<T>): Promise<T> =>
         request.onerror = () => reject(request.error);
     });
 
-/** The projects kept in the browser's IndexedDB, under `RikyuBuilderDB`. */
-export const createIndexedDbBookStore = (factory: () => IDBFactory = () => indexedDB): BookStore => {
+/**
+ * The projects kept in the browser's IndexedDB, under `RikyuBuilderDB`.
+ * `blocked` is told when another tab of the app, still on an older version,
+ * holds the database open so it cannot be brought up to this one: nothing is
+ * read or saved until that tab is closed or reloaded.
+ */
+export const BOOK_STORE_BLOCKED = 'rikyu-builder-store-blocked';
+export const createIndexedDbBookStore = (
+    factory: () => IDBFactory = () => indexedDB,
+    blocked: () => void = () => { window.dispatchEvent(new Event(BOOK_STORE_BLOCKED)); }
+): BookStore => {
     let opening: Promise<IDBDatabase> | null = null;
     const open = (): Promise<IDBDatabase> => {
         opening ??= new Promise<IDBDatabase>((resolve, reject) => {
             const request = factory().open(BOOK_DATABASE, BOOK_DATABASE_VERSION);
+            request.onblocked = () => blocked();
             request.onupgradeneeded = () => {
                 if (!request.result.objectStoreNames.contains(BOOKS)) {
                     request.result.createObjectStore(BOOKS, { keyPath: 'key' });
@@ -95,7 +105,15 @@ export const createIndexedDbBookStore = (factory: () => IDBFactory = () => index
                     request.result.createObjectStore(META, { keyPath: 'key' });
                 }
             };
-            request.onsuccess = () => resolve(request.result);
+            request.onsuccess = () => {
+                // A newer version of the app opened in another tab is let in:
+                // this tab lets go, and opens the database again when next it reads or saves.
+                request.result.onversionchange = () => {
+                    request.result.close();
+                    opening = null;
+                };
+                resolve(request.result);
+            };
             request.onerror = () => {
                 opening = null;
                 reject(request.error);
