@@ -69,9 +69,19 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
     const title = document.createElement('h2');
     title.className = 'project-panel-title';
     title.textContent = 'Projects';
-    const add = iconButton('New project', ICONS.add, 'is-new');
+    // New project: a round button under the newest project, centred, as the
+    // round button after the last sheet adds a sheet.
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'project-add';
+    add.title = 'New project';
+    add.setAttribute('aria-label', 'New project');
+    add.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS.add}"/></svg>`;
     add.addEventListener('click', () => actions.create());
-    head.append(title, add);
+    const addRow = document.createElement('li');
+    addRow.className = 'project-add-row';
+    addRow.append(add);
+    head.append(title);
     const list = document.createElement('ul');
     list.className = 'project-list';
     // What keeps the projects from being read or saved, said where they are listed: the editor's error area is not in sight on the Sheet.
@@ -186,7 +196,7 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
     };
 
     const draw = (): void => {
-        list.replaceChildren(...projects.map(row));
+        list.replaceChildren(...projects.map(row), addRow);
     };
 
     return {
