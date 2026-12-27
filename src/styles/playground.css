@@ -2870,16 +2870,19 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     scrollbar-width: thin;
     /* The page lies in the middle of the desk, with as much desk above it
        as below and left as right; only where the desk is too small for
-       that does it keep its least room, a little on every side (on a
-       phone, room at the foot for the buttons there, --desk-foot). */
+       that does it keep its least room: a little on either side, and
+       twice that above it (under the formula bar) and below it, the same
+       at both edges (on a phone, room at the foot for the buttons there
+       as well, --desk-foot). */
+    --desk-edge: calc(2 * var(--space-md));
     display: grid;
     grid-template-columns: minmax(var(--space-md), 1fr) auto minmax(var(--space-md), 1fr);
-    grid-template-rows: minmax(var(--space-md), 1fr) auto minmax(var(--desk-foot, var(--space-md)), 1fr);
+    grid-template-rows: minmax(var(--desk-edge), 1fr) auto minmax(var(--desk-foot, var(--desk-edge)), 1fr);
 
     /* A phone keeps the buttons that turn the sheets at the desk's foot,
        so there the page scrolls clear of them. */
     @media (width <= 768px) {
-        --desk-foot: calc(var(--space-md) + 3rem);
+        --desk-foot: calc(var(--desk-edge) + 3rem);
     }
 
     /* The selected card's glow shows where the keys go; the canvas itself

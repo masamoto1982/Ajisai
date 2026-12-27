@@ -1665,9 +1665,9 @@ export const createCardCanvas = (
         // A sheet's back fits what shows of the desk, so its corners, where
         // its buttons stand, are always in view.
         if (flipped) {
-            const room = 2 * 16;
-            width = Math.max(240, Math.min(width, scroller.clientWidth - room));
-            height = Math.max(240, Math.min(height, scroller.clientHeight - room));
+            // The desk's least room: 16px either side, 32px above and below (.canvas-scroll).
+            width = Math.max(240, Math.min(width, scroller.clientWidth - 2 * 16));
+            height = Math.max(240, Math.min(height, scroller.clientHeight - 2 * 32));
         }
         surface.style.width = `${width}px`;
         surface.style.height = `${height}px`;
