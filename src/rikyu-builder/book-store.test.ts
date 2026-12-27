@@ -5,11 +5,14 @@ import { describe, expect, it } from 'vitest';
 import {
     BOOK_FILE,
     createFileBookStore,
+    LEGACY_KEY,
     readWorkbookFile,
     toWorkbookFile,
     WORKBOOK_FILE_FORMAT,
-    type AppDataFiles
+    type AppDataFiles,
+    type ProjectSummary
 } from './book-store';
+import { copyName, projectNameProblem } from './app';
 
 const BOOK = { grid: 8, sheets: [{ name: 'Sheet1', orientation: 'landscape', cards: [] }], active: 0 };
 
@@ -25,19 +28,62 @@ describe('createFileBookStore', () => {
         return state;
     };
 
-    it('keeps the workbook in its own file and reads it back', async () => {
+    it('keeps every project in its own file and reads each back', async () => {
         const disk = files(null);
         const store = createFileBookStore(disk);
-        await expect(store.load()).resolves.toBeNull();
-        await store.save(BOOK);
-        await expect(store.load()).resolves.toEqual(BOOK);
+        await expect(store.list()).resolves.toEqual([]);
+        await expect(store.load('a')).resolves.toBeNull();
+        await store.save('a', BOOK, 'first');
+        await store.save('b', { ...BOOK, active: 1 }, 'second');
+        await expect(store.load('a')).resolves.toEqual(BOOK);
+        await expect(store.load('b')).resolves.toEqual({ ...BOOK, active: 1 });
+        expect((await store.list()).map((project) => [project.key, project.name])).toEqual([['a', 'first'], ['b', 'second']]);
         expect(new Set(disk.names)).toEqual(new Set([BOOK_FILE]));
     });
 
-    it('reads a file cut short, or holding null, as no workbook', async () => {
+    it('keeps a name across saves, renames, deletes and remembers the shown project', async () => {
+        const store = createFileBookStore(files(null));
+        await store.save('a', BOOK, 'first');
+        await store.save('a', { ...BOOK, active: 2 }, 'ignored');
+        await store.save('b', BOOK, 'second');
+        expect((await store.list()).find((project) => project.key === 'a')?.name).toBe('first');
+        await store.rename('a', 'renamed');
+        await store.remove('b');
+        await store.setShown('a');
+        expect((await store.list()).map((project) => project.name)).toEqual(['renamed']);
+        await expect(store.load('a')).resolves.toEqual({ ...BOOK, active: 2 });
+        await expect(store.shown()).resolves.toBe('a');
+    });
+
+    it('reads the one workbook kept before projects as a project with no name yet', async () => {
+        const store = createFileBookStore(files(JSON.stringify({ key: LEGACY_KEY, book: BOOK, updatedAt: '2026-12-01T00:00:00.000Z' })));
+        expect(await store.list()).toEqual([{ key: LEGACY_KEY, name: '', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' }]);
+        await expect(store.load(LEGACY_KEY)).resolves.toEqual(BOOK);
+        await expect(store.shown()).resolves.toBeNull();
+    });
+
+    it('reads a file cut short, or holding null, as no projects', async () => {
         for (const text of ['null', '{"book": {"sheets"']) {
-            await expect(createFileBookStore(files(text)).load()).resolves.toBeNull();
+            await expect(createFileBookStore(files(text)).list()).resolves.toEqual([]);
         }
+    });
+});
+
+describe('project names', () => {
+    const project = (key: string, name: string): ProjectSummary => ({ key, name, createdAt: '', updatedAt: '' });
+    const projects = [project('a', 'qvkox'), project('b', 'qvkox1'), project('c', 'Sales')];
+
+    it('names a copy as a shape\'s copy is named, with the first free number', () => {
+        expect(copyName(projects, 'qvkox')).toBe('qvkox2');
+        expect(copyName(projects, 'qvkox1')).toBe('qvkox2');
+        expect(copyName(projects, 'Sales')).toBe('Sales1');
+    });
+
+    it('refuses an empty name and one another project has, ignoring case', () => {
+        expect(projectNameProblem(projects, 'a', '  ')).toBe('A project needs a name.');
+        expect(projectNameProblem(projects, 'a', 'sales')).toBe('Another project is named sales.');
+        expect(projectNameProblem(projects, 'c', 'SALES')).toBeNull();
+        expect(projectNameProblem(projects, 'a', 'Budget')).toBeNull();
     });
 });
 

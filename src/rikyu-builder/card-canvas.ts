@@ -213,6 +213,11 @@ export interface CardCanvasCallbacks {
      * choosing another on its back: the header's editor button follows it.
      */
     readonly onLanguageShown?: (language: string) => void;
+    /**
+     * Stands beside the desk, under the formula bar: the app's project
+     * list (on a narrow screen, under the desk instead).
+     */
+    readonly aside?: HTMLElement;
 }
 
 export interface CardCanvas {
@@ -229,8 +234,12 @@ export interface CardCanvas {
      */
     readonly setLibrary: (language: string, code: string) => string | null;
     readonly save: () => SavedBook;
-    /** The workbook kept from before; none kept (a first visit) starts with one sheet of one blank card. */
-    readonly restore: (saved: unknown) => void;
+    /**
+     * The workbook kept from before; none kept (a first visit, or a new
+     * project) starts with one sheet of one blank card. `then` runs once it
+     * shows, its languages started.
+     */
+    readonly restore: (saved: unknown, then?: () => void) => void;
 }
 
 interface Selection {
@@ -570,7 +579,11 @@ export const createCardCanvas = (
     errorDetail.setAttribute('aria-label', 'Why the selected shape is in error');
     errorDetail.hidden = true;
     work.append(scroller, foot, message, errorDetail);
-    root.append(formulaBar, work);
+    // Under the formula bar, the desk and, beside it, whatever the app stands there.
+    const body = el('div', 'canvas-body');
+    if (callbacks.aside) body.append(callbacks.aside);
+    body.append(work);
+    root.append(formulaBar, body);
 
     /**
      * Shows `text` over the desk's top for as long as it takes to read
@@ -1660,14 +1673,19 @@ export const createCardCanvas = (
     // ── Drawing ──────────────────────────────────────────────────────────────
     /** The shown sheet's page: the Canvas, in the silver ratio, standing as the sheet does. */
     const page = (): Rect => pageRect(orientationOf(sheet()));
+    /**
+     * How tall the desk shows: on a phone the desk is as tall as its page and
+     * scrolls with the project list under it, so it is what shows of the two.
+     */
+    const deskHeight = (): number => Math.min(scroller.clientHeight, body.clientHeight || scroller.clientHeight);
     const sizeSurface = (): void => {
         let { width, height } = page();
         // A sheet's back fits what shows of the desk, so its corners, where
         // its buttons stand, are always in view.
         if (flipped) {
-            const room = 2 * 16;
-            width = Math.max(240, Math.min(width, scroller.clientWidth - room));
-            height = Math.max(240, Math.min(height, scroller.clientHeight - room));
+            // The desk's least room: 16px either side, 32px above and below (.canvas-scroll).
+            width = Math.max(240, Math.min(width, scroller.clientWidth - 2 * 16));
+            height = Math.max(240, Math.min(height, deskHeight() - 2 * 32));
         }
         surface.style.width = `${width}px`;
         surface.style.height = `${height}px`;
@@ -1675,7 +1693,7 @@ export const createCardCanvas = (
         // An opened shape is enlarged to fill what shows of the desk, as a sheet's page does, up to six times its size.
         const at = flipped ? null : openShape();
         const room = 2 * 32;
-        zoom = at ? Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (scroller.clientHeight - room) / cardRect(at).height)) : 1;
+        zoom = at ? Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (deskHeight() - room) / cardRect(at).height)) : 1;
         surface.style.zoom = zoom === 1 ? '' : String(zoom);
     };
     /** How many times larger the surface is drawn than its own pixels: above 1 while an opened shape is enlarged. */
@@ -6968,6 +6986,6 @@ export const createCardCanvas = (
         library: (name) => libraries.get(name) ?? '',
         setLibrary: setSharedCode,
         save: saveWorkbook,
-        restore: (saved) => load(saved)
+        restore: (saved, then) => load(saved, then)
     };
 };
