@@ -2996,19 +2996,16 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     scrollbar-width: thin;
 }
 
-/* The shown project is marked by one bar at its row's left end on a white
-   row, as an IDE marks the open file; no frame. Every row keeps the bar's
-   room, so nothing moves when another is opened. */
+/* The shown project is marked by its row's background alone, white on the
+   list's grey: no frame and no bar. */
 .project-item {
     display: flex;
     align-items: center;
     gap: var(--space-2xs);
-    border-left: 3px solid transparent;
-    border-radius: 0 var(--radius-button) var(--radius-button) 0;
+    border-radius: var(--radius-button);
 
     &.is-shown {
         background: var(--color-white);
-        border-left-color: var(--color-text);
     }
 
     &:not(.is-shown):hover {
