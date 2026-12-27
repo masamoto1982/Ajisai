@@ -2851,14 +2851,28 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 }
 
 /* Under the formula bar: the project list on the left, the desk on the
-   right; on a narrow screen the list goes under the desk. */
+   right; on a narrow screen the list lies under the desk. */
 .canvas-body {
     flex: 1;
     min-height: 0;
     display: flex;
 
+    /* On a phone the desk is as tall as its page, never cut short, and the
+       list lies under it: the two scroll up and down together. */
     @media (width <= 768px) {
         flex-direction: column;
+        overflow-y: auto;
+        scrollbar-width: thin;
+
+        & > .canvas-work {
+            flex: none;
+        }
+
+        & .canvas-scroll {
+            flex: none;
+            min-height: 0;
+            overflow: auto hidden;
+        }
     }
 }
 
@@ -2877,7 +2891,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     @media (width <= 768px) {
         order: 2;
         width: auto;
-        max-height: 35%;
         border-right: 0;
         border-top: var(--border-main);
     }

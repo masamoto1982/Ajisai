@@ -1673,6 +1673,11 @@ export const createCardCanvas = (
     // ── Drawing ──────────────────────────────────────────────────────────────
     /** The shown sheet's page: the Canvas, in the silver ratio, standing as the sheet does. */
     const page = (): Rect => pageRect(orientationOf(sheet()));
+    /**
+     * How tall the desk shows: on a phone the desk is as tall as its page and
+     * scrolls with the project list under it, so it is what shows of the two.
+     */
+    const deskHeight = (): number => Math.min(scroller.clientHeight, body.clientHeight || scroller.clientHeight);
     const sizeSurface = (): void => {
         let { width, height } = page();
         // A sheet's back fits what shows of the desk, so its corners, where
@@ -1680,7 +1685,7 @@ export const createCardCanvas = (
         if (flipped) {
             // The desk's least room: 16px either side, 32px above and below (.canvas-scroll).
             width = Math.max(240, Math.min(width, scroller.clientWidth - 2 * 16));
-            height = Math.max(240, Math.min(height, scroller.clientHeight - 2 * 32));
+            height = Math.max(240, Math.min(height, deskHeight() - 2 * 32));
         }
         surface.style.width = `${width}px`;
         surface.style.height = `${height}px`;
@@ -1688,7 +1693,7 @@ export const createCardCanvas = (
         // An opened shape is enlarged to fill what shows of the desk, as a sheet's page does, up to six times its size.
         const at = flipped ? null : openShape();
         const room = 2 * 32;
-        zoom = at ? Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (scroller.clientHeight - room) / cardRect(at).height)) : 1;
+        zoom = at ? Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (deskHeight() - room) / cardRect(at).height)) : 1;
         surface.style.zoom = zoom === 1 ? '' : String(zoom);
     };
     /** How many times larger the surface is drawn than its own pixels: above 1 while an opened shape is enlarged. */
