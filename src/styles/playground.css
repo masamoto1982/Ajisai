@@ -2850,6 +2850,179 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* Under the formula bar: the project list on the left, the desk on the
+   right; on a narrow screen the list goes under the desk. */
+.canvas-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+
+    @media (width <= 768px) {
+        flex-direction: column;
+    }
+}
+
+/* The projects the app keeps, the shown one marked. It stands on the desk's
+   grey, ruled off from the desk, the frame round the tray as the header and
+   footer are. */
+.project-panel {
+    flex: none;
+    width: 15rem;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-right: var(--border-main);
+    background: var(--color-desk);
+
+    @media (width <= 768px) {
+        order: 2;
+        width: auto;
+        max-height: 35%;
+        border-right: 0;
+        border-top: var(--border-main);
+    }
+
+    @media print {
+        display: none;
+    }
+}
+
+.project-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-xs) var(--space-xs) var(--space-2xs) var(--space-sm);
+}
+
+.project-panel-title {
+    margin: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-light);
+}
+
+.project-tool {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-button);
+    background: transparent;
+    color: var(--color-text);
+    cursor: pointer;
+
+    & svg {
+        width: 1rem;
+        height: 1rem;
+        fill: none;
+        stroke: currentcolor;
+        stroke-width: 1.75;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    &:hover:not(:disabled) {
+        background: oklch(0% 0 0 / 0.07);
+    }
+
+    &:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
+}
+
+.project-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0 var(--space-xs) var(--space-xs);
+    list-style: none;
+    scrollbar-width: thin;
+}
+
+.project-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    border-radius: var(--radius-button);
+
+    &.is-shown {
+        background: var(--color-white);
+        box-shadow: 0 0 0 1px var(--color-border);
+    }
+
+    &:not(.is-shown):hover {
+        background: oklch(0% 0 0 / 0.05);
+    }
+
+    & + & {
+        margin-top: 2px;
+    }
+}
+
+.project-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-sm);
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    .is-shown > & {
+        cursor: default;
+        font-weight: 600;
+    }
+}
+
+.project-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* When it was last changed: a subscript to the name. */
+.project-changed {
+    flex: none;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--color-text-light);
+    font-variant-numeric: tabular-nums;
+}
+
+.project-tools {
+    flex: none;
+    display: flex;
+    padding-right: var(--space-2xs);
+}
+
+.project-name-field {
+    flex: 1;
+    min-width: 0;
+    margin: 3px;
+    padding: calc(var(--space-xs) - 4px) calc(var(--space-sm) - 4px);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-main);
+    font: inherit;
+    font-weight: 600;
+    color: var(--input-text);
+    background: var(--color-white);
+}
+
 /* The desk under the formula bar, nothing floating over it but a note. */
 .canvas-work {
     position: relative;

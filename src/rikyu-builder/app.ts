@@ -1,12 +1,14 @@
 // Rikyu Builder, the app (src/rikyu-builder/SPECIFICATION.md): its page, its
-// title, the workbook it keeps in a store of its own and the canvas that
-// shows it. It is handed the languages its formulas may be written in and
+// title, the projects it keeps in a store of its own (each a workbook with a
+// name, listed beside the desk) and the canvas that shows the open one. It is handed the languages its formulas may be written in and
 // the editor of each, if it has one, and knows none of them: Ajisai is one
 // guest, put together with it in `src/gui/gui-application.ts`.
 
-import { createBookSaver, type BookStore } from './book-store';
+import { createBookSaver, type BookStore, type ProjectSummary } from './book-store';
 import { createCardCanvas, type CardCanvas, type WorkbookFiles } from './card-canvas';
+import { randomName } from './card-model';
 import type { GuestCatalog, GuestLanguage } from './guest-language';
+import { createProjectPanel } from './project-panel';
 
 export const APP_NAME = 'Rikyu Builder';
 
@@ -20,7 +22,7 @@ export interface RikyuBuilderOptions {
     /** The language a new workbook's formulas are written in. */
     readonly guest: GuestLanguage;
     readonly languages: GuestCatalog;
-    /** Where Rikyu Builder keeps its workbook between visits. */
+    /** Where Rikyu Builder keeps its projects between visits. */
     readonly bookStore: BookStore;
     readonly files: WorkbookFiles;
     readonly runExclusive: <T>(task: () => Promise<T>) => Promise<T>;
@@ -36,26 +38,137 @@ export interface RikyuBuilder {
      * name, a language's own, which covers the same page.
      */
     readonly show: (editorName?: string) => void;
-    /** Opens the workbook kept, or a first visit's blank one, and shows the Sheet. */
+    /** Opens the project shown last, or a first visit's blank one, and shows the Sheet. */
     readonly open: () => Promise<void>;
 }
+
+/** A project's name not yet taken by another, ignoring case. */
+const nameFree = (projects: readonly ProjectSummary[], name: string, except: string | null = null): boolean =>
+    !projects.some((project) => project.key !== except && project.name.toLowerCase() === name.toLowerCase());
+
+/** A copy's name, as a shape's copy is named: the original's with the first number after it that is free (`qvkox` → `qvkox1`). */
+export const copyName = (projects: readonly ProjectSummary[], name: string): string => {
+    const stem = name.replace(/\d+$/, '');
+    for (let n = 1; ; n += 1) if (nameFree(projects, `${stem}${n}`)) return `${stem}${n}`;
+};
+
+/** Why `name` cannot name a project, or null. */
+export const projectNameProblem = (projects: readonly ProjectSummary[], key: string, name: string): string | null => {
+    if (name.trim() === '') return 'A project needs a name.';
+    if (!nameFree(projects, name.trim(), key)) return `Another project is named ${name.trim()}.`;
+    return null;
+};
+
+const newKey = (): string => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder => {
     const { page, title, bookStore, showError } = options;
     let canvas: CardCanvas | null = null;
-    const bookSaver = createBookSaver(bookStore, () => canvas?.save() ?? null, () => {
-        showError(new Error('Failed to save the workbook; changes since the last save will not survive a reload.'));
-    });
+    /** The project shown, whose workbook the canvas holds. */
+    let shownKey: string | null = null;
+    let projects: ProjectSummary[] = [];
+    /**
+     * Set while another project's workbook is being put on the canvas: until
+     * it shows, the canvas holds neither the old workbook nor the new one
+     * whole, so nothing is saved.
+     */
+    let switching: object | null = null;
+    const bookSaver = createBookSaver(
+        bookStore,
+        () => (canvas && shownKey !== null && switching === null ? { key: shownKey, book: canvas.save() } : null),
+        () => {
+            showError(new Error('Failed to save the workbook; changes since the last save will not survive a reload.'));
+        }
+    );
     // Nothing is saved until the kept workbook has been read: a blank
     // workbook shown because the store could not be read must not be saved
     // over the one it keeps.
     let bookOpened = false;
+
+    const failed = (what: string) => (error: unknown): void => {
+        console.error(`[Rikyu Builder] ${what}:`, error);
+        showError(new Error(`${what}: ${error instanceof Error ? error.message : String(error)}`));
+    };
+    const refresh = async (): Promise<void> => {
+        projects = await bookStore.list();
+        panel.render(projects, shownKey);
+    };
+    /** Puts `book` on the canvas as project `key`; `then` once it shows. */
+    const showProject = (key: string, book: unknown, then?: () => void): void => {
+        const token = {};
+        switching = token;
+        shownKey = key;
+        panel.render(projects, shownKey);
+        shown.restore(book, () => {
+            if (switching === token) switching = null;
+            then?.();
+        });
+        void bookStore.setShown(key).catch(failed('The shown project could not be kept'));
+    };
+    /** Saves the shown project's last changes before another is shown or changed. */
+    const settle = (): Promise<void> => bookSaver.flush();
+    const freshName = (): string => randomName(Math.random, (name) => nameFree(projects, name));
+
+    const panel = createProjectPanel({
+        open: (key) => {
+            void (async () => {
+                await settle();
+                const book = await bookStore.load(key);
+                showProject(key, book);
+                await refresh();
+            })().catch(failed('The project could not be opened'));
+        },
+        create: () => {
+            void (async () => {
+                await settle();
+                const key = newKey();
+                const name = freshName();
+                await new Promise<void>((resolve) => showProject(key, null, resolve));
+                await bookStore.save(key, shown.save(), name);
+                await refresh();
+            })().catch(failed('The project could not be made'));
+        },
+        rename: (key, name) => {
+            const problem = projectNameProblem(projects, key, name);
+            if (problem !== null) return problem;
+            projects = projects.map((project) => (project.key === key ? { ...project, name: name.trim() } : project));
+            panel.render(projects, shownKey);
+            void bookStore.rename(key, name.trim()).then(refresh).catch(failed('The project could not be renamed'));
+            return null;
+        },
+        duplicate: (key) => {
+            void (async () => {
+                await settle();
+                const original = projects.find((project) => project.key === key);
+                const book = key === shownKey ? shown.save() : await bookStore.load(key);
+                await bookStore.save(newKey(), book, copyName(projects, original?.name ?? freshName()));
+                await refresh();
+            })().catch(failed('The project could not be duplicated'));
+        },
+        remove: (key) => {
+            const project = projects.find((each) => each.key === key);
+            if (!project || projects.length <= 1) return;
+            if (!window.confirm(`Delete the project ${project.name}? Every sheet in it is deleted, and this cannot be undone. Save workbook…, on a sheet's back, keeps it in a file first.`)) return;
+            void (async () => {
+                await settle();
+                if (key === shownKey) {
+                    const at = projects.indexOf(project);
+                    const next = projects[at + 1] ?? projects[at - 1]!;
+                    showProject(next.key, await bookStore.load(next.key));
+                }
+                await bookStore.remove(key);
+                await refresh();
+            })().catch(failed('The project could not be deleted'));
+        }
+    });
+
     canvas = createCardCanvas(options.guest, options.canvasRoot, {
         languages: options.languages,
         onChanged: () => { if (bookOpened) bookSaver.request(); },
         files: options.files,
         runExclusive: options.runExclusive,
-        onLanguageShown: (language) => options.onLanguageShown?.(language)
+        onLanguageShown: (language) => options.onLanguageShown?.(language),
+        aside: panel.element
     });
     const shown = canvas;
 
@@ -71,14 +184,38 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
 
     const open = async (): Promise<void> => {
         let saved: unknown = null;
+        let key: string | null = null;
         try {
-            saved = await bookStore.load();
+            projects = await bookStore.list();
+            // The workbook kept before projects had names is named as a new one is.
+            for (const project of projects.filter((each) => each.name === '')) {
+                const name = freshName();
+                await bookStore.rename(project.key, name);
+                projects = projects.map((each) => (each === project ? { ...each, name } : each));
+            }
+            const last = await bookStore.shown();
+            key = projects.find((project) => project.key === last)?.key ?? projects[0]?.key ?? null;
+            if (key !== null) saved = await bookStore.load(key);
             bookOpened = true;
         } catch (error) {
             console.error('[Rikyu Builder] Failed to open the saved workbook:', error);
             showError(new Error('The saved workbook could not be read from its store, so changes to the Sheet are not saved until the page is loaded again.'));
         }
-        shown.restore(saved);
+        if (key === null) {
+            // A first visit: one project, of one blank sheet.
+            key = newKey();
+            const name = freshName();
+            await new Promise<void>((resolve) => showProject(key!, null, resolve));
+            if (bookOpened) {
+                await bookStore.save(key, shown.save(), name).catch(failed('The new project could not be saved'));
+                projects = await bookStore.list().catch(() => projects);
+            } else {
+                projects = [{ key, name, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }];
+            }
+        } else {
+            showProject(key, saved);
+        }
+        panel.render(projects, shownKey);
         show();
     };
 
