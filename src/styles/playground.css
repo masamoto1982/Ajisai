@@ -2881,7 +2881,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
    footer are. */
 .project-panel {
     flex: none;
-    width: 15rem;
+    width: 17rem;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -2986,12 +2986,14 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* The projects stand under the heading as its items: each row starts where
+   the heading's word does, past the chevron, and its name further in. */
 .project-list {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     margin: 0;
-    padding: 0 var(--space-xs) var(--space-xs);
+    padding: 0 var(--space-xs) var(--space-xs) calc(var(--space-xs) + 1.75rem + var(--space-2xs));
     list-style: none;
     scrollbar-width: thin;
 }
