@@ -168,8 +168,9 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
             void (async () => {
                 await settle();
                 if (key === shownKey) {
+                    // The list shows the newest first: the one under it is the one made before it.
                     const at = projects.indexOf(project);
-                    const next = projects[at + 1] ?? projects[at - 1]!;
+                    const next = projects[at - 1] ?? projects[at + 1]!;
                     showProject(next.key, await bookStore.load(next.key));
                 }
                 await bookStore.remove(key);

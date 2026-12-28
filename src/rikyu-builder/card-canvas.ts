@@ -546,9 +546,9 @@ export const createCardCanvas = (
     scroller.setAttribute('aria-label', 'Shapes');
     const surface = el('div', 'canvas-surface');
     scroller.append(surface);
-    // The sheets are turned through as pages are: a button at either side
-    // of the page goes to the one before or after it (a swipe does too), and
-    // after the last the button adds a sheet. A sheet is named, stood and
+    // The sheets are turned through as pages are: a button either side of
+    // the sheet's place goes to the one before or after it (a swipe does
+    // too), and after the last the button adds a sheet. A sheet is named, stood and
     // deleted on its back, which a double-click on the empty page turns over.
     const previousBtn = iconButton('Previous sheet', 'The sheet before this one', ICONS.previous);
     const nextBtn = iconButton('Next sheet', 'The sheet after this one', ICONS.next);
@@ -557,16 +557,16 @@ export const createCardCanvas = (
     // Under the header only the formula bar; the page is centred on the
     // desk, and what a command says floats over the desk's top.
     const work = el('div', 'canvas-work');
-    // Which sheet this is, of how many, always in sight at the desk's foot;
-    // pressed, it lists every sheet to go straight to any of them.
+    // Which sheet this is, of how many, always in sight over the page's top
+    // edge; pressed, it lists every sheet to go straight to any of them.
     const sheetPlace = el('button', 'canvas-sheet-place');
     sheetPlace.type = 'button';
     sheetPlace.title = 'Go to another sheet (Ctrl+PageUp / Ctrl+PageDown turn one sheet)';
     sheetPlace.setAttribute('aria-haspopup', 'menu');
     // The chosen shape's connections, as 仮身 at the desk's foot: what it
     // reads, what reads it, what it drives, what drives it.
-    // The sheet's place between the buttons that turn the sheets: on a wide
-    // desk the buttons stand at its sides, on a narrow one beside the place.
+    // The sheet's place between the buttons that turn the sheets, over the
+    // middle of the page's top edge.
     const foot = el('div', 'canvas-foot');
     foot.append(previousBtn, sheetPlace, nextBtn);
     // Why the selected shape is in error, whole, under the formula bar: read
@@ -1701,7 +1701,18 @@ export const createCardCanvas = (
         const fit = flipped || narrow || scroller.clientWidth === 0 ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - room) / height));
         zoom = at ? Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (deskHeight() - room) / cardRect(at).height)) : fit;
         surface.style.zoom = zoom === 1 ? '' : String(zoom);
+        placeFoot();
     };
+    /** Centres the row of the sheet's place on what shows of the page, or on the desk when none of it shows. */
+    const placeFoot = (): void => {
+        const page = surface.getBoundingClientRect();
+        const desk = scroller.getBoundingClientRect();
+        const from = Math.max(page.left, desk.left);
+        const to = Math.min(page.right, desk.right);
+        const middle = from < to ? (from + to) / 2 : (desk.left + desk.right) / 2;
+        foot.style.left = `${middle - work.getBoundingClientRect().left}px`;
+    };
+    scroller.addEventListener('scroll', placeFoot, { passive: true });
     // The desk changes size with the window, so the page is fitted again.
     if (typeof ResizeObserver !== 'undefined') {
         let seenWidth = -1;
