@@ -10,6 +10,16 @@
     --text-base: 0.95rem;
     --text-xl: 1.5rem;
 
+    /* --- Headings ---------------------------------------------------------
+       Each level √2 larger than the one under it, on the four text sizes'
+       steps (12, 17, 24px, and 24 × √2 ≈ 34px above them): <h1> largest. On
+       a phone every level is a step smaller, so the slim header's title
+       still outranks the project list's heading. */
+    --heading-1: 34px;
+    --heading-2: 24px;
+    --heading-3: 17px;
+    --heading-4: 12px;
+
     /* --- Weights ---------------------------------------------------------- */
     --weight-regular: 400;
     --weight-medium: 500;
@@ -142,6 +152,20 @@ body {
     color: var(--color-text);
     line-height: var(--leading-body);
 }
+
+@media (width <= 768px) {
+    :root {
+        --heading-1: 24px;
+        --heading-2: 17px;
+        --heading-3: 12px;
+        --heading-4: 12px;
+    }
+}
+
+h1 { font-size: var(--heading-1); }
+h2 { font-size: var(--heading-2); }
+h3 { font-size: var(--heading-3); }
+h4 { font-size: var(--heading-4); }
 
 [hidden] {
     display: none !important;
@@ -350,7 +374,7 @@ header {
     color: var(--color-text);
 
     & h1 {
-        font-size: var(--text-xl);
+        font-size: var(--heading-1);
         font-weight: var(--weight-medium);
         color: var(--color-text);
     }
@@ -1525,7 +1549,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         padding: var(--space-2xs) var(--space-sm);
 
         & h1 {
-            font-size: 1.15rem;
+            font-size: var(--heading-1);
             white-space: nowrap;
         }
 
@@ -2917,11 +2941,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .project-panel-title {
     flex: 1;
     margin: 0;
-    /* The four text sizes (12, 17, 24, 68px): the heading is emphasis, its
-       items large, when each changed small. The heading, above its items,
-       is the darkest, in the ink; the names and the times a step lighter,
-       both in the deepest grey (4). */
-    font-size: 24px;
+    /* An <h2>, a step under the page's title (<h1>); its items large, when
+       each changed small. The heading, above its items, is the darkest, in
+       the ink; the names and the times a step lighter, both in the deepest
+       grey (4). */
+    font-size: var(--heading-2);
     font-weight: 600;
     line-height: 1.2;
     color: var(--color-text);
