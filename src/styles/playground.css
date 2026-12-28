@@ -2967,12 +2967,27 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     scrollbar-width: thin;
 }
 
-/* A plain list: no backgrounds, frames or bars; the shown project is
-   marked by its name's weight alone. */
+/* A plain list, as HTML lays one out: a black dot before each item, and no
+   backgrounds, frames or bars; the shown project is marked by its name's
+   weight alone. (The dot is drawn here, as a list's own dot is not drawn
+   for an item laid out as a row.) */
 .project-item {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-2xs);
+
+    &::before {
+        content: '';
+        position: absolute;
+        left: calc(var(--space-sm) - 0.9rem);
+        top: 50%;
+        width: 0.35rem;
+        height: 0.35rem;
+        margin-top: -0.175rem;
+        border-radius: 50%;
+        background: var(--color-text);
+    }
 }
 
 .project-open {
