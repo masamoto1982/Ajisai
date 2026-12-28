@@ -10,18 +10,21 @@
     --text-base: 0.95rem;
     --text-xl: 1.5rem;
 
-    /* --- Headings ---------------------------------------------------------
-       Each level √2 larger than the one under it, on the four text sizes'
-       steps (12, 17, 24px, and above them 24 × √2 ≈ 34 and 48px): the
-       title <h1>, the project list's heading <h2>, a sheet's or a shape's
-       name <h4>; <h5>, at 12px, is the least that reads easily. On
-       a phone, where the slim header keeps its 24px title, every level is
-       two steps smaller, never under 12px. */
-    --heading-1: 48px;
-    --heading-2: 34px;
-    --heading-3: 24px;
-    --heading-4: 17px;
-    --heading-5: 12px;
+    /* --- Text sizes and headings --------------------------------------
+       The four text sizes, and no others: small 12, large 17, emphasis 24
+       and extra large 68px, as 1 : √2 : 2 : 4√2. A heading takes one each,
+       from the top: the title <h1> extra large, the project list's heading
+       <h2> emphasis, <h3> large, and a sheet's or a shape's name <h4>
+       small. On a phone, whose slim header holds the title on one line,
+       each heading takes the size a step down. */
+    --text-small: 12px;
+    --text-large: 17px;
+    --text-emphasis: 24px;
+    --text-extra-large: 68px;
+    --heading-1: var(--text-extra-large);
+    --heading-2: var(--text-emphasis);
+    --heading-3: var(--text-large);
+    --heading-4: var(--text-small);
 
     /* --- Weights ---------------------------------------------------------- */
     --weight-regular: 400;
@@ -158,11 +161,10 @@ body {
 
 @media (width <= 768px) {
     :root {
-        --heading-1: 24px;
-        --heading-2: 17px;
-        --heading-3: 12px;
-        --heading-4: 12px;
-        --heading-5: 12px;
+        --heading-1: var(--text-emphasis);
+        --heading-2: var(--text-large);
+        --heading-3: var(--text-small);
+        --heading-4: var(--text-small);
     }
 }
 
@@ -170,7 +172,6 @@ h1 { font-size: var(--heading-1); }
 h2 { font-size: var(--heading-2); }
 h3 { font-size: var(--heading-3); }
 h4 { font-size: var(--heading-4); }
-h5 { font-size: var(--heading-5); }
 
 [hidden] {
     display: none !important;
