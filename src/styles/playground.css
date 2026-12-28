@@ -2865,7 +2865,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
    footer are. */
 .project-panel {
     flex: none;
-    width: 17rem;
+    /* The list and the desk share the width in the silver ratio,
+       1 : (1 + √2) ≈ 1 : 2.414, of the same family as the page's 1 : √2:
+       the list takes 1 / (2 + √2) of it, but never so little that a name
+       and its buttons no longer fit. */
+    width: calc(100% / (2 + 1.4142136));
+    min-width: 15rem;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -2875,6 +2880,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     @media (width <= 768px) {
         order: 2;
         width: auto;
+        min-width: 0;
         border-right: 0;
         border-top: var(--border-main);
     }
