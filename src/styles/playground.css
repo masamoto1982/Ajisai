@@ -2435,16 +2435,33 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 /* The sheet's place over the middle of the page's top edge (of what shows
    of the page), the buttons that turn the sheets at its left and right; a
-   hidden button keeps its room, so the place never moves. The page's back
-   has its own bar there, so the row is not shown while a back is. */
+   button stands in its own column of two equal side columns, so the place
+   stays centred when a button is hidden (the global [hidden] rule takes a
+   hidden button out of the row). The page's back has its own bar there,
+   so the row is not shown while a back is. */
 .canvas-foot {
     position: absolute;
     top: calc(2 * var(--space-md) - 1.25rem);
     left: 50%;
     z-index: 6;
     transform: translateX(-50%);
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
+
+    & > .is-previous {
+        grid-column: 1;
+        justify-self: end;
+    }
+
+    & > .canvas-sheet-place {
+        grid-column: 2;
+    }
+
+    & > .is-next {
+        grid-column: 3;
+        justify-self: start;
+    }
     gap: var(--space-sm);
     max-width: calc(100% - 1rem);
 }
@@ -2480,10 +2497,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         background: oklch(0% 0 0 / 0.07);
     }
 
-    &[hidden] {
-        display: inline-flex;
-        visibility: hidden;
-    }
 }
 
 /* A sheet's back: the page in the water's moving gradient (see 移ろい), a bar
