@@ -12,13 +12,16 @@
 
     /* --- Headings ---------------------------------------------------------
        Each level √2 larger than the one under it, on the four text sizes'
-       steps (12, 17, 24px, and 24 × √2 ≈ 34px above them): <h1> largest. On
-       a phone every level is a step smaller, so the slim header's title
-       still outranks the project list's heading. */
-    --heading-1: 34px;
-    --heading-2: 24px;
-    --heading-3: 17px;
-    --heading-4: 12px;
+       steps (12, 17, 24px, and above them 24 × √2 ≈ 34 and 48px): the
+       title <h1>, the project list's heading <h2>, a sheet's name <h4>, a
+       shape's name <h5>, which at 12px is the least that reads easily. On
+       a phone, where the slim header keeps its 24px title, every level is
+       two steps smaller, never under 12px. */
+    --heading-1: 48px;
+    --heading-2: 34px;
+    --heading-3: 24px;
+    --heading-4: 17px;
+    --heading-5: 12px;
 
     /* --- Weights ---------------------------------------------------------- */
     --weight-regular: 400;
@@ -159,6 +162,7 @@ body {
         --heading-2: 17px;
         --heading-3: 12px;
         --heading-4: 12px;
+        --heading-5: 12px;
     }
 }
 
@@ -166,6 +170,7 @@ h1 { font-size: var(--heading-1); }
 h2 { font-size: var(--heading-2); }
 h3 { font-size: var(--heading-3); }
 h4 { font-size: var(--heading-4); }
+h5 { font-size: var(--heading-5); }
 
 [hidden] {
     display: none !important;
@@ -375,6 +380,7 @@ header {
 
     & h1 {
         font-size: var(--heading-1);
+        line-height: 1.2;
         font-weight: var(--weight-medium);
         color: var(--color-text);
     }
@@ -408,15 +414,16 @@ header {
 }
 
 .logo {
-    width: 40px;
-    height: 40px;
+    /* In step with the title (<h1>): 40px beside a 24px title, as drawn. */
+    width: calc(var(--heading-1) * 5 / 3);
+    height: calc(var(--heading-1) * 5 / 3);
     object-fit: contain;
 }
 
 /* Rikyu Builder's mark: the image is exactly its frame (1 : √2), open
    inside, so in the header it holds the header's own grey. */
 .logo-rikyu-builder {
-    height: calc(40px / sqrt(2));
+    height: calc(var(--heading-1) * 5 / 3 / sqrt(2));
 }
 
 .version {
@@ -1599,7 +1606,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         & h1 {
             grid-row: 1;
             grid-column: 2;
-            font-size: 1.5rem;
+            font-size: var(--heading-1);
             line-height: var(--title-line);
         }
 
@@ -2203,15 +2210,17 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     display: none;
     position: absolute;
     /* A little clear of the outline it names, so its letters never touch it. */
-    bottom: calc(100% + 3px);
+    bottom: calc(100% + 3px / var(--zoom, 1));
     left: 0;
     z-index: 3;
-    padding: 0 2px;
+    padding: 0 calc(2px / var(--zoom, 1));
     border-radius: 2px;
     background: oklch(1 0 0 / 0.85);
     color: var(--color-text-light);
     font-family: var(--font-stack-mono);
-    font-size: 10px;
+    /* A shape's name is an <h5> in the headings' scale; it keeps that size
+       on the screen however large or small the page is drawn (--zoom). */
+    font-size: calc(var(--heading-5) / var(--zoom, 1));
     line-height: 1.2;
     white-space: nowrap;
     pointer-events: none;
@@ -2226,9 +2235,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 }
 
 /* The shown page's own name tag, over the desk outside its top-left
-   corner: the same letters as a shape's, with no white behind them. */
+   corner: the same letters as a shape's, a step larger (a sheet's name is
+   an <h4>), with no white behind them. */
 .page-name-tag {
     background: none;
+    font-size: calc(var(--heading-4) / var(--zoom, 1));
 }
 
 /* Text an effect drives bold. */

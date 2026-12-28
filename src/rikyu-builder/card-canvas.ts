@@ -1711,6 +1711,8 @@ export const createCardCanvas = (
             pinched = zoom / fit;
         }
         surface.style.zoom = zoom === 1 ? '' : String(zoom);
+        // Name tags keep their size on the screen (.card-name-tag).
+        surface.style.setProperty('--zoom', String(zoom));
         placeFoot();
     };
     /** Centres the row of the sheet's place on what shows of the page, or on the desk when none of it shows. */
@@ -2226,9 +2228,6 @@ export const createCardCanvas = (
         // An opened shape is the page: the desk covers the rest of the sheet, round it.
         const at = openShape();
         pageTag.textContent = at ? openedPath(at) : sheet().name;
-        pageTag.style.fontSize = zoom === 1 ? '' : `${10 / zoom}px`;
-        pageTag.style.padding = zoom === 1 ? '' : `0 ${2 / zoom}px`;
-        pageTag.style.bottom = zoom === 1 ? '' : `calc(100% + ${3 / zoom}px)`;
         if (at) {
             placeElement(openedFrame, cardRect(at));
             openedFrame.replaceChildren(pageTag);
