@@ -2348,18 +2348,15 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 /* The buttons at either side of the page that turn to the sheet before or
    after it, the one after the last adding a sheet: round, over the desk,
    halfway down what shows of it. */
-/* Which sheet is shown, of how many, at the desk's foot, in the style of
-   the turning buttons; pressed, it lists the sheets to go to any of them. */
+/* Which sheet is shown, of how many, in the style of the turning buttons;
+   pressed, it lists the sheets to go to any of them. */
 .canvas-sheet-place {
-    position: absolute;
-    bottom: var(--space-sm);
-    left: 50%;
-    z-index: 6;
-    transform: translateX(-50%);
+    position: relative;
+    flex: 0 1 auto;
+    min-width: 0;
     display: inline-flex;
     align-items: baseline;
     gap: var(--space-xs);
-    max-width: calc(100% - 8rem);
     padding: 0.3rem 0.8rem;
     border: var(--border-main);
     border-radius: 999px;
@@ -2401,44 +2398,35 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     font-variant-numeric: tabular-nums;
 }
 
-/* On a narrow desk the buttons that turn the sheets leave the page's sides,
-   where they would cover its shapes, for the desk's foot, either side of
-   the sheet's name; on a wide one this holds nothing in place. */
-@media (width <= 768px) {
-    .sheet-canvas:not(.shows-back) .canvas-foot {
-        position: absolute;
-        bottom: var(--space-sm);
-        left: 50%;
-        z-index: 6;
-        transform: translateX(-50%);
-        display: flex;
-        align-items: center;
-        gap: var(--space-sm);
-        max-width: calc(100% - 1rem);
+/* The sheet's place over the middle of the page's top edge (of what shows
+   of the page), the buttons that turn the sheets at its left and right; a
+   hidden button keeps its room, so the place never moves. The page's back
+   has its own bar there, so the row is not shown while a back is. */
+.canvas-foot {
+    position: absolute;
+    top: calc(2 * var(--space-md) - 1.25rem);
+    left: 50%;
+    z-index: 6;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    max-width: calc(100% - 1rem);
 
-        .canvas-turn,
-        .canvas-sheet-place {
-            position: static;
-            margin: 0;
-            transform: none;
-            flex: none;
-        }
-
-        .canvas-sheet-place {
-            flex: 0 1 auto;
-            min-width: 0;
-            max-width: none;
-        }
+    /* On a phone, in the middle of the room the desk keeps above the page. */
+    @media (width <= 768px) {
+        top: calc(var(--space-md) + 1.5rem - 1.125rem);
     }
 }
 
+.sheet-canvas.shows-back .canvas-foot {
+    display: none;
+}
+
 .canvas-turn {
-    position: absolute;
-    top: 50%;
-    z-index: 6;
+    flex: none;
     width: 2.5rem;
     height: 2.5rem;
-    margin-top: -1.25rem;
     border: var(--border-main);
     border-radius: 50%;
     background: var(--color-white);
@@ -2447,17 +2435,14 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     align-items: center;
     justify-content: center;
 
-    &.is-previous { left: var(--space-sm); }
-    &.is-next { right: var(--space-sm); }
-
     &[hidden] {
-        display: none;
+        display: inline-flex;
+        visibility: hidden;
     }
 
     @media (width <= 768px) {
         width: 2.25rem;
         height: 2.25rem;
-        margin-top: -1.125rem;
         background: oklch(100% 0 0 / 0.85);
     }
 }
@@ -2868,9 +2853,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
             flex: none;
         }
 
+        /* A finger moves the page itself, across and down at once (see
+           startPan), and two fingers pinch the page, not the screen. */
         & .canvas-scroll {
             min-height: 0;
             overflow: auto hidden;
+            touch-action: none;
         }
     }
 }
@@ -2880,7 +2868,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
    footer are. */
 .project-panel {
     flex: none;
-    width: 17rem;
+    /* The list and the desk share the width in the silver ratio,
+       1 : (1 + √2) ≈ 1 : 2.414, of the same family as the page's 1 : √2:
+       the list takes 1 / (2 + √2) of it, but never so little that a name
+       and its buttons no longer fit. */
+    width: calc(100% / (2 + 1.4142136));
+    min-width: 15rem;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -2890,6 +2883,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     @media (width <= 768px) {
         order: 2;
         width: auto;
+        min-width: 0;
         border-right: 0;
         border-top: var(--border-main);
     }
@@ -3029,38 +3023,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     padding-right: var(--space-2xs);
 }
 
-/* New project, under the newest one and centred on the rows: round, as
-   the button after the last sheet that adds a sheet (.canvas-turn). */
-.project-add-row {
-    display: flex;
-    justify-content: center;
-    padding-top: var(--space-xs);
-}
-
-.project-add {
-    width: 2.5rem;
-    height: 2.5rem;
-    padding: 0;
-    border: var(--border-main);
-    border-radius: 50%;
-    background: var(--color-white);
-    box-shadow: 0 1px 4px oklch(0% 0 0 / 0.12);
-    color: var(--color-text);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-
-    &:hover {
-        border-color: var(--color-medium);
-    }
-
-    @media (width <= 768px) {
-        width: 2.25rem;
-        height: 2.25rem;
-    }
-}
-
 .project-notice {
     margin: 0 var(--space-xs) var(--space-xs);
     padding: var(--space-xs) var(--space-sm);
@@ -3112,20 +3074,19 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
        an unseen grid of the shapes' own squares. */
     background: var(--color-desk);
     scrollbar-width: thin;
-    /* The page keeps the same room from the desk's left edge (the project
-       list) as from its top (the formula bar), and at least as much at its
-       right and below; it lies as high on the desk as low wherever the desk
-       is taller than it (on a phone, room at the foot for the buttons there
-       as well, --desk-foot). */
+    /* The page keeps at least 32px of desk on every side, and lies in the
+       middle of the desk's width, and as high on the desk as low wherever
+       the desk is taller than it (on a phone, room at the top for the buttons there
+       as well, --desk-head). */
     --desk-edge: calc(2 * var(--space-md));
     display: grid;
-    grid-template-columns: var(--desk-edge) auto minmax(var(--desk-edge), 1fr);
-    grid-template-rows: minmax(var(--desk-edge), 1fr) auto minmax(var(--desk-foot, var(--desk-edge)), 1fr);
+    grid-template-columns: minmax(var(--desk-edge), 1fr) auto minmax(var(--desk-edge), 1fr);
+    grid-template-rows: minmax(var(--desk-head, var(--desk-edge)), 1fr) auto minmax(var(--desk-edge), 1fr);
 
-    /* A phone keeps the buttons that turn the sheets at the desk's foot,
-       so there the page scrolls clear of them. */
+    /* On a phone the buttons that turn the sheets would cover the page's
+       top, so there the page lies below them. */
     @media (width <= 768px) {
-        --desk-foot: calc(var(--desk-edge) + 3rem);
+        --desk-head: calc(var(--desk-edge) + 3rem);
     }
 
     /* The selected card's glow shows where the keys go; the canvas itself

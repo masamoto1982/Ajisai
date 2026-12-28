@@ -546,9 +546,9 @@ export const createCardCanvas = (
     scroller.setAttribute('aria-label', 'Shapes');
     const surface = el('div', 'canvas-surface');
     scroller.append(surface);
-    // The sheets are turned through as pages are: a button at either side
-    // of the page goes to the one before or after it (a swipe does too), and
-    // after the last the button adds a sheet. A sheet is named, stood and
+    // The sheets are turned through as pages are: a button either side of
+    // the sheet's place goes to the one before or after it (a swipe does
+    // too), and after the last the button adds a sheet. A sheet is named, stood and
     // deleted on its back, which a double-click on the empty page turns over.
     const previousBtn = iconButton('Previous sheet', 'The sheet before this one', ICONS.previous);
     const nextBtn = iconButton('Next sheet', 'The sheet after this one', ICONS.next);
@@ -557,16 +557,16 @@ export const createCardCanvas = (
     // Under the header only the formula bar; the page is centred on the
     // desk, and what a command says floats over the desk's top.
     const work = el('div', 'canvas-work');
-    // Which sheet this is, of how many, always in sight at the desk's foot;
-    // pressed, it lists every sheet to go straight to any of them.
+    // Which sheet this is, of how many, always in sight over the page's top
+    // edge; pressed, it lists every sheet to go straight to any of them.
     const sheetPlace = el('button', 'canvas-sheet-place');
     sheetPlace.type = 'button';
     sheetPlace.title = 'Go to another sheet (Ctrl+PageUp / Ctrl+PageDown turn one sheet)';
     sheetPlace.setAttribute('aria-haspopup', 'menu');
     // The chosen shape's connections, as 仮身 at the desk's foot: what it
     // reads, what reads it, what it drives, what drives it.
-    // The sheet's place between the buttons that turn the sheets: on a wide
-    // desk the buttons stand at its sides, on a narrow one beside the place.
+    // The sheet's place between the buttons that turn the sheets, over the
+    // middle of the page's top edge.
     const foot = el('div', 'canvas-foot');
     foot.append(previousBtn, sheetPlace, nextBtn);
     // Why the selected shape is in error, whole, under the formula bar: read
@@ -1697,11 +1697,28 @@ export const createCardCanvas = (
         // Away from a phone, a page larger than the desk is drawn smaller
         // until the whole of it shows, never smaller than half; on a phone
         // it keeps its size and the desk scrolls.
-        const narrow = typeof window.matchMedia === 'function' && window.matchMedia('(width <= 768px)').matches;
-        const fit = flipped || narrow || scroller.clientWidth === 0 ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - room) / height));
-        zoom = at ? Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (deskHeight() - room) / cardRect(at).height)) : fit;
+        const fit = flipped || isNarrow() || scroller.clientWidth === 0 ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - room) / height));
+        if (at) zoom = Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (deskHeight() - room) / cardRect(at).height));
+        else if (flipped || scroller.clientWidth === 0) zoom = 1;
+        else {
+            // Pinched larger or smaller: from the whole page in sight up to four times its size.
+            const whole = Math.max(0.1, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - room) / height));
+            zoom = Math.min(PINCH_MOST, Math.max(Math.min(whole, fit), fit * pinched));
+            pinched = zoom / fit;
+        }
         surface.style.zoom = zoom === 1 ? '' : String(zoom);
+        placeFoot();
     };
+    /** Centres the row of the sheet's place on what shows of the page, or on the desk when none of it shows. */
+    const placeFoot = (): void => {
+        const page = surface.getBoundingClientRect();
+        const desk = scroller.getBoundingClientRect();
+        const from = Math.max(page.left, desk.left);
+        const to = Math.min(page.right, desk.right);
+        const middle = from < to ? (from + to) / 2 : (desk.left + desk.right) / 2;
+        foot.style.left = `${middle - work.getBoundingClientRect().left}px`;
+    };
+    scroller.addEventListener('scroll', placeFoot, { passive: true });
     // The desk changes size with the window, so the page is fitted again.
     if (typeof ResizeObserver !== 'undefined') {
         let seenWidth = -1;
@@ -1713,7 +1730,30 @@ export const createCardCanvas = (
             sizeSurface();
         }).observe(scroller);
     }
-    /** How many times larger the surface is drawn than its own pixels: above 1 while an opened shape is enlarged, below 1 while a page larger than the desk is fitted to it. */
+    /** How many times larger than it would be shown the page has been pinched: 1 until a pinch. */
+    let pinched = 1;
+    /** The most a page is pinched up to, times its own size. */
+    const PINCH_MOST = 4;
+    /**
+     * Pinches the page to `next` times the size it would be shown, keeping
+     * the point of it under (`x`, `y`) where it is.
+     */
+    const pinchTo = (next: number, x: number, y: number): void => {
+        const before = surface.getBoundingClientRect();
+        const was = zoom;
+        const across = (x - before.left) / was;
+        const down = (y - before.top) / was;
+        pinched = next;
+        sizeSurface();
+        if (zoom === was) return;
+        let after = surface.getBoundingClientRect();
+        scroller.scrollLeft += after.left + across * zoom - x;
+        scroller.scrollTop += after.top + down * zoom - y;
+        // On a phone the screen, not the desk, scrolls down.
+        after = surface.getBoundingClientRect();
+        body.scrollTop += after.top + down * zoom - y;
+    };
+    /** How many times larger the surface is drawn than its own pixels: above 1 while an opened shape is enlarged, below 1 while a page larger than the desk is fitted to it, and either while pinched. */
     let zoom = 1;
 
     /** Places `element` where `rect` is on the canvas. */
@@ -4045,6 +4085,116 @@ export const createCardCanvas = (
         window.addEventListener('pointerup', stop);
         window.addEventListener('pointercancel', stop);
     };
+    /** Whether the screen is a phone's: the desk then lies over the project list, and the page keeps its size. */
+    const isNarrow = (): boolean => typeof window.matchMedia === 'function' && window.matchMedia('(width <= 768px)').matches;
+    /** The desk still gliding after a flick, stopped by the next press. */
+    let glide = 0;
+    /**
+     * On a phone a drag over the empty canvas or the desk moves the page
+     * under it freely, across and down at once, as a hand moves paper: the
+     * desk scrolls across, and the screen, with the project list under the
+     * desk, down. A flick lets it glide on. A press held still first is a
+     * long press, which draws a box instead.
+     */
+    const startPan = (event: PointerEvent): void => {
+        let lastX = event.clientX;
+        let lastY = event.clientY;
+        let lastAt = event.timeStamp;
+        let speedX = 0;
+        let speedY = 0;
+        let moving = false;
+        const move = (moved: PointerEvent): void => {
+            if (moved.pointerId !== event.pointerId || longPressHeld) return;
+            if (!moving && Math.hypot(moved.clientX - event.clientX, moved.clientY - event.clientY) < MOVE_THRESHOLD * 2) return;
+            moving = true;
+            const dx = moved.clientX - lastX;
+            const dy = moved.clientY - lastY;
+            const dt = Math.max(1, moved.timeStamp - lastAt);
+            scroller.scrollLeft -= dx;
+            body.scrollTop -= dy;
+            speedX = 0.8 * (dx / dt) + 0.2 * speedX;
+            speedY = 0.8 * (dy / dt) + 0.2 * speedY;
+            lastX = moved.clientX;
+            lastY = moved.clientY;
+            lastAt = moved.timeStamp;
+        };
+        const end = (ended: PointerEvent): void => {
+            if (ended.pointerId !== event.pointerId) return;
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', end);
+            window.removeEventListener('pointercancel', end);
+            // A drag that stopped before it was let go does not glide, nor one a second finger turned into a pinch.
+            if (!moving || longPressHeld || ended.type === 'pointercancel' || ended.timeStamp - lastAt > 80) return;
+            let frameAt = performance.now();
+            const step = (now: number): void => {
+                const dt = now - frameAt;
+                frameAt = now;
+                scroller.scrollLeft -= speedX * dt;
+                body.scrollTop -= speedY * dt;
+                const fade = Math.pow(0.995, dt);
+                speedX *= fade;
+                speedY *= fade;
+                glide = Math.hypot(speedX, speedY) > 0.02 ? requestAnimationFrame(step) : 0;
+            };
+            glide = requestAnimationFrame(step);
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', end);
+        window.addEventListener('pointercancel', end);
+    };
+    // Two fingers pinch the page larger or smaller, about the point between
+    // them; whatever the first finger had begun is called off. On a
+    // trackpad a pinch (a wheel with Ctrl held, as browsers send it) does
+    // the same.
+    const fingers = new Map<number, { x: number; y: number }>();
+    let pinch: { first: number; second: number; apart: number; from: number } | null = null;
+    const apart = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    scroller.addEventListener('pointerdown', (event) => {
+        if (event.pointerType !== 'touch') return;
+        fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (fingers.size !== 2 || pinch || flipped || drawMode || openShape()) return;
+        const [first, second] = [...fingers.keys()] as [number, number];
+        const a = fingers.get(first)!;
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: first, pointerType: 'touch', clientX: a.x, clientY: a.y }));
+        longPressHeld = false;
+        pinch = { first, second, apart: apart(a, fingers.get(second)!), from: pinched };
+    }, { capture: true });
+    window.addEventListener('pointermove', (event) => {
+        if (!fingers.has(event.pointerId)) return;
+        fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (!pinch || (event.pointerId !== pinch.first && event.pointerId !== pinch.second)) return;
+        event.stopImmediatePropagation();
+        const a = fingers.get(pinch.first);
+        const b = fingers.get(pinch.second);
+        if (!a || !b) return;
+        pinchTo(pinch.from * (apart(a, b) / pinch.apart), (a.x + b.x) / 2, (a.y + b.y) / 2);
+    }, { capture: true });
+    const liftFinger = (event: PointerEvent): void => {
+        // The cancel sent above to call off the first finger's work passes by.
+        if (!event.isTrusted) return;
+        fingers.delete(event.pointerId);
+        if (pinch && (event.pointerId === pinch.first || event.pointerId === pinch.second)) {
+            event.stopImmediatePropagation();
+            pinch = null;
+        }
+    };
+    window.addEventListener('pointerup', liftFinger, { capture: true });
+    window.addEventListener('pointercancel', liftFinger, { capture: true });
+    // No finger left on the screen: none is counted, whatever was missed.
+    const allLifted = (event: TouchEvent): void => {
+        if (event.touches.length > 0) return;
+        fingers.clear();
+        pinch = null;
+    };
+    window.addEventListener('touchend', allLifted, { capture: true });
+    window.addEventListener('touchcancel', allLifted, { capture: true });
+    scroller.addEventListener('wheel', (event) => {
+        if (!event.ctrlKey || flipped || openShape()) return;
+        event.preventDefault();
+        pinchTo(pinched * Math.exp(-event.deltaY * 0.003), event.clientX, event.clientY);
+    }, { passive: false });
     // A touch held long enough draws its box instead of scrolling the page.
     scroller.addEventListener('touchmove', (event) => {
         if (longPressHeld && event.cancelable) event.preventDefault();
@@ -4054,6 +4204,10 @@ export const createCardCanvas = (
     // can be started beside the page, as on a drawing program's pasteboard.
     scroller.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 && event.button !== 2) return;
+        if (glide !== 0) {
+            cancelAnimationFrame(glide);
+            glide = 0;
+        }
         // A sheet's back holds its own controls, and no shapes to take.
         if (flipped) return;
         if (drawMode) {
@@ -4089,8 +4243,19 @@ export const createCardCanvas = (
         }
         const hit = cellUnder(event.clientX, event.clientY);
         if (!hit) {
+            // On a phone, with a finger or a mouse alike, a drag over the
+            // empty canvas moves the page; held still first, it draws a box.
+            if (isNarrow() && !right) {
+                if (!touch) {
+                    event.preventDefault();
+                    watchLongPress(event);
+                }
+                select(null);
+                startPan(event);
+                return;
+            }
             // On a touch screen a drag over the empty canvas scrolls it.
-            if (event.pointerType === 'touch') {
+            if (touch) {
                 select(null);
                 return;
             }

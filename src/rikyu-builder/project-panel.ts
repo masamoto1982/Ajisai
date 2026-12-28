@@ -69,19 +69,10 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
     const title = document.createElement('h2');
     title.className = 'project-panel-title';
     title.textContent = 'Projects';
-    // New project: a round button under the newest project, centred, as the
-    // round button after the last sheet adds a sheet.
-    const add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'project-add';
-    add.title = 'New project';
-    add.setAttribute('aria-label', 'New project');
-    add.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS.add}"/></svg>`;
+    // New project, beside the heading; the new one comes first in the list.
+    const add = iconButton('New project', ICONS.add, 'is-new');
     add.addEventListener('click', () => actions.create());
-    const addRow = document.createElement('li');
-    addRow.className = 'project-add-row';
-    addRow.append(add);
-    head.append(title);
+    head.append(title, add);
     const list = document.createElement('ul');
     list.className = 'project-list';
     // What keeps the projects from being read or saved, said where they are listed: the editor's error area is not in sight on the Sheet.
@@ -196,7 +187,9 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
     };
 
     const draw = (): void => {
-        list.replaceChildren(...projects.map(row), addRow);
+        // The newest project first.
+        const newestFirst = [...projects].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.key.localeCompare(a.key));
+        list.replaceChildren(...newestFirst.map(row));
     };
 
     return {
