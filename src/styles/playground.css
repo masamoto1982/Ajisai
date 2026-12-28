@@ -1879,8 +1879,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
-    height: calc(var(--bar-band) - 1px - 2 * var(--room-near));
-    padding: 0.25rem 0.4rem;
+    --field-high: calc(var(--bar-band) - 1px - 2 * var(--room-near));
+    height: var(--field-high);
+    /* One line stands in the field's middle, from top to bottom: the room
+       left by the line (and the two border lines) is shared above and below. */
+    padding: calc((var(--field-high) - 2px - 1lh) / 2) 0.4rem;
     border: var(--border-main);
     border-radius: var(--radius-main);
     /* The field is the bar's water too: the gradient shows through it. */
@@ -1896,8 +1899,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     &:focus {
         height: auto;
         field-sizing: content;
-        min-height: calc(1.4em + 0.5rem + 2px);
-        max-height: calc(6lh + 0.5rem);
+        min-height: var(--field-high);
+        max-height: calc(6lh + var(--field-high) - 1lh);
         overflow-y: auto;
         background: var(--color-white);
         box-shadow: var(--shadow-menu, 0 4px 12px rgb(0 0 0 / 0.12));
