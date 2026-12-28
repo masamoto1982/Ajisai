@@ -1837,11 +1837,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 .canvas-fx {
     /* The rule before fx parts the bar in two areas, the shape's name and
-       its formula; neither area's contents come nearer its edges than the
-       inner room (16px), and fx stands the near room (8px) from its field. */
+       its formula. fx and its field stand together in the middle of the
+       formula's area, as far from the rule as from the screen's edge, fx
+       the near room (8px) from its field. */
     flex: none;
     margin-inline-start: calc(var(--sheet-inset) - var(--room-near));
-    padding-inline: var(--room-inner) 0;
+    padding-inline: var(--sheet-inset) 0;
     border-inline-start: 1px solid var(--color-medium);
     color: var(--color-text-light);
     font-style: italic;
