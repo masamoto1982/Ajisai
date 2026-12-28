@@ -21,6 +21,10 @@
     --text-large: 17px;
     --text-emphasis: 24px;
     --text-extra-large: 68px;
+    /* The bars' height: the formula bar and the footer are one band (48px,
+       twice the emphasis size), the header two, so the three bars stand in
+       1 : 1 : 2. On a phone the header is one band too. */
+    --bar-band: 48px;
     --heading-1: var(--text-extra-large);
     --heading-2: var(--text-emphasis);
     --heading-3: var(--text-large);
@@ -369,8 +373,10 @@ body[data-page="sheet"] :is(header, footer) {
 
 /* The title and the buttons on one line, leaving the room below to work in. */
 header {
+    box-sizing: border-box;
+    height: calc(2 * var(--bar-band));
     border-bottom: var(--border-main);
-    padding: var(--space-sm) var(--space-xl);
+    padding: 0 var(--space-xl);
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -415,16 +421,18 @@ header {
 }
 
 .logo {
-    /* In step with the title (<h1>): 40px beside a 24px title, as drawn. */
-    width: calc(var(--heading-1) * 5 / 3);
-    height: calc(var(--heading-1) * 5 / 3);
+    /* In step with the title (<h1>): 40px beside a 24px title, as drawn,
+       but never taller than the header's two bands leave room for. */
+    width: min(calc(var(--heading-1) * 5 / 3), calc(2 * var(--bar-band) - 16px));
+    height: min(calc(var(--heading-1) * 5 / 3), calc(2 * var(--bar-band) - 16px));
     object-fit: contain;
 }
 
 /* Rikyu Builder's mark: the image is exactly its frame (1 : √2), open
    inside, so in the header it holds the header's own grey. */
 .logo-rikyu-builder {
-    height: calc(var(--heading-1) * 5 / 3 / sqrt(2));
+    width: min(calc(var(--heading-1) * 5 / 3), calc((2 * var(--bar-band) - 16px) * sqrt(2)));
+    height: min(calc(var(--heading-1) * 5 / 3 / sqrt(2)), calc(2 * var(--bar-band) - 16px));
 }
 
 .version {
@@ -586,8 +594,10 @@ header {
 
 
 footer {
+    box-sizing: border-box;
+    height: var(--bar-band);
     border-top: var(--border-main);
-    padding: var(--space-sm) var(--space-xl);
+    padding: 0 var(--space-xl);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1554,7 +1564,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
    assistive technology. */
 @media (width <= 768px) {
     header {
-        padding: var(--space-2xs) var(--space-sm);
+        height: var(--bar-band);
+        padding: 0 var(--space-sm);
 
         & h1 {
             font-size: var(--heading-1);
@@ -1800,8 +1811,10 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     display: flex;
     align-items: center;
     gap: var(--space-xs);
+    box-sizing: border-box;
+    height: var(--bar-band);
     border-bottom: 1px solid var(--color-border);
-    padding: var(--space-xs) var(--sheet-inset);
+    padding: 0 var(--sheet-inset);
 }
 
 .sheet-canvas.shows-back .canvas-formula-bar {
