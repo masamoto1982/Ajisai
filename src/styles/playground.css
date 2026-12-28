@@ -1840,7 +1840,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
        its formula; neither area's contents come nearer its edges than the
        inner room (16px), and fx stands the near room (8px) from its field. */
     flex: none;
-    margin-inline-start: calc(var(--room-inner) - var(--room-near));
+    margin-inline-start: calc(var(--sheet-inset) - var(--room-near));
     padding-inline: var(--room-inner) 0;
     border-inline-start: 1px solid var(--color-medium);
     color: var(--color-text-light);
@@ -1850,9 +1850,21 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 .canvas-name-box {
     flex: none;
-    width: 8rem;
-    /* Its letters the near room (8px) inside its frame, as the formula's. */
+    /* The name's area runs from the screen's edge to the rule before fx:
+       two thirds of the project list's width beside the desk (room for a
+       fairly long name), 8rem and its rooms on a phone. The field stands
+       the same room from both of the area's ends, and the name is centred
+       in it, so the name stands in the middle of its area. Its letters keep
+       the near room (8px) inside its frame, as the formula's. */
+    --name-area: calc(max(15rem, 100vw / (2 + 1.4142136)) * 2 / 3);
+    width: calc(var(--name-area) - 2 * var(--sheet-inset));
     padding: 0.2rem calc(var(--room-near) - 1px);
+    text-align: center;
+    text-overflow: ellipsis;
+
+    @media (width <= 768px) {
+        --name-area: calc(8rem + 2 * var(--sheet-inset));
+    }
     border: 1px solid transparent;
     border-radius: var(--radius-main);
     background: transparent;
