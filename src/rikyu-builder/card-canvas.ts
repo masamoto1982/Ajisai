@@ -1678,15 +1678,17 @@ export const createCardCanvas = (
      * How tall the desk shows: on a phone the desk is as tall as its page and
      * scrolls with the project list under it, so it is what shows of the two.
      */
+    /** The desk's least room above the page, where the sheet's place stands (--desk-head: 32px + 1.75rem). */
+    const DESK_HEAD = 60;
     const deskHeight = (): number => Math.min(scroller.clientHeight, body.clientHeight || scroller.clientHeight);
     const sizeSurface = (): void => {
         let { width, height } = page();
         // A sheet's back fits what shows of the desk, so its corners, where
         // its buttons stand, are always in view.
         if (flipped) {
-            // The desk's least room: 32px on every side (.canvas-scroll).
+            // The desk's least room: 32px at the sides and foot, 60px above (.canvas-scroll).
             width = Math.max(240, Math.min(width, scroller.clientWidth - 2 * 32));
-            height = Math.max(240, Math.min(height, deskHeight() - 2 * 32));
+            height = Math.max(240, Math.min(height, deskHeight() - DESK_HEAD - 32));
         }
         surface.style.width = `${width}px`;
         surface.style.height = `${height}px`;
@@ -1694,15 +1696,17 @@ export const createCardCanvas = (
         // An opened shape is enlarged to fill what shows of the desk, as a sheet's page does, up to six times its size.
         const at = flipped ? null : openShape();
         const room = 2 * 32;
+        // Across, 32px either side; down, the band above for the sheet's place and 32px below.
+        const roomDown = DESK_HEAD + 32;
         // Away from a phone, a page larger than the desk is drawn smaller
         // until the whole of it shows, never smaller than half; on a phone
         // it keeps its size and the desk scrolls.
-        const fit = flipped || isNarrow() || scroller.clientWidth === 0 ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - room) / height));
+        const fit = flipped || isNarrow() || scroller.clientWidth === 0 ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - roomDown) / height));
         if (at) zoom = Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (deskHeight() - room) / cardRect(at).height));
         else if (flipped || scroller.clientWidth === 0) zoom = 1;
         else {
             // Pinched larger or smaller: from the whole page in sight up to four times its size.
-            const whole = Math.max(0.1, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - room) / height));
+            const whole = Math.max(0.1, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - roomDown) / height));
             zoom = Math.min(PINCH_MOST, Math.max(Math.min(whole, fit), fit * pinched));
             pinched = zoom / fit;
         }
@@ -1718,12 +1722,13 @@ export const createCardCanvas = (
         const middle = from < to ? (from + to) / 2 : (desk.left + desk.right) / 2;
         const frame = work.getBoundingClientRect();
         foot.style.left = `${middle - frame.left}px`;
-        // Halfway between the desk's top and the page's where the desk
-        // leaves room there, else over its top edge; on a phone, in the room
-        // kept above it.
+        // Halfway between the desk's top and the page's (the desk keeps a
+        // band there for it), else, scrolled, over the page's top edge.
         const above = page.top - frame.top;
         const high = foot.offsetHeight;
-        foot.style.top = isNarrow() ? '' : `${Math.max(8, above >= high + 16 ? (above - high) / 2 : above - high / 2)}px`;
+        foot.style.top = `${Math.max(8, above >= high + 16 ? (above - high) / 2 : above - high / 2)}px`;
+        // The project list's heading stands in the same band, centred alike.
+        body.style.setProperty('--page-top', `${Math.max(0, Math.round(above))}px`);
     };
     scroller.addEventListener('scroll', placeFoot, { passive: true });
     // The desk changes size with the window, so the page is fitted again.

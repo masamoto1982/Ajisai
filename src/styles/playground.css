@@ -2412,11 +2412,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     align-items: center;
     gap: var(--space-sm);
     max-width: calc(100% - 1rem);
-
-    /* On a phone, in the middle of the room the desk keeps above the page. */
-    @media (width <= 768px) {
-        top: calc(var(--space-md) + 1.5rem - 1.125rem);
-    }
 }
 
 .sheet-canvas.shows-back .canvas-foot {
@@ -2907,6 +2902,16 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     align-items: center;
     gap: var(--space-2xs);
     padding: var(--space-xs) var(--space-xs) var(--space-2xs) var(--space-sm);
+
+    /* Beside the desk the heading stands in the band above the page, its
+       middle level with the middle of the sheet's place, and the first
+       project at the page's top edge (--page-top, set by the canvas). */
+    @media (width > 768px) {
+        box-sizing: border-box;
+        min-height: var(--page-top, auto);
+        padding-top: 0;
+        padding-bottom: 0;
+    }
 }
 
 .project-panel-title {
@@ -3088,18 +3093,13 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     /* The page keeps at least 32px of desk on every side, lies in the
        middle of the desk's width, and keeps the same 32px below it as at
        its sides; any height to spare goes above it, where the sheet's
-       place and its buttons stand (on a phone, room at the top for the buttons there
-       as well, --desk-head). */
+       place and its buttons stand, at least --desk-head of it, so they
+       never cover the page. */
     --desk-edge: calc(2 * var(--space-md));
+    --desk-head: calc(var(--desk-edge) + 1.75rem);
     display: grid;
     grid-template-columns: minmax(var(--desk-edge), 1fr) auto minmax(var(--desk-edge), 1fr);
-    grid-template-rows: minmax(var(--desk-head, var(--desk-edge)), 1fr) auto var(--desk-edge);
-
-    /* On a phone the buttons that turn the sheets would cover the page's
-       top, so there the page lies below them. */
-    @media (width <= 768px) {
-        --desk-head: calc(var(--desk-edge) + 3rem);
-    }
+    grid-template-rows: minmax(var(--desk-head), 1fr) auto var(--desk-edge);
 
     /* The selected card's glow shows where the keys go; the canvas itself
        draws no focus frame. */
