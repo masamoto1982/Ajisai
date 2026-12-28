@@ -3074,14 +3074,15 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
        an unseen grid of the shapes' own squares. */
     background: var(--color-desk);
     scrollbar-width: thin;
-    /* The page keeps at least 32px of desk on every side, and lies in the
-       middle of the desk's width, and as high on the desk as low wherever
-       the desk is taller than it (on a phone, room at the top for the buttons there
+    /* The page keeps at least 32px of desk on every side, lies in the
+       middle of the desk's width, and keeps the same 32px below it as at
+       its sides; any height to spare goes above it, where the sheet's
+       place and its buttons stand (on a phone, room at the top for the buttons there
        as well, --desk-head). */
     --desk-edge: calc(2 * var(--space-md));
     display: grid;
     grid-template-columns: minmax(var(--desk-edge), 1fr) auto minmax(var(--desk-edge), 1fr);
-    grid-template-rows: minmax(var(--desk-head, var(--desk-edge)), 1fr) auto minmax(var(--desk-edge), 1fr);
+    grid-template-rows: minmax(var(--desk-head, var(--desk-edge)), 1fr) auto var(--desk-edge);
 
     /* On a phone the buttons that turn the sheets would cover the page's
        top, so there the page lies below them. */

@@ -1716,7 +1716,13 @@ export const createCardCanvas = (
         const from = Math.max(page.left, desk.left);
         const to = Math.min(page.right, desk.right);
         const middle = from < to ? (from + to) / 2 : (desk.left + desk.right) / 2;
-        foot.style.left = `${middle - work.getBoundingClientRect().left}px`;
+        const frame = work.getBoundingClientRect();
+        foot.style.left = `${middle - frame.left}px`;
+        // Just above the page where the desk leaves room there, else over
+        // its top edge; on a phone, in the room kept above it.
+        const above = page.top - frame.top;
+        const high = foot.offsetHeight;
+        foot.style.top = isNarrow() ? '' : `${Math.max(8, above >= high + 16 ? above - high - 8 : above - high / 2)}px`;
     };
     scroller.addEventListener('scroll', placeFoot, { passive: true });
     // The desk changes size with the window, so the page is fitted again.
