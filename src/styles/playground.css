@@ -2424,26 +2424,35 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 }
 
 .canvas-turn {
+    /* As the project list's + (.project-tool): a bare mark, no circle; a
+       faint shade under the pointer. */
     flex: none;
-    width: 2.5rem;
-    height: 2.5rem;
-    border: var(--border-main);
-    border-radius: 50%;
-    background: var(--color-white);
-    box-shadow: 0 1px 4px oklch(0% 0 0 / 0.12);
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-button);
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-text);
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    cursor: pointer;
+
+    & svg {
+        width: 1rem;
+        height: 1rem;
+        stroke-width: 1.75;
+    }
+
+    &:hover {
+        background: oklch(0% 0 0 / 0.07);
+    }
 
     &[hidden] {
         display: inline-flex;
         visibility: hidden;
-    }
-
-    @media (width <= 768px) {
-        width: 2.25rem;
-        height: 2.25rem;
-        background: oklch(100% 0 0 / 0.85);
     }
 }
 
