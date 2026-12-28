@@ -2967,25 +2967,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     scrollbar-width: thin;
 }
 
-/* The shown project is marked by its row's background alone, white on the
-   list's grey: no frame and no bar. */
+/* A plain list: no backgrounds, frames or bars; the shown project is
+   marked by its name's weight alone. */
 .project-item {
     display: flex;
     align-items: center;
     gap: var(--space-2xs);
-    border-radius: var(--radius-button);
-
-    &.is-shown {
-        background: var(--color-white);
-    }
-
-    &:not(.is-shown):hover {
-        background: oklch(0% 0 0 / 0.05);
-    }
-
-    & + & {
-        margin-top: 2px;
-    }
 }
 
 .project-open {
