@@ -2415,7 +2415,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
     /* On a phone, in the middle of the room the desk keeps above the page. */
     @media (width <= 768px) {
-        top: calc(2 * var(--space-md) + 1.5rem - 1.125rem);
+        top: calc(var(--space-md) + 1.5rem - 1.125rem);
     }
 }
 
