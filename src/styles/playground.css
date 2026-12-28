@@ -2853,9 +2853,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
             flex: none;
         }
 
+        /* A finger moves the page itself, across and down at once (see
+           startPan); two fingers still zoom the screen. */
         & .canvas-scroll {
             min-height: 0;
             overflow: auto hidden;
+            touch-action: pinch-zoom;
         }
     }
 }

@@ -1697,8 +1697,7 @@ export const createCardCanvas = (
         // Away from a phone, a page larger than the desk is drawn smaller
         // until the whole of it shows, never smaller than half; on a phone
         // it keeps its size and the desk scrolls.
-        const narrow = typeof window.matchMedia === 'function' && window.matchMedia('(width <= 768px)').matches;
-        const fit = flipped || narrow || scroller.clientWidth === 0 ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - room) / height));
+        const fit = flipped || isNarrow() || scroller.clientWidth === 0 ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - room) / height));
         zoom = at ? Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (deskHeight() - room) / cardRect(at).height)) : fit;
         surface.style.zoom = zoom === 1 ? '' : String(zoom);
         placeFoot();
@@ -4056,6 +4055,63 @@ export const createCardCanvas = (
         window.addEventListener('pointerup', stop);
         window.addEventListener('pointercancel', stop);
     };
+    /** Whether the screen is a phone's: the desk then lies over the project list, and the page keeps its size. */
+    const isNarrow = (): boolean => typeof window.matchMedia === 'function' && window.matchMedia('(width <= 768px)').matches;
+    /** The desk still gliding after a flick, stopped by the next press. */
+    let glide = 0;
+    /**
+     * On a phone a drag over the empty canvas or the desk moves the page
+     * under it freely, across and down at once, as a hand moves paper: the
+     * desk scrolls across, and the screen, with the project list under the
+     * desk, down. A flick lets it glide on. A press held still first is a
+     * long press, which draws a box instead.
+     */
+    const startPan = (event: PointerEvent): void => {
+        let lastX = event.clientX;
+        let lastY = event.clientY;
+        let lastAt = event.timeStamp;
+        let speedX = 0;
+        let speedY = 0;
+        let moving = false;
+        const move = (moved: PointerEvent): void => {
+            if (moved.pointerId !== event.pointerId || longPressHeld) return;
+            if (!moving && Math.hypot(moved.clientX - event.clientX, moved.clientY - event.clientY) < MOVE_THRESHOLD * 2) return;
+            moving = true;
+            const dx = moved.clientX - lastX;
+            const dy = moved.clientY - lastY;
+            const dt = Math.max(1, moved.timeStamp - lastAt);
+            scroller.scrollLeft -= dx;
+            body.scrollTop -= dy;
+            speedX = 0.8 * (dx / dt) + 0.2 * speedX;
+            speedY = 0.8 * (dy / dt) + 0.2 * speedY;
+            lastX = moved.clientX;
+            lastY = moved.clientY;
+            lastAt = moved.timeStamp;
+        };
+        const end = (ended: PointerEvent): void => {
+            if (ended.pointerId !== event.pointerId) return;
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', end);
+            window.removeEventListener('pointercancel', end);
+            // A drag that stopped before it was let go does not glide.
+            if (!moving || longPressHeld || ended.timeStamp - lastAt > 80) return;
+            let frameAt = performance.now();
+            const step = (now: number): void => {
+                const dt = now - frameAt;
+                frameAt = now;
+                scroller.scrollLeft -= speedX * dt;
+                body.scrollTop -= speedY * dt;
+                const fade = Math.pow(0.995, dt);
+                speedX *= fade;
+                speedY *= fade;
+                glide = Math.hypot(speedX, speedY) > 0.02 ? requestAnimationFrame(step) : 0;
+            };
+            glide = requestAnimationFrame(step);
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', end);
+        window.addEventListener('pointercancel', end);
+    };
     // A touch held long enough draws its box instead of scrolling the page.
     scroller.addEventListener('touchmove', (event) => {
         if (longPressHeld && event.cancelable) event.preventDefault();
@@ -4065,6 +4121,10 @@ export const createCardCanvas = (
     // can be started beside the page, as on a drawing program's pasteboard.
     scroller.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 && event.button !== 2) return;
+        if (glide !== 0) {
+            cancelAnimationFrame(glide);
+            glide = 0;
+        }
         // A sheet's back holds its own controls, and no shapes to take.
         if (flipped) return;
         if (drawMode) {
@@ -4100,8 +4160,19 @@ export const createCardCanvas = (
         }
         const hit = cellUnder(event.clientX, event.clientY);
         if (!hit) {
+            // On a phone, with a finger or a mouse alike, a drag over the
+            // empty canvas moves the page; held still first, it draws a box.
+            if (isNarrow() && !right) {
+                if (!touch) {
+                    event.preventDefault();
+                    watchLongPress(event);
+                }
+                select(null);
+                startPan(event);
+                return;
+            }
             // On a touch screen a drag over the empty canvas scrolls it.
-            if (event.pointerType === 'touch') {
+            if (touch) {
                 select(null);
                 return;
             }
