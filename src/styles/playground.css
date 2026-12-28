@@ -13,8 +13,8 @@
     /* --- Headings ---------------------------------------------------------
        Each level √2 larger than the one under it, on the four text sizes'
        steps (12, 17, 24px, and above them 24 × √2 ≈ 34 and 48px): the
-       title <h1>, the project list's heading <h2>, a sheet's name <h4>, a
-       shape's name <h5>, which at 12px is the least that reads easily. On
+       title <h1>, the project list's heading <h2>, a sheet's or a shape's
+       name <h4>; <h5>, at 12px, is the least that reads easily. On
        a phone, where the slim header keeps its 24px title, every level is
        two steps smaller, never under 12px. */
     --heading-1: 48px;
@@ -2218,9 +2218,10 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     background: oklch(1 0 0 / 0.85);
     color: var(--color-text-light);
     font-family: var(--font-stack-mono);
-    /* A shape's name is an <h5> in the headings' scale; it keeps that size
-       on the screen however large or small the page is drawn (--zoom). */
-    font-size: calc(var(--heading-5) / var(--zoom, 1));
+    /* A shape's name, as a sheet's, is an <h4> in the headings' scale; it
+       keeps that size on the screen however large or small the page is
+       drawn (--zoom). */
+    font-size: calc(var(--heading-4) / var(--zoom, 1));
     line-height: 1.2;
     white-space: nowrap;
     pointer-events: none;
@@ -2235,11 +2236,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 }
 
 /* The shown page's own name tag, over the desk outside its top-left
-   corner: the same letters as a shape's, a step larger (a sheet's name is
-   an <h4>), with no white behind them. */
+   corner: the same letters as a shape's, with no white behind them. */
 .page-name-tag {
     background: none;
-    font-size: calc(var(--heading-4) / var(--zoom, 1));
 }
 
 /* Text an effect drives bold. */
