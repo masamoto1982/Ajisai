@@ -10,6 +10,22 @@
     --text-base: 0.95rem;
     --text-xl: 1.5rem;
 
+    /* --- Text sizes and headings --------------------------------------
+       The four text sizes, and no others: small 12, large 17, emphasis 24
+       and extra large 68px, as 1 : √2 : 2 : 4√2. A heading takes one each,
+       from the top: the title <h1> extra large, the project list's heading
+       <h2> emphasis, <h3> large, and a sheet's or a shape's name <h4>
+       small. On a phone, whose slim header holds the title on one line,
+       each heading takes the size a step down. */
+    --text-small: 12px;
+    --text-large: 17px;
+    --text-emphasis: 24px;
+    --text-extra-large: 68px;
+    --heading-1: var(--text-extra-large);
+    --heading-2: var(--text-emphasis);
+    --heading-3: var(--text-large);
+    --heading-4: var(--text-small);
+
     /* --- Weights ---------------------------------------------------------- */
     --weight-regular: 400;
     --weight-medium: 500;
@@ -142,6 +158,20 @@ body {
     color: var(--color-text);
     line-height: var(--leading-body);
 }
+
+@media (width <= 768px) {
+    :root {
+        --heading-1: var(--text-emphasis);
+        --heading-2: var(--text-large);
+        --heading-3: var(--text-small);
+        --heading-4: var(--text-small);
+    }
+}
+
+h1 { font-size: var(--heading-1); }
+h2 { font-size: var(--heading-2); }
+h3 { font-size: var(--heading-3); }
+h4 { font-size: var(--heading-4); }
 
 [hidden] {
     display: none !important;
@@ -350,7 +380,8 @@ header {
     color: var(--color-text);
 
     & h1 {
-        font-size: var(--text-xl);
+        font-size: var(--heading-1);
+        line-height: 1.2;
         font-weight: var(--weight-medium);
         color: var(--color-text);
     }
@@ -384,15 +415,16 @@ header {
 }
 
 .logo {
-    width: 40px;
-    height: 40px;
+    /* In step with the title (<h1>): 40px beside a 24px title, as drawn. */
+    width: calc(var(--heading-1) * 5 / 3);
+    height: calc(var(--heading-1) * 5 / 3);
     object-fit: contain;
 }
 
 /* Rikyu Builder's mark: the image is exactly its frame (1 : √2), open
    inside, so in the header it holds the header's own grey. */
 .logo-rikyu-builder {
-    height: calc(40px / sqrt(2));
+    height: calc(var(--heading-1) * 5 / 3 / sqrt(2));
 }
 
 .version {
@@ -1525,7 +1557,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         padding: var(--space-2xs) var(--space-sm);
 
         & h1 {
-            font-size: 1.15rem;
+            font-size: var(--heading-1);
             white-space: nowrap;
         }
 
@@ -1575,7 +1607,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         & h1 {
             grid-row: 1;
             grid-column: 2;
-            font-size: 1.5rem;
+            font-size: var(--heading-1);
             line-height: var(--title-line);
         }
 
@@ -2179,15 +2211,18 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     display: none;
     position: absolute;
     /* A little clear of the outline it names, so its letters never touch it. */
-    bottom: calc(100% + 3px);
+    bottom: calc(100% + 3px / var(--zoom, 1));
     left: 0;
     z-index: 3;
-    padding: 0 2px;
+    padding: 0 calc(2px / var(--zoom, 1));
     border-radius: 2px;
     background: oklch(1 0 0 / 0.85);
     color: var(--color-text-light);
     font-family: var(--font-stack-mono);
-    font-size: 10px;
+    /* A shape's name, as a sheet's, is an <h4> in the headings' scale; it
+       keeps that size on the screen however large or small the page is
+       drawn (--zoom). */
+    font-size: calc(var(--heading-4) / var(--zoom, 1));
     line-height: 1.2;
     white-space: nowrap;
     pointer-events: none;
@@ -2412,11 +2447,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     align-items: center;
     gap: var(--space-sm);
     max-width: calc(100% - 1rem);
-
-    /* On a phone, in the middle of the room the desk keeps above the page. */
-    @media (width <= 768px) {
-        top: calc(var(--space-md) + 1.5rem - 1.125rem);
-    }
 }
 
 .sheet-canvas.shows-back .canvas-foot {
@@ -2424,26 +2454,35 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 }
 
 .canvas-turn {
+    /* As the project list's + (.project-tool): a bare mark, no circle; a
+       faint shade under the pointer. */
     flex: none;
-    width: 2.5rem;
-    height: 2.5rem;
-    border: var(--border-main);
-    border-radius: 50%;
-    background: var(--color-white);
-    box-shadow: 0 1px 4px oklch(0% 0 0 / 0.12);
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-button);
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-text);
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    cursor: pointer;
+
+    & svg {
+        width: 1rem;
+        height: 1rem;
+        stroke-width: 1.75;
+    }
+
+    &:hover {
+        background: oklch(0% 0 0 / 0.07);
+    }
 
     &[hidden] {
         display: inline-flex;
         visibility: hidden;
-    }
-
-    @media (width <= 768px) {
-        width: 2.25rem;
-        height: 2.25rem;
-        background: oklch(100% 0 0 / 0.85);
     }
 }
 
@@ -2898,16 +2937,26 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     align-items: center;
     gap: var(--space-2xs);
     padding: var(--space-xs) var(--space-xs) var(--space-2xs) var(--space-sm);
+
+    /* Beside the desk the heading stands in the band above the page, its
+       middle level with the middle of the sheet's place, and the first
+       project at the page's top edge (--page-top, set by the canvas). */
+    @media (width > 768px) {
+        box-sizing: border-box;
+        min-height: var(--page-top, auto);
+        padding-top: 0;
+        padding-bottom: 0;
+    }
 }
 
 .project-panel-title {
     flex: 1;
     margin: 0;
-    /* The four text sizes (12, 17, 24, 68px): the heading is emphasis, its
-       items large, when each changed small. The heading, above its items,
-       is the darkest, in the ink; the names and the times a step lighter,
-       both in the deepest grey (4). */
-    font-size: 24px;
+    /* An <h2>, a step under the page's title (<h1>); its items large, when
+       each changed small. The heading, above its items, is the darkest, in
+       the ink; the names and the times a step lighter, both in the deepest
+       grey (4). */
+    font-size: var(--heading-2);
     font-weight: 600;
     line-height: 1.2;
     color: var(--color-text);
@@ -2958,24 +3007,26 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     scrollbar-width: thin;
 }
 
-/* The shown project is marked by its row's background alone, white on the
-   list's grey: no frame and no bar. */
+/* A plain list, as HTML lays one out: a black dot before each item, and no
+   backgrounds, frames or bars; the shown project is marked by its name's
+   weight alone. (The dot is drawn here, as a list's own dot is not drawn
+   for an item laid out as a row.) */
 .project-item {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-2xs);
-    border-radius: var(--radius-button);
 
-    &.is-shown {
-        background: var(--color-white);
-    }
-
-    &:not(.is-shown):hover {
-        background: oklch(0% 0 0 / 0.05);
-    }
-
-    & + & {
-        margin-top: 2px;
+    &::before {
+        content: '';
+        position: absolute;
+        left: calc(var(--space-sm) - 0.9rem);
+        top: 50%;
+        width: 0.35rem;
+        height: 0.35rem;
+        margin-top: -0.175rem;
+        border-radius: 50%;
+        background: var(--color-text);
     }
 }
 
@@ -3074,20 +3125,16 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
        an unseen grid of the shapes' own squares. */
     background: var(--color-desk);
     scrollbar-width: thin;
-    /* The page keeps at least 32px of desk on every side, and lies in the
-       middle of the desk's width, and as high on the desk as low wherever
-       the desk is taller than it (on a phone, room at the top for the buttons there
-       as well, --desk-head). */
+    /* The page keeps at least 32px of desk on every side, lies in the
+       middle of the desk's width, and keeps the same 32px below it as at
+       its sides; any height to spare goes above it, where the sheet's
+       place and its buttons stand, at least --desk-head of it, so they
+       never cover the page. */
     --desk-edge: calc(2 * var(--space-md));
+    --desk-head: calc(var(--desk-edge) + 1.75rem);
     display: grid;
     grid-template-columns: minmax(var(--desk-edge), 1fr) auto minmax(var(--desk-edge), 1fr);
-    grid-template-rows: minmax(var(--desk-head, var(--desk-edge)), 1fr) auto minmax(var(--desk-edge), 1fr);
-
-    /* On a phone the buttons that turn the sheets would cover the page's
-       top, so there the page lies below them. */
-    @media (width <= 768px) {
-        --desk-head: calc(var(--desk-edge) + 3rem);
-    }
+    grid-template-rows: minmax(var(--desk-head), 1fr) auto var(--desk-edge);
 
     /* The selected card's glow shows where the keys go; the canvas itself
        draws no focus frame. */
