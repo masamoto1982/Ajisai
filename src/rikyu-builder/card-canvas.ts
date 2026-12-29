@@ -1772,6 +1772,9 @@ export const createCardCanvas = (
             cell.classList.toggle('is-serial', card.cell?.kind === 'serial');
             // A shape taller than wide keeps its edge room the other way round: 8 pixels across, 16 down.
             cell.classList.toggle('is-tall', card.rows > card.columns);
+            // A rectangle takes its edge room from the silver ratio: 16 along its longer side, 16/√2 along its shorter, a square 16/√2 all round.
+            cell.classList.toggle('is-rect', isRectangle(card));
+            cell.classList.toggle('is-square', card.rows === card.columns);
             if (card.cell?.kind !== 'serial') cell.classList.remove('is-open');
             cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
             cell.classList.toggle('is-range', (isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') && result?.error === undefined);
@@ -4734,8 +4737,7 @@ export const createCardCanvas = (
     /**
      * Whether the shape `card`, drawn as `element`, keeps what it holds
      * readable at `width` by `height` pixels, with the room the design
-     * language leaves at an area's edge (16 pixels across and 8 down, or
-     * 8 across and 16 down in a shape taller than wide) round it: a value or a label on one line, or on as many lines as it then
+     * language leaves at an area's edge (`edgeRoom`) round it: a value or a label on one line, or on as many lines as it then
      * wraps onto, never cut (a number down to three digits, as a number
      * gives up digits to fit); a slider's value and a groove a thumb can
      * travel; a knob's dial and an XY pad's field large enough to take a
@@ -4745,6 +4747,20 @@ export const createCardCanvas = (
     const SLIDER_THUMB = 14;
     /** The least a knob's dial or an XY pad's field may be, each way. */
     const LEAST_DIAL = 40;
+    /** Whether `card` is a plain rectangle: four corners, no outline of its own. */
+    const isRectangle = (card: Card): boolean => card.corners === 4 && !card.path;
+    /**
+     * The room `card` leaves at its edges at `width` by `height` pixels, as
+     * the canvas's style gives it: 16 across and 8 down, the other way round
+     * when taller than wide; a rectangle 16 along its longer side and 16/√2
+     * along its shorter, a square 16/√2 all round (the silver ratio).
+     */
+    const edgeRoom = (card: Card, width: number, height: number): { x: number; y: number } => {
+        const tall = height > width;
+        if (!isRectangle(card)) return tall ? { x: 8, y: 16 } : { x: 16, y: 8 };
+        const short = 16 / Math.SQRT2;
+        return width === height ? { x: short, y: short } : tall ? { x: short, y: 16 } : { x: 16, y: short };
+    };
     /** What each shape being stretched holds, laid out on one line: its width, a line's height, its font size and whether it never wraps. */
     const measures = new Map<string, { whole: number; line: number; em: number; nowrap: boolean }>();
     const roomForContent = (card: Card, element: HTMLElement, width: number, height: number): boolean => {
@@ -4755,9 +4771,9 @@ export const createCardCanvas = (
         if (!text || !value) return true;
         // The room an outline holds grows and shrinks with its box: a rectangle's is the whole box.
         const box = cardRect(card);
-        const tall = height > width;
-        const roomX = width * (text.offsetWidth / Math.max(box.width, 1)) - 2 * (tall ? 8 : 16);
-        const roomY = height * (text.offsetHeight / Math.max(box.height, 1)) - 2 * (tall ? 16 : 8);
+        const { x: edgeX, y: edgeY } = edgeRoom(card, width, height);
+        const roomX = width * (text.offsetWidth / Math.max(box.width, 1)) - 2 * edgeX;
+        const roomY = height * (text.offsetHeight / Math.max(box.height, 1)) - 2 * edgeY;
         if (kind === 'knob' || kind === 'pad') return roomX >= LEAST_DIAL && roomY >= LEAST_DIAL;
         if (kind === 'slider') {
             const control = value.querySelector<HTMLElement>('.card-range');
@@ -4780,7 +4796,8 @@ export const createCardCanvas = (
             text.append(probe);
             const style = getComputedStyle(value);
             const em = parseFloat(style.fontSize) || 12;
-            measured = { whole: probe.offsetWidth, line: Math.max(probe.offsetHeight, em), em, nowrap: style.whiteSpace.startsWith('nowrap') || element.querySelector('.card-cell.is-number') !== null };
+            // A line is read by its capitals' height: the room over and under them may run into the edge room.
+            measured = { whole: probe.offsetWidth, line: Math.max(probe.offsetHeight, em * 1.25), em, nowrap: style.whiteSpace.startsWith('nowrap') || element.querySelector('.card-cell.is-number') !== null };
             probe.remove();
             measures.set(card.id, measured);
         }
@@ -4788,11 +4805,11 @@ export const createCardCanvas = (
         if (nowrap) {
             // A number gives up digits down to three, with its mark: about four characters.
             const least = element.querySelector('.card-cell.is-number') ? Math.min(whole, 2.6 * em) : whole;
-            return roomX >= least && roomY >= line;
+            return roomX >= least && roomY >= 0.75 * em;
         }
         // Words wrap onto as many lines as the width leaves; each line is a line's height.
         if (roomX < Math.min(whole, 2 * em)) return false;
-        return roomY >= Math.ceil(whole / Math.max(roomX, 1)) * line;
+        return roomY >= (Math.ceil(whole / Math.max(roomX, 1)) - 1) * line + 0.75 * em;
     };
     const startResize = (event: PointerEvent, card: Card, at: Handle): void => {
         if (using) return;

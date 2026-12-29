@@ -3627,18 +3627,40 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
    textPlace), the value against the side the card's alignment names. A
    String wraps onto more lines; a number stays on one, cut short with … if
    it does not fit. Whatever it holds keeps the room the design language
-   leaves at an area's edge: 16 pixels across and 8 down, or, in a shape
-   taller than it is wide, 8 across and 16 down, so nothing in a shape
-   comes close to its edge. */
+   leaves at an area's edge, so nothing in a shape comes close to its
+   edge: 16 pixels across and 8 down, the other way round in a shape taller
+   than it is wide. A rectangle takes its room from the silver ratio, the
+   steps 8, 8√2 and 16 of 8·√2ⁿ: 16 along its longer side and 16/√2 (8√2,
+   about 11.3) along its shorter, and a square, whose diagonal is √2 times
+   its side, 16/√2 all round. */
 .card-text {
     position: absolute;
     display: flex;
-    padding: var(--room-small) var(--room-large);
+    --room-x: var(--room-large);
+    --room-y: var(--room-small);
+
+    padding: var(--room-y) var(--room-x);
     overflow: hidden;
     line-height: 1.25;
 
     .card-cell.is-tall > & {
-        padding: var(--room-large) var(--room-small);
+        --room-x: var(--room-small);
+        --room-y: var(--room-large);
+    }
+
+    .card-cell.is-rect > & {
+        --room-x: var(--room-large);
+        --room-y: calc(var(--room-large) / sqrt(2));
+    }
+
+    .card-cell.is-rect.is-tall > & {
+        --room-x: calc(var(--room-large) / sqrt(2));
+        --room-y: var(--room-large);
+    }
+
+    .card-cell.is-rect.is-square > & {
+        --room-x: calc(var(--room-large) / sqrt(2));
+        --room-y: calc(var(--room-large) / sqrt(2));
     }
 
     &.align-left { justify-content: flex-start; text-align: left; }
@@ -3749,11 +3771,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     inset: 0 !important;
     width: auto !important;
     height: auto !important;
-    padding: var(--room-small) var(--room-large);
-}
-
-.card-cell.is-range.is-tall .card-text {
-    padding: var(--room-large) var(--room-small);
+    padding: var(--room-y) var(--room-x);
 }
 
 .card-cell.is-range .card-cell-value {
@@ -3763,16 +3781,16 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 }
 
 /* A slider keeps the room the design language leaves at an area's edge,
-   the same at both ends: lying across, 16 pixels from the groove's start
-   and the value's end (the groove's own 7 pixels, a thumb's half, counted
-   in); standing upright, in a shape taller than wide, 16 pixels from the
-   value's top and the groove's foot. */
+   the same at both ends: lying across, from the groove's start and the
+   value's end (the groove's own 7 pixels, a thumb's half, counted in);
+   standing upright, in a shape taller than wide, from the value's top and
+   the groove's foot. */
 .card-text:has(> .card-cell-value > .card-range.is-slider.is-across) {
-    padding-inline: calc(var(--room-large) - 7px) var(--room-large);
+    padding-inline: calc(var(--room-x) - 7px) var(--room-x);
 }
 
 .card-text:has(> .card-cell-value > .card-range.is-slider.is-upright) {
-    padding-block: var(--room-large) calc(var(--room-large) - 7px);
+    padding-block: var(--room-y) calc(var(--room-y) - 7px);
 }
 
 .card-range {
