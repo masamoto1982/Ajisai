@@ -82,6 +82,7 @@ import {
     DEFAULT_KEYS,
     DEFAULT_BAUD,
     silverSide,
+    placeRect,
     silverSize,
     serialBaud,
     DEFAULT_RATE,
@@ -857,11 +858,15 @@ describe('a sheet\'s page', () => {
 
     it('holds a shape only wholly within it, and keeps an arrangement only if every shape stays on it', () => {
         const card = newCard([], makeId());
-        card.x = 129 * SQUARE;
+        card.x = 127 * SQUARE;
         expect(cardsFitPage([card], 'landscape')).toBe(true);
         expect(cardsFitPage([card], 'portrait')).toBe(false);
-        expect(arrangeOnPage([card], () => { card.x += SQUARE; return true; }, pageRect('landscape'))).toBe('outside');
-        expect(card.x).toBe(129 * SQUARE);
+        expect(arrangeOnPage([card], () => { card.x += SQUARE; return true; }, placeRect('landscape'))).toBe('outside');
+        expect(card.x).toBe(127 * SQUARE);
+        // Nor in the room at the page's edge: 16 pixels all round.
+        card.x = SQUARE;
+        expect(cardsFitPage([card], 'landscape')).toBe(false);
+        expect(placeRect('landscape')).toEqual({ x: 16, y: 16, width: 1088, height: 760 });
     });
 });
 

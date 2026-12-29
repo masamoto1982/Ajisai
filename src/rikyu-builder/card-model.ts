@@ -2116,9 +2116,23 @@ export const pageRect = (orientation: Orientation): Rect => {
     return { x: 0, y: 0, width: across * SQUARE, height: down * SQUARE };
 };
 
-/** Whether every one of `cards` lies within a page standing as `orientation`. */
+/**
+ * The room the page leaves at its edge, where no shape stands: 16 pixels
+ * (two squares) all round, the design language's room at an area's edge,
+ * so nothing on the page comes close to the paper's edge. The page is the
+ * paper itself, printed whole, this room and all.
+ */
+export const PAGE_MARGIN = 2 * SQUARE;
+
+/** Where a sheet's shapes may stand: its page less the room at its edge. */
+export const placeRect = (orientation: Orientation): Rect => {
+    const page = pageRect(orientation);
+    return { x: PAGE_MARGIN, y: PAGE_MARGIN, width: page.width - 2 * PAGE_MARGIN, height: page.height - 2 * PAGE_MARGIN };
+};
+
+/** Whether every one of `cards` stands within the room a page standing as `orientation` leaves for shapes. */
 export const cardsFitPage = (cards: readonly Card[], orientation: Orientation): boolean =>
-    cards.every((card) => rectHolds(pageRect(orientation), cardRect(card)));
+    cards.every((card) => rectHolds(placeRect(orientation), cardRect(card)));
 
 export const isOrientation = (value: unknown): value is Orientation => value === 'landscape' || value === 'portrait';
 
@@ -2308,7 +2322,9 @@ export const savedLibraries = (value: unknown, fallback: string): Record<string,
 /** A saved sheet's way to stand, or, saved without one, the one that holds its cards (wide if both or neither do). */
 const standing = (saved: unknown, cards: readonly Card[]): Orientation => {
     if (isOrientation(saved)) return saved;
-    return !cardsFitPage(cards, 'landscape') && cardsFitPage(cards, 'portrait') ? 'portrait' : 'landscape';
+    // Read by the paper's own edge: a sheet saved before the room at the page's edge may have shapes in it.
+    const onPaper = (orientation: Orientation): boolean => cards.every((card) => rectHolds(pageRect(orientation), cardRect(card)));
+    return !onPaper('landscape') && onPaper('portrait') ? 'portrait' : 'landscape';
 };
 
 /**

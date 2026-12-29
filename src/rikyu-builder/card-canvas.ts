@@ -44,6 +44,7 @@ import {
     cardRect,
     cardsFitPage,
     pageRect,
+    placeRect,
     type Orientation,
     cssColor,
     DEFAULT_ALIGN,
@@ -1827,6 +1828,8 @@ export const createCardCanvas = (
     // ── Drawing ──────────────────────────────────────────────────────────────
     /** The shown sheet's page: the Canvas, in the silver ratio, standing as the sheet does. */
     const page = (): Rect => pageRect(orientationOf(sheet()));
+    /** Where the shown sheet's shapes may stand: its page less the room at its edge. */
+    const area = (): Rect => placeRect(orientationOf(sheet()));
     /**
      * How tall the desk shows: on a phone the desk is as tall as its page and
      * scrolls with the project list under it, so it is what shows of the two.
@@ -3182,7 +3185,7 @@ export const createCardCanvas = (
      */
     const placeCopies = (originals: readonly Card[], done: string, from = sheet().name, written = languageOf(sheet())): void => {
         editor?.blur();
-        const copies = duplicateCards(sheet().children, originals, makeId, page(), sheet().children, sheetNames(sheets), (name) => rules.reserved(name, sheet()),
+        const copies = duplicateCards(sheet().children, originals, makeId, area(), sheet().children, sheetNames(sheets), (name) => rules.reserved(name, sheet()),
             { rules, from, dest: sheet() });
         if (!copies || copies.length === 0) {
             say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}.`);
@@ -4162,7 +4165,7 @@ export const createCardCanvas = (
                 card.y = y;
             }
             return moved;
-        }, page());
+        }, area());
         if (outcome === 'outside') say('Shapes stay on the page: that would take one past its edge.');
         if (outcome !== 'moved') return;
         say('');
@@ -4824,8 +4827,8 @@ export const createCardCanvas = (
         });
         if (shapes.length === 0) return;
         const from = surfacePoint(event);
-        // A shape is not stretched past the page's edge.
-        const bound = page();
+        // A shape is not stretched into the room at the page's edge.
+        const bound = area();
         for (const shape of shapes) shape.element.classList.add('is-resizing');
         follow(event, (move) => {
             const to = surfacePoint(move);
@@ -4838,10 +4841,11 @@ export const createCardCanvas = (
                 let top = before.y;
                 let right = before.x + before.width;
                 let bottom = before.y + before.height;
-                if (at.includes('w')) left = Math.min(Math.max(0, before.x + dx), right - SQUARE);
-                if (at.includes('e')) right = Math.max(Math.min(right + dx, Math.max(bound.width, right)), left + SQUARE);
-                if (at.includes('n')) top = Math.min(Math.max(0, before.y + dy), bottom - SQUARE);
-                if (at.includes('s')) bottom = Math.max(Math.min(bottom + dy, Math.max(bound.height, bottom)), top + SQUARE);
+                const [farX, farY] = [bound.x + bound.width, bound.y + bound.height];
+                if (at.includes('w')) left = Math.min(Math.max(Math.min(bound.x, left), before.x + dx), right - SQUARE);
+                if (at.includes('e')) right = Math.max(Math.min(right + dx, Math.max(farX, right)), left + SQUARE);
+                if (at.includes('n')) top = Math.min(Math.max(Math.min(bound.y, top), before.y + dy), bottom - SQUARE);
+                if (at.includes('s')) bottom = Math.max(Math.min(bottom + dy, Math.max(farY, bottom)), top + SQUARE);
                 if (move.shiftKey) {
                     // With Shift held a shape is stretched in steps of the silver ratio: a square or a 1 : √2 rectangle, its sides from 8·√2ⁿ, the step nearest the pointer, the corner or edge across from the handle staying put; a step too small to read what it holds gives way to the next one up, and one past the page's edge to the next one down.
                     const fitted = (size: { rows: number; columns: number }) => {
@@ -4852,7 +4856,8 @@ export const createCardCanvas = (
                         return { x, y, width, height };
                     };
                     const onPage = (box: { x: number; y: number; width: number; height: number }) =>
-                        box.x >= 0 && box.y >= 0 && box.x + box.width <= Math.max(bound.width, before.x + before.width) && box.y + box.height <= Math.max(bound.height, before.y + before.height);
+                        box.x >= Math.min(bound.x, before.x) && box.y >= Math.min(bound.y, before.y) &&
+                        box.x + box.width <= Math.max(bound.x + bound.width, before.x + before.width) && box.y + box.height <= Math.max(bound.y + bound.height, before.y + before.height);
                     let step = 0;
                     let box = fitted(silverSize((right - left) / SQUARE, (bottom - top) / SQUARE));
                     while (step < 24 && !roomForContent(shape.card, shape.element, box.width, box.height)) {
@@ -5125,10 +5130,11 @@ export const createCardCanvas = (
         const origins = cards.map((card) => ({ x: card.x, y: card.y }));
         const elements = cards.map((card) => surface.querySelector<HTMLElement>(`.card[data-card="${card.id}"]`));
         for (const element of elements) element?.classList.add('is-moving');
-        // No card goes past the canvas's top or left edge.
+        // No card goes into the room at the page's edge (one there already may stay, or come out of it).
+        const room = area();
         const least = { x: Math.min(...origins.map((o) => o.x)), y: Math.min(...origins.map((o) => o.y)) };
-        // Nor past the page's right or bottom edge.
-        const { width: pageWidth, height: pageHeight } = page();
+        const pageWidth = room.x + room.width;
+        const pageHeight = room.y + room.height;
         const most = {
             x: Math.max(...cards.map((card) => card.x + card.columns * SQUARE)),
             y: Math.max(...cards.map((card) => card.y + card.rows * SQUARE))
@@ -5138,8 +5144,8 @@ export const createCardCanvas = (
             if (move) {
                 const at = snapRect({ ...cardRect(lead), x: lead.x + (move.clientX - startX) / zoom, y: lead.y + (move.clientY - startY) / zoom });
                 shift = {
-                    x: Math.max(-least.x, Math.min(at.x - lead.x, pageWidth - most.x)),
-                    y: Math.max(-least.y, Math.min(at.y - lead.y, pageHeight - most.y))
+                    x: Math.max(Math.min(room.x - least.x, 0), Math.min(at.x - lead.x, Math.max(pageWidth - most.x, 0))),
+                    y: Math.max(Math.min(room.y - least.y, 0), Math.min(at.y - lead.y, Math.max(pageHeight - most.y, 0)))
                 };
                 elements.forEach((element, index) => {
                     if (!element) return;
@@ -5296,7 +5302,7 @@ export const createCardCanvas = (
         if (cards.length === 0) return;
         const before = cards.map((card) => ({ x: card.x, y: card.y, rows: card.rows, columns: card.columns, path: card.path, line: card.line }));
         if (!turnCards(cards, how)) return;
-        if (!cards.every((card) => rectHolds(page(), cardRect(card)))) {
+        if (!cards.every((card) => rectHolds(area(), cardRect(card)))) {
             cards.forEach((card, index) => {
                 const was = before[index]!;
                 Object.assign(card, { x: was.x, y: was.y, rows: was.rows, columns: was.columns });
@@ -6375,7 +6381,7 @@ export const createCardCanvas = (
             const card = newCardAt(sheet().children, makeId(), point, corners, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
             if (!card) return;
             const into = openShape();
-            if (!rectHolds(into ? cardRect(into) : page(), cardRect(card))) {
+            if (!rectHolds(into ? cardRect(into) : area(), cardRect(card))) {
                 say(into ? `There is no room for a new shape there: it would run past ${into.name}'s edge.` : 'There is no room for a new shape there: it would run past the page\'s edge.');
                 return;
             }
@@ -6383,7 +6389,7 @@ export const createCardCanvas = (
             placeNew(card);
         };
         // Beside the page, on the desk, no shape can be made: only undo and redo.
-        const onPage = rectHolds(page(), { ...point, width: 0, height: 0 });
+        const onPage = rectHolds(area(), { ...point, width: 0, height: 0 });
         showPopupMenu(at, 'New shape', [
             ...(onPage ? newShapeEntries(make) : []),
             ...(onPage ? [
@@ -6903,7 +6909,7 @@ export const createCardCanvas = (
      */
     const turnShape = (card: Card, orientation: Orientation): void => {
         if (orientationOf(card) === orientation || card.rows === card.columns) return;
-        if (!rectHolds(page(), { x: card.x, y: card.y, width: card.rows * SQUARE, height: card.columns * SQUARE })) {
+        if (!rectHolds(area(), { x: card.x, y: card.y, width: card.rows * SQUARE, height: card.columns * SQUARE })) {
             say(`${card.name} cannot stand ${orientation === 'portrait' ? 'upright' : 'wide'} here: it would lie past the page's edge. Move it first.`);
             return;
         }
@@ -7697,10 +7703,10 @@ export const createCardCanvas = (
         const width = widestRow(grid);
         const widths = tableColumnWidths(grid.length, width, (r, c) => grid[r]?.[c] ?? '');
         const wanted = tableBox(widths, grid.length, SQUARE);
-        const area = page();
+        const room = area();
         return {
-            across: Math.min(wanted.across, Math.floor((area.x + area.width - card.x) / SQUARE)),
-            down: Math.min(wanted.down, Math.floor((area.y + area.height - card.y) / SQUARE))
+            across: Math.min(wanted.across, Math.floor((room.x + room.width - card.x) / SQUARE)),
+            down: Math.min(wanted.down, Math.floor((room.y + room.height - card.y) / SQUARE))
         };
     };
     /**
@@ -7732,7 +7738,7 @@ export const createCardCanvas = (
         if (!card) return;
         Object.assign(card, imageCardSize(image.width, image.height));
         card.image = { ...image, fit: 'stretch' };
-        if (!rectHolds(page(), cardRect(card))) {
+        if (!rectHolds(area(), cardRect(card))) {
             say('There is no room for the image there: it would run past the page\'s edge.');
             return;
         }
