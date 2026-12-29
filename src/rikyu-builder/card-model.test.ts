@@ -9,6 +9,10 @@ import {
     outlineCorners,
     outlineName,
     roundedCorners,
+    NEW_SHAPE_CORNERS,
+    isCorners,
+    ROUNDINGS,
+    ROUNDING_NAMES,
     ELLIPSE,
     shapeCorners,
     shapeOutline,
@@ -356,7 +360,7 @@ describe('rounded corners', () => {
         const card = blank();
         expect(shapeOutline(card)).toBeNull();
         expect(shapeCorners(card)).toEqual(outlineCorners(4));
-        card.rounded = true;
+        card.rounded = 1;
         expect(shapeOutline(card)).toMatch(/^polygon\(/u);
         expect(shapeCorners(card).length).toBe(4 * 9);
         card.corners = ELLIPSE;
@@ -370,19 +374,43 @@ describe('rounded corners', () => {
         // An L: five outward corners and one hollow one.
         card.path = [[[0, 0], [0.5, 0], [0.5, 0.5], [1, 0.5], [1, 1], [0, 1]]];
         expect(shapeRings(card)).toEqual(card.path);
-        card.rounded = true;
+        card.rounded = 1;
         const [ring] = shapeRings(card);
         expect(ring!.length).toBe(6 * 9);
         // The hollow corner at (0.5, 0.5) is filleted: no point of the ring reaches it.
         expect(ring!.some(([x, y]) => x === 0.5 && y === 0.5)).toBe(false);
     });
 
-    it('is saved and read back', () => {
+    it('rounds by the radius the shape names, in squares', () => {
         const card = blank();
-        card.rounded = true;
-        const read = readSavedCards(JSON.parse(JSON.stringify(saveCards([card]))), makeId);
-        expect(read[0]!.rounded).toBe(true);
+        card.rows = 12;
+        card.columns = 12;
+        for (const radius of [1, 2, 4]) {
+            card.rounded = radius;
+            // The top-left corner's arc starts `radius` squares down its left side.
+            const left = shapeCorners(card).filter(([x]) => x === 0).map(([, y]) => y * 96);
+            expect(Math.min(...left)).toBeCloseTo(radius * 8);
+        }
+    });
+
+    it('is saved and read back, a workbook saved with rounded: true reading as one square', () => {
+        for (const radius of [1, 2, 4]) {
+            const card = blank();
+            card.rounded = radius;
+            const read = readSavedCards(JSON.parse(JSON.stringify(saveCards([card]))), makeId);
+            expect(read[0]!.rounded).toBe(radius);
+        }
         expect(saveCards([blank()])[0]).not.toHaveProperty('rounded');
+        const old = { ...JSON.parse(JSON.stringify(saveCards([blank()])))[0], rounded: true };
+        expect(readSavedCards([old], makeId)[0]!.rounded).toBe(1);
+        // A radius that is no step is read past: the corners stay sharp.
+        expect(readSavedCards([{ ...old, rounded: 3 }], makeId)[0]!).not.toHaveProperty('rounded');
+    });
+
+    it('offers the circle, the triangle and the rectangle as new shapes, every rounding a step', () => {
+        expect(NEW_SHAPE_CORNERS).toEqual([ELLIPSE, 3, 4]);
+        expect(NEW_SHAPE_CORNERS.every(isCorners)).toBe(true);
+        expect(ROUNDINGS.length).toBe(ROUNDING_NAMES.length);
     });
 });
 

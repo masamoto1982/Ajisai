@@ -36,6 +36,9 @@ import {
     arrangeOnPage,
     bookCards,
     CORNER_CHOICES,
+    NEW_SHAPE_CORNERS,
+    ROUNDINGS,
+    ROUNDING_NAMES,
     ELLIPSE,
     cardRect,
     cardsFitPage,
@@ -1897,7 +1900,7 @@ export const createCardCanvas = (
         JSON.stringify([
             // Its name, which its tag shows while names are shown, so a rename shows at once (S-14).
             card.name, card.rows, card.columns, card.corners, card.align, card.style, selection?.cardId === card.id ? 2 : picked.has(card.id) ? 1 : 0,
-            card.path ?? null, card.line ?? null, using, card.rounded === true,
+            card.path ?? null, card.line ?? null, using, card.rounded ?? 0,
             card.image ? [card.image.fit, card.image.src.length, card.image.src.slice(-24)] : null,
             boundaryLanguage(card), clipOf(card)
         ]);
@@ -2607,12 +2610,12 @@ export const createCardCanvas = (
             scroller.focus({ preventScroll: true });
         }
     });
-    /** Rounds the chosen shapes' corners, or makes them sharp again. */
-    const roundCorners = (round: boolean): void => {
+    /** Rounds the chosen shapes' corners by `radius` squares, or makes them sharp again (0). */
+    const roundCorners = (radius: number): void => {
         let changedAny = false;
         for (const card of chosenCards()) {
-            if (!canRound(card) || (card.rounded === true) === round) continue;
-            if (round) card.rounded = true;
+            if (!canRound(card) || (card.rounded ?? 0) === radius) continue;
+            if (radius > 0) card.rounded = radius;
             else delete card.rounded;
             changedAny = true;
         }
@@ -6053,17 +6056,10 @@ export const createCardCanvas = (
                 label: 'Outline',
                 detail: el('span', undefined, own.size === 1 ? outlineName([...own][0]!) : ''),
                 side: [
-                    ...CORNER_CHOICES.map((corners): MenuEntry => ({ label: mark(corners, outlineName(corners)), icon: outlineIcon(corners), run: () => reshape(corners) })),
-                    ...(chosenCards().some(canRound) ? [
-                        'separator' as const,
-                        {
-                            label: chosenCards().filter(canRound).every((card) => card.rounded) ? 'Round corners ✓' : 'Round corners',
-                            title: 'Rounds every corner by one radius, the same on any outline',
-                            run: () => roundCorners(!chosenCards().filter(canRound).every((card) => card.rounded))
-                        }
-                    ] : [])
+                    ...CORNER_CHOICES.map((corners): MenuEntry => ({ label: mark(corners, outlineName(corners)), icon: outlineIcon(corners), run: () => reshape(corners) }))
                 ]
             },
+            roundingEntry(),
             'separator',
             { label: 'Cut', shortcut: 'Ctrl+X', run: () => { cutCards(); } },
             { label: 'Copy', shortcut: 'Ctrl+C', run: () => { copyCards(); } },
@@ -6171,10 +6167,30 @@ export const createCardCanvas = (
         root.classList.toggle('shows-names', on);
         saveSession();
     };
-    /** The one way a shape is made: New shape, then its count of corners. */
+    /**
+     * The one way a shape is made: New shape, then a circle, a triangle or
+     * a rectangle, from which every other form is made: its count of corners
+     * and how round they are changed in the shape menu, other forms joined.
+     */
     const newShapeEntries = (make: (corners: number) => void): MenuEntry[] => [
-        { label: 'New shape', side: CORNER_CHOICES.map((corners): MenuEntry => ({ label: outlineName(corners), icon: outlineIcon(corners), run: () => make(corners) })) }
+        { label: 'New shape', side: NEW_SHAPE_CORNERS.map((corners): MenuEntry => ({ label: outlineName(corners), icon: outlineIcon(corners), run: () => make(corners) })) }
     ];
+    /** The shape menu's Corners: how round the chosen shapes' corners are, sharp or one of three radii, the same on any outline. */
+    const roundingEntry = (): MenuEntry => {
+        const roundable = chosenCards().filter(canRound);
+        const radii = new Set(roundable.map((card) => card.rounded ?? 0));
+        const one = radii.size === 1 ? [...radii][0]! : null;
+        if (roundable.length === 0) return { label: 'Corners', disabled: true, title: 'An ellipse has no corners to round' };
+        return {
+            label: 'Corners',
+            detail: el('span', undefined, one === null ? '' : ROUNDING_NAMES[ROUNDINGS.indexOf(one)]!),
+            side: ROUNDINGS.map((radius, i): MenuEntry => ({
+                label: one === radius ? `${ROUNDING_NAMES[i]!} ✓` : ROUNDING_NAMES[i]!,
+                title: radius === 0 ? 'Every corner sharp' : `Every corner rounded by ${radius * SQUARE} pixels, the same on any outline`,
+                run: () => roundCorners(radius)
+            }))
+        };
+    };
 
     // ── Undo and redo ────────────────────────────────────────────────────────
     /**
