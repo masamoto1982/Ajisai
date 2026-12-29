@@ -105,6 +105,8 @@ export interface GuestLanguage {
      * A shape shows its value in Rikyu Builder's notation whatever the language.
      */
     readonly notation?: Notation;
+    /** Formulas offered as examples where one is typed, written in the language (Ajisai's when not given). */
+    readonly examples?: GuestExamples;
     /** The notice owed to the language's makers, shown where the language is chosen, and where to read their licenses. */
     readonly credit?: { readonly text: string; readonly href: string };
     /**
@@ -136,6 +138,20 @@ export interface GuestLanguage {
      * defined twice.
      */
     readonly chartCode?: ChartCode;
+}
+
+/** The examples a panel shows where a formula is typed, each as the language writes it. */
+export interface GuestExamples {
+    /** Whether `name`'s value is above `n` (`price > 100`). */
+    above(name: string, n: number): string;
+    /** Whether the checkbox `name` is ticked (`done`). */
+    ticked(name: string): string;
+    /** `name`'s value and `n` more (`count + 1`). */
+    plus(name: string, n: number): string;
+    /** Shared code defining a table of values and a function. */
+    readonly sharedCode: string;
+    /** The language's own random function, which a state's Next value may call as well as RANDOM, if it has one. */
+    readonly random?: string;
 }
 
 export interface ChartCode {

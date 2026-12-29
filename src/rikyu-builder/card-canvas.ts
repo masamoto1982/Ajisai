@@ -8,7 +8,7 @@
 // pointer and the keys. What a formula works out to is `sheet-engine.ts`'s,
 // which asks the workbook's guest language, in turn with runs.
 
-import { isGuestError, type GuestCatalog, type GuestLanguage, type GuestValue, type Notation } from './guest-language';
+import { isGuestError, type GuestCatalog, type GuestExamples, type GuestLanguage, type GuestValue, type Notation } from './guest-language';
 import { offerSuggestions, type NameContext } from './suggestions';
 import { isPlainText, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
 import {
@@ -183,6 +183,14 @@ import {
     type Arrows, type Join, type Point, type Turn
 } from './drawing';
 
+
+/** Ajisai's examples, for a language that gives none of its own. */
+const AJISAI_EXAMPLES: GuestExamples = {
+    above: (name, n) => `${name} ${n} GT`,
+    ticked: (name) => name,
+    plus: (name, n) => `${name} ${n} ADD`,
+    sharedCode: `[ 2 MUL ] 'TWICE' DEF\n[ [ 'O' 'I' 'T' ] ] 'PIECES' DEF`
+};
 /**
  * Whether a key belongs to text being composed by an input method (a
  * Japanese conversion): Enter there confirms the conversion and Escape
@@ -1653,6 +1661,7 @@ export const createCardCanvas = (
 
     /** How the formulas' language writes NIL, a List and the truth values. */
     const notation = (): Notation => guest().notation ?? AJISAI_NOTATION;
+    const examples = (): GuestExamples => guest().examples ?? AJISAI_EXAMPLES;
 
     /** Writes the cards' values on their cells: only those of `only`, or every one. */
     const paintValues = (only?: ReadonlySet<string>): void => {
@@ -5355,7 +5364,7 @@ export const createCardCanvas = (
             render();
             panel.querySelector<HTMLElement>(focus)?.focus();
         };
-        const example = guest().name === 'Lua' ? `${card.name} > 100` : `${card.name} 100 GT`;
+        const example = examples().above(card.name, 100);
         const render = (): void => {
             panel.replaceChildren();
             statuses.length = 0;
@@ -5501,7 +5510,7 @@ export const createCardCanvas = (
             return input;
         };
         panel.append(el('p', 'canvas-rules-note', `${card.name}'s value must meet a formula that reads it as ${card.name}; a value that breaks it is marked at the shape's corner`));
-        const when = field(current().when, guest().name === 'Lua' ? `${card.name} > 0` : `${card.name} 0 GT`, 'Validation formula', true, (text) => {
+        const when = field(current().when, examples().above(card.name, 0), 'Validation formula', true, (text) => {
             if (text !== current().when) setCheck({ ...current(), when: text });
         });
         const message = field(current().message, 'Message, such as: a number above 0', 'Validation message', false, (text) => {
@@ -5561,7 +5570,7 @@ export const createCardCanvas = (
         input.spellcheck = false;
         input.autocomplete = 'off';
         input.value = card.showWhen ?? '';
-        input.placeholder = guest().name === 'Lua' ? 'done == true' : 'done';
+        input.placeholder = examples().ticked('done');
         input.setAttribute('aria-label', 'Show when formula');
         const commit = (): void => {
             if (input.value !== (card.showWhen ?? '')) setShow(input.value);
@@ -5792,7 +5801,7 @@ export const createCardCanvas = (
         input.spellcheck = false;
         input.autocomplete = 'off';
         input.value = card.next ?? '';
-        input.placeholder = guest().name === 'Lua' ? `${card.name} + 1` : `${card.name} 1 ADD`;
+        input.placeholder = examples().plus(card.name, 1);
         input.setAttribute('aria-label', 'Next value formula');
         const commit = (): void => {
             if (input.value !== (card.next ?? '')) setNext(input.value);
@@ -5878,7 +5887,7 @@ export const createCardCanvas = (
         });
         const fields = el('div', 'canvas-check-fields');
         fields.append(input, status);
-        panel.append(el('p', 'canvas-rules-note', `RANDOM, in ${card.name}'s Next value${guest().name === 'Lua' ? ' (math.random too)' : ''}, gives a number from 0 up to 1, drawn from this seed: the same seed, the same numbers. Start over goes back to it`), fields);
+        panel.append(el('p', 'canvas-rules-note', `RANDOM, in ${card.name}'s Next value${examples().random ? ` (${examples().random} too)` : ''}, gives a number from 0 up to 1, drawn from this seed: the same seed, the same numbers. Start over goes back to it`), fields);
         return panel;
     };
 
@@ -6939,9 +6948,7 @@ export const createCardCanvas = (
         field.rows = 8;
         field.value = code();
         field.title = `Every ${name} formula, on any sheet written in ${name}, may use what this defines; it reads no shape`;
-        field.placeholder = name === 'Lua'
-            ? `PIECES = {K = '♔', Q = '♕'}\nfunction twice(n) return n * 2 end`
-            : `[ 2 MUL ] 'TWICE' DEF\n[ [ 'O' 'I' 'T' ] ] 'PIECES' DEF`;
+        field.placeholder = (written.examples ?? AJISAI_EXAMPLES).sharedCode;
         const status = el('p', 'sheet-back-note');
         const paint = (problem: string | null): void => {
             status.classList.toggle('is-error', problem !== null);
