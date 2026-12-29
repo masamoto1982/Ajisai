@@ -2443,6 +2443,15 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* The shown sheet's name (or where an opened shape lies), cut short with an ellipsis rather than pushing the turning buttons away. */
+.canvas-sheet-place-name {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .canvas-sheet-place-count {
     flex: none;
     color: var(--color-text);
@@ -4052,6 +4061,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
    the names' row grey and bold over a firmer rule and kept in sight while
    the rows scroll, and as wide as its shape at least. Each square owns its
    rules (separate borders), so the names' row keeps its rule as it sticks. */
+/* The empty column kept for typing into, unseen until the table is selected. */
+.card-table-square.is-spare {
+    visibility: hidden;
+}
+
 .card-table {
     min-width: 100%;
     table-layout: fixed;

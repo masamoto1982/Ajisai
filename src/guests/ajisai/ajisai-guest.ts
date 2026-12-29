@@ -180,6 +180,21 @@ export const unknownInLibrary = (check: (source: string) => string, code: string
     return line === undefined ? message : `Line ${line}: ${message}`;
 };
 
+/**
+ * A Word named `name` that works out `body` with `params` bound from the
+ * values its caller leaves, in order (W-04): one by `'p' BIND`, several by
+ * `n COLLECT [ 'p' 'q' ] BIND`, as the chart code binds its own. Its closing
+ * bracket stands on a line of its own, so a comment ending the body never
+ * swallows it.
+ */
+export const wordDefinition = (body: string, name: string, params: readonly string[]): string => {
+    const binding = params.length === 0 ? ''
+        : params.length === 1 ? ` '${params[0]}' BIND`
+            : ` ${params.length} COLLECT [ ${params.map((each) => `'${each}'`).join(' ')} ] BIND`;
+    const lines = body.trim().split('\n').map((line) => `  ${line}`).join('\n');
+    return `[${binding}\n${lines}\n] '${name}' DEF`;
+};
+
 /** `check`, when given, is Ajisai's `agent check` (`agent_check`), with which shared code is looked over when applied. */
 export const ajisaiGuest = (interpreter: AjisaiInterpreter, check?: (source: string) => string): GuestLanguage => {
     // Every formula has the common functions, whether or not the workbook
@@ -206,6 +221,7 @@ export const ajisaiGuest = (interpreter: AjisaiInterpreter, check?: (source: str
             return problem === null ? null : withLine(problem, code);
         },
         ...(check ? { checkLibrary: (code: string) => unknownInLibrary(check, code) } : {}),
+        wordOf: (body, name, params) => ({ code: wordDefinition(body, name, params), call: (args) => [...args, name].join(' ') }),
         chartCode: AJISAI_CHART_CODE
     };
 };

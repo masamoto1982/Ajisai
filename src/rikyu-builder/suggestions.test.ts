@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completionAt } from './suggestions';
+import { completionAt, nameContext } from './suggestions';
 
 const names = ['price', 'Sheet2.price', 'unit-price', 'MAP', 'MUL', 'math', 'number_text'];
 
@@ -26,5 +26,13 @@ describe('completions while a formula is typed', () => {
     it('offers ten at most, in the order given', () => {
         const many = Array.from({ length: 15 }, (_, index) => `a${String(index).padStart(2, '0')}`);
         expect(completionAt('a0', 2, many)?.items).toHaveLength(10);
+    });
+});
+
+describe('the context of a name typed (U-11)', () => {
+    it('knows a name inside quotes and what stands before the quote', () => {
+        expect(nameContext("items 'co", 9)).toEqual({ quoted: true, before: 'items ' });
+        expect(nameContext('items co', 8)).toEqual({ quoted: false, before: 'items ' });
+        expect(nameContext("Stock.moves \"qt", 15)).toEqual({ quoted: true, before: 'Stock.moves ' });
     });
 });

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import * as wasm from '../../wasm/generated/ajisai_core.js';
 import type { AjisaiInterpreter } from '../../wasm-interpreter-types';
 import type { GuestValue } from '../../rikyu-builder/guest-language';
-import { ajisaiGuest, bracketLine, definedWords, unknownInLibrary } from './ajisai-guest';
+import { ajisaiGuest, bracketLine, definedWords, unknownInLibrary, wordDefinition } from './ajisai-guest';
 
 wasm.initSync({ module: readFileSync(new URL('../../wasm/generated/ajisai_core_bg.wasm', import.meta.url)) });
 
@@ -168,5 +168,20 @@ describe('shared code applied (W-03, W-08)', () => {
         expect(unknownInLibrary(check, "[ 2 MUL ] 'TWICE' DEF\n[ TWICE [ 1 ] LATEST ] 'X' DEF")).toBeNull();
         const local = ajisaiGuest(new wasm.AjisaiInterpreter() as unknown as AjisaiInterpreter, check);
         expect(local.checkLibrary?.("[ 2 FLOR ] 'X' DEF")).toMatch(/^Line 1: .*FLOOR/u);
+    });
+});
+
+describe('a formula made a Word (W-04)', () => {
+    it('binds the shapes it read as parameters, in order, and is called with them', () => {
+        const local = ajisaiGuest(new wasm.AjisaiInterpreter() as unknown as AjisaiInterpreter);
+        const n = (v: number): GuestValue => ({ t: 'num', n: String(v), d: '1' });
+        const two = local.wordOf!('price qty MUL # each', 'TOTAL-OF', ['price', 'qty']);
+        const one = wordDefinition('x 1 ADD', 'NEXT-OF', ['x']);
+        const none = wordDefinition('1 2 ADD', 'THREE', []);
+        expect(local.setLibrary?.(`${two.code}\n${one}\n${none}`)).toBeNull();
+        expect(two.call(['Sheet1.price', 'qty'])).toBe('Sheet1.price qty TOTAL-OF');
+        expect((local.evaluate('a b TOTAL-OF', { a: n(1200), b: n(3) }) as GuestValue & { n: string }).n).toBe('3600');
+        expect((local.evaluate('a NEXT-OF', { a: n(4) }) as GuestValue & { n: string }).n).toBe('5');
+        expect((local.evaluate('THREE', {}) as GuestValue & { n: string }).n).toBe('3');
     });
 });

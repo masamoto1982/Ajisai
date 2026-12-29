@@ -115,6 +115,14 @@ export interface GuestLanguage {
      */
     checkLibrary?(code: string): string | null;
     /**
+     * A function of the shared code (a Word, in Ajisai) named `name` that
+     * works out `body`, a formula whose every reference is one of `params`,
+     * each then a parameter, in that order (W-04): the code that defines it,
+     * and how a formula calls it with the references `args` written in the
+     * same order. Absent where the language offers no such definition.
+     */
+    wordOf?(body: string, name: string, params: readonly string[]): { readonly code: string; readonly call: (args: readonly string[]) => string };
+    /**
      * Ready-made chart code (Add chart code, on a sheet's back): NICE-STEP,
      * BAR-CHART, LINE-CHART and METER written in the language, added to
      * the shared code for the workbook's owner to change, with the names it

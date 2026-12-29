@@ -9,7 +9,7 @@
 // which asks the workbook's guest language, in turn with runs.
 
 import { isGuestError, type GuestCatalog, type GuestLanguage, type GuestValue, type Notation } from './guest-language';
-import { offerSuggestions } from './suggestions';
+import { offerSuggestions, type NameContext } from './suggestions';
 import { isPlainText, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
 import {
     driveShapes,
@@ -77,6 +77,7 @@ import {
     restackCards,
     type Restack,
     renameCard,
+    renameWordCalls,
     resizeCard,
     saveBook,
     saveSheets,
@@ -1424,9 +1425,10 @@ export const createCardCanvas = (
         const painted = tablePainted.get(card.id);
         if (painted && painted.from === from && painted.cursor === cursorKey && painted.format === format && painted.spare === spare && painted.wrap.parentElement === shown) return;
         const head = view ? view.names : grid[0] ?? [];
-        const more = spare ? 1 : 0;
-        const width = view ? view.names.length : Math.max(1, widestRow(grid) + more);
-        const height = view ? view.rows.length + 1 : Math.max(1, grid.length) + more;
+        // The empty column to type into is always laid out, seen only while the table is selected,
+        // so choosing the table never moves its columns under the pointer (U-07); the empty row goes below them.
+        const width = view ? view.names.length : Math.max(1, widestRow(grid) + 1);
+        const height = view ? view.rows.length + 1 : Math.max(1, grid.length) + (spare ? 1 : 0);
         const text = (r: number, c: number): string => view
             ? r === 0 ? view.names[c] ?? '' : viewSquareText(view.rows[r - 1]?.[c], places, grouping === true)
             : (r === 0 ? head[c] : grid[r]?.[c]) ?? '';
@@ -1472,6 +1474,7 @@ export const createCardCanvas = (
                 square.title = notTime;
             }
             if (cursor && cursor.row === r && cursor.column === c) square.classList.add('is-cursor');
+            if (!view && !spare && c === width - 1) square.classList.add('is-spare');
             return square;
         };
         const rowOf = (r: number): HTMLElement => {
@@ -1761,7 +1764,12 @@ export const createCardCanvas = (
         // band there for it), else, scrolled, over the page's top edge.
         const above = page.top - frame.top;
         const high = foot.offsetHeight;
-        foot.style.top = `${Math.max(8, above >= high + 16 ? (above - high) / 2 : above - high / 2)}px`;
+        const footTop = Math.max(8, above >= high + 16 ? (above - high) / 2 : above - high / 2);
+        foot.style.top = `${footTop}px`;
+        // A note stands just under the sheet's place, never over it (U-12).
+        // On a phone the note is fixed to the screen, so it is placed by the screen's measure; while a back shows, as before.
+        if (isNarrow()) message.style.top = high > 0 ? `${frame.top + footTop + high + 8}px` : '';
+        else message.style.top = `${footTop + high + 8}px`;
         // The project list's heading stands in the same band, centred alike.
         body.style.setProperty('--page-top', `${Math.max(0, Math.round(above))}px`);
     };
@@ -2838,16 +2846,24 @@ export const createCardCanvas = (
      * (`Sheet2.price`), then its language's words. None for words that are
      * not a formula (a Text shape, a label).
      */
-    const formulaNames = (card: Card | undefined): readonly string[] => {
+    const formulaNames = (card: Card | undefined, context?: NameContext): readonly string[] => {
         if (!card || card.line || !takesNames(card)) return [];
         const home = sheetOf(card);
+        // Inside quotes a name is a key, not a word: a table read just before offers its columns, and nothing else is offered (U-11).
+        if (context?.quoted) {
+            const last = context.before.trim().split(/\s+/u).at(-1) ?? '';
+            const [sheetName, shapeName] = last.includes('.') ? last.split('.', 2) as [string, string] : [home.name, last];
+            const read = sheetNamed(sheetName)?.children.find((each) => !each.line && each.name.toUpperCase() === shapeName.toUpperCase());
+            const value = read ? values.get(read.id)?.value : undefined;
+            return value ? tableViewOf(value)?.names ?? [] : [];
+        }
         const byName = (a: string, b: string): number => a.localeCompare(b);
         const own = home.children.filter((each) => each !== card && !each.line).map((each) => each.name).sort(byName);
         const others = sheets.filter((each) => each !== home)
             .flatMap((each) => each.children.filter((shape) => !shape.line).map((shape) => `${each.name}.${shape.name}`)).sort(byName);
         return [...own, ...others, ...(guestOf(cardScope(card)).words?.() ?? [])];
     };
-    offerSuggestions(formula, () => formulaNames(selection ? selectedCard() : undefined));
+    offerSuggestions(formula, (context) => formulaNames(selection ? selectedCard() : undefined, context));
     formula.addEventListener('focus', () => paintKashin(selection ? selectedCard() : undefined));
     formula.addEventListener('blur', () => paintKashin(selection ? selectedCard() : undefined));
 
@@ -3767,7 +3783,7 @@ export const createCardCanvas = (
         input.value = initial ?? card.cell?.text ?? '';
         text.append(input);
         editor = input;
-        const offered = offerSuggestions(input, () => formulaNames(card));
+        const offered = offerSuggestions(input, (context) => formulaNames(card, context));
         input.focus();
         input.setSelectionRange(input.value.length, input.value.length);
         let finished = false;
@@ -4930,6 +4946,116 @@ export const createCardCanvas = (
         draw();
         onChanged();
     };
+    /**
+     * Makes `card`'s formula a Word of its language's shared code named
+     * `name` (W-04): the shapes it reads become the Word's parameters, in the
+     * order the formula first reads them, the definition goes at the end of
+     * the shared code, and the formula becomes a call of it, reading the
+     * same shapes. Kept only when the shape's value comes out the same,
+     * as one change undone as any is; otherwise all is put back, saying why.
+     */
+    const makeWord = (card: Card, name: string): string | null => {
+        const written = guestOf(cardScope(card));
+        const language = written.name;
+        const text = card.cell?.kind === 'formula' ? card.cell.text : '';
+        const before = values.get(card.id);
+        if (!written.wordOf || text.trim() === '') return `${card.name} has no formula to make a Word of.`;
+        if (!before || before.error !== undefined) return `${card.name}'s formula is in error: put it right first, so the Word can be checked against its value.`;
+        if (!/^[^\s'"[\]{}#.]+$/u.test(name) || /^[\d+-]/u.test(name) || name.startsWith('_')) return `'${name}' cannot name a Word: one word, not starting with a digit, a sign or _ , with no quote, bracket, # or dot.`;
+        if (written.reserved(name)) return `${name} already means something in ${language}, or the shared code defines it: choose another name.`;
+        const clash = [...sheets, ...bookCards(sheets)].find((each) => each.name.toUpperCase() === name.toUpperCase());
+        if (clash) return `${clash.name} is already a ${sheets.includes(clash as Sheet) ? 'sheet' : 'shape'}'s name: choose another for the Word.`;
+        const read = written.read(text);
+        if (isGuestError(read)) return `${card.name}'s formula cannot be read: ${read.error}`;
+        // Each reference, a shape of its own sheet or of another (`Stock.onhand`), becomes a parameter named as the shape.
+        const params: string[] = [];
+        const replacements = new Map<string, string>();
+        for (const reference of read.names) {
+            const [sheetName, shapeName] = reference.includes('.') ? reference.split('.', 2) as [string, string] : [sheetOf(card).name, reference];
+            const shape = sheetNamed(sheetName)?.children.find((each) => !each.line && each.name.toUpperCase() === shapeName.toUpperCase());
+            if (!shape) return `${card.name}'s formula reads ${reference}, which is no shape: put it right first.`;
+            let param = shapeName;
+            for (let n = 2; params.some((each) => each.toUpperCase() === param.toUpperCase()); n += 1) param = `${shapeName}${n}`;
+            params.push(param);
+            if (param !== reference) replacements.set(reference.toUpperCase(), param);
+        }
+        const word = written.wordOf(written.rename(text, replacements), name, params);
+        const library = libraries.get(language) ?? '';
+        const reads = read.names.length > 0 ? ` (${read.names.join(' ')})` : '';
+        const code = `${library.trimEnd()}${library.trim() === '' ? '' : '\n\n'}# ${name}: made from ${sheetOf(card).name}.${card.name}'s formula${reads}\n${word.code}\n`;
+        const putBack = (): void => {
+            libraries.set(language, library);
+            applyLibrary(language);
+            if (card.cell) card.cell = { ...card.cell, text };
+            unpainted.add(card.id);
+            engine.reset();
+            recompute();
+        };
+        libraries.set(language, code);
+        const problem = applyLibrary(language);
+        if (problem !== null) {
+            putBack();
+            return `The Word could not be defined: ${problem}`;
+        }
+        card.cell = { ...card.cell!, text: word.call(read.names) };
+        unpainted.add(card.id);
+        engine.reset();
+        recompute((results) => {
+            const after = results.get(card.id);
+            if (after?.value === undefined || !sameValue(after.value, before.value)) {
+                putBack();
+                say(`${name} did not give ${card.name} the same value${after?.error ? ` (${after.error})` : ''}; its formula and the shared code are as they were.`);
+                return;
+            }
+            const field = document.getElementById('sheet-back-shared-code');
+            if (field instanceof HTMLTextAreaElement && guest().name === language) field.value = code;
+            onChanged();
+            draw();
+            say(`${card.name} now calls ${name}, defined at the end of the shared code (${language}), with the same value. Undo (Ctrl+Z) puts its formula back.`);
+        });
+        return null;
+    };
+    /** A panel naming the Word `card`'s formula is made into. */
+    const wordPanel = (card: Card): SideMenu => (close) => {
+        const panel = el('div', 'canvas-choices is-rules');
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Make a Word of this formula');
+        const status = el('div', 'canvas-rule-status');
+        const input = el('input', 'canvas-rule-when');
+        input.type = 'text';
+        input.spellcheck = false;
+        input.autocomplete = 'off';
+        const written = guestOf(cardScope(card));
+        let suggested = `${card.name.toUpperCase()}-OF`;
+        for (let n = 2; written.reserved(suggested); n += 1) suggested = `${card.name.toUpperCase()}-OF${n}`;
+        input.value = suggested;
+        input.setAttribute('aria-label', 'The Word\'s name');
+        const apply = (): void => {
+            const problem = makeWord(card, input.value.trim());
+            if (problem !== null) {
+                status.textContent = problem;
+                status.classList.add('is-error');
+                return;
+            }
+            close();
+        };
+        input.addEventListener('keydown', (event) => {
+            if (composing(event)) return;
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                apply();
+            }
+            if (event.key !== 'Escape') event.stopPropagation();
+        });
+        const button = el('button', 'canvas-rule-add', 'Make Word');
+        button.type = 'button';
+        button.addEventListener('click', apply);
+        const fields = el('div', 'canvas-check-fields');
+        fields.append(input, button, status);
+        panel.append(el('p', 'canvas-rules-note', `The formula goes into the shared code (${written.name}) as a Word of this name, the shapes it reads becoming what the Word is given, and ${card.name} calls it instead. Kept only if ${card.name}'s value stays the same`), fields);
+        window.setTimeout(() => input.select(), 0);
+        return panel;
+    };
     /** A panel for turning the chosen shapes by any angle, in degrees clockwise. */
     const anglePanel = (): SideMenu => (close) => {
         const panel = el('div', 'canvas-choices is-rules');
@@ -5785,6 +5911,10 @@ export const createCardCanvas = (
                 { label: 'Count from 0', run: () => resetClock(ruled) }
             );
         }
+        // A formula made into a Word of the shared code, called in its place (W-04).
+        if (count === 1 && ruled.cell?.kind === 'formula' && ruled.cell.text.trim() !== '' && guestOf(cardScope(ruled)).wordOf) {
+            entries.push({ label: 'Make a Word of this formula…', side: wordPanel(ruled) });
+        }
         entries.push({
             label: 'Validation',
             ...(count === 1
@@ -5963,8 +6093,9 @@ export const createCardCanvas = (
      * Puts the workbook back as `state` holds it, showing the first sheet the
      * step changed, so an undo is never out of sight.
      */
-    const applyState = (state: string | null, moves: boolean): void => {
+    const applyState = (state: string | null, moves: boolean, how: 'Undid' | 'Redid'): void => {
         if (state === null) return;
+        const shownBefore = sheets[active];
         editor?.blur();
         current = state;
         const { libraries: shared = {}, sheets: target, ticks = {} } = JSON.parse(state) as { libraries?: Record<string, string>; sheets: { language?: string }[]; ticks?: Record<string, number> };
@@ -6015,7 +6146,9 @@ export const createCardCanvas = (
             saveSession();
             // A step that changed a sheet's language changes it back, and says so.
             const turned = sheets.filter((each) => languageBefore.has(each.name) && languageBefore.get(each.name) !== languageOf(each));
-            say(turned.map((each) => `${each.name}'s formulas are in ${guestOf(each).name} again.`).join(' '));
+            // A step shown on another sheet says where it went, so the turn is never a surprise (U-05).
+            const moved = shownBefore !== undefined && sheets[active]?.name !== shownBefore.name ? [`${how} a change on ${sheet().name}.`] : [];
+            say([...moved, ...turned.map((each) => `${each.name}'s formulas are in ${guestOf(each).name} again.`)].join(' '));
         };
         startLanguages(target.map((each) => each.language ?? firstLanguage), put);
     };
@@ -6024,11 +6157,11 @@ export const createCardCanvas = (
     // Undo takes a step's moves back when the step it leaves was a run; redo, when the step it goes to is.
     const undo = (): void => {
         const leaving = current;
-        applyState(history.undo(), marksMoves(leaving));
+        applyState(history.undo(), marksMoves(leaving), 'Undid');
     };
     const redo = (): void => {
         const state = history.redo();
-        applyState(state, marksMoves(state));
+        applyState(state, marksMoves(state), 'Redid');
     };
     /**
      * After undo or redo put back the sheets `was` replaced: what is of the
@@ -6236,7 +6369,8 @@ export const createCardCanvas = (
             const siblings = openedSiblings(at);
             const place = siblings.indexOf(at);
             const path = openedPath(at);
-            sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-count', `Page ${place + 1}/${siblings.length}`));
+            // Where it lies, from its sheet down, so an opened shape is never taken for a sheet (U-05).
+            sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-name', path), el('span', 'canvas-sheet-place-count', `${place + 1}/${siblings.length}`));
             sheetPlace.title = `${at.name} is open: press to go back up (Escape goes back to ${homeOf(at).name})`;
             sheetPlace.dataset.baseTitle = sheetPlace.title;
             sheetPlace.setAttribute('aria-label', `${path}, shape ${place + 1} of ${siblings.length}: go back up`);
@@ -6250,8 +6384,8 @@ export const createCardCanvas = (
             return;
         }
         nextBtn.hidden = false;
-        // The sheet's name stands at the page's top-left, as a shape's does; here only its place.
-        sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-count', `Page ${active + 1}/${sheets.length}`));
+        // The sheet's name and its place, so where one is is always seen (U-05).
+        sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-name', sheet().name), el('span', 'canvas-sheet-place-count', `${active + 1}/${sheets.length}`));
         // A clock running on another sheet is marked here, as it keeps running unseen (B-5).
         const elsewhere = sheets.filter((each, index) => index !== active && runningClocks(each).length > 0).map((each) => each.name);
         sheetPlace.classList.toggle('has-clock-elsewhere', elsewhere.length > 0);
@@ -6531,6 +6665,7 @@ export const createCardCanvas = (
                 .map((card) => ({ name: card.name, where: `${each.name}.${card.name}`, id: card.id })))
         ];
         const clashedBefore = new Set(named.filter((each) => written?.reserved(each.name)).map((each) => each.id));
+        const wordsBefore = new Set((written?.words?.() ?? []).map((each) => each.toUpperCase()));
         const putBack = (): void => {
             libraries.set(name, was);
             applyLibrary(name);
@@ -6552,11 +6687,19 @@ export const createCardCanvas = (
         if (field instanceof HTMLTextAreaElement && guest().name === name) field.value = code;
         const slip = written?.checkLibrary?.(code) ?? null;
         const before = errorCount(values, extraValues).total;
+        // One Word gone and one come is a Word renamed: the formulas that call it follow, as a shape's rename is followed (W-05).
+        const wordsAfter = written?.words?.() ?? [];
+        const gone = [...wordsBefore].filter((each) => !wordsAfter.some((word) => word.toUpperCase() === each));
+        const come = wordsAfter.filter((each) => !wordsBefore.has(each.toUpperCase()));
+        const followed = gone.length === 1 && come.length === 1
+            ? renameWordCalls(sheets, rules, gone[0]!, come[0]!, (scope) => languageOf(scope) === name) : 0;
+        if (followed > 0) draw();
         onChanged();
         engine.reset();
         recompute((results) => {
             const failing = errorCount(results, extraValues);
             const parts: string[] = [];
+            if (followed > 0) parts.push(`${followed} ${followed === 1 ? 'shape calls' : 'shapes call'} ${come[0]} now, in place of ${gone[0]}.`);
             if (slip !== null) parts.push(sentence(slip));
             if (failing.total > before) {
                 parts.push(`${failing.total} ${failing.total === 1 ? 'shape has' : 'shapes have'} a formula in error (${failing.where}${before > 0 ? `; ${before} did before` : ''}). Undo (Ctrl+Z) puts the shared code back.`);
@@ -7015,7 +7158,8 @@ export const createCardCanvas = (
             }
             const value = values.get(id)?.value;
             const view = value ? tableViewOf(value) : null;
-            if (!view) continue;
+            // A table with no rows yet waits for its first: fitted now it would keep one row's height (U-09).
+            if (!view || view.rows.length === 0) continue;
             fitPending.delete(id);
             const { places, grouping } = card.style;
             // About two thousand rows are enough to measure by, as a table's columns are measured.

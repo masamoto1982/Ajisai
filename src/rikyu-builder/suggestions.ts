@@ -88,7 +88,21 @@ export interface Suggestions {
  * the choice, Escape closes the list (leaving the field as it is), and
  * Enter closes it and then does what it always does.
  */
-export const offerSuggestions = (field: HTMLTextAreaElement, names: () => readonly string[]): Suggestions => {
+/** Where the name being typed at `at` stands: inside quotes (`items 'co`), and the text before it. */
+export interface NameContext {
+    readonly quoted: boolean;
+    readonly before: string;
+}
+
+/** The context of the name being typed at `at` of `text`. */
+export const nameContext = (text: string, at: number): NameContext => {
+    let from = at;
+    while (from > 0 && !APART.test(text[from - 1]!)) from -= 1;
+    const quoted = from > 0 && /['"]/u.test(text[from - 1]!);
+    return { quoted, before: text.slice(0, quoted ? from - 1 : from) };
+};
+
+export const offerSuggestions = (field: HTMLTextAreaElement, names: (context: NameContext) => readonly string[]): Suggestions => {
     const panel = document.createElement('div');
     panel.className = 'editor-suggestions canvas-suggestions';
     panel.setAttribute('role', 'listbox');
@@ -138,7 +152,8 @@ export const offerSuggestions = (field: HTMLTextAreaElement, names: () => readon
         panel.querySelector('.is-selected')?.scrollIntoView({ block: 'nearest' });
     };
     const refresh = (): void => {
-        shown = field.selectionStart === field.selectionEnd ? completionAt(field.value, field.selectionStart, names()) : null;
+        shown = field.selectionStart === field.selectionEnd
+            ? completionAt(field.value, field.selectionStart, names(nameContext(field.value, field.selectionStart))) : null;
         chosen = 0;
         paint();
     };

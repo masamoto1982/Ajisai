@@ -1147,11 +1147,14 @@ const sheetRename = (from: string, to: string): Rewrite => (written) => {
 };
 
 /** Every formula of `sheets`' shapes with the references `rewrite` reaches rewritten, each read on its own sheet. */
-const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Rewrite): void => {
+const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Rewrite, only?: (scope: Scope) => boolean): number => {
+    let rewritten = 0;
     for (const sheet of sheets) {
         for (const card of sheet.children) {
             // Each formula is read in its own shape's language, and its names on its own sheet.
             const scope = scopeOf(card, sheet);
+            if (only && !only(scope)) continue;
+            const was = JSON.stringify([card.cell?.text, card.next, card.showWhen, card.check, card.rules, card.effects]);
             const renamed = (text: string): string => {
                 const names = rules.references(text, scope);
                 if (!names) return text;
@@ -1175,12 +1178,24 @@ const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Re
                 card.effects = card.effects.map((effect) => ({ ...effect, when: renamed(effect.when) }));
             }
             const cell = card.cell;
-            if (!cell || (!hasFormula(card) && cell.kind !== 'dropdown' && cell.kind !== 'clock' && cell.kind !== 'keys' && cell.kind !== 'pad' && !isRangeKind(cell.kind))) continue;
-            const text = renamed(cell.text);
-            if (text !== cell.text) card.cell = { ...cell, text };
+            if (cell && (hasFormula(card) || cell.kind === 'dropdown' || cell.kind === 'clock' || cell.kind === 'keys' || cell.kind === 'pad' || isRangeKind(cell.kind))) {
+                const text = renamed(cell.text);
+                if (text !== cell.text) card.cell = { ...cell, text };
+            }
+            if (JSON.stringify([card.cell?.text, card.next, card.showWhen, card.check, card.rules, card.effects]) !== was) rewritten += 1;
         }
     }
+    return rewritten;
 };
+
+/**
+ * Rewrites every call of the shared code's function `from` as `to` (W-05),
+ * where the formulas are written in the language `only` says, as a shape's
+ * rename rewrites its references: values, Next values, Show when, rules,
+ * validations and effects. Answers how many shapes changed.
+ */
+export const renameWordCalls = (sheets: readonly Sheet[], rules: NameRules, from: string, to: string, only: (scope: Scope) => boolean): number =>
+    rewriteFormulas(sheets, rules, (written) => (written.toUpperCase() === from.toUpperCase() ? to : null), only);
 
 // ── Placement on the canvas ─────────────────────────────────────────────────
 
