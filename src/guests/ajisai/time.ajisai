@@ -210,7 +210,14 @@
   _LE_A _LE_KIND '_LE_K' BIND _LE_B _LE_KIND '_LE_K2' BIND
   _LE_K NIL? _LE_K2 NIL? _LE_OR [ 'EARLIER compares two dates, two times, two datetimes or two timestamps' FAIL ] [ ] IF
   _LE_K _LE_K2 EQ [ ] [ 'a ' _LE_K ' and a ' _LE_K2 _LE_KIND-MIX 5 COLLECT JOIN FAIL ] IF
-  _LE_A _LE_K GET _LE_B _LE_K GET LT ] IF ] 'EARLIER' DEF
+  _LE_A _LE_K GET _LE_B _LE_K GET LT ] IF ] '_LE_EARLIER1' DEF
+[ 2 COLLECT [ '_LE_EA' '_LE_EB' ] BIND
+  _LE_EA _LE_LIST? [
+    _LE_EB _LE_LIST? [
+      _LE_EA LENGTH _LE_EB LENGTH EQ [ ] [ 'EARLIER compares two Lists of the same length, value by value' FAIL ] IF
+      _LE_EA _LE_EB 2 COLLECT ZIP [ DUP 0 GET SWAP 1 GET _LE_EARLIER1 ] MAP
+    ] [ _LE_EA [ _LE_EB _LE_EARLIER1 ] MAP ] IF
+  ] [ _LE_EB _LE_LIST? [ _LE_EB [ _LE_EA SWAP _LE_EARLIER1 ] MAP ] [ _LE_EA _LE_EB _LE_EARLIER1 ] IF ] IF ] 'EARLIER' DEF
 [ '_LE_L' BIND
   _LE_L NIL? [ NIL ] [
   _LE_L [ ] EQ [ [ ] ] [
