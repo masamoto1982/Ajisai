@@ -261,8 +261,8 @@ export interface Card {
     line?: CardLine;
     /** The groups it is in, outermost first: a click takes the outermost whole. */
     groups?: readonly string[];
-    /** Whether its corners are rounded (roundedCorners), one radius for every outline. */
-    rounded?: boolean;
+    /** How round its corners are, the radius in squares (ROUNDINGS: 1, 2 or 4), one radius for every outline; absent, sharp. */
+    rounded?: number;
     /**
      * The shapes inside it, back to front, placed from its top-left. A sheet
      * is a shape with children (the workbook's outermost shape's child), and
@@ -506,6 +506,12 @@ export const DEFAULT_CARD = { rows: 4, columns: 12, corners: 4 } as const;
  * the regular polygons.
  */
 export const CORNER_CHOICES: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+/**
+ * The outlines New shape makes: the ellipse, the triangle and the
+ * rectangle, from which every other form is reached in the shape menu
+ * (Outline, Corners) or by joining.
+ */
+export const NEW_SHAPE_CORNERS: readonly number[] = [1, 3, 4];
 /** The count of corners that makes the ellipse. */
 export const ELLIPSE = 1;
 /** The count of corners that makes the lens. */
@@ -609,17 +615,30 @@ export const roundedCorners = (points: readonly (readonly [number, number])[], w
     return out.map(([x, y]) => [round(width > 0 ? x / width : 0), round(height > 0 ? y / height : 0)]);
 };
 
+/**
+ * How round a shape's corners may be, the radius in squares: sharp, small
+ * (one square, 8 pixels), medium (two) and large (four), the four steps the
+ * design language counts in.
+ */
+export const ROUNDINGS: readonly number[] = [0, 1, 2, 4];
+/** Each step of `ROUNDINGS` by name, as the shape menu lists them. */
+export const ROUNDING_NAMES: readonly string[] = ['Sharp', 'Small', 'Medium', 'Large'];
+/** Whether `value` is a radius a shape's corners may be rounded by, sharp aside. */
+export const isRounding = (value: unknown): value is number => typeof value === 'number' && value > 0 && ROUNDINGS.includes(value);
+/** `card`'s corners' radius in pixels, 0 when they are sharp. */
+const roundingOf = (card: Pick<Card, 'rounded'>): number => (card.rounded ?? 0) * SQUARE;
+
 /** Whether `card`'s corners can be rounded: any outline with corners, its own form (joined, turned, drawn) too, but not an ellipse. */
 export const canRound = (card: Pick<Card, 'corners' | 'path'>): boolean => (card.path ? card.path.length > 0 : card.corners !== ELLIPSE);
 
 /** `card`'s own form's rings (fractions of its box), each rounded when it says so: holes too, a hollow corner filleted. */
 export const shapeRings = (card: Pick<Card, 'corners' | 'path' | 'rounded' | 'rows' | 'columns'>): readonly Ring[] =>
-    card.path && card.rounded ? card.path.map((ring) => roundedCorners(ring, card.columns * SQUARE, card.rows * SQUARE)) : card.path ?? [];
+    card.path && card.rounded ? card.path.map((ring) => roundedCorners(ring, card.columns * SQUARE, card.rows * SQUARE, roundingOf(card))) : card.path ?? [];
 
 /** `card`'s outline's corners as fractions of its box, rounded when it says so. */
 export const shapeCorners = (card: Pick<Card, 'corners' | 'path' | 'rounded' | 'rows' | 'columns'>): [number, number][] =>
     card.rounded && canRound(card)
-        ? roundedCorners(outlineCorners(card.corners), card.columns * SQUARE, card.rows * SQUARE)
+        ? roundedCorners(outlineCorners(card.corners), card.columns * SQUARE, card.rows * SQUARE, roundingOf(card))
         : outlineCorners(card.corners);
 
 /** `card`'s outline as a CSS clip-path (null for a plain rectangle), rounded when it says so. */
@@ -1500,7 +1519,8 @@ export interface SavedCard {
     /** A line's, its ends' shapes by name on its own sheet. */
     readonly line?: { readonly points: Ring; readonly arrows: CardLine['arrows']; readonly from?: string; readonly to?: string };
     readonly groups?: readonly string[];
-    readonly rounded?: boolean;
+    /** Its corners' radius in squares; `true`, as a workbook saved before there were steps has it, is one square. */
+    readonly rounded?: number | boolean;
     readonly language?: string;
     /** The shapes inside it, saved as it is. */
     readonly children?: readonly SavedCard[];
@@ -1563,7 +1583,7 @@ export const saveCards = (
         ...(card.path ? { path: card.path } : {}),
         ...(card.line ? { line: savedLine(card.line, all) } : {}),
         ...(card.groups && card.groups.length > 0 ? { groups: card.groups } : {}),
-        ...(card.rounded ? { rounded: true } : {}),
+        ...(card.rounded ? { rounded: card.rounded } : {}),
         ...(card.language === undefined ? {} : { language: card.language }),
         // A sheet's shapes are a flat list of their own; any other shape's are those that name it as `parent`.
         ...(card.children ? { children: saveCards(card.children, keep, nameOf) } : {}),
@@ -1785,7 +1805,8 @@ export const readSavedCards = (
             if (groups.length > 0) card.groups = groups;
         }
         // `locked` (Fix to canvas) is read past: the ops mode keeps every shape in place instead (U-03).
-        if (saved.rounded === true) card.rounded = true;
+        if (saved.rounded === true) card.rounded = 1;
+        else if (isRounding(saved.rounded)) card.rounded = saved.rounded;
         // The language its formulas are written in, where it names one apart from its sheet's.
         if (!isLine && typeof saved.language === 'string' && saved.language !== '') card.language = saved.language;
         // An effect names the shape it drives, found once every sheet is read.
