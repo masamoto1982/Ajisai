@@ -38,6 +38,11 @@
        not its box. */
     --room-large: 16px;
     --room-small: 8px;
+    /* Every area's inner trim (内トンボ, print's live area inside a sheet's
+       edge): the room it leaves at its edge, inside which what it holds
+       stands. One width for every area: the page, a shape's value, a shape
+       holding shapes, the header, the footer and the formula bar. */
+    --inner-trim: var(--room-small);
     --room-none: 0;
     /* A bare mark is drawn 16px wide in a 28px box: 6px of the box lie
        beside the line on each side. */
@@ -393,10 +398,9 @@ header {
     box-sizing: border-box;
     height: calc(2 * var(--bar-band));
     border-bottom: var(--border-main);
-    /* The bars keep the near room (8px) above and below what they hold and
-       twice that (16px) at the screen's sides, on a phone and beside the
-       desk alike. */
-    padding: 0 var(--room-large);
+    /* The bars keep their inner trim (8px) round what they hold, above and
+       below and at the screen's sides, on a phone and beside the desk alike. */
+    padding: 0 var(--inner-trim);
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -612,7 +616,7 @@ footer {
     box-sizing: border-box;
     height: var(--bar-band);
     border-top: var(--border-main);
-    padding: 0 var(--space-xl);
+    padding: 0 var(--inner-trim);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1598,7 +1602,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 @media (width <= 768px) {
     header {
         height: var(--bar-band);
-        padding: 0 var(--room-large);
+        padding: 0 var(--inner-trim);
 
         & h1 {
             font-size: var(--heading-1);
@@ -1660,7 +1664,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 @media (width <= 768px) {
     body[data-page="sheet"] {
         & .sheet-canvas {
-            --sheet-inset: var(--room-large);
+            --sheet-inset: var(--inner-trim);
         }
 
         & .canvas-name-box {
@@ -1784,8 +1788,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 .sheet-canvas {
     /* The desk and the formula bar's rule run to the screen's edges; only
-       the bars' contents keep this inset, the screen edge's room. */
-    --sheet-inset: var(--room-large);
+       the bars' contents keep this inset, their inner trim. */
+    --sheet-inset: var(--inner-trim);
 
     flex: 1;
     min-height: 0;
@@ -3052,7 +3056,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     display: flex;
     align-items: center;
     gap: var(--space-2xs);
-    padding: var(--space-xs) calc(var(--room-large) - var(--mark-slack)) var(--space-2xs) var(--room-large);
+    padding: var(--space-xs) calc(var(--inner-trim) - var(--mark-slack)) var(--space-2xs) var(--inner-trim);
 
     /* Beside the desk the heading stands in the band above the page, its
        middle level with the middle of the sheet's place, and the first
@@ -3118,7 +3122,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     min-height: 0;
     overflow-y: auto;
     margin: 0;
-    padding: 0 calc(var(--room-large) - var(--mark-slack)) var(--space-xs) calc(2 * var(--room-large));
+    padding: 0 calc(var(--inner-trim) - var(--mark-slack)) var(--space-xs) calc(var(--inner-trim) + var(--room-large));
     list-style: none;
     scrollbar-width: thin;
 }
@@ -3627,41 +3631,17 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
    textPlace), the value against the side the card's alignment names. A
    String wraps onto more lines; a number stays on one, cut short with … if
    it does not fit. Whatever it holds keeps the room the design language
-   leaves at an area's edge, so nothing in a shape comes close to its
-   edge: 16 pixels across and 8 down, the other way round in a shape taller
-   than it is wide. A rectangle takes its room from the silver ratio, the
-   steps 8, 8√2 and 16 of 8·√2ⁿ: 16 along its longer side and 16/√2 (8√2,
-   about 11.3) along its shorter, and a square, whose diagonal is √2 times
-   its side, 16/√2 all round. */
+   leaves at an area's edge, its inner trim, so nothing in a shape comes
+   close to its edge: 8 pixels all round. */
 .card-text {
     position: absolute;
     display: flex;
-    --room-x: var(--room-large);
-    --room-y: var(--room-small);
+    --room-x: var(--inner-trim);
+    --room-y: var(--inner-trim);
 
     padding: var(--room-y) var(--room-x);
     overflow: hidden;
     line-height: 1.25;
-
-    .card-cell.is-tall > & {
-        --room-x: var(--room-small);
-        --room-y: var(--room-large);
-    }
-
-    .card-cell.is-rect > & {
-        --room-x: var(--room-large);
-        --room-y: calc(var(--room-large) / sqrt(2));
-    }
-
-    .card-cell.is-rect.is-tall > & {
-        --room-x: calc(var(--room-large) / sqrt(2));
-        --room-y: var(--room-large);
-    }
-
-    .card-cell.is-rect.is-square > & {
-        --room-x: calc(var(--room-large) / sqrt(2));
-        --room-y: calc(var(--room-large) / sqrt(2));
-    }
 
     &.align-left { justify-content: flex-start; text-align: left; }
     &.align-center { justify-content: center; text-align: center; }

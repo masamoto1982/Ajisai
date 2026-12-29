@@ -46,6 +46,7 @@ import {
     pageRect,
     placeRect,
     innerTrim,
+    INNER_TRIM,
     type Orientation,
     cssColor,
     DEFAULT_ALIGN,
@@ -1775,9 +1776,6 @@ export const createCardCanvas = (
             cell.classList.toggle('is-serial', card.cell?.kind === 'serial');
             // A shape taller than wide keeps its edge room the other way round: 8 pixels across, 16 down.
             cell.classList.toggle('is-tall', card.rows > card.columns);
-            // A rectangle takes its edge room from the silver ratio: 16 along its longer side, 16/√2 along its shorter, a square 16/√2 all round.
-            cell.classList.toggle('is-rect', isRectangle(card));
-            cell.classList.toggle('is-square', card.rows === card.columns);
             if (card.cell?.kind !== 'serial') cell.classList.remove('is-open');
             cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
             cell.classList.toggle('is-range', (isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') && result?.error === undefined);
@@ -4759,20 +4757,8 @@ export const createCardCanvas = (
     const SLIDER_THUMB = 14;
     /** The least a knob's dial or an XY pad's field may be, each way. */
     const LEAST_DIAL = 40;
-    /** Whether `card` is a plain rectangle: four corners, no outline of its own. */
-    const isRectangle = (card: Card): boolean => card.corners === 4 && !card.path;
-    /**
-     * The room `card` leaves at its edges at `width` by `height` pixels, as
-     * the canvas's style gives it: 16 across and 8 down, the other way round
-     * when taller than wide; a rectangle 16 along its longer side and 16/√2
-     * along its shorter, a square 16/√2 all round (the silver ratio).
-     */
-    const edgeRoom = (card: Card, width: number, height: number): { x: number; y: number } => {
-        const tall = height > width;
-        if (!isRectangle(card)) return tall ? { x: 8, y: 16 } : { x: 16, y: 8 };
-        const short = 16 / Math.SQRT2;
-        return width === height ? { x: short, y: short } : tall ? { x: short, y: 16 } : { x: 16, y: short };
-    };
+    /** The room `card`'s value leaves at its edges, its inner trim, as the canvas's style gives it: 8 pixels all round. */
+    const edgeRoom = (_card: Card, _width: number, _height: number): { x: number; y: number } => ({ x: INNER_TRIM, y: INNER_TRIM });
     /** What each shape being stretched holds, laid out on one line: its width, a line's height, its font size and whether it never wraps. */
     const measures = new Map<string, { whole: number; line: number; em: number; nowrap: boolean }>();
     const roomForContent = (card: Card, element: HTMLElement, width: number, height: number): boolean => {

@@ -858,15 +858,15 @@ describe('a sheet\'s page', () => {
 
     it('holds a shape only wholly within it, and keeps an arrangement only if every shape stays on it', () => {
         const card = newCard([], makeId());
-        card.x = 127 * SQUARE;
+        card.x = 128 * SQUARE;
         expect(cardsFitPage([card], 'landscape')).toBe(true);
         expect(cardsFitPage([card], 'portrait')).toBe(false);
         expect(arrangeOnPage([card], () => { card.x += SQUARE; return true; }, placeRect('landscape'))).toBe('outside');
-        expect(card.x).toBe(127 * SQUARE);
-        // Nor in the room at the page's edge: 16 pixels all round.
-        card.x = SQUARE;
+        expect(card.x).toBe(128 * SQUARE);
+        // Nor in the page's inner trim: 8 pixels all round.
+        card.x = 0;
         expect(cardsFitPage([card], 'landscape')).toBe(false);
-        expect(placeRect('landscape')).toEqual({ x: 16, y: 16, width: 1088, height: 760 });
+        expect(placeRect('landscape')).toEqual({ x: 8, y: 8, width: 1104, height: 776 });
     });
 });
 

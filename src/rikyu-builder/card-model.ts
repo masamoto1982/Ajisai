@@ -2119,24 +2119,25 @@ export const pageRect = (orientation: Orientation): Rect => {
 };
 
 /**
- * The room the page leaves at its edge, where no shape stands: 16 pixels
- * (two squares) all round, the design language's room at an area's edge,
- * so nothing on the page comes close to the paper's edge. The page is the
- * paper itself, printed whole, this room and all.
+ * Every area's inner trim (内トンボ): the room it leaves at its edge, where
+ * nothing it holds stands: 8 pixels (one square) all round, for the page,
+ * a shape's value and a shape holding shapes alike, as for the app's
+ * header, footer and formula bar (`--inner-trim`). The page is the paper
+ * itself, printed whole, this room and all.
  */
-export const PAGE_MARGIN = 2 * SQUARE;
+export const INNER_TRIM = SQUARE;
 
 /**
  * An area's inner trim (内トンボ, as print marks the live area inside a
  * sheet's edge): `rect` less the room at its edge, inside which whatever
  * the area holds stands. Every area has one: a page and a shape holding
- * shapes keep `PAGE_MARGIN` all round, on the grid.
+ * shapes keep `INNER_TRIM` all round, on the grid.
  */
 export const innerTrim = (rect: Rect): Rect => ({
-    x: rect.x + PAGE_MARGIN,
-    y: rect.y + PAGE_MARGIN,
-    width: Math.max(0, rect.width - 2 * PAGE_MARGIN),
-    height: Math.max(0, rect.height - 2 * PAGE_MARGIN)
+    x: rect.x + INNER_TRIM,
+    y: rect.y + INNER_TRIM,
+    width: Math.max(0, rect.width - 2 * INNER_TRIM),
+    height: Math.max(0, rect.height - 2 * INNER_TRIM)
 });
 
 /** Where a sheet's shapes may stand: its page's inner trim. */
