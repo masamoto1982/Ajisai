@@ -1784,7 +1784,7 @@ export const readSavedCards = (
             const groups = saved.groups.filter(isGroupMark).slice(0, 32);
             if (groups.length > 0) card.groups = groups;
         }
-        // `locked` (Fix to canvas) is read past: the ready mode keeps every shape in place instead (U-03).
+        // `locked` (Fix to canvas) is read past: the ops mode keeps every shape in place instead (U-03).
         if (saved.rounded === true) card.rounded = true;
         // The language its formulas are written in, where it names one apart from its sheet's.
         if (!isLine && typeof saved.language === 'string' && saved.language !== '') card.language = saved.language;
@@ -2158,7 +2158,7 @@ export interface SavedBook {
         readonly libraries?: Readonly<Record<string, string>>;
         /** Whether each shape's name is shown beside it (Show names); off without it. */
         readonly showNames?: boolean;
-        /** Whether it opens in the ready mode, where shapes are used and not moved (U-03). */
+        /** Whether it opens in the ops mode, where shapes are used and not moved (U-03). */
         readonly using?: boolean;
         readonly children: readonly SavedCard[];
     };

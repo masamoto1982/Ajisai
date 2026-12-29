@@ -232,10 +232,10 @@ export interface CardCanvasCallbacks {
 
 export interface CardCanvas {
     /**
-     * Whether the workbook is in the ready mode (U-03), as an editor such as
+     * Whether the workbook is in the ops mode (U-03), as an editor such as
      * Vim has modes: its shapes are used, typed into and read, never moved,
      * stretched, deleted or made, and choosing one shows no connections;
-     * otherwise, in the draft mode, they are drawn and arranged.
+     * otherwise, in the dev mode, they are drawn and arranged.
      */
     readonly using: () => boolean;
     readonly setUsing: (on: boolean) => void;
@@ -611,7 +611,12 @@ export const createCardCanvas = (
     // The sheet's place between the buttons that turn the sheets, over the
     // middle of the page's top edge.
     const foot = el('div', 'canvas-foot');
-    foot.append(previousBtn, sheetPlace, nextBtn);
+    // How large the page is drawn, beside the sheet's place; pressed, it
+    // offers the whole page, the page's width or its own size (U-08).
+    const zoomBtn = el('button', 'canvas-zoom');
+    zoomBtn.type = 'button';
+    zoomBtn.setAttribute('aria-haspopup', 'menu');
+    foot.append(previousBtn, sheetPlace, nextBtn, zoomBtn);
     // Why the selected shape is in error, whole, under the formula bar: read
     // and copied there, and reached from the formula field by the keyboard
     // (S-13). It floats over the desk's top, so the page never moves.
@@ -1746,7 +1751,12 @@ export const createCardCanvas = (
         // Away from a phone, a page larger than the desk is drawn smaller
         // until the whole of it shows, never smaller than half; on a phone
         // it keeps its size and the desk scrolls.
-        const fit = flipped || isNarrow() || scroller.clientWidth === 0 ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - roomDown) / height));
+        const fixed = flipped || isNarrow() || scroller.clientWidth === 0;
+        const wholeFit = fixed ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - roomDown) / height));
+        // Fitted as chosen beside the sheet's place (U-08): whole, as above; the page's width filling the desk's; or its own size.
+        const fit = fixed ? 1
+            : fitting === 'width' ? Math.max(0.5, Math.min(PINCH_MOST, (scroller.clientWidth - room) / width))
+                : fitting === 'actual' ? 1 : wholeFit;
         if (at) zoom = Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (deskHeight() - room) / cardRect(at).height));
         else if (flipped || scroller.clientWidth === 0) zoom = 1;
         else {
@@ -1756,6 +1766,9 @@ export const createCardCanvas = (
             pinched = zoom / fit;
         }
         surface.style.zoom = zoom === 1 ? '' : String(zoom);
+        zoomBtn.textContent = `${Math.round(zoom * 100)}%`;
+        zoomBtn.title = `The page is drawn at ${Math.round(zoom * 100)}%: press to show the whole page, its width or its own size`;
+        zoomBtn.setAttribute('aria-label', `Zoom ${Math.round(zoom * 100)}%: choose how the page fits`);
         // Name tags keep their size on the screen (.card-name-tag).
         surface.style.setProperty('--zoom', String(zoom));
         placeFoot();
@@ -1796,6 +1809,30 @@ export const createCardCanvas = (
     }
     /** How many times larger than it would be shown the page has been pinched: 1 until a pinch. */
     let pinched = 1;
+    /** How the page is fitted to the desk, as chosen beside its place and kept on this device (U-08). */
+    type Fitting = 'whole' | 'width' | 'actual';
+    const FITTING_KEY = 'rikyu-builder-fitting';
+    let fitting: Fitting = ((): Fitting => {
+        try {
+            const kept = globalThis.localStorage?.getItem(FITTING_KEY);
+            return kept === 'width' || kept === 'actual' ? kept : 'whole';
+        } catch {
+            return 'whole';
+        }
+    })();
+    const fitTo = (next: Fitting): void => {
+        fitting = next;
+        pinched = 1;
+        try {
+            globalThis.localStorage?.setItem(FITTING_KEY, next);
+        } catch {
+            // Kept for this visit only.
+        }
+        sizeSurface();
+        scroller.scrollLeft = 0;
+        scroller.scrollTop = 0;
+        placeFoot();
+    };
     /** The most a page is pinched up to, times its own size. */
     const PINCH_MOST = 4;
     /**
@@ -1953,7 +1990,7 @@ export const createCardCanvas = (
 
     /**
      * A chosen shape's marks beside its outline: handles that shape it, in
-     * the draft mode only; in the ready mode nothing is shaped (U-03).
+     * the dev mode only; in the ops mode nothing is shaped (U-03).
      */
     const markChosen = (element: HTMLElement, card: Card): void => {
         if (using) return;
@@ -2789,7 +2826,7 @@ export const createCardCanvas = (
         const reader = sheet();
         // Only one shape chosen alone shows its connections: several chosen
         // together are being copied, moved or sized, and nothing blurs then.
-        // In the ready mode nothing blurs: the shapes are being used, not traced (U-03).
+        // In the ops mode nothing blurs: the shapes are being used, not traced (U-03).
         const own = card && !flipped && picked.size === 0 && !using ? connections().get(card.id) : undefined;
         surface.querySelectorAll('.card.is-linked').forEach((each) => each.classList.remove('is-linked'));
         const elsewhere: string[] = [];
@@ -3884,9 +3921,9 @@ export const createCardCanvas = (
     const deleteKey = (): void => {
         const card = picked.size === 0 && selection ? selectedCard() : undefined;
         const target = card ? deleteTarget(card, tableCursors.has(card.id)) : 'shape';
-        // In the ready mode a table's square is emptied, and nothing else is: no shape is deleted, nor a formula emptied.
+        // In the ops mode a table's square is emptied, and nothing else is: no shape is deleted, nor a formula emptied.
         if (using && target !== 'square') {
-            if (card) say(`Shapes are not deleted or emptied in the ready mode: switch to the draft mode (Ctrl+E) first.`);
+            if (card) say(`Shapes are not deleted or emptied in the ops mode: switch to the dev mode (Ctrl+E) first.`);
             return;
         }
         if (card && target === 'square') {
@@ -4339,7 +4376,7 @@ export const createCardCanvas = (
             }
             event.preventDefault();
             scroller.focus({ preventScroll: true });
-            // In the ready mode no shapes are chosen together: a press lets go of the one chosen, a right-click opens the use menu.
+            // In the ops mode no shapes are chosen together: a press lets go of the one chosen, a right-click opens the use menu.
             if (using) {
                 if (right) follow(event, () => {}, (_travelled, last) => openPressMenu(last.clientX, last.clientY));
                 else select(null);
@@ -4476,7 +4513,7 @@ export const createCardCanvas = (
             // A long press opened the menu: the press moves nothing after it.
             if ((pressMenuShown || longPressHeld) && !moving) return;
             // A line is not moved: it is drawn between its shapes, and its ends are moved by their handles.
-            // In the ready mode no shape is moved (U-03).
+            // In the ops mode no shape is moved (U-03).
             if (using || card.line) return;
             moving ??= startMove([card], card, startX, startY);
             moving(move);
@@ -6048,14 +6085,14 @@ export const createCardCanvas = (
             ] : []),
             { label: `Turn ${(openShape() ?? sheet()).name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true, openShape()) },
             { label: `Show names${showNames ? ' ✓' : ''}`, title: 'Shows each shape\'s name outside its top-left corner, on screen only', run: () => setShowNames(!showNames) },
-            { label: 'Ready mode', shortcut: 'Ctrl+E', title: 'Shapes are used and typed into, never moved, and choosing one blurs nothing', run: () => setUsing(true) },
+            { label: 'Ops mode', shortcut: 'Ctrl+E', title: 'Shapes are used and typed into, never moved, and choosing one blurs nothing', run: () => setUsing(true) },
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry] : []),
             'separator',
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
         ], scroller);
     };
-    /** Puts the canvas in the ready mode or the draft mode, as the workbook keeps it, saying so to the header. */
+    /** Puts the canvas in the ops mode or the dev mode, as the workbook keeps it, saying so to the header. */
     function noteUsing(on: boolean): void {
         using = on;
         root.classList.toggle('is-using', on);
@@ -6063,7 +6100,7 @@ export const createCardCanvas = (
         callbacks.onMode?.(on);
     }
     /**
-     * Switches between the draft mode and the ready mode (U-03): what is chosen
+     * Switches between the dev mode and the ops mode (U-03): what is chosen
      * together is let go and New line stops, and the workbook keeps the mode
      * it was left in, so a finished workbook opens ready to use.
      */
@@ -6074,17 +6111,17 @@ export const createCardCanvas = (
         noteUsing(on);
         draw();
         paintKashin(selectedCard());
-        say(on ? 'Ready mode: shapes are used and typed into, not moved. Ctrl+E drafts them again.' : 'Draft mode: shapes are drawn, moved and arranged. Ctrl+E makes them ready.');
+        say(on ? 'Ops mode: shapes are used and typed into, not moved. Ctrl+E develops them again.' : 'Dev mode: shapes are drawn, moved and arranged. Ctrl+E puts them in operation.');
         saveSession();
     }
-    /** The ready mode's menu, on a shape or the empty canvas alike: going to a sheet, undo and redo, and back to the draft mode. */
+    /** The ops mode's menu, on a shape or the empty canvas alike: going to a sheet, undo and redo, and back to the dev mode. */
     const openUseMenu = (at: { x: number; y: number }): void => {
-        showPopupMenu(at, 'Ready', [
+        showPopupMenu(at, 'Ops', [
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry, 'separator' as const] : []),
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() },
             'separator',
-            { label: 'Draft mode', shortcut: 'Ctrl+E', title: 'Shapes are drawn, moved and arranged again', run: () => setUsing(false) }
+            { label: 'Dev mode', shortcut: 'Ctrl+E', title: 'Shapes are drawn, moved and arranged again', run: () => setUsing(false) }
         ], scroller);
     };
     /** Whether every shape's name is shown beside it, a setting the workbook keeps. */
@@ -6250,12 +6287,12 @@ export const createCardCanvas = (
         }
         if (target.closest('input, textarea, [contenteditable="true"]')) return;
         if (key === 'e' && !event.shiftKey) {
-            // The draft mode and the ready mode, in turn (U-03).
+            // The dev mode and the ops mode, in turn (U-03).
             event.preventDefault();
             if (!flipped) setUsing(!using);
             return;
         }
-        // Duplicating, grouping and restacking are the draft mode's.
+        // Duplicating, grouping and restacking are the dev mode's.
         if (using && (key === 'd' || key === 'g' || event.code === 'BracketRight' || event.code === 'BracketLeft')) {
             event.preventDefault();
             return;
@@ -6424,6 +6461,19 @@ export const createCardCanvas = (
             title: `${each.children.length} ${each.children.length === 1 ? 'shape' : 'shapes'}${ticking ? '; a clock runs on it' : ''}`,
             run: () => showSheetAt(index)
         };
+    });
+    zoomBtn.addEventListener('click', () => {
+        const box = zoomBtn.getBoundingClientRect();
+        const entry = (label: string, title: string, kind: Fitting): MenuEntry => ({
+            label: fitting === kind && pinched === 1 ? `${label} ✓` : label,
+            title,
+            run: () => fitTo(kind)
+        });
+        showPopupMenu({ x: box.left, y: box.bottom + 2 }, 'Zoom', [
+            entry('Whole page', 'The whole page in sight, drawn smaller where the desk is smaller', 'whole'),
+            entry('Fit width', 'The page as wide as the desk, its letters larger on a large screen; the desk scrolls down', 'width'),
+            entry('Actual size', 'The page at its own size, 100%', 'actual')
+        ]);
     });
     sheetPlace.addEventListener('click', () => {
         const box = sheetPlace.getBoundingClientRect();

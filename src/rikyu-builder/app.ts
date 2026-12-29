@@ -28,7 +28,7 @@ export interface RikyuBuilderOptions {
     readonly runExclusive: <T>(task: () => Promise<T>) => Promise<T>;
     /** The shown sheet's language changed: the header's editor button follows it. */
     readonly onLanguageShown?: (language: string) => void;
-    /** The canvas went into the ready mode or the draft mode: the header's mode button follows it. */
+    /** The canvas went into the ops mode or the dev mode: the header's mode button follows it. */
     readonly onMode?: (using: boolean) => void;
 }
 
