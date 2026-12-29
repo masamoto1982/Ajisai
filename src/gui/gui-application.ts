@@ -393,7 +393,7 @@ export interface GUI {
     readonly init: () => Promise<void>;
 }
 
-export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
+export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: string) => string): GUI => {
     const init = async (): Promise<void> => {
         console.log('[GUI] Initializing GUI...');
 
@@ -518,7 +518,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         // and Dictionary, where the Words its formulas call are written — is
         // opened by the header's Ajisai editor button and left by Back to
         // Rikyu Builder; its title bar says Ajisai.
-        const ajisai = ajisaiGuest(interpreter);
+        const ajisai = ajisaiGuest(interpreter, check);
         // Lua is fetched and started only when a workbook is written in it.
         let lua: Promise<GuestLanguage> | null = null;
         const languages: GuestCatalog = {
@@ -550,6 +550,15 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             // The header's editor button is the shown sheet's language's
             // editor: Ajisai's own, or, for a language with none of its own,
             // its shared code in the large editor.
+            // The header's mode button shows the mode the Sheet is in, and switches it.
+            onMode: (using) => {
+                const button = requireElement('#mode-btn', HTMLButtonElement);
+                button.setAttribute('aria-pressed', String(using));
+                requireElement('#mode-btn-name', HTMLElement).textContent = using ? 'Use mode' : 'Edit mode';
+                button.title = using
+                    ? 'Use mode: shapes are used and typed into, never moved, and choosing one blurs nothing. Press (or Ctrl+E) to edit them'
+                    : 'Edit mode: shapes are drawn, moved and arranged. Press (or Ctrl+E) to use them instead';
+            },
             onLanguageShown: (language) => {
                 requireElement('#editor-btn-name', HTMLElement).textContent = `${language} editor`;
                 editorBtn.title = language === ajisai.name
@@ -559,6 +568,9 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         });
         canvas = rikyuBuilder.canvas;
         elements.sheetBtn.addEventListener('click', () => rikyuBuilder.show());
+        requireElement('#mode-btn', HTMLButtonElement).addEventListener('click', () => {
+            rikyuBuilder.canvas.setUsing(!rikyuBuilder.canvas.using());
+        });
         editorBtn.addEventListener('click', () => {
             if (rikyuBuilder.canvas.language() !== ajisai.name) {
                 rikyuBuilder.canvas.openSharedCode();

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import * as wasm from '../../wasm/generated/ajisai_core.js';
 import type { AjisaiInterpreter } from '../../wasm-interpreter-types';
 import type { GuestValue } from '../../rikyu-builder/guest-language';
-import { ajisaiGuest, definedWords } from './ajisai-guest';
+import { ajisaiGuest, bracketLine, definedWords, unknownInLibrary } from './ajisai-guest';
 
 wasm.initSync({ module: readFileSync(new URL('../../wasm/generated/ajisai_core_bg.wasm', import.meta.url)) });
 
@@ -150,5 +150,23 @@ describe('the words a formula is offered', () => {
         const words = own.words?.() ?? [];
         expect(words).toEqual(expect.arrayContaining(['MAP', 'MUL', 'COALESCE', 'NUMBER-TEXT', 'DOUBLE']));
         expect(words.some((word) => word.startsWith('_'))).toBe(false);
+    });
+});
+
+describe('shared code applied (W-03, W-08)', () => {
+    const check = (source: string): string => wasm.agent_check(source);
+    it('names the line of a bracket left open or closing none', () => {
+        expect(bracketLine("[ 1 ] 'A' DEF\n[ 1 [ 2 ] 'B' DEF\n[ 3 ] 'C' DEF")).toBe(2);
+        expect(bracketLine("[ 1 ] 'A' DEF\n1 ] 'B' DEF")).toBe(2);
+        expect(bracketLine("# a [ in a comment\n[ '[ quoted' ] 'A' DEF")).toBeNull();
+        const local = ajisaiGuest(new wasm.AjisaiInterpreter() as unknown as AjisaiInterpreter, check);
+        expect(local.setLibrary?.("[ 1 ] 'A' DEF\n\n[ 2 'B' DEF")).toMatch(/^Shared code: Line 3: Unclosed '\['/u);
+    });
+    it('finds a word no Word knows, with its line and a likely spelling', () => {
+        expect(unknownInLibrary(check, "[ 2 MUL ] 'TWICE' DEF\n[ 2 DIV FLOR ] 'HALF' DEF")).toBe('Line 2: Unknown words in the shared code: FLOR. FLOR — did you mean FLOOR?');
+        // The common functions and the code's own Words are known.
+        expect(unknownInLibrary(check, "[ 2 MUL ] 'TWICE' DEF\n[ TWICE [ 1 ] LATEST ] 'X' DEF")).toBeNull();
+        const local = ajisaiGuest(new wasm.AjisaiInterpreter() as unknown as AjisaiInterpreter, check);
+        expect(local.checkLibrary?.("[ 2 FLOR ] 'X' DEF")).toMatch(/^Line 1: .*FLOOR/u);
     });
 });

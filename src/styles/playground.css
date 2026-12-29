@@ -1569,6 +1569,9 @@ body[data-page="sheet"] .container {
 body[data-page="sheet"] #sheet-btn,
 body[data-page="sheet"] #mcp-link,
 body:not([data-page="sheet"]) #editor-btn,
+body:not([data-page="sheet"]) #mode-btn,
+#mode-btn[aria-pressed="true"] .mode-edit,
+#mode-btn[aria-pressed="false"] .mode-use,
 body[data-page="sheet"] .logo-ajisai,
 body:not([data-page="sheet"]) .logo-rikyu-builder {
     display: none;
@@ -1666,6 +1669,10 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     position: fixed;
     z-index: 1500;
     min-width: 13rem;
+    /* A list taller than the window scrolls, so every item stays reachable. */
+    max-height: calc(100dvh - 8px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 0.35rem 0;
     border-radius: var(--radius-panel);
     background: var(--color-white);
@@ -3420,24 +3427,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     stroke-linejoin: round;
     pointer-events: stroke;
     cursor: default;
-}
-
-/* A chosen shape fixed to the canvas wears a pin, in place of the handles
-   it cannot be shaped by. */
-.card-pin {
-    position: absolute;
-    top: -9px;
-    left: -9px;
-    z-index: 4;
-    display: grid;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    border: 1px solid var(--color-primary);
-    border-radius: 50%;
-    background: var(--color-white);
-    color: var(--color-primary);
-    pointer-events: none;
 }
 
 /* While New line is on: a cross for the pointer, a drag on a touch screen

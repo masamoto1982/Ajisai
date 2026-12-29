@@ -113,7 +113,75 @@ const keeper = (interpreter: AjisaiInterpreter) => {
 export const definedWords = (code: string): string[] =>
     [...code.matchAll(/'([^'\s]+)'\s+DEF(?=\s|$)/gu)].map((match) => match[1]!).filter((name) => !name.startsWith('_'));
 
-export const ajisaiGuest = (interpreter: AjisaiInterpreter): GuestLanguage => {
+/** Each word of `code`, with the line it starts on, as Ajisai reads them: `#` comments left out, a String one word. */
+const sourceWords = (code: string): { readonly text: string; readonly line: number; readonly quoted: boolean }[] => {
+    const words: { text: string; line: number; quoted: boolean }[] = [];
+    const space = /\s/u;
+    let at = 0;
+    let line = 1;
+    while (at < code.length) {
+        const c = code[at]!;
+        if (c === '\n') {
+            line += 1;
+            at += 1;
+        } else if (space.test(c)) at += 1;
+        else if (c === '#') {
+            while (at < code.length && code[at] !== '\n') at += 1;
+        } else {
+            let end = at + 1;
+            const quoted = c === "'";
+            // A String runs to the first quote followed by whitespace or the end (rust/src/tokenizer.rs).
+            if (quoted) while (end < code.length && !(code[end] === "'" && (end + 1 >= code.length || space.test(code[end + 1]!)))) end += 1;
+            if (quoted) end += 1;
+            while (!quoted && end < code.length && !space.test(code[end]!)) end += 1;
+            const text = code.slice(at, end);
+            words.push({ text, line, quoted });
+            line += text.split('\n').length - 1;
+            at = end;
+        }
+    }
+    return words;
+};
+
+/** The line of the `[` left open in `code`, or of a `]` closing none; null when its brackets pair up. */
+export const bracketLine = (code: string): number | null => {
+    const open: number[] = [];
+    for (const word of sourceWords(code)) {
+        if (word.quoted) continue;
+        if (word.text === '[') open.push(word.line);
+        else if (word.text === ']' && open.pop() === undefined) return word.line;
+    }
+    return open.at(-1) ?? null;
+};
+
+/** `problem` (why shared code cannot be read) with the line it is on, where it is a bracket's. */
+const withLine = (problem: string, code: string): string => {
+    if (!/Unclosed '\['|Unexpected '\]'/u.test(problem)) return problem;
+    const line = bracketLine(code);
+    return line === null ? problem : problem.replace(/^(Shared code: )?/u, (lead) => `${lead}Line ${line}: `);
+};
+
+/**
+ * The words the shared code's Words call that Ajisai does not know, with
+ * the line of the first and a likely spelling (W-03), as `agent check`
+ * finds them without running anything; null when there are none.
+ */
+export const unknownInLibrary = (check: (source: string) => string, code: string): string | null => {
+    let report: { status?: string; error?: { category?: string; word?: string } | null; message?: string | null };
+    try {
+        report = JSON.parse(check(`${RIKYU_BUILDER_WORDS}\n${code}`)) as typeof report;
+    } catch {
+        return null;
+    }
+    if (report.status !== 'error' || report.error?.category !== 'unknownWord') return null;
+    const word = report.error.word?.toUpperCase();
+    const line = sourceWords(code).find((each) => !each.quoted && each.text.toUpperCase() === word)?.line;
+    const message = (report.message ?? `Unknown words: ${word}`).replace(/^Unknown words:/u, 'Unknown words in the shared code:');
+    return line === undefined ? message : `Line ${line}: ${message}`;
+};
+
+/** `check`, when given, is Ajisai's `agent check` (`agent_check`), with which shared code is looked over when applied. */
+export const ajisaiGuest = (interpreter: AjisaiInterpreter, check?: (source: string) => string): GuestLanguage => {
     // Every formula has the common functions, whether or not the workbook
     // has shared code.
     interpreter.guest_set_library(RIKYU_BUILDER_WORDS, '');
@@ -134,8 +202,10 @@ export const ajisaiGuest = (interpreter: AjisaiInterpreter): GuestLanguage => {
         // workbook works out the same wherever it is opened.
         setLibrary: (code) => {
             shared = definedWords(code);
-            return interpreter.guest_set_library(RIKYU_BUILDER_WORDS, code) ?? null;
+            const problem = interpreter.guest_set_library(RIKYU_BUILDER_WORDS, code) ?? null;
+            return problem === null ? null : withLine(problem, code);
         },
+        ...(check ? { checkLibrary: (code: string) => unknownInLibrary(check, code) } : {}),
         chartCode: AJISAI_CHART_CODE
     };
 };

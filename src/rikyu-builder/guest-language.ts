@@ -109,6 +109,12 @@ export interface GuestLanguage {
      */
     setLibrary?(code: string): string | null;
     /**
+     * A mistake in shared code that reads and is set, but that a formula
+     * would meet on calling the Word it is in: a word the language does not
+     * know (W-03). Said when the code is applied, with its line, or null.
+     */
+    checkLibrary?(code: string): string | null;
+    /**
      * Ready-made chart code (Add chart code, on a sheet's back): NICE-STEP,
      * BAR-CHART, LINE-CHART and METER written in the language, added to
      * the shared code for the workbook's owner to change, with the names it

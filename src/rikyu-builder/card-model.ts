@@ -261,8 +261,6 @@ export interface Card {
     line?: CardLine;
     /** The groups it is in, outermost first: a click takes the outermost whole. */
     groups?: readonly string[];
-    /** Whether it is fixed to the canvas: not moved, resized, turned or deleted until let go. */
-    locked?: boolean;
     /** Whether its corners are rounded (roundedCorners), one radius for every outline. */
     rounded?: boolean;
     /**
@@ -1487,7 +1485,6 @@ export interface SavedCard {
     /** A line's, its ends' shapes by name on its own sheet. */
     readonly line?: { readonly points: Ring; readonly arrows: CardLine['arrows']; readonly from?: string; readonly to?: string };
     readonly groups?: readonly string[];
-    readonly locked?: boolean;
     readonly rounded?: boolean;
     readonly language?: string;
     /** The shapes inside it, saved as it is. */
@@ -1551,7 +1548,6 @@ export const saveCards = (
         ...(card.path ? { path: card.path } : {}),
         ...(card.line ? { line: savedLine(card.line, all) } : {}),
         ...(card.groups && card.groups.length > 0 ? { groups: card.groups } : {}),
-        ...(card.locked ? { locked: true } : {}),
         ...(card.rounded ? { rounded: true } : {}),
         ...(card.language === undefined ? {} : { language: card.language }),
         // A sheet's shapes are a flat list of their own; any other shape's are those that name it as `parent`.
@@ -1773,7 +1769,7 @@ export const readSavedCards = (
             const groups = saved.groups.filter(isGroupMark).slice(0, 32);
             if (groups.length > 0) card.groups = groups;
         }
-        if (saved.locked === true) card.locked = true;
+        // `locked` (Fix to canvas) is read past: the use mode keeps every shape in place instead (U-03).
         if (saved.rounded === true) card.rounded = true;
         // The language its formulas are written in, where it names one apart from its sheet's.
         if (!isLine && typeof saved.language === 'string' && saved.language !== '') card.language = saved.language;
@@ -1965,7 +1961,6 @@ export const duplicateCards = (
                 return groupCopies.get(group)!;
             });
         }
-        delete copy.locked;
         copies.push(copy);
     }
     for (const copy of copies) {
@@ -2148,6 +2143,8 @@ export interface SavedBook {
         readonly libraries?: Readonly<Record<string, string>>;
         /** Whether each shape's name is shown beside it (Show names); off without it. */
         readonly showNames?: boolean;
+        /** Whether it opens in the use mode, where shapes are used and not moved (U-03). */
+        readonly using?: boolean;
         readonly children: readonly SavedCard[];
     };
     readonly shown: readonly string[];

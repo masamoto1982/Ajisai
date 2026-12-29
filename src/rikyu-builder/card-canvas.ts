@@ -174,7 +174,7 @@ import { drawingPoint, paintDrawing, readDrawing, type Drawing } from './draw-it
 import { parseDelimited, pasteInto, rowsInSight, setSquare, TABLE_ROW_PX, tableBox, tableColumnWidths, tableView, viewSquareText, widestRow, type TableGrid, type TableView } from './table-values';
 import { notTimeReason } from './time-values';
 import {
-    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, linkCurve, groupCards, joinOutlines, lockCards, outerGroup,
+    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, linkCurve, groupCards, joinOutlines, outerGroup,
     onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, dropLooseLines, toPixels, turnCards, ungroupCards, withGroups,
     type Arrows, type Join, type Point, type Turn
 } from './drawing';
@@ -218,9 +218,19 @@ export interface CardCanvasCallbacks {
      * list (on a narrow screen, under the desk instead).
      */
     readonly aside?: HTMLElement;
+    /** The mode changed, between editing the shapes and using them: the header's mode button follows it. */
+    readonly onMode?: (using: boolean) => void;
 }
 
 export interface CardCanvas {
+    /**
+     * Whether the workbook is in the use mode (U-03), as an editor such as
+     * Vim has modes: its shapes are used, typed into and read, never moved,
+     * stretched, deleted or made, and choosing one shows no connections;
+     * otherwise, in the edit mode, they are drawn and arranged.
+     */
+    readonly using: () => boolean;
+    readonly setUsing: (on: boolean) => void;
     /** The language the shown sheet's formulas are written in. */
     readonly language: () => string;
     /** Opens the shown sheet's language's shared code in the large editor, for a language with no editor of its own. */
@@ -290,7 +300,6 @@ const ICONS = {
     lineStyle: '<path d="M4 6h16"/><path d="M4 12h4M11 12h4M18 12h2"/><path d="M4 18h1M8 18h1M12 18h1M16 18h1M20 18h0"/>',
     textColor: '<path d="M6 18L12 4l6 14M8.5 13h7"/>',
     textSize: '<path d="M3 19l5-12 5 12M4.7 15h6.6"/><path d="M14 19l3.5-8 3.5 8M15.2 16.5h4.6"/>',
-    pin: '<path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/>',
     drawLine: '<path d="M4 20c3-8 6-2 9-9s5-5 7-7"/>',
     // A sheet's back: its page standing wide or high, and what is done to it.
     landscape: '<rect x="3" y="6.5" width="18" height="11" rx="1"/>',
@@ -339,6 +348,27 @@ const iconButton = (label: string, title: string, paths: string): HTMLButtonElem
     return button;
 };
 
+
+
+/**
+ * Selects all of a name field's text as it is entered, by a click, a tap or
+ * the keyboard, so a name typed replaces the one there rather than mixing
+ * into it (U-04), as it is selected after Enter.
+ */
+const selectOnEntry = (field: HTMLInputElement): void => {
+    let entering = false;
+    field.addEventListener('focus', () => {
+        entering = true;
+        field.select();
+    });
+    // The click that focused it would put the caret where it landed: kept selected instead.
+    field.addEventListener('mouseup', (event) => {
+        if (entering) event.preventDefault();
+        entering = false;
+    });
+    field.addEventListener('blur', () => { entering = false; });
+    field.addEventListener('keydown', () => { entering = false; });
+};
 
 export const createCardCanvas = (
     firstGuest: GuestLanguage,
@@ -399,6 +429,8 @@ export const createCardCanvas = (
     let nextId = 0;
     const makeId = (): string => `card-${(nextId += 1)}`;
     let selection: Selection | null = null;
+    /** Whether the shapes are used rather than edited (U-03): see `CardCanvas.using`. */
+    let using = false;
     // The cards chosen whole, as shapes are in a drawing program: by a box
     // dragged around them, Ctrl+click or Shift+click. While any are, no card is selected alone.
     let picked = new Set<string>();
@@ -1803,7 +1835,7 @@ export const createCardCanvas = (
         JSON.stringify([
             // Its name, which its tag shows while names are shown, so a rename shows at once (S-14).
             card.name, card.rows, card.columns, card.corners, card.align, card.style, selection?.cardId === card.id ? 2 : picked.has(card.id) ? 1 : 0,
-            card.path ?? null, card.line ?? null, card.locked === true, card.rounded === true,
+            card.path ?? null, card.line ?? null, using, card.rounded === true,
             card.image ? [card.image.fit, card.image.src.length, card.image.src.slice(-24)] : null,
             boundaryLanguage(card), clipOf(card)
         ]);
@@ -1903,18 +1935,11 @@ export const createCardCanvas = (
     };
 
     /**
-     * A chosen shape's marks beside its outline: handles that shape it, or,
-     * while it is fixed to the canvas, a pin in their place, as it cannot
-     * be shaped.
+     * A chosen shape's marks beside its outline: handles that shape it, in
+     * the edit mode only; in the use mode nothing is shaped (U-03).
      */
     const markChosen = (element: HTMLElement, card: Card): void => {
-        if (card.locked) {
-            const pin = el('span', 'card-pin');
-            pin.title = 'Fixed to the canvas: Let go of the canvas, in the shape menu, to move it';
-            pin.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS.pin}</svg>`;
-            element.append(pin);
-            return;
-        }
+        if (using) return;
         if (card.line) {
             // A chosen line is marked by a dot on each end, which only shows
             // it is chosen: a line is never joined again, but made anew.
@@ -2503,6 +2528,7 @@ export const createCardCanvas = (
         changed();
     };
 
+    selectOnEntry(nameBox);
     nameBox.addEventListener('change', () => commitName());
     nameBox.addEventListener('keydown', (event) => {
         if (composing(event)) return;
@@ -2543,8 +2569,7 @@ export const createCardCanvas = (
     const deleteCard = (cut = false): void => {
         const chosen = chosenCards();
         // A shape goes with every shape inside it.
-        const gone = withDescendants(chosen.filter((card) => !card.locked), sheet().children);
-        if (chosen.some((card) => card.locked)) say('A shape fixed to the canvas is not deleted: Let go of the canvas, in the shape menu, first.');
+        const gone = withDescendants(chosen, sheet().children);
         if (gone.length === 0) return;
         sheet().children = sheet().children.filter((other) => !gone.includes(other));
         const shapes = gone.filter((card) => !card.line);
@@ -2553,9 +2578,9 @@ export const createCardCanvas = (
         picked = new Set();
         const names = shapes.map((card) => card.name).join(', ');
         // A line on a deleted shape goes with it (onChanged drops it).
-        if (!chosen.some((card) => card.locked) && cut) {
+        if (cut) {
             say(`Cut ${names}. Paste (Ctrl+V) lays ${shapes.length === 1 ? 'it' : 'them'} on any sheet; till then, a formula that read ${shapes.length === 1 ? 'it' : 'them'} says so.`);
-        } else if (!chosen.some((card) => card.locked)) {
+        } else {
             say(shapes.length === 0 ? (gone.length === 1 ? 'Deleted the line.' : `Deleted ${gone.length} lines.`)
                 : `Deleted ${names}, and any line on ${shapes.length === 1 ? 'it' : 'them'}; a formula that read ${shapes.length === 1 ? 'it' : 'them'} now says so.`);
         }
@@ -2747,7 +2772,8 @@ export const createCardCanvas = (
         const reader = sheet();
         // Only one shape chosen alone shows its connections: several chosen
         // together are being copied, moved or sized, and nothing blurs then.
-        const own = card && !flipped && picked.size === 0 ? connections().get(card.id) : undefined;
+        // In the use mode nothing blurs: the shapes are being used, not traced (U-03).
+        const own = card && !flipped && picked.size === 0 && !using ? connections().get(card.id) : undefined;
         surface.querySelectorAll('.card.is-linked').forEach((each) => each.classList.remove('is-linked'));
         const elsewhere: string[] = [];
         const runs: typeof linkRuns = [];
@@ -3043,7 +3069,6 @@ export const createCardCanvas = (
     };
     const cutCards = (): boolean => {
         if (!copyChosen()) return false;
-        // Deleted as Delete deletes it: a shape fixed to the canvas stays, and says why.
         deleteCard(true);
         return true;
     };
@@ -3827,12 +3852,16 @@ export const createCardCanvas = (
      * something, empties it, as a spreadsheet's Delete empties a cell, so a
      * form's field is never deleted with the formulas reading it; an empty
      * shape, an input, a line, or shapes chosen together are deleted, as a
-     * drawing program's Delete does. A shape fixed to the canvas is emptied
-     * the same way, its contents not being fixed.
+     * drawing program's Delete does.
      */
     const deleteKey = (): void => {
         const card = picked.size === 0 && selection ? selectedCard() : undefined;
         const target = card ? deleteTarget(card, tableCursors.has(card.id)) : 'shape';
+        // In the use mode a table's square is emptied, and nothing else is: no shape is deleted, nor a formula emptied.
+        if (using && target !== 'square') {
+            if (card) say(`Shapes are not deleted or emptied in the use mode: switch to the edit mode (Ctrl+E) first.`);
+            return;
+        }
         if (card && target === 'square') {
             // A table's chosen square empties alone; the table stays (S-02).
             const { row, column } = cursorOf(card);
@@ -3853,10 +3882,9 @@ export const createCardCanvas = (
 
     /** Moves the chosen cards one square, as a drawing program nudges shapes, unless one would leave the page. */
     const nudge = (columns: number, rows: number): void => {
-        const cards = chosenCards().filter((card) => !card.locked && !card.line);
+        const cards = chosenCards().filter((card) => !card.line);
         if (cards.length === 0) {
-            if (chosenCards().some((card) => card.locked)) say('A shape fixed to the canvas does not move: Let go of the canvas, in the shape menu, first.');
-            else if (chosenCards().length > 0) say(LINE_STAYS);
+            if (chosenCards().length > 0) say(LINE_STAYS);
             return;
         }
         const outcome = arrangeOnPage(sheet().children, () => {
@@ -3946,7 +3974,7 @@ export const createCardCanvas = (
         }
         if (move && (selection || picked.size > 0)) {
             event.preventDefault();
-            nudge(move[0], move[1]);
+            if (!using) nudge(move[0], move[1]);
             return;
         }
         if (!selection) {
@@ -4049,6 +4077,10 @@ export const createCardCanvas = (
     const openPressMenu = (x: number, y: number): void => {
         if (pressMenuShown) return;
         pressMenuShown = true;
+        if (using) {
+            openUseMenu({ x, y });
+            return;
+        }
         const hit = touchHit !== undefined ? touchHit : cellUnder(x, y);
         if (!hit) {
             openNewShapeMenu({ x, y });
@@ -4076,6 +4108,13 @@ export const createCardCanvas = (
             longPressHeld = true;
             navigator.vibrate?.(10);
             if (touchHit) {
+                follow(event, () => {}, (travelled) => {
+                    longPressHeld = false;
+                    if (!travelled) openPressMenu(event.clientX, event.clientY);
+                });
+                return;
+            }
+            if (using) {
                 follow(event, () => {}, (travelled) => {
                     longPressHeld = false;
                     if (!travelled) openPressMenu(event.clientX, event.clientY);
@@ -4273,6 +4312,12 @@ export const createCardCanvas = (
             }
             event.preventDefault();
             scroller.focus({ preventScroll: true });
+            // In the use mode no shapes are chosen together: a press lets go of the one chosen, a right-click opens the use menu.
+            if (using) {
+                if (right) follow(event, () => {}, (_travelled, last) => openPressMenu(last.clientX, last.clientY));
+                else select(null);
+                return;
+            }
             startBand(event);
             return;
         }
@@ -4286,7 +4331,7 @@ export const createCardCanvas = (
             follow(event, () => {}, (_travelled, last) => openPressMenu(last.clientX, last.clientY));
             return;
         }
-        if (event.ctrlKey || event.metaKey || event.shiftKey) {
+        if ((event.ctrlKey || event.metaKey || event.shiftKey) && !using) {
             // Ctrl+click or Shift+click adds a card to the chosen, or takes it
             // out: a grouped one with its group.
             const next = new Set(picked);
@@ -4303,7 +4348,7 @@ export const createCardCanvas = (
         // drawing program takes a group whole; a click on it once the group
         // is chosen selects it alone, to write in it or style it.
         let tookGroup = false;
-        if (outerGroup(card) && !picked.has(card.id) && selection?.cardId !== card.id) {
+        if (!using && outerGroup(card) && !picked.has(card.id) && selection?.cardId !== card.id) {
             const members = withGroups(sheet().children, [card]);
             if (members.length > 1) {
                 pick(members);
@@ -4311,10 +4356,9 @@ export const createCardCanvas = (
             }
         }
         if (picked.has(card.id) && picked.size > 1) {
-            // A press on one of several chosen cards moves them all (but those
-            // fixed to the canvas); let go without moving, it selects that card alone.
-            const movable = chosenCards().filter((each) => !each.locked && !each.line);
-            const lead = card.locked || card.line ? movable[0] : card;
+            // A press on one of several chosen cards moves them all; let go without moving, it selects that card alone.
+            const movable = chosenCards().filter((each) => !each.line);
+            const lead = card.line ? movable[0] : card;
             let moving: ((move: PointerEvent | null) => void) | null = null;
             follow(event, (move) => {
                 if ((pressMenuShown || longPressHeld) && !moving) return;
@@ -4398,13 +4442,6 @@ export const createCardCanvas = (
         const control = (event.target as HTMLElement).closest('.card-check, .card-button, .card-clock-toggle') !== null || square !== null ||
             drawnAt !== null || card.cell?.kind === 'dropdown' || card.cell?.kind === 'button' || card.cell?.kind === 'clock';
         if (selection?.cardId !== card.id) select({ cardId: card.id });
-        if (card.locked && !control && event.pointerType !== 'touch') {
-            // A shape fixed to the canvas stays put: a drag from it draws a
-            // box that chooses shapes, as over the empty canvas, so shapes
-            // laid over a fixed background are chosen as easily.
-            startBand(event, () => {});
-            return;
-        }
         // A card is taken anywhere, as a shape is in a drawing program: a
         // press selects it, and moving on from it moves it.
         let moving: ((move: PointerEvent | null) => void) | null = null;
@@ -4412,7 +4449,8 @@ export const createCardCanvas = (
             // A long press opened the menu: the press moves nothing after it.
             if ((pressMenuShown || longPressHeld) && !moving) return;
             // A line is not moved: it is drawn between its shapes, and its ends are moved by their handles.
-            if (card.locked || card.line) return;
+            // In the use mode no shape is moved (U-03).
+            if (using || card.line) return;
             moving ??= startMove([card], card, startX, startY);
             moving(move);
         }, (travelled) => {
@@ -4433,7 +4471,8 @@ export const createCardCanvas = (
      * program resizes a selection. A shape may grow over another.
      */
     const startResize = (event: PointerEvent, card: Card, at: Handle): void => {
-        const cards = (picked.has(card.id) && picked.size > 1 ? chosenCards() : [card]).filter((each) => !each.locked);
+        if (using) return;
+        const cards = picked.has(card.id) && picked.size > 1 ? chosenCards() : [card];
         const shapes = cards.flatMap((each) => {
             const element = surface.querySelector<HTMLElement>(`.card[data-card="${each.id}"]`);
             return element ? [{ card: each, element, before: cardRect(each), shaped: cardRect(each) }] : [];
@@ -4762,7 +4801,7 @@ export const createCardCanvas = (
             const key = outerGroup(card) ?? card.id;
             units.set(key, [...(units.get(key) ?? []), card]);
         }
-        return [...units.values()].filter((members) => members.every((card) => !card.locked)).map((members) => {
+        return [...units.values()].map((members) => {
             const rects = members.map(cardRect);
             const x = Math.min(...rects.map((r) => r.x));
             const y = Math.min(...rects.map((r) => r.y));
@@ -4794,10 +4833,10 @@ export const createCardCanvas = (
     };
     const align = (how: Alignment): void =>
         arrangeUnits(2, (units) => alignCards(units, how),
-            'Choose two or more shapes or groups, not fixed to the canvas, to align: drag a box around them on the empty canvas, or Ctrl+click each.');
+            'Choose two or more shapes or groups to align: drag a box around them on the empty canvas, or Ctrl+click each.');
     const distribute = (axis: 'horizontal' | 'vertical'): void =>
         arrangeUnits(3, (units) => distributeCards(units, axis),
-            'Choose three or more shapes or groups, not fixed to the canvas, to space evenly: drag a box around them on the empty canvas, or Ctrl+click each.');
+            'Choose three or more shapes or groups to space evenly: drag a box around them on the empty canvas, or Ctrl+click each.');
     /** Moves the chosen shapes in front of or behind others, as a drawing program does; one undo puts them back. */
     // ── Shapes inside shapes ────────────────────────────────────────────────
     /**
@@ -4866,13 +4905,12 @@ export const createCardCanvas = (
     /**
      * Turns or flips the chosen shapes together, as a drawing program does;
      * refused, every shape staying as it was, where one would then run past
-     * the page's edge. A shape fixed to the canvas is not turned.
+     * the page's edge.
      */
     const turn = (how: Turn): void => {
         // A line is not turned: it is drawn between its shapes.
         const chosen = chosenCards().filter((card) => !card.line);
-        const cards = chosen.filter((card) => !card.locked);
-        if (cards.length < chosen.length) say('A shape fixed to the canvas is not turned: Let go of the canvas, in the shape menu, first.');
+        const cards = chosen;
         if (chosen.length === 0 && chosenCards().length > 0) say(LINE_STAYS);
         if (cards.length === 0) return;
         const before = cards.map((card) => ({ x: card.x, y: card.y, rows: card.rows, columns: card.columns, path: card.path, line: card.line }));
@@ -4951,28 +4989,16 @@ export const createCardCanvas = (
         draw();
         onChanged();
     };
-    /** Fixes the chosen shapes to the canvas, or lets them go. */
-    const lock = (fixed: boolean): void => {
-        if (!lockCards(chosenCards(), fixed)) return;
-        say(fixed ? 'Fixed to the canvas: it is not moved, resized, turned or deleted, and a drag from it chooses shapes. Its value and style still change.' : '');
-        draw();
-        onChanged();
-    };
     /**
      * Joins the chosen shapes into one, as an image editor joins paths: the
      * one furthest back takes the joined outline, keeping its name, its
      * contents, its style and its place in the order, and the others are
      * deleted (a formula that read one says so, and a line on one lets go).
-     * A shape fixed to the canvas is not joined.
      */
     const join = (how: Join): void => {
         const cards = chosenCards().filter((card) => !card.line);
         if (cards.length < 2) {
             say('Choose two or more shapes laid over one another to join them.');
-            return;
-        }
-        if (cards.some((card) => card.locked)) {
-            say('A shape fixed to the canvas is not joined: Let go of the canvas, in the shape menu, first.');
             return;
         }
         const joined = joinOutlines(cards, how);
@@ -5050,10 +5076,6 @@ export const createCardCanvas = (
         const grouped = cards.some((card) => outerGroup(card));
         if (cards.length >= 2) entries.push({ label: 'Group', shortcut: 'Ctrl+G', run: () => group(true) });
         if (grouped) entries.push({ label: 'Ungroup', shortcut: 'Ctrl+Shift+G', run: () => group(false) });
-        const fixed = cards.every((card) => card.locked);
-        entries.push(fixed
-            ? { label: 'Let go of the canvas', run: () => lock(false) }
-            : { label: 'Fix to canvas', title: 'Not moved, resized, turned or deleted until let go; a drag from it chooses shapes', run: () => lock(true) });
         return entries;
     };
 
@@ -5885,10 +5907,43 @@ export const createCardCanvas = (
             ] : []),
             { label: `Turn ${(openShape() ?? sheet()).name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true, openShape()) },
             { label: `Show names${showNames ? ' ✓' : ''}`, title: 'Shows each shape\'s name outside its top-left corner, on screen only', run: () => setShowNames(!showNames) },
+            { label: 'Use mode', shortcut: 'Ctrl+E', title: 'Shapes are used and typed into, never moved, and choosing one blurs nothing', run: () => setUsing(true) },
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry] : []),
             'separator',
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
+        ], scroller);
+    };
+    /** Puts the canvas in the use mode or the edit mode, as the workbook keeps it, saying so to the header. */
+    function noteUsing(on: boolean): void {
+        using = on;
+        root.classList.toggle('is-using', on);
+        nameBox.readOnly = on;
+        callbacks.onMode?.(on);
+    }
+    /**
+     * Switches between the edit mode and the use mode (U-03): what is chosen
+     * together is let go and New line stops, and the workbook keeps the mode
+     * it was left in, so a finished workbook opens ready to use.
+     */
+    function setUsing(on: boolean): void {
+        if (on === using) return;
+        if (drawMode) stopDrawing();
+        if (picked.size > 0) picked = new Set();
+        noteUsing(on);
+        draw();
+        paintKashin(selectedCard());
+        say(on ? 'Use mode: shapes are used and typed into, not moved. Ctrl+E edits them again.' : 'Edit mode: shapes are drawn, moved and arranged. Ctrl+E uses them.');
+        saveSession();
+    }
+    /** The use mode's menu, on a shape or the empty canvas alike: going to a sheet, undo and redo, and back to the edit mode. */
+    const openUseMenu = (at: { x: number; y: number }): void => {
+        showPopupMenu(at, 'Use', [
+            ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry, 'separator' as const] : []),
+            { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
+            { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() },
+            'separator',
+            { label: 'Edit mode', shortcut: 'Ctrl+E', title: 'Shapes are drawn, moved and arranged again', run: () => setUsing(false) }
         ], scroller);
     };
     /** Whether every shape's name is shown beside it, a setting the workbook keeps. */
@@ -5950,6 +6005,13 @@ export const createCardCanvas = (
             linked = null;
             draw();
             recompute();
+            // The state put back is written out again as it now reads, so turning to another sheet
+            // is no change of itself: a value read back may write its keys in another order (U-02).
+            if (current === state) {
+                const fresh = snapshot(marksMoves(state));
+                history.amend(fresh);
+                current = fresh;
+            }
             saveSession();
             // A step that changed a sheet's language changes it back, and says so.
             const turned = sheets.filter((each) => languageBefore.has(each.name) && languageBefore.get(each.name) !== languageOf(each));
@@ -6043,6 +6105,17 @@ export const createCardCanvas = (
             return;
         }
         if (target.closest('input, textarea, [contenteditable="true"]')) return;
+        if (key === 'e' && !event.shiftKey) {
+            // The edit mode and the use mode, in turn (U-03).
+            event.preventDefault();
+            if (!flipped) setUsing(!using);
+            return;
+        }
+        // Duplicating, grouping and restacking are the edit mode's.
+        if (using && (key === 'd' || key === 'g' || event.code === 'BracketRight' || event.code === 'BracketLeft')) {
+            event.preventDefault();
+            return;
+        }
         if (key === 'd' && !event.shiftKey) {
             // Duplicate, as a drawing program's Ctrl+D (Cmd+D) is, never the browser's bookmark.
             event.preventDefault();
@@ -6291,10 +6364,6 @@ export const createCardCanvas = (
      */
     const turnShape = (card: Card, orientation: Orientation): void => {
         if (orientationOf(card) === orientation || card.rows === card.columns) return;
-        if (card.locked) {
-            say(`${card.name} is fixed to the canvas: Let go of the canvas, in the shape menu, first.`);
-            return;
-        }
         if (!rectHolds(page(), { x: card.x, y: card.y, width: card.rows * SQUARE, height: card.columns * SQUARE })) {
             say(`${card.name} cannot stand ${orientation === 'portrait' ? 'upright' : 'wide'} here: it would lie past the page's edge. Move it first.`);
             return;
@@ -6334,7 +6403,7 @@ export const createCardCanvas = (
      * putting it in and showing what is wrong now (`problem`), Close or
      * Escape closing it.
      */
-    function openCodeEditor(title: string, text: string, apply: (text: string) => void, problem: () => string | null): HTMLElement {
+    function openCodeEditor(title: string, text: string, apply: (text: string) => string | null | void, problem: () => string | null): HTMLElement {
         const shade = el('div', 'code-editor-shade');
         const box = el('div', 'code-editor');
         box.setAttribute('role', 'dialog');
@@ -6349,22 +6418,32 @@ export const createCardCanvas = (
         field.value = text;
         field.setAttribute('aria-label', title);
         const status = el('p', 'code-editor-status');
+        /** Why the text last applied was refused, said until the next is applied; the text is kept to be put right. */
+        let refused: string | null = null;
+        let applied = text;
         const paint = (): void => {
             const lines = field.value.split('\n').length;
-            const wrong = problem();
+            const wrong = refused ?? problem();
             const at = wrong ? Number(/(?:^|: )Line ([0-9]+):/u.exec(wrong)?.[1] ?? 0) : 0;
             gutter.replaceChildren(...Array.from({ length: lines }, (_, index) => el('span', index + 1 === at ? 'is-error' : '', String(index + 1))));
             gutter.scrollTop = field.scrollTop;
             status.classList.toggle('is-error', wrong !== null);
-            status.textContent = wrong ?? 'Ctrl+Enter applies; Escape closes';
+            status.textContent = wrong ?? 'Ctrl+Enter applies; Escape or Close applies and closes';
         };
         const put = (): void => {
-            apply(field.value);
+            refused = apply(field.value) ?? null;
+            if (refused === null) applied = field.value;
+            paint();
             recompute(paint);
         };
         const close = (): void => {
             shade.remove();
             scroller.focus({ preventScroll: true });
+        };
+        // Escape and Close alike apply what was written, so a long Word is never lost; text refused stays open to be put right.
+        const leave = (): void => {
+            if (field.value !== applied) put();
+            if (refused === null) close();
         };
         field.addEventListener('input', paint);
         field.addEventListener('scroll', () => { gutter.scrollTop = field.scrollTop; });
@@ -6375,7 +6454,7 @@ export const createCardCanvas = (
                 put();
             } else if (event.key === 'Escape') {
                 event.preventDefault();
-                close();
+                leave();
             } else if (event.key === 'Tab' && !event.shiftKey) {
                 event.preventDefault();
                 field.setRangeText('  ', field.selectionStart, field.selectionEnd, 'end');
@@ -6388,10 +6467,7 @@ export const createCardCanvas = (
         applyButton.addEventListener('click', put);
         const closeButton = el('button', 'btn', 'Close');
         closeButton.type = 'button';
-        closeButton.addEventListener('click', () => {
-            if (field.value !== text) put();
-            close();
-        });
+        closeButton.addEventListener('click', leave);
         const actions = el('div', 'code-editor-actions');
         actions.append(status, applyButton, closeButton);
         body.append(gutter, field);
@@ -6414,7 +6490,7 @@ export const createCardCanvas = (
      * applies goes in as the back's field puts it in (`apply`), or else as
      * one change of the workbook.
      */
-    function openSharedEditor(apply?: (text: string) => void): void {
+    function openSharedEditor(apply?: (text: string) => { refused: string | null; slip: string | null }): void {
         const written = guest();
         const name = written.name;
         if (!written.setLibrary) {
@@ -6422,23 +6498,76 @@ export const createCardCanvas = (
             return;
         }
         const code = (): string => libraries.get(name) ?? '';
-        openCodeEditor(`Shared code (${name})`, code(), apply ?? ((text) => {
-            const problem = setSharedCode(name, text);
-            if (problem !== null) say(problem);
-        }), () => (code().trim() === '' ? null : written.setLibrary?.(code()) ?? null));
+        // The code as stored may not read (a workbook saved before it was checked); once applied, it does.
+        let stored = code().trim() === '' ? null : written.setLibrary?.(code()) ?? null;
+        openCodeEditor(`Shared code (${name})`, code(), (text) => {
+            const { refused, slip } = apply ? apply(text) : applySharedCode(name, text);
+            if (refused === null) stored = slip;
+            return refused;
+        }, () => stored);
     }
 
-    /** Sets the shared code of the language named, as one change of the workbook; why it cannot be used, or null. */
-    function setSharedCode(name: string, code: string): string | null {
-        if ((libraries.get(name) ?? '') === code) return null;
+    /**
+     * Sets the shared code of the language named, as one change of the
+     * workbook, and says what it did: why it was refused, else a slip in code that was set. Code that
+     * cannot be read, or that defines a Word with a shape's name, is refused
+     * and the formulas keep the code before (W-02, W-08); a word the code
+     * does not know is said at once, as is how many shapes a change leaves
+     * with a formula in error, where (W-01, W-03).
+     */
+    function applySharedCode(name: string, code: string): { refused: string | null; slip: string | null } {
+        const done = setSharedCode(name, code);
+        if (done.refused !== null) say(done.refused);
+        return done;
+    }
+    function setSharedCode(name: string, code: string): { refused: string | null; slip: string | null } {
+        const was = libraries.get(name) ?? '';
+        if (was === code) return { refused: null, slip: null };
+        const written = guests.get(name);
+        // The shapes and sheets whose formulas are in this language: a Word may not take one's name.
+        const named: { name: string; where: string; id: string }[] = [
+            ...sheets.filter((each) => languageOf(each) === name).map((each) => ({ name: each.name, where: each.name, id: each.id })),
+            ...sheets.flatMap((each) => each.children.filter((card) => !card.line && languageOf(cardScope(card)) === name)
+                .map((card) => ({ name: card.name, where: `${each.name}.${card.name}`, id: card.id })))
+        ];
+        const clashedBefore = new Set(named.filter((each) => written?.reserved(each.name)).map((each) => each.id));
+        const putBack = (): void => {
+            libraries.set(name, was);
+            applyLibrary(name);
+        };
         libraries.set(name, code);
         const problem = applyLibrary(name);
+        if (problem !== null) {
+            putBack();
+            return { refused: `${sentence(problem)} Not applied: formulas keep the shared code as it was until this is put right.`, slip: null };
+        }
+        const clashing = named.filter((each) => !clashedBefore.has(each.id) && written?.reserved(each.name));
+        if (clashing.length > 0) {
+            putBack();
+            const list = clashing.slice(0, 5).map((each) => each.where).join(', ') + (clashing.length > 5 ? ', …' : '');
+            return { refused: `The shared code defines a Word named as ${clashing.length === 1 ? 'a shape is' : `${clashing.length} shapes are`} (${list}). Not applied: rename the Word or the ${clashing.length === 1 ? 'shape' : 'shapes'}.`, slip: null };
+        }
         // A sheet's back left showing shows the code as it is now.
         const field = document.getElementById('sheet-back-shared-code');
         if (field instanceof HTMLTextAreaElement && guest().name === name) field.value = code;
+        const slip = written?.checkLibrary?.(code) ?? null;
+        const before = errorCount(values, extraValues).total;
         onChanged();
-        recomputeAll();
-        return problem;
+        engine.reset();
+        recompute((results) => {
+            const failing = errorCount(results, extraValues);
+            const parts: string[] = [];
+            if (slip !== null) parts.push(sentence(slip));
+            if (failing.total > before) {
+                parts.push(`${failing.total} ${failing.total === 1 ? 'shape has' : 'shapes have'} a formula in error (${failing.where}${before > 0 ? `; ${before} did before` : ''}). Undo (Ctrl+Z) puts the shared code back.`);
+            }
+            if (parts.length > 0) say(parts.join(' '));
+        });
+        return { refused: null, slip };
+    }
+    /** `text` ending as a sentence does. */
+    function sentence(text: string): string {
+        return /[.?!]$/u.test(text) ? text : `${text}.`;
     }
 
     /** The shared code's field on a sheet's back: the code of the sheet's language, with whether it can be read. */
@@ -6465,14 +6594,13 @@ export const createCardCanvas = (
             status.textContent = problem ?? `For every ${name} sheet. Applied on leaving the field or Ctrl+Enter`;
         };
         paint(code().trim() === '' ? null : written.setLibrary?.(code()) ?? null);
-        const commit = (): void => {
-            if (field.value === code()) return;
-            libraries.set(name, field.value);
-            paint(applyLibrary(name));
-            onChanged();
-            recomputeAll();
+        const commit = (): { refused: string | null; slip: string | null } => {
+            if (field.value === code()) return { refused: null, slip: null };
+            const done = applySharedCode(name, field.value);
+            paint(done.refused ?? done.slip);
+            return done;
         };
-        field.addEventListener('change', commit);
+        field.addEventListener('change', () => { commit(); });
         field.addEventListener('keydown', (event) => {
             if (composing(event)) return;
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -6484,7 +6612,7 @@ export const createCardCanvas = (
         const large = backButton('Large editor', ICONS.expand, `Open the shared code (${name}) in a large editor`, '', 'Enlarge');
         large.addEventListener('click', () => openSharedEditor((text) => {
             field.value = text;
-            commit();
+            return commit();
         }));
         const head = el('div', 'sheet-back-shared-head');
         head.append(label);
@@ -6606,6 +6734,7 @@ export const createCardCanvas = (
             }
         });
         name.addEventListener('blur', () => commit());
+        selectOnEntry(name);
         const choice = (label: string, pressed: boolean, run: () => void, icon?: string): HTMLButtonElement => {
             const button = icon ? backButton(label, icon) : el('button', 'btn sheet-back-btn', label);
             button.type = 'button';
@@ -6700,7 +6829,7 @@ export const createCardCanvas = (
         const bar = el('div', 'sheet-back-bar');
         bar.append(over, where, isSheet
             ? sheets.length > 1 ? holdToDelete() : el('span', 'sheet-back-spacer')
-            : shown.locked ? el('span', 'sheet-back-spacer') : holdToDelete(shown));
+            : holdToDelete(shown));
         const panel = el('div', 'sheet-back-panel');
         panel.append(name, standing, written, ...(shared ? [shared] : []), ...(credit ? [credit] : []), actions);
         back.append(bar, panel);
@@ -6782,7 +6911,7 @@ export const createCardCanvas = (
             if (!(event.target as HTMLElement).closest('input, button')) flip(false);
             return;
         }
-        if (!cellUnder(event.clientX, event.clientY)) flip(true, openShape());
+        if (!cellUnder(event.clientX, event.clientY) && !using) flip(true, openShape());
     });
 
     // ── The toolbar ──────────────────────────────────────────────────────────
@@ -6965,13 +7094,13 @@ export const createCardCanvas = (
 
     // An image file dropped on the page, or pasted, becomes a shape holding it.
     scroller.addEventListener('dragover', (event) => {
-        if (flipped || ![...(event.dataTransfer?.items ?? [])].some((item) => item.kind === 'file')) return;
+        if (flipped || using || ![...(event.dataTransfer?.items ?? [])].some((item) => item.kind === 'file')) return;
         event.preventDefault();
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
     });
     scroller.addEventListener('drop', (event) => {
         const files = [...(event.dataTransfer?.files ?? [])];
-        if (flipped || files.length === 0) return;
+        if (flipped || using || files.length === 0) return;
         event.preventDefault();
         const file = files.find((each) => each.type === 'image/png');
         const box = surface.getBoundingClientRect();
@@ -6999,7 +7128,7 @@ export const createCardCanvas = (
         return !target?.closest('input, textarea, [contenteditable="true"]');
     };
     const copyOrCut = (event: ClipboardEvent, cut: boolean): void => {
-        if (!onSheet(event) || drawMode || editor) return;
+        if (!onSheet(event) || drawMode || editor || using) return;
         // Text chosen on the page (a message, a value) copies as text.
         if (!(window.getSelection()?.isCollapsed ?? true)) return;
         if (!(cut ? cutCards() : copyCards())) return;
@@ -7023,7 +7152,7 @@ export const createCardCanvas = (
                 pasteSquares(table, text);
                 return;
             }
-            if (clipboard.length === 0 || drawMode || editor || !ours) return;
+            if (clipboard.length === 0 || drawMode || editor || !ours || using) return;
             event.preventDefault();
             pasteCards();
             return;
@@ -7108,7 +7237,7 @@ export const createCardCanvas = (
             if (!original) return;
             blank.replaceWith(printedPicture(original));
         });
-        copy.querySelectorAll('.card-handle, .canvas-band, .card-pin, .canvas-stroke, .card-language').forEach((each) => each.remove());
+        copy.querySelectorAll('.card-handle, .canvas-band, .canvas-stroke, .card-language').forEach((each) => each.remove());
         copy.querySelectorAll('.is-active').forEach((each) => each.classList.remove('is-active'));
         // A shape's connections are shown on screen only.
         copy.classList.remove('has-links');
@@ -7146,7 +7275,7 @@ export const createCardCanvas = (
     // A state a clock or keys move is saved at its start, unless set to be saved as it is.
     function saveWorkbook(): SavedBook {
         const book = saveBook(sheets, active, Object.fromEntries(libraries), (card) => card.keepValue === true || !isLive(card));
-        return showNames ? { ...book, book: { ...book.book, showNames: true } } : book;
+        return showNames || using ? { ...book, book: { ...book.book, ...(showNames ? { showNames: true } : {}), ...(using ? { using: true } : {}) } } : book;
     }
 
     /** Puts `saved` in place of the workbook, with nothing to undo; `then` once its languages have started and it shows. */
@@ -7158,6 +7287,7 @@ export const createCardCanvas = (
         const outer = saved !== null && typeof saved === 'object' ? saved as { showNames?: unknown; book?: { showNames?: unknown } } : {};
         showNames = (outer.book?.showNames ?? outer.showNames) === true;
         root.classList.toggle('shows-names', showNames);
+        noteUsing((outer.book as { using?: unknown } | undefined)?.using === true);
         const book = readSavedBook(saved, makeId);
         startLanguages(book.sheets.map(languageOf), () => {
             ({ sheets, active } = readSavedBook(saved, makeId, rules));
@@ -7178,8 +7308,11 @@ export const createCardCanvas = (
         language: () => guest().name,
         openSharedCode: () => openSharedEditor(),
         library: (name) => libraries.get(name) ?? '',
-        setLibrary: setSharedCode,
+        // The Ajisai editor keeps its Words here: refused only when they cannot be kept; a slip is said on the Sheet.
+        setLibrary: (language, code) => applySharedCode(language, code).refused,
         save: saveWorkbook,
-        restore: (saved, then) => load(saved, then)
+        restore: (saved, then) => load(saved, then),
+        using: () => using,
+        setUsing
     };
 };
