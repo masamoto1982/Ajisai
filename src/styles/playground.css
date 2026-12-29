@@ -25,25 +25,14 @@
        twice the emphasis size), the header two, so the three bars stand in
        1 : 1 : 2. On a phone the header is one band too. */
     --bar-band: 48px;
-    /* Room, in four steps, as the design language has it (the text sizes,
-       densities and buttons have four too):
-       1 free, as much as the screen leaves (the desk around the page, the
-         band above it, the room between the header's title and buttons);
-       2 large, 16px, beside an area's edge, left and right;
-       3 small, 8px, beside an area's edge, above and below, and between
-         things side by side (the header's buttons, the sheet's place and
-         its marks, fx and its field);
-       4 none, where two things meet.
-       The large is twice the small. A bare mark counts from its drawn line,
-       not its box. */
-    --room-large: 16px;
-    --room-small: 8px;
-    /* Every area's inner trim (内トンボ, print's live area inside a sheet's
-       edge): the room it leaves at its edge, inside which what it holds
-       stands. One width for every area: the page, a shape's value, a shape
-       holding shapes, the header, the footer and the formula bar. */
-    --inner-trim: var(--room-small);
-    --room-none: 0;
+    /* Every area has an inner trim (内トンボ, as print marks the live area
+       inside a sheet's edge): the room it leaves at its edge, inside which
+       whatever it holds stands, so nothing comes close to an area's edge.
+       One width for every area, 8px all round: the header, the footer,
+       the formula bar and its fields, the project list, the page, a
+       shape's value and a shape holding shapes. A bare mark counts from
+       its drawn line, not its box. */
+    --inner-trim: 8px;
     /* A bare mark is drawn 16px wide in a 28px box: 6px of the box lie
        beside the line on each side. */
     --mark-slack: 6px;
@@ -441,7 +430,7 @@ header {
     /* A step (1 / √2) smaller than the height the header leaves inside the
        near room (8px) above and below, then grown by its frame's line on
        each side (the frame's line is 3.5 of the mark's 43.1), centred. */
-    --mark-high: calc((2 * var(--bar-band) - 1px - 2 * var(--room-small)) / sqrt(2) * (1 + 7 / 43.1));
+    --mark-high: calc((2 * var(--bar-band) - 1px - 2 * var(--inner-trim)) / sqrt(2) * (1 + 7 / 43.1));
     width: var(--mark-high);
     height: var(--mark-high);
     object-fit: contain;
@@ -469,7 +458,7 @@ header {
     flex: none;
     display: flex;
     justify-content: flex-end;
-    gap: var(--room-small);
+    gap: var(--space-xs);
 }
 
 
@@ -1619,13 +1608,13 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         }
     }
 
-    /* The mark and the title on one line, the mark the near room (8px)
+    /* The mark and the title on one line, the mark the inner trim (8px)
        clear of the band's top and foot. */
     .app-brand-meta {
         min-width: 0;
 
         & .logo {
-            --mark-high: calc((var(--bar-band) - 1px - 2 * var(--room-small)) / sqrt(2) * (1 + 7 / 43.1));
+            --mark-high: calc((var(--bar-band) - 1px - 2 * var(--inner-trim)) / sqrt(2) * (1 + 7 / 43.1));
             width: var(--mark-high);
             height: var(--mark-high);
         }
@@ -1641,14 +1630,14 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 
     .header-actions {
-        gap: var(--room-small);
+        gap: var(--space-xs);
 
-        /* As tall as the mark and the formula field: the near room (8px)
-           above and below each, twice that (16px) at the screen's sides. */
+        /* As tall as the mark and the formula field: the bar's inner trim
+           (8px) above and below each, and at the screen's sides. */
         & .btn {
             box-sizing: border-box;
-            width: calc(var(--bar-band) - 1px - 2 * var(--room-small));
-            height: calc(var(--bar-band) - 1px - 2 * var(--room-small));
+            width: calc(var(--bar-band) - 1px - 2 * var(--inner-trim));
+            height: calc(var(--bar-band) - 1px - 2 * var(--inner-trim));
             justify-content: center;
             gap: 0;
             min-height: 0;
@@ -1841,9 +1830,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     /* The bar is two areas, the shape's name and its formula, parted by no
        drawn line. fx and its field stand together in the middle of the
        formula's area, as far from the area's start as from the screen's
-       edge, fx the near room (8px) from its field. */
+       edge, fx 8px from its field. */
     flex: none;
-    margin-inline-start: calc(var(--sheet-inset) - var(--room-small));
+    margin-inline-start: calc(var(--sheet-inset) - var(--inner-trim));
     padding-inline: var(--sheet-inset) 0;
     color: var(--color-text-light);
     font-style: italic;
@@ -1857,10 +1846,10 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
        fairly long name), 8rem and its rooms on a phone. The field stands
        the same room from both of the area's ends, and the name is centred
        in it, so the name stands in the middle of its area. Its letters keep
-       the near room (8px) inside its frame, as the formula's. */
+       the inner trim (8px) inside its frame, as the formula's. */
     --name-area: calc(max(15rem, 100vw / (2 + 1.4142136)) * 2 / 3);
     width: calc(var(--name-area) - 2 * var(--sheet-inset));
-    padding: 0.2rem calc(var(--room-small) - 1px);
+    padding: 0.2rem calc(var(--inner-trim) - 1px);
     text-align: center;
     text-overflow: ellipsis;
 
@@ -1893,7 +1882,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     position: relative;
     flex: 1 1 12rem;
     min-width: 0;
-    height: calc(var(--bar-band) - 1px - 2 * var(--room-small));
+    height: calc(var(--bar-band) - 1px - 2 * var(--inner-trim));
 }
 
 /* One line high in the bar, so the page never moves; written in, a
@@ -1905,11 +1894,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
-    --field-high: calc(var(--bar-band) - 1px - 2 * var(--room-small));
+    --field-high: calc(var(--bar-band) - 1px - 2 * var(--inner-trim));
     height: var(--field-high);
     /* One line stands in the field's middle, from top to bottom: the room
        left by the line (and the two border lines) is shared above and below. */
-    padding: calc((var(--field-high) - 2px - 1lh) / 2) calc(var(--room-small) - 1px);
+    padding: calc((var(--field-high) - 2px - 1lh) / 2) calc(var(--inner-trim) - 1px);
     border: var(--border-main);
     border-radius: var(--radius-main);
     /* The field is the bar's water too: the gradient shows through it. */
@@ -2527,7 +2516,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         grid-column: 3;
         justify-self: start;
     }
-    gap: calc(var(--room-small) - var(--mark-slack));
+    gap: calc(var(--space-xs) - var(--mark-slack));
     max-width: calc(100% - 1rem);
 }
 
@@ -2541,7 +2530,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     position: absolute;
     top: 50%;
     left: 100%;
-    margin-left: var(--room-small);
+    margin-left: var(--space-xs);
     transform: translateY(-50%);
     padding: 0.2rem 0.5rem;
     border: 0;
@@ -3122,7 +3111,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     min-height: 0;
     overflow-y: auto;
     margin: 0;
-    padding: 0 calc(var(--inner-trim) - var(--mark-slack)) var(--space-xs) calc(var(--inner-trim) + var(--room-large));
+    padding: 0 calc(var(--inner-trim) - var(--mark-slack)) var(--space-xs) calc(var(--inner-trim) + var(--space-md));
     list-style: none;
     scrollbar-width: thin;
 }
