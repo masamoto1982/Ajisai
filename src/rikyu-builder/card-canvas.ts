@@ -2678,7 +2678,39 @@ export const createCardCanvas = (
         // Written again only when it changes, so text being selected there stays selected.
         if (errorDetail.dataset.text === text) return;
         errorDetail.dataset.text = text;
-        errorDetail.replaceChildren(...lines.map((line) => el('div', 'canvas-error-line', line)));
+        errorDetail.replaceChildren(...lines.map((line) => errorLine(line, card!)));
+    };
+    /**
+     * One line of why `card` is in error, each shape or sheet it names
+     * (`total`, `Stock.onhand`, `Stock`) a link that goes there (U-06). A
+     * name is linked only as written, case and all, so a plain word that
+     * happens to match a name ignoring case stays text.
+     */
+    const errorLine = (line: string, card: Card): HTMLElement => {
+        const row = el('div', 'canvas-error-line');
+        const home = sheetOf(card);
+        const target = (name: string): { go: () => void } | null => {
+            const [sheetName, shapeName] = name.includes('.') ? name.split('.', 2) as [string, string] : [null, name];
+            const where = sheetName === null ? home : sheets.find((each) => each.name === sheetName);
+            const shape = where?.children.find((each) => !each.line && each.name === shapeName && each !== card);
+            if (shape) return { go: () => goTo(shape) };
+            const named = sheetName === null ? sheets.find((each) => each.name === name && each !== home) : undefined;
+            return named ? { go: () => showSheetAt(sheets.indexOf(named)) } : null;
+        };
+        let from = 0;
+        for (const match of line.matchAll(/[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)?/gu)) {
+            const found = target(match[0]);
+            if (!found) continue;
+            row.append(line.slice(from, match.index));
+            const link = el('button', 'canvas-error-link', match[0]);
+            link.type = 'button';
+            link.title = `Go to ${match[0]}`;
+            link.addEventListener('click', found.go);
+            row.append(link);
+            from = match.index + match[0].length;
+        }
+        row.append(line.slice(from));
+        return row;
     };
     const paintFormulaBar = (): void => {
         const card = selection ? selectedCard() : undefined;

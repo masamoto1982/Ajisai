@@ -2973,6 +2973,18 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     @media print {
         display: none !important;
     }
+
+    /* A shape or sheet the reason names, pressed to go there (U-06). */
+    & .canvas-error-link {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        cursor: pointer;
+    }
 }
 
 /* Under the formula bar: the project list on the left, the desk on the
