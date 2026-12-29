@@ -16,6 +16,16 @@ export interface History {
     readonly redo: () => string | null;
     readonly canUndo: () => boolean;
     readonly canRedo: () => boolean;
+    /** The states and where the workbook stands among them, to be taken up again later (`take`). */
+    readonly keep: () => KeptHistory;
+    /** Takes up a history kept before, in place of this one. */
+    readonly take: (kept: KeptHistory) => void;
+}
+
+/** A history set aside, as `History.keep` gives it. */
+export interface KeptHistory {
+    readonly states: readonly string[];
+    readonly at: number;
 }
 
 /** A history keeping at most `limit` states, dropping the oldest first. */
@@ -41,6 +51,11 @@ export const createHistory = (limit = 100): History => {
         undo: () => (at > 0 ? states[(at -= 1)]! : null),
         redo: () => (at < states.length - 1 ? states[(at += 1)]! : null),
         canUndo: () => at > 0,
-        canRedo: () => at < states.length - 1
+        canRedo: () => at < states.length - 1,
+        keep: () => ({ states: [...states], at }),
+        take: (kept) => {
+            states = [...kept.states];
+            at = Math.min(kept.at, states.length - 1);
+        }
     };
 };

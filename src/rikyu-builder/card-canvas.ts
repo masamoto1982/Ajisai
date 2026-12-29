@@ -165,7 +165,7 @@ import {
     type SavedBook,
     type Sheet
 } from './card-model';
-import { createHistory } from './card-history';
+import { createHistory, type KeptHistory } from './card-history';
 import { readWorkbookFile, toWorkbookFile } from './book-store';
 import { holdVoice, playSound, playTone, soundingVoices } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
@@ -257,9 +257,11 @@ export interface CardCanvas {
     /**
      * The workbook kept from before; none kept (a first visit, or a new
      * project) starts with one sheet of one blank card. `then` runs once it
-     * shows, its languages started.
+     * shows, its languages started. Given the project's `key`, the undo
+     * history of the project shown before is kept, and this one's, kept
+     * when it was last shown, is taken up again (U-10).
      */
-    readonly restore: (saved: unknown, then?: () => void) => void;
+    readonly restore: (saved: unknown, then?: () => void, key?: string) => void;
 }
 
 interface Selection {
@@ -483,6 +485,9 @@ export const createCardCanvas = (
     let generation = 0;
     // Undo and redo: the workbook's sheets as saved, after each change.
     const history = createHistory();
+    /** Each project's undo history while another is shown, by its key, and the shown one's key (U-10). */
+    const keptHistories = new Map<string, KeptHistory>();
+    let historyKey: string | undefined;
     /**
      * The workbook as undo keeps it. Each sheet's language is part of each
      * state, so undo takes a change of language back too. A state marked `moves`
@@ -7616,8 +7621,10 @@ export const createCardCanvas = (
     }
 
     /** Puts `saved` in place of the workbook, with nothing to undo; `then` once its languages have started and it shows. */
-    function load(saved: unknown, then?: () => void): void {
+    function load(saved: unknown, then?: () => void, key?: string): void {
         stopAll(false);
+        if (historyKey !== undefined) keptHistories.set(historyKey, history.keep());
+        historyKey = key;
         libraries = new Map(Object.entries(savedLibraries(saved, firstLanguage)));
         for (const name of guests.keys()) applyLibrary(name);
         // The setting is the workbook's, kept on its outermost shape (or, saved before that, beside its sheets).
@@ -7633,7 +7640,13 @@ export const createCardCanvas = (
             linked = null;
             flipped = false;
             backOf = null;
-            history.reset((current = snapshot()));
+            current = snapshot();
+            // The project's own history, kept while another was shown, is taken up again, standing at the workbook as it now reads.
+            const kept = key === undefined ? undefined : keptHistories.get(key);
+            if (kept) {
+                history.take(kept);
+                history.amend(current);
+            } else history.reset(current);
             selection = null;
             draw();
             recomputeAll();
@@ -7648,7 +7661,7 @@ export const createCardCanvas = (
         // The Ajisai editor keeps its Words here: refused only when they cannot be kept; a slip is said on the Sheet.
         setLibrary: (language, code) => applySharedCode(language, code).refused,
         save: saveWorkbook,
-        restore: (saved, then) => load(saved, then),
+        restore: (saved, then, key) => load(saved, then, key),
         note: (text) => say(text),
         using: () => using,
         setUsing

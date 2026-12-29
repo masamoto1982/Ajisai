@@ -112,7 +112,7 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
         shown.restore(book, () => {
             if (switching === token) switching = null;
             then?.();
-        });
+        }, key);
         void bookStore.setShown(key).catch(failed('The shown project could not be kept'));
     };
     /** Saves the shown project's last changes before another is shown or changed. */
