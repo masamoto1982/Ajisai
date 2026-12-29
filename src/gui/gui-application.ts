@@ -526,15 +526,21 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
         // opened by the header's Ajisai editor button and left by Back to
         // Rikyu Builder; its title bar says Ajisai.
         const ajisai = ajisaiGuest(interpreter, check);
-        // Lua is fetched and started only when a workbook is written in it.
-        let lua: Promise<GuestLanguage> | null = null;
+        // Lua and Scheme are each fetched and started only when a sheet is written in it.
+        const started = new Map<string, Promise<GuestLanguage>>();
+        const starters: Record<string, () => Promise<GuestLanguage>> = {
+            Lua: () => import('../guests/lua/start-lua').then(({ startLua }) => startLua()),
+            Scheme: () => import('../guests/scheme/start-scheme').then(({ startScheme }) => startScheme())
+        };
         const languages: GuestCatalog = {
-            names: [ajisai.name, 'Lua'],
+            names: [ajisai.name, ...Object.keys(starters)],
             load: async (name) => {
-                if (name !== 'Lua') return ajisai;
-                lua ??= import('../guests/lua/start-lua').then(({ startLua }) => startLua());
-                return lua.catch((error: unknown) => {
-                    lua = null;
+                const start = starters[name];
+                if (!start) return ajisai;
+                const starting = started.get(name) ?? start();
+                started.set(name, starting);
+                return starting.catch((error: unknown) => {
+                    started.delete(name);
                     throw error;
                 });
             }

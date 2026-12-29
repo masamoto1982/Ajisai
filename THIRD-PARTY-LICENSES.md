@@ -82,6 +82,28 @@ a workbook's formulas are written in Lua. Lua.org asks for exactly this: its
 copyright notice somewhere in the product or its documentation
 (<https://www.lua.org/license.html>).
 
+### Scheme guest: Chibi-Scheme 0.12.0 — BSD-style license; Emscripten runtime, musl — MIT License
+
+Rikyu Builder runs formulas written in Scheme with [Chibi-Scheme](https://github.com/ashinn/chibi-scheme)
+(`src/guests/scheme/`), fetched only when a sheet's formulas are written in
+Scheme. `scripts/build-scheme-wasm.sh` compiles Chibi-Scheme at a pinned
+commit with Emscripten into `chibi.mjs` (bundled into a chunk of the web
+build) and `chibi.wasm` (emitted beside it, holding the Scheme libraries
+the build lists), so they also carry Emscripten's runtime and the musl C
+library Emscripten ships.
+
+| Component | License | Copyright |
+| --- | --- | --- |
+| Chibi-Scheme | BSD-style (3-clause) | Copyright (c) 2009-2021 Alex Shinn |
+| Chibi-Scheme `gc_heap.c` | same as Chibi-Scheme | Copyright (c) 2016 Chris Walsh |
+| Emscripten runtime (MIT, also offered under University of Illinois/NCSA) | MIT | Copyright (c) 2010-2014 Emscripten authors, see AUTHORS file. |
+| musl libc | MIT | Copyright (C) 2005-2020 Rich Felker, et al. |
+
+The notices in full ship with the app at
+[`public/vendor/chibi-scheme/LICENSE.txt`](public/vendor/chibi-scheme/LICENSE.txt), and
+the back of every sheet written in Scheme names Chibi-Scheme with a link to
+that file, as the BSD license asks of binary redistributions.
+
 ### Joining shapes: polygon-clipping 0.15.7 and splaytree 3.2.4 — MIT License; robust-predicates 3.0.3 — Unlicense
 
 Rikyu Builder joins shapes laid over one another (union, overlap, cut,

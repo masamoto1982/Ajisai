@@ -153,6 +153,13 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
     return {
         name: 'Lua',
         notation: LUA_NOTATION,
+        examples: {
+            above: (name, n) => `${name} > ${n}`,
+            ticked: (name) => `${name} == true`,
+            plus: (name, n) => `${name} + ${n}`,
+            sharedCode: `PIECES = {K = '♔', Q = '♕'}\nfunction twice(n) return n * 2 end`,
+            random: 'math.random'
+        },
         ...(credit ? { credit } : {}),
         read: (text) => {
             const tokens = luaTokens(text);
