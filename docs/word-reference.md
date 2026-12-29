@@ -598,7 +598,7 @@ The index of each key in an ascending vector, found by halving: `[ 1 3 5 7 ] [ 5
 
 ## `RECORD`
 
-Build a Record — a keyed correspondence, the seventh value domain — from a Vector of keys and a Vector of values paired position by position: `[ 'x' 'y' ] [ 1 2 ] RECORD 'y' GET` is `2`. Keys keep the order they were given, which ENTRIES reads back. A Record holds no NIL — an absence is the absence of the key (LANG.RECORDS.STRUCTURE) — so a pair whose value is NIL is left out: `[ 'x' 'y' ] [ 1 NIL ] RECORD` is `[ 'x' ] [ 1 ] RECORD`. Two lengths that differ, or a key that appears twice, is the program being wrong, so both are ERRORs rather than a silent last-one-wins. Keys are one key exactly when UNIQUE calls them one element (LANG.VALUES.ORDER), so two NIL keys repeat whatever their reasons.
+Build a Record — a keyed correspondence, the seventh value domain — from a Vector of keys and a Vector of values paired position by position: `[ 'x' 'y' ] [ 1 2 ] RECORD 'y' GET` is `2`. Keys keep the order they were given, which ENTRIES reads back. A Record holds no NIL — an absence is the absence of the key (LANG.RECORDS.STRUCTURE) — so a pair whose value is NIL is left out: `[ 'x' 'y' ] [ 1 NIL ] RECORD` is `[ 'x' ] [ 1 ] RECORD`. Two lengths that differ, or a key that appears twice, is the program being wrong, so both are ERRORs rather than a silent last-one-wins. Keys are one key exactly when UNIQUE calls them one element (LANG.VALUES.ORDER), so two NIL keys repeat whatever their reasons. The empty Record is `[ ] [ ] RECORD`, which PUT adds keys to; `{ }` with no key is the empty Vector, not a Record.
 
 - **Vocabulary tier:** Semantic Kernel
 - **Family:** `record`
