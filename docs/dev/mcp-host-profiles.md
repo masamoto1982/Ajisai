@@ -24,7 +24,7 @@ to trust a document that could drift:
 | host | how to read the applied profile |
 |---|---|
 | MCP stdio server | the `ajisai://limits` resource; every tool result names the profile in `mcp.limitProfile`, and a ceiling that fires is named with its value in `diagnosis.resourceLimit` |
-| browser playground | the `profile:` badge in the header (hover for the full table); `AjisaiInterpreter.host_profile()` |
+| browser playground | the splash (`Limits:` line); `AjisaiInterpreter.host_profile()` |
 | native CLI (`ajisai run`) | interpreter defaults, `--step-limit` overrides the step budget |
 | native CLI (`ajisai agent …`) | the same profile the MCP server applies |
 
@@ -132,9 +132,7 @@ The materialization ceiling admits a vector that the step ceiling cannot walk
 element by element: under this profile, block iteration is for a few tens of
 thousands of elements divided by the Words in the block, and vector arithmetic
 for the rest. The quickstart says so where an agent reads it, and the
-playground's Playground badge tooltip shows the agent profile's ceilings
-beside its own (`AjisaiInterpreter.agent_host_profile()`); the splash names
-both profiles only.
+playground's splash names both profiles (`AjisaiInterpreter.agent_host_profile()`).
 
 **Three ceilings are deliberately *not* derived from the time budget, and stay
 at their prior values (mostly) or a differently-reasoned one:**

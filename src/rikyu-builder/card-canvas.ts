@@ -512,6 +512,7 @@ export const createCardCanvas = (
     nameBox.spellcheck = false;
     nameBox.autocomplete = 'off';
     nameBox.setAttribute('aria-label', 'Shape name');
+    nameBox.placeholder = 'Shape name';
     nameBox.title = 'The selected shape\'s name: type a new one and press Enter to rename it';
     // A formula may run over several lines (Shift+Enter starts the next).
     const formula = el('textarea', 'canvas-formula');
