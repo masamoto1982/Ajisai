@@ -181,6 +181,23 @@ export const unknownInLibrary = (check: (source: string) => string, code: string
 };
 
 /**
+ * The Words shared code calls that Rikyu Builder gives and Ajisai alone does
+ * not (W-12): `LATEST`, `CELL`, the dates and times. Shared code that calls
+ * one runs in Rikyu Builder and stops with an Unknown Word anywhere else,
+ * such as the Ajisai editor. A Word the code defines itself is its own.
+ */
+export const builderOnlyWords = (code: string): string[] => {
+    const builder = new Set(definedWords(RIKYU_BUILDER_WORDS).map((name) => name.toUpperCase()));
+    const own = new Set(definedWords(code).map((name) => name.toUpperCase()));
+    const found: string[] = [];
+    for (const each of sourceWords(code)) {
+        const name = each.text.toUpperCase();
+        if (!each.quoted && builder.has(name) && !own.has(name) && !found.includes(name)) found.push(name);
+    }
+    return found;
+};
+
+/**
  * A Word named `name` that works out `body` with `params` bound from the
  * values its caller leaves, in order (W-04): one by `'p' BIND`, several by
  * `n COLLECT [ 'p' 'q' ] BIND`, as the chart code binds its own. Its closing

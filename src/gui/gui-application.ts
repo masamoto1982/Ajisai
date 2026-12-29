@@ -5,7 +5,7 @@ import type { CardCanvas } from '../rikyu-builder/card-canvas';
 import { createRikyuBuilder } from '../rikyu-builder/app';
 import { getPlatform } from '../platform';
 import type { GuestCatalog, GuestLanguage } from '../rikyu-builder/guest-language';
-import { ajisaiGuest } from '../guests/ajisai/ajisai-guest';
+import { ajisaiGuest, builderOnlyWords } from '../guests/ajisai/ajisai-guest';
 import { createEditor, createEditorHistory, type Editor } from './code-input-editor';
 import { createExecutionController, type ExecutionController } from './execution-controller';
 import type { ExecutionStateView } from './interpreter-execution-utils';
@@ -493,6 +493,13 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
                 ));
             }
             updateAllDisplays();
+            const builderOnly = wordsKept ? builderOnlyWords(canvas.library(ajisai.name)) : [];
+            if (builderOnly.length > 0) {
+                showInfo(
+                    `The shared code calls ${builderOnly.join(', ')}, which Rikyu Builder gives and Ajisai alone does not: a Word that calls ${builderOnly.length === 1 ? 'it' : 'one'} works on the Sheet and stops with an Unknown Word here or in another Ajisai.`,
+                    true
+                );
+            }
         });
 
         const editor = createEditor(elements.codeInput, {

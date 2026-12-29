@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import * as wasm from '../../wasm/generated/ajisai_core.js';
 import type { AjisaiInterpreter } from '../../wasm-interpreter-types';
 import type { GuestValue } from '../../rikyu-builder/guest-language';
-import { ajisaiGuest, bracketLine, definedWords, unknownInLibrary, wordDefinition, wordNotes } from './ajisai-guest';
+import { ajisaiGuest, bracketLine, builderOnlyWords, definedWords, unknownInLibrary, wordDefinition, wordNotes } from './ajisai-guest';
 
 wasm.initSync({ module: readFileSync(new URL('../../wasm/generated/ajisai_core_bg.wasm', import.meta.url)) });
 
@@ -190,5 +190,13 @@ describe('what shared code says of its Words (W-06)', () => {
     it('takes the comment above a definition, else the names it binds', () => {
         const notes = wordNotes("# Twice the number given\n[ 2 MUL ] 'TWICE' DEF\n\n[ 2 COLLECT [ 'price' 'qty' ] BIND\n  price qty MUL\n] 'TOTAL-OF' DEF\n[ 'x' BIND x 1 ADD ] 'NEXT' DEF\n[ 1 ] 'ONE' DEF");
         expect(Object.fromEntries(notes)).toEqual({ TWICE: 'Twice the number given', 'TOTAL-OF': 'price qty →', NEXT: 'x →' });
+    });
+});
+
+describe('Words only Rikyu Builder gives (W-12)', () => {
+    it('names each one the shared code calls, once, past strings, comments and its own Words', () => {
+        expect(builderOnlyWords("[ 'h' 3 LATEST ] 'RECENT' DEF\n# CELL here is a comment\n[ 'CELL' COALESCE LATEST ] 'X' DEF")).toEqual(['LATEST', 'COALESCE']);
+        expect(builderOnlyWords("[ 2 MUL ] 'LATEST' DEF\n[ 5 LATEST ] 'TEN' DEF")).toEqual([]);
+        expect(builderOnlyWords("[ 2 MUL ] 'TWICE' DEF")).toEqual([]);
     });
 });
