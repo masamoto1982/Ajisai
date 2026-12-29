@@ -430,17 +430,18 @@ header {
 
 .logo {
     /* In step with the title (<h1>): 40px beside a 24px title, as drawn,
-       but never taller than the header's two bands leave room for. */
-    width: min(calc(var(--heading-1) * 5 / 3), calc(2 * var(--bar-band) - 16px));
-    height: min(calc(var(--heading-1) * 5 / 3), calc(2 * var(--bar-band) - 16px));
+       but never nearer the header's top and foot than the inner room
+       (16px), as nothing in an area comes too near its edges. */
+    width: min(calc(var(--heading-1) * 5 / 3), calc(2 * var(--bar-band) - 1px - 2 * var(--room-inner)));
+    height: min(calc(var(--heading-1) * 5 / 3), calc(2 * var(--bar-band) - 1px - 2 * var(--room-inner)));
     object-fit: contain;
 }
 
 /* Rikyu Builder's mark: the image is exactly its frame (1 : √2), open
    inside, so in the header it holds the header's own grey. */
 .logo-rikyu-builder {
-    width: min(calc(var(--heading-1) * 5 / 3), calc((2 * var(--bar-band) - 16px) * sqrt(2)));
-    height: min(calc(var(--heading-1) * 5 / 3 / sqrt(2)), calc(2 * var(--bar-band) - 16px));
+    width: min(calc(var(--heading-1) * 5 / 3), calc((2 * var(--bar-band) - 1px - 2 * var(--room-inner)) * sqrt(2)));
+    height: min(calc(var(--heading-1) * 5 / 3 / sqrt(2)), calc(2 * var(--bar-band) - 1px - 2 * var(--room-inner)));
 }
 
 .version {
