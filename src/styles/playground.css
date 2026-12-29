@@ -2004,7 +2004,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     border: 1px solid var(--color-medium);
     border-radius: 4px;
     font: inherit;
-    font-family: var(--font-stack-mono, monospace);
+    font-family: var(--font-stack-mono);
     font-size: 0.8125rem;
 }
 
@@ -4374,5 +4374,40 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 @media print {
     .canvas-opened {
         display: none;
+    }
+}
+
+/* A formula tried with the shared code as written, under the large editor's field (W-07). */
+.code-editor-trial {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+}
+
+.code-editor-trial-label {
+    color: var(--color-text-light);
+    font-size: var(--text-sm);
+}
+
+.code-editor-trial-field {
+    flex: 1;
+    min-width: 0;
+    resize: none;
+    font: inherit;
+    padding: var(--space-xs);
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+}
+
+.code-editor-trial-answer {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: inherit;
+
+    &.is-error {
+        color: var(--color-output-error);
     }
 }

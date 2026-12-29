@@ -5737,7 +5737,7 @@ export const createCardCanvas = (
             closeMenu();
             const open = openCodeEditor(`${card.name}: Next value`, card.next ?? '', (text) => {
                 if (text !== (card.next ?? '')) setNext(text);
-            }, () => extraValues.get(card.id)?.get(NEXT_EXTRA)?.error ?? null);
+            }, () => extraValues.get(card.id)?.get(NEXT_EXTRA)?.error ?? null, { names: (context) => formulaNames(card, context), describe: describeWord(card) });
             nextEdited = { id: card.id, open };
             recompute(() => open.dispatchEvent(new Event('repaint')));
         });
@@ -6546,9 +6546,22 @@ export const createCardCanvas = (
      * A large editor over the page for code of many lines: numbered lines,
      * the line an error names (`Line 3: …`) marked, Ctrl+Enter or Apply
      * putting it in and showing what is wrong now (`problem`), Close or
-     * Escape closing it.
+     * Escape closing it. Names are offered under the caret as in the formula
+     * bar (`assist.names`), and given `assist.trial`, a formula typed under
+     * the code is worked out with the code as written, before it is applied,
+     * from the shapes' values (W-07).
      */
-    function openCodeEditor(title: string, text: string, apply: (text: string) => string | null | void, problem: () => string | null): HTMLElement {
+    function openCodeEditor(
+        title: string,
+        text: string,
+        apply: (text: string) => string | null | void,
+        problem: () => string | null,
+        assist?: {
+            readonly names: (context: NameContext) => readonly string[];
+            readonly describe?: (name: string) => string | undefined;
+            readonly trial?: (code: string, formula: string) => { readonly text: string; readonly error: boolean };
+        }
+    ): HTMLElement {
         const shade = el('div', 'code-editor-shade');
         const box = el('div', 'code-editor');
         box.setAttribute('role', 'dialog');
@@ -6581,7 +6594,9 @@ export const createCardCanvas = (
             paint();
             recompute(paint);
         };
+        const offered = assist ? [offerSuggestions(field, assist.names, assist.describe)] : [];
         const close = (): void => {
+            for (const each of offered) each.dispose();
             shade.remove();
             scroller.focus({ preventScroll: true });
         };
@@ -6616,7 +6631,41 @@ export const createCardCanvas = (
         const actions = el('div', 'code-editor-actions');
         actions.append(status, applyButton, closeButton);
         body.append(gutter, field);
-        box.append(heading, body, actions);
+        box.append(heading, body);
+        const trial = assist?.trial;
+        if (trial) {
+            // A formula tried with the code as written, not yet applied: Enter works it out from the shapes' values.
+            const row = el('div', 'code-editor-trial');
+            const label = el('label', 'code-editor-trial-label', 'Try');
+            const tried = el('textarea', 'code-editor-trial-field');
+            tried.rows = 1;
+            tried.spellcheck = false;
+            tried.autocomplete = 'off';
+            tried.placeholder = 'A formula, such as price TWICE: Enter works it out with the code above';
+            tried.setAttribute('aria-label', 'A formula to try with the code above');
+            label.htmlFor = tried.id = `code-editor-trial-${Date.now()}`;
+            const answer = el('output', 'code-editor-trial-answer');
+            answer.setAttribute('aria-live', 'polite');
+            tried.addEventListener('keydown', (event) => {
+                if (composing(event)) return;
+                if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    if (tried.value.trim() === '') return;
+                    const found = trial(field.value, tried.value);
+                    answer.textContent = found.text;
+                    answer.title = found.text;
+                    answer.classList.toggle('is-error', found.error);
+                } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    leave();
+                }
+                event.stopPropagation();
+            });
+            offered.push(offerSuggestions(tried, assist.names, assist.describe));
+            row.append(label, tried, answer);
+            box.append(row);
+        }
+        box.append(actions);
         shade.append(box);
         shade.addEventListener('pointerdown', (event) => {
             if (event.target === shade) closeButton.click();
@@ -6649,7 +6698,50 @@ export const createCardCanvas = (
             const { refused, slip } = apply ? apply(text) : applySharedCode(name, text);
             if (refused === null) stored = slip;
             return refused;
-        }, () => stored);
+        }, () => stored, {
+            names: (context) => (context.quoted ? [] : [...trialNames(), ...(written.words?.() ?? [])]),
+            describe: (word) => written.describe?.(word),
+            trial: (text, formula) => tryWithCode(written, text, formula)
+        });
+    }
+
+    /** The shown sheet's shapes by name, then the other sheets' as `Sheet.name`: what a formula tried in the shared code's editor may read. */
+    function trialNames(): string[] {
+        const home = sheet();
+        return [
+            ...home.children.filter((each) => !each.line).map((each) => each.name),
+            ...sheets.filter((each) => each !== home).flatMap((each) => each.children.filter((shape) => !shape.line).map((shape) => `${each.name}.${shape.name}`))
+        ];
+    }
+
+    /**
+     * Works `formula` out as a shape of the shown sheet would, with `code` as
+     * the shared code of `written`'s language, before it is applied; the code
+     * in force is put back at once, so no shape changes (W-07).
+     */
+    function tryWithCode(written: GuestLanguage, code: string, formula: string): { text: string; error: boolean } {
+        const inForce = libraries.get(written.name) ?? '';
+        const set = written.setLibrary ? (text: string) => written.setLibrary!(text) : undefined;
+        if (!set) return { text: `${written.name} keeps no shared code.`, error: true };
+        try {
+            const problem = set(code);
+            if (problem !== null) return { text: problem, error: true };
+            const read = written.read(formula);
+            if (isGuestError(read)) return { text: read.error, error: true };
+            const given: Record<string, GuestValue> = {};
+            for (const reference of read.names) {
+                const [sheetName, shapeName] = reference.includes('.') ? reference.split('.', 2) as [string, string] : [sheet().name, reference];
+                const shape = sheetNamed(sheetName)?.children.find((each) => !each.line && each.name.toUpperCase() === shapeName.toUpperCase());
+                if (!shape) return { text: `${reference} is no shape and no word.`, error: true };
+                const value = values.get(shape.id)?.value;
+                if (value === undefined) return { text: `${reference} has no value now.`, error: true };
+                given[reference] = value;
+            }
+            const found = written.evaluate(formula, given);
+            return isGuestError(found) ? { text: found.error, error: true } : { text: `= ${showValue(found)}`, error: false };
+        } finally {
+            set(inForce);
+        }
     }
 
     /**
