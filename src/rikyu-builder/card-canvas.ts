@@ -45,6 +45,7 @@ import {
     cardsFitPage,
     pageRect,
     placeRect,
+    innerTrim,
     type Orientation,
     cssColor,
     DEFAULT_ALIGN,
@@ -1830,6 +1831,11 @@ export const createCardCanvas = (
     const page = (): Rect => pageRect(orientationOf(sheet()));
     /** Where the shown sheet's shapes may stand: its page less the room at its edge. */
     const area = (): Rect => placeRect(orientationOf(sheet()));
+    /** Where `card` may stand: the inner trim of the shape it is inside, or of the page. */
+    const roomOf = (card: Card): Rect => {
+        const above = parentOf(card, sheet().children);
+        return above ? innerTrim(cardRect(above)) : area();
+    };
     /**
      * How tall the desk shows: on a phone the desk is as tall as its page and
      * scrolls with the project list under it, so it is what shows of the two.
@@ -4155,7 +4161,9 @@ export const createCardCanvas = (
             if (chosenCards().length > 0) say(LINE_STAYS);
             return;
         }
-        const outcome = arrangeOnPage(sheet().children, () => {
+        // Each stays within the inner trim of what it lies in, unless it lay past it already.
+        const within = cards.map((card) => rectHolds(roomOf(card), cardRect(card)));
+        const outcome = arrangeOnPage(cards, () => {
             let moved = false;
             for (const card of cards) {
                 const x = snapToGrid(card.x + columns * SQUARE);
@@ -4164,9 +4172,9 @@ export const createCardCanvas = (
                 card.x = x;
                 card.y = y;
             }
-            return moved;
-        }, area());
-        if (outcome === 'outside') say('Shapes stay on the page: that would take one past its edge.');
+            return moved && cards.every((card, i) => !within[i] || rectHolds(roomOf(card), cardRect(card))) ? true : moved ? null : false;
+        });
+        if (outcome === 'outside') say('Shapes stay within the room at the edge of what they lie in: that would take one into it.');
         if (outcome !== 'moved') return;
         say('');
         draw();
@@ -4823,12 +4831,12 @@ export const createCardCanvas = (
         const cards = picked.has(card.id) && picked.size > 1 ? chosenCards() : [card];
         const shapes = cards.flatMap((each) => {
             const element = surface.querySelector<HTMLElement>(`.card[data-card="${each.id}"]`);
-            return element ? [{ card: each, element, before: cardRect(each), shaped: cardRect(each) }] : [];
+            return element ? [{ card: each, element, before: cardRect(each), shaped: cardRect(each), bound: roomOf(each), inside: all.filter((child) => child.parent === each.id && !child.line) }] : [];
         });
         if (shapes.length === 0) return;
         const from = surfacePoint(event);
-        // A shape is not stretched into the room at the page's edge.
-        const bound = area();
+        // A shape is not stretched past the inner trim of what it lies in.
+        const all = sheet().children;
         for (const shape of shapes) shape.element.classList.add('is-resizing');
         follow(event, (move) => {
             const to = surfacePoint(move);
@@ -4836,7 +4844,9 @@ export const createCardCanvas = (
             const dx = Math.round((to.x - from.x) / SQUARE) * SQUARE;
             const dy = Math.round((to.y - from.y) / SQUARE) * SQUARE;
             for (const shape of shapes) {
-                const { before } = shape;
+                const { before, bound } = shape;
+                // Nor so small that a shape inside it falls out of its inner trim.
+                const holdsInside = (box: Rect): boolean => shape.inside.every((child) => rectHolds(innerTrim(box), cardRect(child)));
                 let left = before.x;
                 let top = before.y;
                 let right = before.x + before.width;
@@ -4860,7 +4870,7 @@ export const createCardCanvas = (
                         box.x + box.width <= Math.max(bound.x + bound.width, before.x + before.width) && box.y + box.height <= Math.max(bound.y + bound.height, before.y + before.height);
                     let step = 0;
                     let box = fitted(silverSize((right - left) / SQUARE, (bottom - top) / SQUARE));
-                    while (step < 24 && !roomForContent(shape.card, shape.element, box.width, box.height)) {
+                    while (step < 24 && !(roomForContent(shape.card, shape.element, box.width, box.height) && holdsInside(box))) {
                         cramped = shape.card.name;
                         box = fitted(silverSize((right - left) / SQUARE, (bottom - top) / SQUARE, ++step));
                     }
@@ -4875,7 +4885,8 @@ export const createCardCanvas = (
                 // No shape is made too small to read what it holds: each edge dragged stops a square at a time short of where it was asked, at the least size that holds it.
                 // One already too small is not made smaller still, but may be stretched.
                 const toward = (from: number, to: number): number => (from < to ? Math.min(from + SQUARE, to) : Math.max(from - SQUARE, to));
-                while ((right - left < before.width || bottom - top < before.height) && !roomForContent(shape.card, shape.element, right - left, bottom - top)) {
+                while ((right - left < before.width || bottom - top < before.height) &&
+                    !(roomForContent(shape.card, shape.element, right - left, bottom - top) && holdsInside({ x: left, y: top, width: right - left, height: bottom - top }))) {
                     cramped = shape.card.name;
                     left = toward(left, before.x);
                     top = toward(top, before.y);
@@ -5130,22 +5141,25 @@ export const createCardCanvas = (
         const origins = cards.map((card) => ({ x: card.x, y: card.y }));
         const elements = cards.map((card) => surface.querySelector<HTMLElement>(`.card[data-card="${card.id}"]`));
         for (const element of elements) element?.classList.add('is-moving');
-        // No card goes into the room at the page's edge (one there already may stay, or come out of it).
-        const room = area();
-        const least = { x: Math.min(...origins.map((o) => o.x)), y: Math.min(...origins.map((o) => o.y)) };
-        const pageWidth = room.x + room.width;
-        const pageHeight = room.y + room.height;
-        const most = {
-            x: Math.max(...cards.map((card) => card.x + card.columns * SQUARE)),
-            y: Math.max(...cards.map((card) => card.y + card.rows * SQUARE))
-        };
+        // No card goes past the inner trim of what it lies in, the page or the shape it is inside (one past it already may stay, or come back in).
+        const outermost = cards.filter((card) => !ancestorsOf(card, sheet().children).some((above) => cards.includes(above)));
+        const range = outermost.reduce((both, card) => {
+            const room = roomOf(card);
+            const box = cardRect(card);
+            const low = { x: room.x - box.x, y: room.y - box.y };
+            const high = { x: room.x + room.width - box.x - box.width, y: room.y + room.height - box.y - box.height };
+            return {
+                low: { x: Math.max(both.low.x, Math.min(low.x, 0)), y: Math.max(both.low.y, Math.min(low.y, 0)) },
+                high: { x: Math.min(both.high.x, Math.max(high.x, 0)), y: Math.min(both.high.y, Math.max(high.y, 0)) }
+            };
+        }, { low: { x: -Infinity, y: -Infinity }, high: { x: Infinity, y: Infinity } });
         let shift = { x: 0, y: 0 };
         return (move: PointerEvent | null): void => {
             if (move) {
                 const at = snapRect({ ...cardRect(lead), x: lead.x + (move.clientX - startX) / zoom, y: lead.y + (move.clientY - startY) / zoom });
                 shift = {
-                    x: Math.max(Math.min(room.x - least.x, 0), Math.min(at.x - lead.x, Math.max(pageWidth - most.x, 0))),
-                    y: Math.max(Math.min(room.y - least.y, 0), Math.min(at.y - lead.y, Math.max(pageHeight - most.y, 0)))
+                    x: Math.max(range.low.x, Math.min(at.x - lead.x, range.high.x)),
+                    y: Math.max(range.low.y, Math.min(at.y - lead.y, range.high.y))
                 };
                 elements.forEach((element, index) => {
                     if (!element) return;
@@ -5235,7 +5249,8 @@ export const createCardCanvas = (
     const containerFor = (cards: readonly Card[]): Card | null => {
         const shapes = cards.filter((card) => !card.line);
         const all = sheet().children;
-        const holds = (outer: Card, inner: Card): boolean => outer !== inner && rectHolds(cardRect(outer), cardRect(inner));
+        // A shape holds another within its inner trim, as the page does.
+        const holds = (outer: Card, inner: Card): boolean => outer !== inner && rectHolds(innerTrim(cardRect(outer)), cardRect(inner));
         const fits = (into: Card, those: readonly Card[]): boolean =>
             those.length > 0 && those.every((card) => holds(into, card) && card.parent !== into.id && !ancestorsOf(into, all).includes(card));
         if (shapes.length >= 2) {
@@ -5302,7 +5317,7 @@ export const createCardCanvas = (
         if (cards.length === 0) return;
         const before = cards.map((card) => ({ x: card.x, y: card.y, rows: card.rows, columns: card.columns, path: card.path, line: card.line }));
         if (!turnCards(cards, how)) return;
-        if (!cards.every((card) => rectHolds(area(), cardRect(card)))) {
+        if (!cards.every((card) => rectHolds(roomOf(card), cardRect(card)))) {
             cards.forEach((card, index) => {
                 const was = before[index]!;
                 Object.assign(card, { x: was.x, y: was.y, rows: was.rows, columns: was.columns });
@@ -6381,7 +6396,7 @@ export const createCardCanvas = (
             const card = newCardAt(sheet().children, makeId(), point, corners, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
             if (!card) return;
             const into = openShape();
-            if (!rectHolds(into ? cardRect(into) : area(), cardRect(card))) {
+            if (!rectHolds(into ? innerTrim(cardRect(into)) : area(), cardRect(card))) {
                 say(into ? `There is no room for a new shape there: it would run past ${into.name}'s edge.` : 'There is no room for a new shape there: it would run past the page\'s edge.');
                 return;
             }
@@ -6909,7 +6924,7 @@ export const createCardCanvas = (
      */
     const turnShape = (card: Card, orientation: Orientation): void => {
         if (orientationOf(card) === orientation || card.rows === card.columns) return;
-        if (!rectHolds(area(), { x: card.x, y: card.y, width: card.rows * SQUARE, height: card.columns * SQUARE })) {
+        if (!rectHolds(roomOf(card), { x: card.x, y: card.y, width: card.rows * SQUARE, height: card.columns * SQUARE })) {
             say(`${card.name} cannot stand ${orientation === 'portrait' ? 'upright' : 'wide'} here: it would lie past the page's edge. Move it first.`);
             return;
         }
@@ -7703,7 +7718,7 @@ export const createCardCanvas = (
         const width = widestRow(grid);
         const widths = tableColumnWidths(grid.length, width, (r, c) => grid[r]?.[c] ?? '');
         const wanted = tableBox(widths, grid.length, SQUARE);
-        const room = area();
+        const room = roomOf(card);
         return {
             across: Math.min(wanted.across, Math.floor((room.x + room.width - card.x) / SQUARE)),
             down: Math.min(wanted.down, Math.floor((room.y + room.height - card.y) / SQUARE))

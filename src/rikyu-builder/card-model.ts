@@ -1446,12 +1446,14 @@ export const distributeCards = (cards: readonly Card[], axis: 'horizontal' | 've
  */
 export const arrangeOnPage = (
     cards: readonly Card[],
-    arrange: () => boolean,
+    arrange: () => boolean | null,
     page?: Rect
 ): 'moved' | 'unchanged' | 'outside' => {
     const before = cards.map((card) => ({ x: card.x, y: card.y }));
-    if (!arrange()) return 'unchanged';
-    const outcome = page && !cards.every((card) => rectHolds(page, cardRect(card))) ? 'outside' : 'moved';
+    // An arrangement that says null moved shapes somewhere they may not stand.
+    const done = arrange();
+    if (done === false) return 'unchanged';
+    const outcome = done === null || (page && !cards.every((card) => rectHolds(page, cardRect(card)))) ? 'outside' : 'moved';
     if (outcome !== 'moved') cards.forEach((card, index) => Object.assign(card, before[index]));
     return outcome;
 };
@@ -2124,11 +2126,21 @@ export const pageRect = (orientation: Orientation): Rect => {
  */
 export const PAGE_MARGIN = 2 * SQUARE;
 
-/** Where a sheet's shapes may stand: its page less the room at its edge. */
-export const placeRect = (orientation: Orientation): Rect => {
-    const page = pageRect(orientation);
-    return { x: PAGE_MARGIN, y: PAGE_MARGIN, width: page.width - 2 * PAGE_MARGIN, height: page.height - 2 * PAGE_MARGIN };
-};
+/**
+ * An area's inner trim (内トンボ, as print marks the live area inside a
+ * sheet's edge): `rect` less the room at its edge, inside which whatever
+ * the area holds stands. Every area has one: a page and a shape holding
+ * shapes keep `PAGE_MARGIN` all round, on the grid.
+ */
+export const innerTrim = (rect: Rect): Rect => ({
+    x: rect.x + PAGE_MARGIN,
+    y: rect.y + PAGE_MARGIN,
+    width: Math.max(0, rect.width - 2 * PAGE_MARGIN),
+    height: Math.max(0, rect.height - 2 * PAGE_MARGIN)
+});
+
+/** Where a sheet's shapes may stand: its page's inner trim. */
+export const placeRect = (orientation: Orientation): Rect => innerTrim(pageRect(orientation));
 
 /** Whether every one of `cards` stands within the room a page standing as `orientation` leaves for shapes. */
 export const cardsFitPage = (cards: readonly Card[], orientation: Orientation): boolean =>
