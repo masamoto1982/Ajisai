@@ -81,6 +81,8 @@ import {
     dueTicks,
     DEFAULT_KEYS,
     DEFAULT_BAUD,
+    silverSide,
+    silverSize,
     serialBaud,
     DEFAULT_RATE,
     activeRule,
@@ -165,11 +167,11 @@ describe('a card is one cell', () => {
         expect([card.rows, card.columns]).toEqual([1, 2]);
     });
 
-    it('starts one cell 32 pixels high and 96 wide, on a grid of 8 pixels', () => {
+    it('starts one cell 64 pixels high and 88 wide (1 : √2 on the grid), on a grid of 8 pixels', () => {
         const card = newCard([], makeId());
         expect(SQUARE).toBe(8);
         expect([card.rows * SQUARE, card.columns * SQUARE, card.corners, card.align, card.cell])
-            .toEqual([32, 96, 4, { across: 'center', down: 'middle' }, null]);
+            .toEqual([64, 88, 4, { across: 'center', down: 'middle' }, null]);
     });
 
     it('takes an outline of 1 to 12 corners, one an ellipse and two a lens, filling its box', () => {
@@ -798,10 +800,24 @@ describe('a shape\'s style', () => {
     });
 });
 
+describe('the silver ratio on the grid', () => {
+    it('gives the sides 8·√2ⁿ pixels in whole squares', () => {
+        expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(silverSide)).toEqual([1, 1, 2, 3, 4, 6, 8, 11, 16, 23, 32]);
+    });
+
+    it('takes a size to the nearest square or 1 : √2 rectangle, lying the way it lies', () => {
+        expect(silverSize(11, 8)).toEqual({ rows: 8, columns: 11 });
+        expect(silverSize(8, 12)).toEqual({ rows: 11, columns: 8 });
+        expect(silverSize(10, 11)).toEqual({ rows: 11, columns: 11 });
+        expect(silverSize(30, 5)).toEqual({ rows: 23, columns: 32 });
+        expect(silverSize(11, 8, 1)).toEqual({ rows: 11, columns: 16 });
+    });
+});
+
 describe('a new shape made where it is wanted', () => {
-    it('rests on the grid where it was asked for, a rectangle 32 by 96 pixels and any other outline round', () => {
+    it('rests on the grid where it was asked for, a rectangle 64 by 88 pixels and any other outline round', () => {
         const rect = newCardAt([], makeId(), { x: 61, y: 30 }, 4, [], [], draws('qvkox'))!;
-        expect([rect.x, rect.y, rect.columns, rect.rows, rect.corners]).toEqual([64, 32, 12, 4, 4]);
+        expect([rect.x, rect.y, rect.columns, rect.rows, rect.corners]).toEqual([64, 32, 11, 8, 4]);
         const circle = newCardAt([rect], makeId(), { x: 200, y: 0 }, 1, [rect], [], draws('qvkox', 'bimol'))!;
         expect([rect.name, circle.columns, circle.rows, circle.corners, circle.name]).toEqual(['qvkox', 12, 12, 1, 'bimol']);
         const lens = newCardAt([rect, circle], makeId(), { x: 400, y: 0 }, 2)!;
@@ -841,11 +857,11 @@ describe('a sheet\'s page', () => {
 
     it('holds a shape only wholly within it, and keeps an arrangement only if every shape stays on it', () => {
         const card = newCard([], makeId());
-        card.x = 128 * SQUARE;
+        card.x = 129 * SQUARE;
         expect(cardsFitPage([card], 'landscape')).toBe(true);
         expect(cardsFitPage([card], 'portrait')).toBe(false);
         expect(arrangeOnPage([card], () => { card.x += SQUARE; return true; }, pageRect('landscape'))).toBe('outside');
-        expect(card.x).toBe(128 * SQUARE);
+        expect(card.x).toBe(129 * SQUARE);
     });
 });
 

@@ -114,6 +114,7 @@ import {
     type ImageFit,
     TRIGGER,
     DEFAULT_CARD,
+    silverSize,
     PICTURE_EXTRA,
     NEXT_EXTRA,
     SHOW_EXTRA,
@@ -4770,10 +4771,10 @@ export const createCardCanvas = (
         const value = text?.querySelector<HTMLElement>('.card-cell-value');
         if (!text || !value) return true;
         // The room an outline holds grows and shrinks with its box: a rectangle's is the whole box.
-        const box = cardRect(card);
+        // Both are read as the shape is drawn now, which a drag has already stretched.
         const { x: edgeX, y: edgeY } = edgeRoom(card, width, height);
-        const roomX = width * (text.offsetWidth / Math.max(box.width, 1)) - 2 * edgeX;
-        const roomY = height * (text.offsetHeight / Math.max(box.height, 1)) - 2 * edgeY;
+        const roomX = width * (text.offsetWidth / Math.max(element.offsetWidth, 1)) - 2 * edgeX;
+        const roomY = height * (text.offsetHeight / Math.max(element.offsetHeight, 1)) - 2 * edgeY;
         if (kind === 'knob' || kind === 'pad') return roomX >= LEAST_DIAL && roomY >= LEAST_DIAL;
         if (kind === 'slider') {
             const control = value.querySelector<HTMLElement>('.card-range');
@@ -4841,6 +4842,31 @@ export const createCardCanvas = (
                 if (at.includes('e')) right = Math.max(Math.min(right + dx, Math.max(bound.width, right)), left + SQUARE);
                 if (at.includes('n')) top = Math.min(Math.max(0, before.y + dy), bottom - SQUARE);
                 if (at.includes('s')) bottom = Math.max(Math.min(bottom + dy, Math.max(bound.height, bottom)), top + SQUARE);
+                if (move.shiftKey) {
+                    // With Shift held a shape is stretched in steps of the silver ratio: a square or a 1 : √2 rectangle, its sides from 8·√2ⁿ, the step nearest the pointer, the corner or edge across from the handle staying put; a step too small to read what it holds gives way to the next one up, and one past the page's edge to the next one down.
+                    const fitted = (size: { rows: number; columns: number }) => {
+                        const width = size.columns * SQUARE;
+                        const height = size.rows * SQUARE;
+                        const x = at.includes('w') ? before.x + before.width - width : before.x;
+                        const y = at.includes('n') ? before.y + before.height - height : before.y;
+                        return { x, y, width, height };
+                    };
+                    const onPage = (box: { x: number; y: number; width: number; height: number }) =>
+                        box.x >= 0 && box.y >= 0 && box.x + box.width <= Math.max(bound.width, before.x + before.width) && box.y + box.height <= Math.max(bound.height, before.y + before.height);
+                    let step = 0;
+                    let box = fitted(silverSize((right - left) / SQUARE, (bottom - top) / SQUARE));
+                    while (step < 24 && !roomForContent(shape.card, shape.element, box.width, box.height)) {
+                        cramped = shape.card.name;
+                        box = fitted(silverSize((right - left) / SQUARE, (bottom - top) / SQUARE, ++step));
+                    }
+                    while (!onPage(box) && step > -24) {
+                        const smaller = fitted(silverSize((right - left) / SQUARE, (bottom - top) / SQUARE, --step));
+                        if (smaller.width === box.width && smaller.height === box.height) break;
+                        box = smaller;
+                    }
+                    shape.shaped = onPage(box) ? box : before;
+                    continue;
+                }
                 // No shape is made too small to read what it holds: each edge dragged stops a square at a time short of where it was asked, at the least size that holds it.
                 // One already too small is not made smaller still, but may be stretched.
                 const toward = (from: number, to: number): number => (from < to ? Math.min(from + SQUARE, to) : Math.max(from - SQUARE, to));

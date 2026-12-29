@@ -512,7 +512,35 @@ export const OLD_SQUARE = 28;
 export const MAX_COLUMNS = 26 * 27;
 export const MAX_ROWS = 9999;
 /** A new card's shape: 32 by 96 pixels, as a spreadsheet's cell is wider than it is high. */
-export const DEFAULT_CARD = { rows: 4, columns: 12, corners: 4 } as const;
+/**
+ * A new rectangle is in the silver ratio, 1 : √2, as nearly as the grid
+ * allows: 64 pixels high and 88 wide, two steps of the series 8·√2ⁿ that
+ * `silverSide` gives (8 and 11 squares).
+ */
+export const DEFAULT_CARD = { rows: 8, columns: 11, corners: 4 } as const;
+/** A new shape of any other outline is 96 pixels each way. */
+const ROUND_SIDE = 12;
+/**
+ * The silver series on the grid: the side, in squares, of 8·√2ⁿ pixels,
+ * rounded to a whole square (1, 1, 2, 3, 4, 6, 8, 11, 16, 23, 32, 45…);
+ * the steps a shape is stretched by with Shift held.
+ */
+export const silverSide = (n: number): number => Math.max(1, Math.round(Math.SQRT2 ** n));
+/**
+ * The size in the silver ratio nearest `columns` by `rows` squares: a
+ * square of `silverSide(n)`, where the two sides are within 2^¼ (between
+ * 1 and √2) of each other, else a rectangle whose shorter side is
+ * `silverSide(m - 1)` and longer `silverSide(m)`, lying the way the asked
+ * size lies; `step` steps up the series as many times, for a size too small.
+ */
+export const silverSize = (columns: number, rows: number, step = 0): { rows: number; columns: number } => {
+    const long = Math.max(columns, rows, 1);
+    const short = Math.max(Math.min(columns, rows), 1);
+    const m = Math.max(1, Math.round(2 * Math.log2(long))) + step;
+    if (long / short < 2 ** 0.25) return { rows: silverSide(m), columns: silverSide(m) };
+    const [shorter, longer] = [silverSide(Math.max(1, m) - 1), silverSide(Math.max(2, m))];
+    return columns >= rows ? { rows: shorter, columns: longer } : { rows: longer, columns: shorter };
+};
 
 /**
  * The outlines a card may take, each named by its count of corners alone, 1
@@ -1479,9 +1507,9 @@ export const newCardAt = (
     refused: (name: string) => boolean = () => false
 ): Card | null => {
     if (!isCorners(corners)) return null;
-    const rows = corners === 4 ? DEFAULT_CARD.rows : DEFAULT_CARD.columns;
+    const rows = corners === 4 ? DEFAULT_CARD.rows : ROUND_SIDE;
     // A lens is made in its own proportions, about 1 : √3, so its two corners show sharp.
-    const columns = corners === LENS ? 7 : DEFAULT_CARD.columns;
+    const columns = corners === LENS ? 7 : corners === 4 ? DEFAULT_CARD.columns : ROUND_SIDE;
     const card: Card = {
         id,
         name: freshShapeName(named, reserved, random, refused),
