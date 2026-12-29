@@ -4,7 +4,6 @@
 import { getPlatform } from '../platform';
 import { createGUI, PLAYGROUND_CODE_HASH_MARKER } from '../gui/gui-application';
 import { toError } from '../gui/interpreter-execution-utils';
-import { EXECUTION_TIMEOUT_MS } from '../workers/execution-contract';
 import { initWasm } from '../workers/execution-worker-manager';
 import { parseHostProfile, type AjisaiInterpreter } from '../wasm-interpreter-types';
 
@@ -14,22 +13,11 @@ declare const __AJISAI_RELEASE_VERSION__: string;
 // Injected by vite.config.ts (`define`).
 const BUILD_TIMESTAMP = __AJISAI_BUILD_TIMESTAMP__;
 
-const COMPARE_NOTE =
-    'Compare against the repository when the Playground disagrees with the specification.';
-
-/** The build half of the badge tooltip's detail. */
-function buildDetailLines(): string[] {
-    return [`Version: ${__AJISAI_RELEASE_VERSION__}`, `Build: ${BUILD_TIMESTAMP}`, COMPARE_NOTE];
-}
-
 /**
  * Apply a mutation to every element matching any of the given selectors.
  *
- * Every match, not just the first: the header and the splash screen (see
- * initSplashScreen()) each carry their own `.version` badge, so a
- * `querySelector` here would write to whichever comes first in the document
- * — the splash's copy, which is then removed on dismissal — and silently
- * leave the header's behind.
+ * Every match, not just the first, so a label written twice in the document
+ * is never left half updated.
  */
 function setLabelForAll(selectors: string[], mutate: (el: HTMLElement) => void): void {
     for (const selector of selectors) {
@@ -38,8 +26,8 @@ function setLabelForAll(selectors: string[], mutate: (el: HTMLElement) => void):
 }
 
 /**
- * State which build is deployed. (The `Playground` badge itself is written
- * in index.html, matching the Reference header's own `リファレンス` badge.)
+ * State which build is deployed, on the splash. (Its `Playground` badge is
+ * written in index.html; the header carries no badge.)
  *
  * Which build matters because the Playground is a separately deployed
  * artifact and a deploy can be stranded (see the `workflow_dispatch` note in
@@ -47,19 +35,11 @@ function setLabelForAll(selectors: string[], mutate: (el: HTMLElement) => void):
  * whose behaviour disagrees with the specification, and with no version
  * anywhere there is nothing to compare against.
  *
- * The header says it on hover and the splash says it in plain text, which is
- * what makes the pair work: a tooltip does not exist on a touch device, so
- * the splash is how the version reaches one — and once it has, the header
- * does not need to keep spending its brand row on a stamp nobody reads twice.
- * The splash keeps it to one line so it still fits a phone screen at a glance.
+ * The splash says it in plain text, which reaches a touch device too; it
+ * keeps it to one line so it still fits a phone screen at a glance.
  */
 function setBuildVersionLabel(): void {
-    // Until the interpreter is up this is all there is to tell; the host
-    // profile rewrites this tooltip with its ceilings appended.
-    setPlaygroundBadgeTooltip(buildDetailLines());
-
-    // The splash states which build in a single line; the compare note is
-    // for someone already chasing a discrepancy, so it stays in the tooltip.
+    // The splash states which build in a single line.
     setLabelForAll(['#splash-version-line'], (el) => {
         el.hidden = false;
         el.textContent = `${__AJISAI_RELEASE_VERSION__} · build ${BUILD_TIMESTAMP}`;
@@ -67,24 +47,7 @@ function setBuildVersionLabel(): void {
 }
 
 /**
- * Put the technical detail on the header's `Playground` badge, which is the
- * only place it remains once the splash is dismissed.
- *
- * Always the complete text, never an append: the two halves arrive at
- * different moments, so a caller that added only its own half would leave the
- * tooltip reading differently depending on which ran last.
- *
- * The splash's own badge is deliberately left alone — the splash is a
- * one-time summary, not the place to dig into the detail.
- */
-function setPlaygroundBadgeTooltip(lines: string[]): void {
-    setLabelForAll(['header .version'], (el) => {
-        el.title = lines.join('\n');
-    });
-}
-
-/**
- * Say which resource profile this host applies, and what its ceilings are.
+ * Say which resource profiles apply, on the splash.
  *
  * LANG.MACHINE.LIMITS makes limits a host safety control rather than value semantics, so
  * two conforming hosts legitimately enforce different ceilings — and they do:
@@ -118,32 +81,6 @@ function setHostProfileLabel(interpreter: AjisaiInterpreter): void {
     } catch {
         agentProfile = null;
     }
-    const text = `resource limits: ${profile.profile}`;
-    const limitLines = [
-        ...Object.entries(profile.limits).map(([name, value]) => {
-            const agentValue = agentProfile?.limits[name];
-            const beside =
-                typeof agentValue === 'number' && agentValue !== value
-                    ? ` (${agentProfile?.profile}: ${agentValue.toLocaleString()})`
-                    : '';
-            return `${name}: ${value.toLocaleString()}${beside}`;
-        }),
-        // The wall-clock guard is this host's alone and is not one of the
-        // interpreter's ceilings, so `host_profile()` cannot report it — and a
-        // list that omits the guard most likely to stop a long run reads as a
-        // complete list that is wrong.
-        `executionTimeoutMs: ${EXECUTION_TIMEOUT_MS.toLocaleString()} (wall clock, this host only)`,
-    ];
-    if (agentProfile) {
-        limitLines.push(
-            `A program run through the MCP server (${agentProfile.profile}) meets the ceilings in parentheses instead.`
-        );
-    }
-
-    // Now that the ceilings are known, the badge's tooltip can state the whole
-    // thing: build detail, then the full ceiling table.
-    setPlaygroundBadgeTooltip([...buildDetailLines(), '', text, ...limitLines]);
-
     // The splash names the profiles only. The full table (eleven rows) pushed
     // everything else off a phone screen; what a first visit needs is to know
     // that this host and the MCP server enforce different ceilings at all.
@@ -160,8 +97,7 @@ function setHostProfileLabel(interpreter: AjisaiInterpreter): void {
  * First-visit walkthrough: shows the Ajisai logo, then auto-reveals a curated
  * two-line summary — which build, and which resource profiles apply (see
  * setBuildVersionLabel() / setHostProfileLabel() above, which fill it in).
- * The full detail stays on the header badge's hover title; the splash keeps
- * only what fits a phone screen at a glance. Dismissed by click, tap, or any key press — never a wait the user is
+ * The splash keeps only what fits a phone screen at a glance. Dismissed by click, tap, or any key press — never a wait the user is
  * forced to sit through — and shown at most once per session so reloading
  * mid-session to retry a program never re-interrupts. Runs independently of
  * WASM/GUI startup: the splash is pure DOM and does not gate
