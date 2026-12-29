@@ -435,8 +435,9 @@ header {
 
 .logo {
     /* A step (1 / √2) smaller than the height the header leaves inside the
-       near room (8px) above and below, centred in it. */
-    --mark-high: calc((2 * var(--bar-band) - 1px - 2 * var(--room-small)) / sqrt(2));
+       near room (8px) above and below, then grown by its frame's line on
+       each side (the frame's line is 3.5 of the mark's 43.1), centred. */
+    --mark-high: calc((2 * var(--bar-band) - 1px - 2 * var(--room-small)) / sqrt(2) * (1 + 7 / 43.1));
     width: var(--mark-high);
     height: var(--mark-high);
     object-fit: contain;
@@ -1602,7 +1603,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         min-width: 0;
 
         & .logo {
-            --mark-high: calc((var(--bar-band) - 1px - 2 * var(--room-small)) / sqrt(2));
+            --mark-high: calc((var(--bar-band) - 1px - 2 * var(--room-small)) / sqrt(2) * (1 + 7 / 43.1));
             width: var(--mark-high);
             height: var(--mark-high);
         }
