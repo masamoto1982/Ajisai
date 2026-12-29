@@ -21,10 +21,11 @@
     --text-large: 17px;
     --text-emphasis: 24px;
     --text-extra-large: 68px;
-    /* The bars' height: the formula bar and the footer are one band (48px,
-       twice the emphasis size), the header two, so the three bars stand in
-       1 : 1 : 2. On a phone the header is one band too. */
-    --bar-band: 48px;
+    /* The bars' height: the formula bar and the footer are one band (64px:
+       the 31px field and the bars' room above and below it), the header
+       two, so the three bars stand in 1 : 1 : 2. On a phone the header is
+       one band too. */
+    --bar-band: 64px;
     /* The small room, in three steps of 1 : 2 : 4 (8, 16, 32px). The
        screen's side edges keep the widest (the title, the header's last
        button, the formula bar's two ends and the desk around the page line
@@ -36,6 +37,10 @@
     --room-near: 8px;
     --room-inner: 16px;
     --room-edge: 32px;
+    /* The bars' own room, one measure for all of it: the header's and the
+       formula bar's ends, the header's mark above and below, the gap between
+       the header's buttons, and the formula field above and below. */
+    --bar-room: 16px;
     /* A bare mark is drawn 16px wide in a 28px box: 6px of the box lie
        beside the line on each side. */
     --mark-slack: 6px;
@@ -390,7 +395,7 @@ header {
     box-sizing: border-box;
     height: calc(2 * var(--bar-band));
     border-bottom: var(--border-main);
-    padding: 0 var(--room-edge);
+    padding: 0 var(--bar-room);
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -432,16 +437,17 @@ header {
     /* In step with the title (<h1>): 40px beside a 24px title, as drawn,
        but never nearer the header's top and foot than the inner room
        (16px), as nothing in an area comes too near its edges. */
-    width: min(calc(var(--heading-1) * 5 / 3), calc(2 * var(--bar-band) - 1px - 2 * var(--room-inner)));
-    height: min(calc(var(--heading-1) * 5 / 3), calc(2 * var(--bar-band) - 1px - 2 * var(--room-inner)));
+    width: min(calc(var(--heading-1) * 5 / 3), calc(2 * var(--bar-band) - 1px - 2 * var(--bar-room)));
+    height: min(calc(var(--heading-1) * 5 / 3), calc(2 * var(--bar-band) - 1px - 2 * var(--bar-room)));
     object-fit: contain;
 }
 
 /* Rikyu Builder's mark: the image is exactly its frame (1 : √2), open
    inside, so in the header it holds the header's own grey. */
 .logo-rikyu-builder {
-    width: min(calc(var(--heading-1) * 5 / 3), calc((2 * var(--bar-band) - 1px - 2 * var(--room-inner)) * sqrt(2)));
-    height: min(calc(var(--heading-1) * 5 / 3 / sqrt(2)), calc(2 * var(--bar-band) - 1px - 2 * var(--room-inner)));
+    /* As tall as the header leaves inside the bars' room, its frame 1 : √2. */
+    width: calc((2 * var(--bar-band) - 1px - 2 * var(--bar-room)) * sqrt(2));
+    height: calc(2 * var(--bar-band) - 1px - 2 * var(--bar-room));
 }
 
 .version {
@@ -459,7 +465,7 @@ header {
     flex: none;
     display: flex;
     justify-content: flex-end;
-    gap: var(--room-near);
+    gap: var(--bar-room);
 }
 
 
@@ -1574,7 +1580,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 @media (width <= 768px) {
     header {
         height: var(--bar-band);
-        padding: 0 var(--room-inner);
+        padding: 0 var(--bar-room);
 
         & h1 {
             font-size: var(--heading-1);
@@ -1597,12 +1603,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         min-width: 0;
 
         & .logo {
-            width: calc(var(--bar-band) - 2 * var(--room-near));
-            height: calc(var(--bar-band) - 2 * var(--room-near));
+            width: calc(var(--bar-band) - 1px - 2 * var(--bar-room));
+            height: calc(var(--bar-band) - 1px - 2 * var(--bar-room));
         }
 
         & .logo-rikyu-builder {
-            width: calc((var(--bar-band) - 2 * var(--room-near)) * sqrt(2));
+            width: calc((var(--bar-band) - 1px - 2 * var(--bar-room)) * sqrt(2));
         }
 
         & h1 {
@@ -1612,7 +1618,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 
     .header-actions {
-        gap: var(--room-near);
+        gap: var(--bar-room);
 
         & .btn {
             gap: 0;
@@ -1628,7 +1634,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 @media (width <= 768px) {
     body[data-page="sheet"] {
         & .sheet-canvas {
-            --sheet-inset: var(--room-inner);
+            --sheet-inset: var(--bar-room);
         }
 
         & .canvas-name-box {
@@ -1749,7 +1755,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .sheet-canvas {
     /* The desk and the formula bar's rule run to the screen's edges; only
        the bars' contents keep this inset, the screen edge's room. */
-    --sheet-inset: var(--room-edge);
+    --sheet-inset: var(--bar-room);
 
     flex: 1;
     min-height: 0;
@@ -1853,7 +1859,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     position: relative;
     flex: 1 1 12rem;
     min-width: 0;
-    height: calc(var(--bar-band) - 1px - 2 * var(--room-near));
+    height: calc(var(--bar-band) - 1px - 2 * var(--bar-room));
 }
 
 /* One line high in the bar, so the page never moves; written in, a
@@ -1865,7 +1871,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
-    --field-high: calc(var(--bar-band) - 1px - 2 * var(--room-near));
+    --field-high: calc(var(--bar-band) - 1px - 2 * var(--bar-room));
     height: var(--field-high);
     /* One line stands in the field's middle, from top to bottom: the room
        left by the line (and the two border lines) is shared above and below. */
