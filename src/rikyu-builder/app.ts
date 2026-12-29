@@ -102,6 +102,8 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
         if (toldBlocked) panel.notice(null);
         toldBlocked = false;
         panel.render(projects, shownKey);
+        // A phone shows the project's name with the sheet's place, so it follows a rename.
+        canvas?.placeChanged();
     };
     /** Puts `book` on the canvas as project `key`; `then` once it shows. */
     const showProject = (key: string, book: unknown, then?: () => void): void => {

@@ -262,6 +262,8 @@ export interface CardCanvas {
      * when it was last shown, is taken up again (U-10).
      */
     readonly restore: (saved: unknown, then?: () => void, key?: string) => void;
+    /** The project's name (`projectName`) changed: the sheet's place, which names it on a phone, is written again. */
+    readonly placeChanged: () => void;
 }
 
 interface Selection {
@@ -1810,6 +1812,7 @@ export const createCardCanvas = (
             seenWidth = scroller.clientWidth;
             seenHeight = scroller.clientHeight;
             sizeSurface();
+            paintTurns();
         }).observe(scroller);
     }
     /** How many times larger than it would be shown the page has been pinched: 1 until a pinch. */
@@ -6469,8 +6472,10 @@ export const createCardCanvas = (
             return;
         }
         nextBtn.hidden = false;
-        // The sheet's name and its place, so where one is is always seen (U-05).
-        sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-name', sheet().name), el('span', 'canvas-sheet-place-count', `${active + 1}/${sheets.length}`));
+        // The sheet's name and its place, so where one is is always seen (U-05);
+        // on a phone, where the project list lies under the page, the project's name before it (U-10).
+        const project = isNarrow() ? callbacks.projectName?.() ?? '' : '';
+        sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-name', project ? `${project} › ${sheet().name}` : sheet().name), el('span', 'canvas-sheet-place-count', `${active + 1}/${sheets.length}`));
         // A clock running on another sheet is marked here, as it keeps running unseen (B-5).
         const elsewhere = sheets.filter((each, index) => index !== active && runningClocks(each).length > 0).map((each) => each.name);
         sheetPlace.classList.toggle('has-clock-elsewhere', elsewhere.length > 0);
@@ -7662,6 +7667,7 @@ export const createCardCanvas = (
         setLibrary: (language, code) => applySharedCode(language, code).refused,
         save: saveWorkbook,
         restore: (saved, then, key) => load(saved, then, key),
+        placeChanged: () => paintTurns(),
         note: (text) => say(text),
         using: () => using,
         setUsing
