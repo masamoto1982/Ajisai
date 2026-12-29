@@ -1597,12 +1597,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         min-width: 0;
 
         & .logo {
-            width: calc(var(--bar-band) - 2 * var(--room-near));
-            height: calc(var(--bar-band) - 2 * var(--room-near));
+            width: calc(var(--bar-band) - 1px - 2 * var(--room-near));
+            height: calc(var(--bar-band) - 1px - 2 * var(--room-near));
         }
 
         & .logo-rikyu-builder {
-            width: calc((var(--bar-band) - 2 * var(--room-near)) * sqrt(2));
+            width: calc((var(--bar-band) - 1px - 2 * var(--room-near)) * sqrt(2));
         }
 
         & h1 {
@@ -1614,9 +1614,16 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     .header-actions {
         gap: var(--room-near);
 
+        /* As tall as the mark and the formula field: the near room (8px)
+           above and below each, twice that (16px) at the screen's sides. */
         & .btn {
+            box-sizing: border-box;
+            width: calc(var(--bar-band) - 1px - 2 * var(--room-near));
+            height: calc(var(--bar-band) - 1px - 2 * var(--room-near));
+            justify-content: center;
             gap: 0;
-            padding: 0.4rem;
+            min-height: 0;
+            padding: 0;
             font-size: 0;
         }
     }
