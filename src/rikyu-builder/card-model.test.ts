@@ -80,6 +80,8 @@ import {
     clockRate,
     dueTicks,
     DEFAULT_KEYS,
+    DEFAULT_BAUD,
+    serialBaud,
     DEFAULT_RATE,
     activeRule,
     ruleExtra,
@@ -1427,6 +1429,32 @@ describe('clocks and keys', () => {
         const back = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId).sheets[0]!.children;
         expect(back.map((card) => card.cell)).toEqual([{ kind: 'clock', text: '30', ticks: 0 }, { kind: 'keys', text: '', keysHeld: [], keysPressed: [] }]);
         expect(engineShapes(oneSheet(clock)).find((shape) => shape.id === clock.id)?.extras).toEqual([['rate', '30']]);
+    });
+
+    it('makes serial port shapes, saving how fast they talk and the port they were open on, never the connection', () => {
+        const port = blank();
+        setInputKind([port], 'serial', () => undefined, () => '');
+        expect(port.cell).toEqual({ kind: 'serial', text: '' });
+        port.cell = { kind: 'serial', text: '115200', serialOpen: true, serialLine: 'T=21', serialCount: 4, serialPort: { vendor: 0x2341, product: 0x43 } };
+        const saved = saveBook(oneSheet(port), 0);
+        expect(saved.book.children[0]!.children![0]!.cell).toEqual({ kind: 'serial', text: '115200', serialPort: { vendor: 0x2341, product: 0x43 } });
+        const back = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId).sheets[0]!.children[0]!;
+        expect(back.cell).toEqual({ kind: 'serial', text: '115200', serialPort: { vendor: 0x2341, product: 0x43 } });
+        expect(inputKind(back)).toBe('serial');
+        expect(movesStates(back)).toBe(true);
+        expect(engineShapes(oneSheet(port)).find((shape) => shape.id === port.id)?.extras).toEqual([['baud', '115200']]);
+        // USB ids out of range are not kept.
+        const odd = readSavedBook({ ...saved, book: { ...saved.book, children: [{ ...saved.book.children[0]!, children: [{ ...saved.book.children[0]!.children![0]!, cell: { kind: 'serial', text: '', serialPort: { vendor: -1, product: 'x' } } }] }] } }, makeId);
+        expect(odd.sheets[0]!.children[0]!.cell).toEqual({ kind: 'serial', text: '' });
+    });
+
+    it('reads how fast a serial port talks', () => {
+        expect(serialBaud('', undefined)).toEqual({ baud: DEFAULT_BAUD });
+        expect(serialBaud('x', { value: num(115200) })).toEqual({ baud: 115200 });
+        expect(serialBaud('x', { value: num(0) })).toHaveProperty('problem');
+        expect(serialBaud('x', { value: { t: 'num', n: '1', d: '2' } })).toHaveProperty('problem');
+        expect(serialBaud('x', { value: str('fast') })).toHaveProperty('problem');
+        expect(serialBaud('x', { error: 'Unknown word' })).toEqual({ problem: 'Its formula has an error: Unknown word' });
     });
 
     it('saves a state\'s seed and settings, and its value only where kept', () => {

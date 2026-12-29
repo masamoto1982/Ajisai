@@ -4053,6 +4053,30 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* A serial port: closed, Connect in the mid blue an operable mark takes,
+   the label alone, as a button's (the shape's own line is its frame);
+   open, a lit dot in green and the last line its port sent. */
+.card-serial-toggle {
+    color: oklch(0.44 0.13 262.2);
+    cursor: pointer;
+    white-space: nowrap;
+
+    .card-cell.is-open & {
+        color: oklch(0.6 0.15 150);
+    }
+
+    @media print {
+        visibility: hidden;
+    }
+}
+
+.card-serial-line {
+    margin-inline-start: 0.4em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* The caret is centred by its box, not trimmed as letters are. */
 .card-text.align-middle .card-cell-value:has(> .card-keys) {
     display: flex;

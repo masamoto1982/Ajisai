@@ -26,7 +26,7 @@ import { tableView, type TableGrid } from './table-values';
  * value is TRUE or FALSE, or a dropdown, whose value is the element of a
  * List (its options, a formula) last chosen.
  */
-export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob' | 'pad' | 'table';
+export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob' | 'pad' | 'table' | 'serial';
 
 /**
  * What a shape is to the person using it: a value typed in; an input set
@@ -35,11 +35,11 @@ export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' |
  * is the square last clicked); or a state, a value that is kept and moves
  * on to its next value each time an input its Next formula reads is used.
  */
-export type InputKind = 'value' | 'text' | 'checkbox' | 'dropdown' | 'button' | 'slider' | 'knob' | 'pad' | 'board' | 'checkered' | 'drawing' | 'table' | 'state' | 'clock' | 'keys';
-export const INPUT_KINDS: readonly InputKind[] = ['value', 'text', 'checkbox', 'dropdown', 'button', 'slider', 'knob', 'pad', 'board', 'checkered', 'drawing', 'table', 'state', 'clock', 'keys'];
+export type InputKind = 'value' | 'text' | 'checkbox' | 'dropdown' | 'button' | 'slider' | 'knob' | 'pad' | 'board' | 'checkered' | 'drawing' | 'table' | 'state' | 'clock' | 'keys' | 'serial';
+export const INPUT_KINDS: readonly InputKind[] = ['value', 'text', 'checkbox', 'dropdown', 'button', 'slider', 'knob', 'pad', 'board', 'checkered', 'drawing', 'table', 'state', 'clock', 'keys', 'serial'];
 export const INPUT_KIND_NAMES: Readonly<Record<InputKind, string>> = {
     value: 'Value', text: 'Text', checkbox: 'Checkbox', dropdown: 'Dropdown', button: 'Button', slider: 'Slider', knob: 'Knob', pad: 'XY pad', board: 'Board', checkered: 'Checkered board', drawing: 'Drawing', table: 'Table',
-    state: 'State', clock: 'Clock', keys: 'Keys'
+    state: 'State', clock: 'Clock', keys: 'Keys', serial: 'Serial port'
 };
 
 /** Whether `kind` is a slider or a knob: a number within a range, set by a drag. */
@@ -200,6 +200,20 @@ export interface CardCell {
     readonly keysHeld?: readonly string[];
     /** A keys shape's: the keys pressed in the use that moves the states reading it now (one at most); none between. */
     readonly keysPressed?: readonly string[];
+    /** A serial port shape's: whether a port is open for it now; never saved. */
+    readonly serialOpen?: boolean;
+    /** A serial port shape's: the last line the port sent, without its line end; none before the first. Never saved. */
+    readonly serialLine?: string;
+    /** A serial port shape's: how many lines the port has sent since it was opened. Never saved. */
+    readonly serialCount?: number;
+    /** A serial port shape's: the USB ids of the port it was last open on, to open it again unasked once the browser allows it. */
+    readonly serialPort?: SerialPortIds;
+}
+
+/** The USB vendor and product ids a serial port tells, as far as it tells them. */
+export interface SerialPortIds {
+    readonly vendor?: number;
+    readonly product?: number;
 }
 
 /** The seed a state's random numbers start from when it is given none. */
@@ -327,6 +341,8 @@ export const NEXT_EXTRA = 'next';
 export const RATE_EXTRA = 'rate';
 /** What a keys shape's formula, the keys it takes, is worked out for. */
 export const ACCEPT_EXTRA = 'accept';
+/** What a serial port shape's formula, how fast it talks, is worked out for. */
+export const BAUD_EXTRA = 'baud';
 /** The name a slider's or a knob's range is worked out under, beside its value. */
 export const RANGE_EXTRA = 'range';
 
@@ -898,7 +914,7 @@ export const inputKind = (card: Card): InputKind => {
     if (kind === 'board') return card.cell?.drawing ? 'drawing' : card.cell?.checkered ? 'checkered' : 'board';
     // A Text shape holds characters alone, whatever is typed (a postcode, an account).
     if (kind === 'string') return 'text';
-    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' || kind === 'clock' || kind === 'keys' || kind === 'pad' || kind === 'table' || isRangeKind(kind) ? kind : 'value';
+    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' || kind === 'clock' || kind === 'keys' || kind === 'pad' || kind === 'table' || kind === 'serial' || isRangeKind(kind) ? kind : 'value';
 };
 
 /**
@@ -1021,6 +1037,8 @@ export const setInputKind = (
         // A clock's formula is how many times a second it ticks; a keys shape's, the keys it takes.
         else if (kind === 'clock') card.cell = { kind, text: formula ?? '', ticks: 0 };
         else if (kind === 'keys') card.cell = { kind, text: '', keysHeld: [], keysPressed: [] };
+        // A serial port's formula is how fast it talks, in bits a second; it is closed until connected.
+        else if (kind === 'serial') card.cell = { kind, text: '' };
         else card.cell = text.trim() !== '' ? { kind: 'formula', text } : null;
     }
     return changed;
@@ -1197,7 +1215,7 @@ const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Re
                 card.effects = card.effects.map((effect) => ({ ...effect, when: renamed(effect.when) }));
             }
             const cell = card.cell;
-            if (cell && (hasFormula(card) || cell.kind === 'dropdown' || cell.kind === 'clock' || cell.kind === 'keys' || cell.kind === 'pad' || isRangeKind(cell.kind))) {
+            if (cell && (hasFormula(card) || cell.kind === 'dropdown' || cell.kind === 'clock' || cell.kind === 'keys' || cell.kind === 'serial' || cell.kind === 'pad' || isRangeKind(cell.kind))) {
                 const text = renamed(cell.text);
                 if (text !== cell.text) card.cell = { ...cell, text };
             }
@@ -1538,6 +1556,8 @@ const savedCell = (cell: CardCell | null, keep: boolean): CardCell | null => {
     if (!cell) return null;
     if (cell.kind === 'clock') return { kind: 'clock', text: cell.text };
     if (cell.kind === 'keys') return { kind: 'keys', text: cell.text };
+    // A serial port's connection and the lines it sent are the moment's; the port it was open on is kept, to open it again.
+    if (cell.kind === 'serial') return { kind: 'serial', text: cell.text, ...(cell.serialPort ? { serialPort: cell.serialPort } : {}) };
     if (cell.kind === 'pad') return { kind: 'pad', text: cell.text, notch: cell.notch ?? 0, notchY: cell.notchY ?? 0 };
     if (cell.kind === 'state' && !keep) return { kind: 'state', text: cell.text };
     // A state holds its value as the guest gave it, kept there by number; saved, it is the plain value.
@@ -1633,7 +1653,7 @@ const textOf = (cell: unknown): string | undefined => {
 const kindOf = (cell: unknown): CellKind | undefined => {
     const kind = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).kind : undefined;
     return kind === 'formula' || kind === 'text' || kind === 'string' || kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'state' || kind === 'button' ||
-        kind === 'clock' || kind === 'keys' || kind === 'slider' || kind === 'knob' || kind === 'pad' || kind === 'table' ? kind : undefined;
+        kind === 'clock' || kind === 'keys' || kind === 'slider' || kind === 'knob' || kind === 'pad' || kind === 'table' || kind === 'serial' ? kind : undefined;
 };
 
 /** A saved value read back as untrusted: the value if it is well formed, else null. */
@@ -1718,6 +1738,10 @@ const readSavedCell = (cell: unknown): CardCell | null => {
     }
     if (kind === 'clock') return { kind, text: text ?? '', ticks: 0 };
     if (kind === 'keys') return { kind, text: text ?? '', keysHeld: [], keysPressed: [] };
+    if (kind === 'serial') {
+        const port = readPortIds((cell as Record<string, unknown>).serialPort);
+        return { kind, text: text ?? '', ...(port ? { serialPort: port } : {}) };
+    }
     // A Text shape stays one even while empty.
     if (kind === 'string') return { kind, text: text ?? '' };
     return text !== undefined && text.trim() !== '' ? { kind: kind ?? 'formula', text } : null;
@@ -2407,6 +2431,7 @@ export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
         if (card.cell?.kind === 'state' && card.next && card.next.trim() !== '') extras.push([NEXT_EXTRA, card.next]);
         if (card.cell?.kind === 'clock' && card.cell.text.trim() !== '') extras.push([RATE_EXTRA, card.cell.text]);
         if (card.cell?.kind === 'keys' && card.cell.text.trim() !== '') extras.push([ACCEPT_EXTRA, card.cell.text]);
+        if (card.cell?.kind === 'serial' && card.cell.text.trim() !== '') extras.push([BAUD_EXTRA, card.cell.text]);
         // A slider's or a knob's range, drawn with it (its value is worked out from the same formula).
         if ((isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') && card.cell!.text.trim() !== '') extras.push([RANGE_EXTRA, card.cell!.text]);
         (card.rules ?? []).forEach((rule, index) => {
@@ -2436,7 +2461,7 @@ export const dropdownOptions = (result: { readonly value?: GuestValue; readonly 
 /** Whether `card` is an input whose use moves on the states reading it: a person's, or a clock's tick, or a key. */
 export const movesStates = (card: Card): boolean => {
     const kind = card.cell?.kind;
-    return kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'button' || kind === 'clock' || kind === 'keys' || kind === 'pad' || isRangeKind(kind);
+    return kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'button' || kind === 'clock' || kind === 'keys' || kind === 'serial' || kind === 'pad' || isRangeKind(kind);
 };
 
 /** Whether the names `names`, read in a formula on `reader`, refer to `card`, standing on `home`: by its name alone from its own sheet, or through its sheet from any. */
@@ -2564,6 +2589,32 @@ export const acceptedKeys = (text: string, result: Result): { keys: readonly str
     const value = result.value;
     if (value?.t !== 'list' || value.items.some((item) => item.t !== 'str')) return { problem: 'Its formula must give a List of key names (Strings such as "ArrowLeft" or "KeyA")' };
     return { keys: value.items.map((item) => (item as { v: string }).v).filter((code) => code !== 'Escape') };
+};
+
+/** How fast a serial port talks when its formula says nothing, in bits a second (Arduino's usual). */
+export const DEFAULT_BAUD = 9600;
+
+/**
+ * How fast a serial port shape's port talks, from the result of its formula
+ * (`DEFAULT_BAUD` when it has none): a whole number of bits a second, or why
+ * it cannot say.
+ */
+export const serialBaud = (text: string, result: Result): { baud: number } | { problem: string } => {
+    if (text.trim() === '') return { baud: DEFAULT_BAUD };
+    if (!result) return { problem: 'Its formula is not worked out yet' };
+    if (result.error !== undefined) return { problem: `Its formula has an error: ${result.error}` };
+    const baud = result.value ? sizeOf(result.value) : null;
+    if (baud === null || !Number.isInteger(baud) || baud <= 0 || baud > 16_000_000) return { problem: 'Its formula must give how fast the port talks, a whole number of bits a second such as 9600 or 115200' };
+    return { baud };
+};
+
+/** Saved USB ids read back as untrusted: whole numbers 0 to 65535 alone. */
+const readPortIds = (saved: unknown): SerialPortIds | null => {
+    if (saved === null || typeof saved !== 'object') return null;
+    const id = (value: unknown): number | undefined => (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffff ? value : undefined);
+    const vendor = id((saved as Record<string, unknown>).vendor);
+    const product = id((saved as Record<string, unknown>).product);
+    return vendor === undefined && product === undefined ? null : { ...(vendor !== undefined ? { vendor } : {}), ...(product !== undefined ? { product } : {}) };
 };
 
 // ── Boards ──────────────────────────────────────────────────────────────────

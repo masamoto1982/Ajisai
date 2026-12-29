@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GuestValue } from './guest-language';
 import { newCard, newSheet, readSavedBook, saveBook, SQUARE, type Card } from './card-model';
-import { driveShapes, drivenCard, drivenOrder, effectExtra, noteHz, readDrive, risingEdges, toneOf, voiceOf, type Effect } from './effects';
+import { bytesOf, driveShapes, drivenCard, drivenOrder, effectExtra, noteHz, readDrive, risingEdges, toneOf, voiceOf, type Effect } from './effects';
 
 let ids = 0;
 const makeId = (): string => `e${(ids += 1)}`;
@@ -204,5 +204,35 @@ describe('the notes a sound is played as', () => {
         const stretched = toneNotes({ preset: 'notice', length: 0.64 }).notes;
         expect(stretched.map((note) => [note.at, note.length])).toEqual([[0, 0.24], [0.24, 0.4]]);
         expect(toneNotes({ volume: 0.5 }).volume).toBe(VOLUME / 2);
+    });
+});
+
+describe('sending down a serial port', () => {
+    it('sends a String or a number as a line, and a List of bytes as those bytes', () => {
+        expect(bytesOf(str('on'))).toEqual([111, 110, 10]);
+        expect(bytesOf(str('é'))).toEqual([0xc3, 0xa9, 10]);
+        expect(bytesOf(num(128))).toEqual([49, 50, 56, 10]);
+        expect(bytesOf({ t: 'num', n: '1', d: '3' })).toEqual([49, 47, 51, 10]);
+        expect(bytesOf(list(num(0), num(255), num(13)))).toEqual([0, 255, 13]);
+        expect(bytesOf(list(num(256)))).toBeNull();
+        expect(bytesOf(list(str('a')))).toBeNull();
+        expect(bytesOf(bool(true))).toBeNull();
+        expect(readDrive('send', str('on'))).toEqual({ send: [111, 110, 10] });
+        expect(readDrive('send', NIL)).toBeNull();
+        expect(readDrive('send', bool(true))).toHaveProperty('problem');
+    });
+
+    it('sends only to a serial port, and two different values sent at once send neither', () => {
+        const port = shape('port');
+        port.cell = { kind: 'serial', text: '' };
+        const lamp = shape('lamp');
+        const a = shape('a', [{ target: port.id, item: 'send', when: 'x' }, { target: lamp.id, item: 'send', when: 'x' }]);
+        const b = shape('b', [{ target: port.id, item: 'send', when: 'y' }]);
+        const one = driveShapes([port, lamp, a, b], worked([[a, 0, str('on')], [a, 1, str('on')], [b, 0, str('on')]]));
+        expect(one.drives.get(port.id)).toEqual({ send: [111, 110, 10] });
+        expect(one.problems.get(a.id)).toEqual(['Effect 2: lamp is not a serial port']);
+        const two = driveShapes([port, a, b], worked([[a, 0, str('on')], [b, 0, str('off')]]));
+        expect(two.drives.get(port.id)).toBeUndefined();
+        expect(two.problems.get(b.id)?.[0]).toContain('Send of port is driven to different values');
     });
 });

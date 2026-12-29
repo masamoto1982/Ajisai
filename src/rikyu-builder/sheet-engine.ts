@@ -30,7 +30,7 @@ export interface EngineShape {
      * nothing.
      */
     readonly cell: {
-        readonly kind: 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob' | 'pad' | 'table';
+        readonly kind: 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob' | 'pad' | 'table' | 'serial';
         readonly text: string;
         readonly checked?: boolean;
         readonly choice?: GuestValue | null;
@@ -46,6 +46,10 @@ export interface EngineShape {
         readonly ticks?: number;
         readonly keysHeld?: readonly string[];
         readonly keysPressed?: readonly string[];
+        /** A serial port's: whether it is open, the last line it sent and how many it has sent. */
+        readonly serialOpen?: boolean;
+        readonly serialLine?: string;
+        readonly serialCount?: number;
         /** A table's squares as typed, the first row naming the columns. */
         readonly table?: TableGrid;
     } | null;
@@ -400,6 +404,7 @@ const cellKey = (shape: EngineShape): string => {
     if (cell.kind === 'pad') return `pad:${cell.notch ?? 0}:${cell.notchY ?? 0}:${cell.touching === true}:${cell.text}`;
     if (cell.kind === 'clock') return `clock:${cell.ticks ?? 0}`;
     if (cell.kind === 'keys') return `keys:${JSON.stringify([cell.keysHeld ?? [], cell.keysPressed ?? []])}`;
+    if (cell.kind === 'serial') return `serial:${JSON.stringify([cell.serialOpen === true, cell.serialLine ?? null, cell.serialCount ?? 0])}`;
     if (cell.kind === 'state' && cell.held !== undefined) return `held:${heldNumber(cell.held)}`;
     if (cell.kind === 'table' && cell.text.trim() === '') return `table:${JSON.stringify(cell.table ?? [])}`;
     return `${cell.kind}:${cell.text}`;
@@ -501,6 +506,7 @@ const workOut = (
     if (cell.kind === 'button') return { value: { t: 'num', n: String(cell.presses ?? 0), d: '1' } };
     if (cell.kind === 'clock') return { value: { t: 'num', n: String(cell.ticks ?? 0), d: '1' } };
     if (cell.kind === 'keys') return { value: keysValue(cell.keysHeld ?? [], cell.keysPressed ?? []) };
+    if (cell.kind === 'serial') return { value: cell.serialOpen === true ? serialValue(cell.serialLine, cell.serialCount ?? 0) : NIL };
     if (cell.kind === 'slider' || cell.kind === 'knob') {
         const range = readRange(cell.text.trim() === '' ? undefined : workOutText(cell.text, plan, byId, results, guest));
         return 'problem' in range ? { error: range.problem } : { value: rangeValue(range, cell.notch ?? 0) };
@@ -527,6 +533,16 @@ export const keysValue = (held: readonly string[], pressed: readonly string[]): 
     const list = (codes: readonly string[]): GuestValue => ({ t: 'list', items: codes.map((code) => ({ t: 'str', v: code })) });
     return { t: 'record', entries: [[{ t: 'str', v: 'held' }, list(held)], [{ t: 'str', v: 'pressed' }, list(pressed)]] };
 };
+
+/**
+ * An open serial port's value: `{line, count}`, the last line it sent (NIL
+ * before the first) and how many lines it has sent, so the same line sent
+ * twice still moves what reads the count.
+ */
+export const serialValue = (line: string | undefined, count: number): GuestValue => ({
+    t: 'record',
+    entries: [[{ t: 'str', v: 'line' }, line === undefined ? NIL : { t: 'str', v: line }], [{ t: 'str', v: 'count' }, { t: 'num', n: String(count), d: '1' }]]
+});
 
 /** The value of the formula `text`, given the values `results` holds of what it reads. */
 const workOutText = (

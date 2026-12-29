@@ -14,7 +14,7 @@
 import { namesReach, namesTrigger, scopeOf, type Card, type Scope, type Sheet } from './card-model';
 
 /** The kinds of shape a person uses, each of which moves on a state that reads TRIGGER on its sheet. */
-const INPUT_KINDS = new Set(['checkbox', 'dropdown', 'button', 'slider', 'knob', 'pad', 'board', 'clock', 'keys']);
+const INPUT_KINDS = new Set(['checkbox', 'dropdown', 'button', 'slider', 'knob', 'pad', 'board', 'clock', 'keys', 'serial']);
 
 /** A shape's connections, each a set of shape ids. */
 export interface Connections {

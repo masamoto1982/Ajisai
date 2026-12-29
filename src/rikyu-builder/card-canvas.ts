@@ -11,6 +11,7 @@
 import { isGuestError, type GuestCatalog, type GuestExamples, type GuestLanguage, type GuestValue, type Notation } from './guest-language';
 import { offerSuggestions, type NameContext } from './suggestions';
 import { isPlainText, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
+import { browserSerial, serialPorts } from './serial-ports';
 import {
     driveShapes,
     drivenCard,
@@ -125,6 +126,9 @@ import {
     namesReach,
     RATE_EXTRA,
     ACCEPT_EXTRA,
+    BAUD_EXTRA,
+    serialBaud,
+    DEFAULT_BAUD,
     RANGE_EXTRA,
     isRangeKind,
     acceptedKeys,
@@ -456,6 +460,48 @@ export const createCardCanvas = (
     let selection: Selection | null = null;
     /** Whether the shapes are used rather than edited (U-03): see `CardCanvas.using`. */
     let using = false;
+    /** The bytes last written to each serial port shape's port by its Send, as JSON: written again only when they change. */
+    const lastSent = new Map<string, string>();
+    /** The serial port shapes whose remembered port was looked for already, unasked. */
+    const sought = new Set<string>();
+    function serialCard(id: string): Card | undefined {
+        const card = anyCard(id);
+        return card?.cell?.kind === 'serial' ? card : undefined;
+    }
+    const ports = serialPorts(browserSerial(), {
+        line: (id, line) => void moveBy(id, (card) => {
+            const cell = card.cell;
+            if (cell?.kind !== 'serial' || cell.serialOpen !== true) return false;
+            card.cell = { ...cell, serialLine: line, serialCount: (cell.serialCount ?? 0) + 1 };
+            return true;
+        }),
+        opened: (id, ids) => {
+            lastSent.delete(id);
+            const known = JSON.stringify(serialCard(id)?.cell?.serialPort ?? null);
+            void moveBy(id, (card) => {
+                const cell = card.cell;
+                if (cell?.kind !== 'serial') return false;
+                const { serialLine: _line, ...rest } = cell;
+                card.cell = { ...rest, serialOpen: true, serialCount: 0, ...(ids.vendor !== undefined || ids.product !== undefined ? { serialPort: ids } : {}) };
+                return true;
+            }).then(() => {
+                // The port it was open on is kept with the workbook, to open it again unasked.
+                if (JSON.stringify(serialCard(id)?.cell?.serialPort ?? null) !== known) saveSoon();
+            });
+        },
+        closed: (id, reason) => {
+            lastSent.delete(id);
+            const card = serialCard(id);
+            if (card && reason !== null) say(`${card.name} closed: ${reason}.`);
+            void moveBy(id, (each) => {
+                const cell = each.cell;
+                if (cell?.kind !== 'serial' || cell.serialOpen !== true) return false;
+                const { serialOpen: _open, serialLine: _line, serialCount: _count, ...rest } = cell;
+                each.cell = rest;
+                return true;
+            });
+        }
+    });
     // The cards chosen whole, as shapes are in a drawing program: by a box
     // dragged around them, Ctrl+click or Shift+click. While any are, no card is selected alone.
     let picked = new Set<string>();
@@ -825,6 +871,7 @@ export const createCardCanvas = (
         if (kind === 'board') return own?.get(PICTURE_EXTRA)?.error !== undefined;
         if (kind === 'clock') return 'problem' in clockRate(card.cell!.text, own?.get(RATE_EXTRA));
         if (kind === 'keys') return 'problem' in acceptedKeys(card.cell!.text, own?.get(ACCEPT_EXTRA));
+        if (kind === 'serial') return 'problem' in serialBaud(card.cell!.text, own?.get(BAUD_EXTRA));
         if ([...(own?.values() ?? [])].some((result) => result.error !== undefined)) return true;
         return results.get(card.id)?.error !== undefined;
     };
@@ -1029,6 +1076,7 @@ export const createCardCanvas = (
         }
         driveClocks();
         driveVoices();
+        driveSerial();
     };
     /**
      * Sounds each shape whose Sound on is driven TRUE, as its sound parts
@@ -1301,6 +1349,32 @@ export const createCardCanvas = (
         shown.replaceChildren(held.length > 0 ? el('span', 'card-keys is-held', held.map(short).join(' ')) : el('span', 'card-keys card-keys-caret'));
         cell.title = 'keys' in taken ? `Takes ${taken.keys.join(', ') || 'no keys'} while it listens` : taken.problem;
         cell.classList.toggle('is-error', 'problem' in taken);
+    };
+
+    /**
+     * Draws a serial port shape in `shown`: closed, Connect; open, a lit
+     * dot and the last line its port sent. A click anywhere on it connects
+     * or closes it, as a clock's starts or stops it.
+     */
+    const paintSerial = (card: Card, cell: HTMLElement, shown: HTMLElement): void => {
+        cell.classList.remove('is-number', 'is-over-zero');
+        const serial = card.cell!;
+        const baud = serialBaud(serial.text, extraValues.get(card.id)?.get(BAUD_EXTRA));
+        const open = serial.serialOpen === true;
+        cell.classList.toggle('is-open', open);
+        cell.classList.toggle('is-error', 'problem' in baud);
+        const toggle = el('span', 'card-serial-toggle', open ? '●' : ports.supported ? 'Connect' : 'No serial');
+        shown.replaceChildren(toggle, ...(open ? [el('span', 'card-serial-line', serial.serialLine ?? '')] : []));
+        if ('problem' in baud) {
+            cell.title = baud.problem;
+            return;
+        }
+        const count = serial.serialCount ?? 0;
+        cell.title = !ports.supported
+            ? 'This browser has no serial ports (Chrome, Edge and Firefox have them; Safari does not)'
+            : open
+                ? `Open at ${baud.baud} bits a second; ${count} ${count === 1 ? 'line' : 'lines'} received. Click it to close it`
+                : `Closed. In the ops mode, Connect opens a port at ${baud.baud} bits a second`;
     };
 
     /**
@@ -1695,6 +1769,8 @@ export const createCardCanvas = (
             if (drawMark) drawMark.title = pictureProblems.join('\n');
             cell.classList.toggle('is-table', card.cell?.kind === 'table' && (card.cell.text.trim() === '' || (result?.value !== undefined && tableViewOf(result.value) !== null)));
             cell.classList.toggle('is-keys', card.cell?.kind === 'keys');
+            cell.classList.toggle('is-serial', card.cell?.kind === 'serial');
+            if (card.cell?.kind !== 'serial') cell.classList.remove('is-open');
             cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
             cell.classList.toggle('is-range', (isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') && result?.error === undefined);
             if (card.cell?.kind !== 'clock') cell.classList.remove('is-running');
@@ -1713,6 +1789,8 @@ export const createCardCanvas = (
                 paintClock(card, cell, shown, card.cell.ticks ?? 0);
             } else if (card.cell?.kind === 'keys') {
                 paintKeys(card, cell, shown, card.cell.keysHeld ?? []);
+            } else if (card.cell?.kind === 'serial') {
+                paintSerial(card, cell, shown);
             } else if (card.cell?.kind === 'table' && card.cell.text.trim() === '') {
                 paintTable(card, cell, shown, null);
             } else if (card.cell?.kind === 'table' && result?.value !== undefined && tableViewOf(result.value)) {
@@ -2768,7 +2846,7 @@ export const createCardCanvas = (
         formula.disabled = false;
         formulaBar.dataset.kind = kind;
         fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : kind === 'drawing' ? '✎' : kind === 'table' ? '▤' : kind === 'checkbox' || kind === 'button' || kind === 'text' ? 'Aa'
-            : kind === 'clock' ? '⏱' : kind === 'keys' ? '⌨' : kind === 'slider' || kind === 'knob' ? '↔' : kind === 'pad' ? '✛' : 'fx';
+            : kind === 'clock' ? '⏱' : kind === 'keys' ? '⌨' : kind === 'serial' ? '⇄' : kind === 'slider' || kind === 'knob' ? '↔' : kind === 'pad' ? '✛' : 'fx';
         const list = (...items: string[]): string => notation().list(items);
         formula.placeholder = kind === 'dropdown'
             ? `The options, as a List: ${list(notation().quote('tea'), notation().quote('coffee'))}, or a shape holding one`
@@ -2795,6 +2873,8 @@ export const createCardCanvas = (
                     ? `The range, both ways: ${list('0', '1', '0.01')}, or across and up: ${list(list('20', '8000', '10'), list('0', '1', '0.01'))} (0 to 100 by 1 when empty)`
                 : kind === 'keys'
                     ? `The keys it takes, as a List: ${list(notation().quote('ArrowLeft'), notation().quote('KeyZ'))} (the arrows and Space when empty)`
+                : kind === 'serial'
+                    ? `How fast its port talks, in bits a second: 115200 (${DEFAULT_BAUD} when empty)`
                     : FORMULA_PLACEHOLDER;
         if (document.activeElement !== formula) {
             formula.value = card.cell?.text ?? '';
@@ -3002,7 +3082,7 @@ export const createCardCanvas = (
         if (card.cell?.kind === 'state') stuck.delete(card.id);
         // A checkbox's or a button's text is its label, words not worked out.
         if (card.cell?.kind === 'checkbox' || card.cell?.kind === 'button' || card.cell?.kind === 'dropdown' || card.cell?.kind === 'board' ||
-            card.cell?.kind === 'clock' || card.cell?.kind === 'keys' || isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') {
+            card.cell?.kind === 'clock' || card.cell?.kind === 'keys' || card.cell?.kind === 'serial' || isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') {
             card.cell = { ...card.cell!, text };
             unpainted.add(card.id);
             changed();
@@ -3594,6 +3674,68 @@ export const createCardCanvas = (
         if (waiting <= 1) recompute();
     });
 
+    // ── Serial ports ─────────────────────────────────────────────────────────
+    /** How fast `card`'s port is to talk, or why it cannot say. */
+    function baudOf(card: Card): { baud: number } | { problem: string } {
+        return serialBaud(card.cell?.text ?? '', extraValues.get(card.id)?.get(BAUD_EXTRA));
+    }
+    /**
+     * Connects the serial port shape `card`, asking the person which port,
+     * or closes it when open; only in the ops mode, where the workbook is
+     * used.
+     */
+    async function connectSerial(card: Card): Promise<void> {
+        if (ports.isOpen(card.id)) {
+            await ports.close(card.id);
+            return;
+        }
+        if (!ports.supported) {
+            say('This browser has no serial ports: Chrome, Edge and Firefox have them; Safari does not.');
+            return;
+        }
+        if (!using) {
+            say(`${card.name} is connected in the ops mode (Ctrl+E): the dev mode draws and arranges shapes.`);
+            return;
+        }
+        const baud = baudOf(card);
+        if ('problem' in baud) {
+            say(`${card.name} cannot connect: ${baud.problem}.`);
+            return;
+        }
+        const outcome = await ports.open(card.id, baud.baud, true);
+        if (!outcome.opened && outcome.reason !== null) say(`${card.name} cannot connect: ${outcome.reason}.`);
+    }
+    /**
+     * Writes each serial port's Send, where its bytes changed; closes the
+     * port of a shape no longer a serial port; and opens, unasked, each
+     * port a serial port shape was last open on, once, where the browser
+     * still allows it.
+     */
+    function driveSerial(): void {
+        for (const id of ports.openIds()) {
+            if (!serialCard(id)) {
+                lastSent.delete(id);
+                void ports.close(id);
+            }
+        }
+        for (const [id, drive] of driven.drives) {
+            if (drive.send === undefined || !ports.isOpen(id)) continue;
+            const key = JSON.stringify(drive.send);
+            if (lastSent.get(id) === key) continue;
+            lastSent.set(id, key);
+            ports.send(id, drive.send);
+        }
+        if (!ports.supported) return;
+        for (const each of sheets) for (const card of each.children) {
+            const ids = card.cell?.kind === 'serial' ? card.cell.serialPort : undefined;
+            if (!ids || sought.has(card.id) || ports.isOpen(card.id)) continue;
+            const baud = baudOf(card);
+            if ('problem' in baud) continue;
+            sought.add(card.id);
+            void ports.open(card.id, baud.baud, false, ids);
+        }
+    }
+
     // ── Clocks ───────────────────────────────────────────────────────────────
     /** A running clock: since when it runs at `rate` ticks a second, and how many ticks it has been given or dropped since. */
     interface Run {
@@ -3812,6 +3954,7 @@ export const createCardCanvas = (
         else if (card.cell?.kind === 'dropdown') openDropdown(card);
         else if (card.cell?.kind === 'button') press(card);
         else if (card.cell?.kind === 'clock') toggleClock(card);
+        else if (card.cell?.kind === 'serial') void connectSerial(card);
         else if (card.cell?.kind === 'keys') {
             select(null);
             scroller.focus({ preventScroll: true });
@@ -3849,10 +3992,10 @@ export const createCardCanvas = (
             if (initial !== undefined && initial !== ' ') formula.value = initial;
             return;
         }
-        // A clock's and a keys shape's formula is written in the formula bar; Enter or Space starts or stops a clock.
-        if (card.cell?.kind === 'clock' || card.cell?.kind === 'keys') {
+        // A clock's, a keys shape's and a serial port's formula is written in the formula bar; Enter or Space starts or stops a clock, or connects a port.
+        if (card.cell?.kind === 'clock' || card.cell?.kind === 'keys' || card.cell?.kind === 'serial') {
             if (initial === undefined || initial === ' ') {
-                if (card.cell.kind === 'clock') useInput(card);
+                if (card.cell.kind !== 'keys') useInput(card);
                 else formula.focus();
                 return;
             }
@@ -4554,9 +4697,9 @@ export const createCardCanvas = (
         // A click on a drawing makes the point clicked its value, in the drawing's own units.
         const drawn = (event.target as HTMLElement).closest<HTMLCanvasElement>('.card-drawing');
         const drawnAt = drawn ? drawingPointAt(card, drawn, event) : null;
-        // A button, a clock and a dropdown are each their whole shape: a click anywhere on it uses it, as a drag still moves it.
-        const control = (event.target as HTMLElement).closest('.card-check, .card-button, .card-clock-toggle') !== null || square !== null ||
-            drawnAt !== null || card.cell?.kind === 'dropdown' || card.cell?.kind === 'button' || card.cell?.kind === 'clock';
+        // A button, a clock, a serial port and a dropdown are each their whole shape: a click anywhere on it uses it, as a drag still moves it.
+        const control = (event.target as HTMLElement).closest('.card-check, .card-button, .card-clock-toggle, .card-serial-toggle') !== null || square !== null ||
+            drawnAt !== null || card.cell?.kind === 'dropdown' || card.cell?.kind === 'button' || card.cell?.kind === 'clock' || card.cell?.kind === 'serial';
         if (selection?.cardId !== card.id) select({ cardId: card.id });
         // A card is taken anywhere, as a shape is in a drawing program: a
         // press selects it, and moving on from it moves it.
@@ -5913,6 +6056,7 @@ export const createCardCanvas = (
         if (kind === 'slider' || kind === 'knob') say(`Write the range in the formula bar, as a List of the least value, the greatest and the step (0 to 100 by 1 when empty); ${kind === 'knob' ? 'drag it up or down to turn it' : 'drag it to set it'}`);
         if (kind === 'pad') say('Write the range in the formula bar, one for both ways or a List of two, across and up (0 to 100 by 1 when empty). Its value is {x, y, held}, held TRUE while it is pressed');
         if (kind === 'keys') say('Write the keys it takes in the formula bar, as a List of key names (the arrows and Space when empty)');
+        if (kind === 'serial') say(`Write how fast its port talks in the formula bar (${DEFAULT_BAUD} bits a second when empty); in the ops mode, Connect opens a port. Its value is {line, count}, the last line the port sent and how many, NIL while closed; an effect's Send writes to it`);
         draw();
         changed();
     };
@@ -6296,6 +6440,17 @@ export const createCardCanvas = (
             const counted = ticks[`${each.name.toUpperCase()}.${card.name.toUpperCase()}`];
             if (cell.kind === 'clock') card.cell = { ...cell, ticks: !live && typeof counted === 'number' ? counted : before.cell.ticks ?? 0 };
             else if (cell.kind === 'keys') card.cell = { ...cell, keysHeld: before.cell.keysHeld ?? [], keysPressed: [] };
+            else if (cell.kind === 'serial') {
+                // A port open stays open across a step undone, what it sent with it: the hardware is not undone.
+                const { serialOpen, serialLine, serialCount } = before.cell;
+                card.cell = { ...cell, ...(serialOpen ? { serialOpen, serialCount: serialCount ?? 0, ...(serialLine !== undefined ? { serialLine } : {}) } : {}) };
+                ports.rekey(before.id, card.id);
+                const sent = lastSent.get(before.id);
+                if (sent !== undefined && before.id !== card.id) {
+                    lastSent.delete(before.id);
+                    lastSent.set(card.id, sent);
+                }
+            }
             else if (cell.kind === 'state' && live && !card.undoAll && cell.text === before.cell.text && isLive(card)) {
                 const { held, seed } = before.cell;
                 card.cell = { kind: 'state', text: cell.text, ...(held !== undefined ? { held, ...(seed !== undefined ? { seed } : {}) } : {}) };
@@ -6323,7 +6478,7 @@ export const createCardCanvas = (
         if (card.cell?.kind !== 'state' || !next || seen.has(card.id)) return false;
         seen.add(card.id);
         const reader = sheetOf(card);
-        const live = (input: Card): boolean => input.cell?.kind === 'clock' || input.cell?.kind === 'keys';
+        const live = (input: Card): boolean => input.cell?.kind === 'clock' || input.cell?.kind === 'keys' || input.cell?.kind === 'serial';
         if (!byChange(card)) {
             return sheets.some((each) => each.children.some((input) => live(input) &&
                 ((!(card.still ?? []).includes(input.id) && namesReach(namesOf(next, cardScope(card)) ?? [], input, each, reader)) || (each === reader && readsTrigger(next, reader, cardScope(card))))));

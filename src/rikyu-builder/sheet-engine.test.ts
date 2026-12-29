@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GuestLanguage, GuestValue } from './guest-language';
-import { evaluateShapes, isPlainText, keysValue, randomStream, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
+import { evaluateShapes, isPlainText, keysValue, randomStream, serialValue, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
 
 const WORDS = new Set(['ADD', 'MUL']);
 const words = (text: string): string[] => text.trim().split(/\s+/u).filter((word) => word !== '');
@@ -139,6 +139,18 @@ describe('working a workbook out', () => {
         ]).results;
         expect(results.get('c')).toEqual({ value: { t: 'num', n: '3', d: '1' } });
         expect(results.get('k')).toEqual({ value: keysValue(['ArrowLeft'], ['Space']) });
+    });
+
+    it('gives a serial port NIL while closed and {line, count} while open', () => {
+        const engine = new SheetEngine(toy);
+        const closed = engine.update([{ id: 's', name: 'port', sheet: 'Sheet1', cell: { kind: 'serial', text: '9600' } }]).results;
+        expect(closed.get('s')).toEqual({ value: { t: 'nil' } });
+        const opened = engine.update([{ id: 's', name: 'port', sheet: 'Sheet1', cell: { kind: 'serial', text: '9600', serialOpen: true, serialCount: 0 } }]).results;
+        expect(opened.get('s')).toEqual({ value: serialValue(undefined, 0) });
+        const sent = engine.update([{ id: 's', name: 'port', sheet: 'Sheet1', cell: { kind: 'serial', text: '9600', serialOpen: true, serialLine: 'T=21', serialCount: 2 } }]).results;
+        expect(sent.get('s')).toEqual({
+            value: { t: 'record', entries: [[{ t: 'str', v: 'line' }, { t: 'str', v: 'T=21' }], [{ t: 'str', v: 'count' }, { t: 'num', n: '2', d: '1' }]] }
+        });
     });
 
     it('reads a name alone on its own sheet, and another sheet\'s shape of the same name through it (K-01)', () => {
