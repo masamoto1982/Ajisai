@@ -232,10 +232,10 @@ export interface CardCanvasCallbacks {
 
 export interface CardCanvas {
     /**
-     * Whether the workbook is in the live mode (U-03), as an editor such as
+     * Whether the workbook is in the ready mode (U-03), as an editor such as
      * Vim has modes: its shapes are used, typed into and read, never moved,
      * stretched, deleted or made, and choosing one shows no connections;
-     * otherwise, in the plan mode, they are drawn and arranged.
+     * otherwise, in the draft mode, they are drawn and arranged.
      */
     readonly using: () => boolean;
     readonly setUsing: (on: boolean) => void;
@@ -1953,7 +1953,7 @@ export const createCardCanvas = (
 
     /**
      * A chosen shape's marks beside its outline: handles that shape it, in
-     * the plan mode only; in the live mode nothing is shaped (U-03).
+     * the draft mode only; in the ready mode nothing is shaped (U-03).
      */
     const markChosen = (element: HTMLElement, card: Card): void => {
         if (using) return;
@@ -2789,7 +2789,7 @@ export const createCardCanvas = (
         const reader = sheet();
         // Only one shape chosen alone shows its connections: several chosen
         // together are being copied, moved or sized, and nothing blurs then.
-        // In the live mode nothing blurs: the shapes are being used, not traced (U-03).
+        // In the ready mode nothing blurs: the shapes are being used, not traced (U-03).
         const own = card && !flipped && picked.size === 0 && !using ? connections().get(card.id) : undefined;
         surface.querySelectorAll('.card.is-linked').forEach((each) => each.classList.remove('is-linked'));
         const elsewhere: string[] = [];
@@ -3884,9 +3884,9 @@ export const createCardCanvas = (
     const deleteKey = (): void => {
         const card = picked.size === 0 && selection ? selectedCard() : undefined;
         const target = card ? deleteTarget(card, tableCursors.has(card.id)) : 'shape';
-        // In the live mode a table's square is emptied, and nothing else is: no shape is deleted, nor a formula emptied.
+        // In the ready mode a table's square is emptied, and nothing else is: no shape is deleted, nor a formula emptied.
         if (using && target !== 'square') {
-            if (card) say(`Shapes are not deleted or emptied in the live mode: switch to the plan mode (Ctrl+E) first.`);
+            if (card) say(`Shapes are not deleted or emptied in the ready mode: switch to the draft mode (Ctrl+E) first.`);
             return;
         }
         if (card && target === 'square') {
@@ -4339,7 +4339,7 @@ export const createCardCanvas = (
             }
             event.preventDefault();
             scroller.focus({ preventScroll: true });
-            // In the live mode no shapes are chosen together: a press lets go of the one chosen, a right-click opens the use menu.
+            // In the ready mode no shapes are chosen together: a press lets go of the one chosen, a right-click opens the use menu.
             if (using) {
                 if (right) follow(event, () => {}, (_travelled, last) => openPressMenu(last.clientX, last.clientY));
                 else select(null);
@@ -4476,7 +4476,7 @@ export const createCardCanvas = (
             // A long press opened the menu: the press moves nothing after it.
             if ((pressMenuShown || longPressHeld) && !moving) return;
             // A line is not moved: it is drawn between its shapes, and its ends are moved by their handles.
-            // In the live mode no shape is moved (U-03).
+            // In the ready mode no shape is moved (U-03).
             if (using || card.line) return;
             moving ??= startMove([card], card, startX, startY);
             moving(move);
@@ -6048,14 +6048,14 @@ export const createCardCanvas = (
             ] : []),
             { label: `Turn ${(openShape() ?? sheet()).name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true, openShape()) },
             { label: `Show names${showNames ? ' ✓' : ''}`, title: 'Shows each shape\'s name outside its top-left corner, on screen only', run: () => setShowNames(!showNames) },
-            { label: 'Live mode', shortcut: 'Ctrl+E', title: 'Shapes are used and typed into, never moved, and choosing one blurs nothing', run: () => setUsing(true) },
+            { label: 'Ready mode', shortcut: 'Ctrl+E', title: 'Shapes are used and typed into, never moved, and choosing one blurs nothing', run: () => setUsing(true) },
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry] : []),
             'separator',
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
         ], scroller);
     };
-    /** Puts the canvas in the live mode or the plan mode, as the workbook keeps it, saying so to the header. */
+    /** Puts the canvas in the ready mode or the draft mode, as the workbook keeps it, saying so to the header. */
     function noteUsing(on: boolean): void {
         using = on;
         root.classList.toggle('is-using', on);
@@ -6063,7 +6063,7 @@ export const createCardCanvas = (
         callbacks.onMode?.(on);
     }
     /**
-     * Switches between the plan mode and the live mode (U-03): what is chosen
+     * Switches between the draft mode and the ready mode (U-03): what is chosen
      * together is let go and New line stops, and the workbook keeps the mode
      * it was left in, so a finished workbook opens ready to use.
      */
@@ -6074,17 +6074,17 @@ export const createCardCanvas = (
         noteUsing(on);
         draw();
         paintKashin(selectedCard());
-        say(on ? 'Live mode: shapes are used and typed into, not moved. Ctrl+E plans them again.' : 'Plan mode: shapes are drawn, moved and arranged. Ctrl+E puts them live.');
+        say(on ? 'Ready mode: shapes are used and typed into, not moved. Ctrl+E drafts them again.' : 'Draft mode: shapes are drawn, moved and arranged. Ctrl+E makes them ready.');
         saveSession();
     }
-    /** The live mode's menu, on a shape or the empty canvas alike: going to a sheet, undo and redo, and back to the plan mode. */
+    /** The ready mode's menu, on a shape or the empty canvas alike: going to a sheet, undo and redo, and back to the draft mode. */
     const openUseMenu = (at: { x: number; y: number }): void => {
-        showPopupMenu(at, 'Live', [
+        showPopupMenu(at, 'Ready', [
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry, 'separator' as const] : []),
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() },
             'separator',
-            { label: 'Plan mode', shortcut: 'Ctrl+E', title: 'Shapes are drawn, moved and arranged again', run: () => setUsing(false) }
+            { label: 'Draft mode', shortcut: 'Ctrl+E', title: 'Shapes are drawn, moved and arranged again', run: () => setUsing(false) }
         ], scroller);
     };
     /** Whether every shape's name is shown beside it, a setting the workbook keeps. */
@@ -6250,12 +6250,12 @@ export const createCardCanvas = (
         }
         if (target.closest('input, textarea, [contenteditable="true"]')) return;
         if (key === 'e' && !event.shiftKey) {
-            // The plan mode and the live mode, in turn (U-03).
+            // The draft mode and the ready mode, in turn (U-03).
             event.preventDefault();
             if (!flipped) setUsing(!using);
             return;
         }
-        // Duplicating, grouping and restacking are the plan mode's.
+        // Duplicating, grouping and restacking are the draft mode's.
         if (using && (key === 'd' || key === 'g' || event.code === 'BracketRight' || event.code === 'BracketLeft')) {
             event.preventDefault();
             return;
