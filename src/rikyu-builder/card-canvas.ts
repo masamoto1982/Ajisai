@@ -6995,7 +6995,9 @@ export const createCardCanvas = (
         surface.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 140, easing: 'ease-in' }).finished
             .then(() => {
                 swap();
-                surface.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 140, easing: 'ease-out' });
+                // The sheet's place is placed again once the page has turned whole: measured while it turns, it stood off centre (U-12).
+                surface.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 140, easing: 'ease-out' }).finished
+                    .then(placeFoot, () => undefined);
             })
             .catch(swap);
     }
