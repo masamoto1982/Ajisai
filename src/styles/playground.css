@@ -3627,14 +3627,19 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
    textPlace), the value against the side the card's alignment names. A
    String wraps onto more lines; a number stays on one, cut short with … if
    it does not fit. Whatever it holds keeps the room the design language
-   leaves at an area's edge: 16 pixels across and 8 down, so nothing in a
-   shape comes close to its edge. */
+   leaves at an area's edge: 16 pixels across and 8 down, or, in a shape
+   taller than it is wide, 8 across and 16 down, so nothing in a shape
+   comes close to its edge. */
 .card-text {
     position: absolute;
     display: flex;
     padding: var(--room-small) var(--room-large);
     overflow: hidden;
     line-height: 1.25;
+
+    .card-cell.is-tall > & {
+        padding: var(--room-large) var(--room-small);
+    }
 
     &.align-left { justify-content: flex-start; text-align: left; }
     &.align-center { justify-content: center; text-align: center; }
@@ -3747,6 +3752,10 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     padding: var(--room-small) var(--room-large);
 }
 
+.card-cell.is-range.is-tall .card-text {
+    padding: var(--room-large) var(--room-small);
+}
+
 .card-cell.is-range .card-cell-value {
     width: 100%;
     height: 100%;
@@ -3754,15 +3763,16 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 }
 
 /* A slider keeps the room the design language leaves at an area's edge,
-   the same at both ends: 16 pixels across from the groove's start and the
-   value's end (the groove's own 7 pixels, a thumb's half, counted in), 8
-   down from the value's top and the groove's foot. */
+   the same at both ends: lying across, 16 pixels from the groove's start
+   and the value's end (the groove's own 7 pixels, a thumb's half, counted
+   in); standing upright, in a shape taller than wide, 16 pixels from the
+   value's top and the groove's foot. */
 .card-text:has(> .card-cell-value > .card-range.is-slider.is-across) {
     padding-inline: calc(var(--room-large) - 7px) var(--room-large);
 }
 
 .card-text:has(> .card-cell-value > .card-range.is-slider.is-upright) {
-    padding-block: var(--room-small) calc(var(--room-small) - 7px);
+    padding-block: var(--room-large) calc(var(--room-large) - 7px);
 }
 
 .card-range {

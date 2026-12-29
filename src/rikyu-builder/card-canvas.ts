@@ -1770,6 +1770,8 @@ export const createCardCanvas = (
             cell.classList.toggle('is-table', card.cell?.kind === 'table' && (card.cell.text.trim() === '' || (result?.value !== undefined && tableViewOf(result.value) !== null)));
             cell.classList.toggle('is-keys', card.cell?.kind === 'keys');
             cell.classList.toggle('is-serial', card.cell?.kind === 'serial');
+            // A shape taller than wide keeps its edge room the other way round: 8 pixels across, 16 down.
+            cell.classList.toggle('is-tall', card.rows > card.columns);
             if (card.cell?.kind !== 'serial') cell.classList.remove('is-open');
             cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
             cell.classList.toggle('is-range', (isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') && result?.error === undefined);
@@ -4732,8 +4734,8 @@ export const createCardCanvas = (
     /**
      * Whether the shape `card`, drawn as `element`, keeps what it holds
      * readable at `width` by `height` pixels, with the room the design
-     * language leaves at an area's edge (16 pixels across, 8 down) round
-     * it: a value or a label on one line, or on as many lines as it then
+     * language leaves at an area's edge (16 pixels across and 8 down, or
+     * 8 across and 16 down in a shape taller than wide) round it: a value or a label on one line, or on as many lines as it then
      * wraps onto, never cut (a number down to three digits, as a number
      * gives up digits to fit); a slider's value and a groove a thumb can
      * travel; a knob's dial and an XY pad's field large enough to take a
@@ -4753,8 +4755,9 @@ export const createCardCanvas = (
         if (!text || !value) return true;
         // The room an outline holds grows and shrinks with its box: a rectangle's is the whole box.
         const box = cardRect(card);
-        const roomX = width * (text.offsetWidth / Math.max(box.width, 1)) - 2 * 16;
-        const roomY = height * (text.offsetHeight / Math.max(box.height, 1)) - 2 * 8;
+        const tall = height > width;
+        const roomX = width * (text.offsetWidth / Math.max(box.width, 1)) - 2 * (tall ? 8 : 16);
+        const roomY = height * (text.offsetHeight / Math.max(box.height, 1)) - 2 * (tall ? 16 : 8);
         if (kind === 'knob' || kind === 'pad') return roomX >= LEAST_DIAL && roomY >= LEAST_DIAL;
         if (kind === 'slider') {
             const control = value.querySelector<HTMLElement>('.card-range');
