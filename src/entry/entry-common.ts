@@ -187,7 +187,7 @@ async function initializeApplication(): Promise<void> {
         setHostProfileLabel(interpreter);
 
         console.log('[Main] Initializing GUI...');
-        await createGUI(interpreter).init();
+        await createGUI(interpreter, wasm.agent_check).init();
 
         console.log('[Main] Application initialization completed successfully');
     } catch (error) {

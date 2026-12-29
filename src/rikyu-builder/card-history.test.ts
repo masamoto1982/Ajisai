@@ -41,4 +41,19 @@ describe('undo and redo', () => {
         expect(history.undo()).toBe('b');
         expect(history.undo()).toBeNull();
     });
+
+    it('is kept and taken up again, as a project shown again takes up its own (U-10)', () => {
+        const history = createHistory();
+        history.reset('a');
+        history.record('b');
+        history.record('c');
+        history.undo();
+        const kept = history.keep();
+        history.reset('other');
+        history.record('other2');
+        history.take(kept);
+        expect(history.redo()).toBe('c');
+        expect(history.undo()).toBe('b');
+        expect(history.undo()).toBe('a');
+    });
 });

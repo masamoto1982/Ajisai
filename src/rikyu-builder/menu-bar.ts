@@ -190,6 +190,8 @@ export const showPopupMenu = (
         list.setAttribute('role', 'menu');
         list.setAttribute('aria-label', name);
         const level: MenuLevel = { list, side: null };
+        // A side menu stands beside its item; once the list scrolls, the item moves away.
+        list.addEventListener('scroll', () => closeSide(level), { passive: true });
         // Where some items have an icon, the rest keep its room, so the labels line up.
         const iconRoom = items.some((entry) => entry !== 'separator' && entry.icon !== undefined);
         for (const entry of items) {

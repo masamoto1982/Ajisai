@@ -261,8 +261,6 @@ export interface Card {
     line?: CardLine;
     /** The groups it is in, outermost first: a click takes the outermost whole. */
     groups?: readonly string[];
-    /** Whether it is fixed to the canvas: not moved, resized, turned or deleted until let go. */
-    locked?: boolean;
     /** Whether its corners are rounded (roundedCorners), one radius for every outline. */
     rounded?: boolean;
     /**
@@ -1149,11 +1147,14 @@ const sheetRename = (from: string, to: string): Rewrite => (written) => {
 };
 
 /** Every formula of `sheets`' shapes with the references `rewrite` reaches rewritten, each read on its own sheet. */
-const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Rewrite): void => {
+const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Rewrite, only?: (scope: Scope) => boolean): number => {
+    let rewritten = 0;
     for (const sheet of sheets) {
         for (const card of sheet.children) {
             // Each formula is read in its own shape's language, and its names on its own sheet.
             const scope = scopeOf(card, sheet);
+            if (only && !only(scope)) continue;
+            const was = JSON.stringify([card.cell?.text, card.next, card.showWhen, card.check, card.rules, card.effects]);
             const renamed = (text: string): string => {
                 const names = rules.references(text, scope);
                 if (!names) return text;
@@ -1177,12 +1178,24 @@ const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Re
                 card.effects = card.effects.map((effect) => ({ ...effect, when: renamed(effect.when) }));
             }
             const cell = card.cell;
-            if (!cell || (!hasFormula(card) && cell.kind !== 'dropdown' && cell.kind !== 'clock' && cell.kind !== 'keys' && cell.kind !== 'pad' && !isRangeKind(cell.kind))) continue;
-            const text = renamed(cell.text);
-            if (text !== cell.text) card.cell = { ...cell, text };
+            if (cell && (hasFormula(card) || cell.kind === 'dropdown' || cell.kind === 'clock' || cell.kind === 'keys' || cell.kind === 'pad' || isRangeKind(cell.kind))) {
+                const text = renamed(cell.text);
+                if (text !== cell.text) card.cell = { ...cell, text };
+            }
+            if (JSON.stringify([card.cell?.text, card.next, card.showWhen, card.check, card.rules, card.effects]) !== was) rewritten += 1;
         }
     }
+    return rewritten;
 };
+
+/**
+ * Rewrites every call of the shared code's function `from` as `to` (W-05),
+ * where the formulas are written in the language `only` says, as a shape's
+ * rename rewrites its references: values, Next values, Show when, rules,
+ * validations and effects. Answers how many shapes changed.
+ */
+export const renameWordCalls = (sheets: readonly Sheet[], rules: NameRules, from: string, to: string, only: (scope: Scope) => boolean): number =>
+    rewriteFormulas(sheets, rules, (written) => (written.toUpperCase() === from.toUpperCase() ? to : null), only);
 
 // ── Placement on the canvas ─────────────────────────────────────────────────
 
@@ -1487,7 +1500,6 @@ export interface SavedCard {
     /** A line's, its ends' shapes by name on its own sheet. */
     readonly line?: { readonly points: Ring; readonly arrows: CardLine['arrows']; readonly from?: string; readonly to?: string };
     readonly groups?: readonly string[];
-    readonly locked?: boolean;
     readonly rounded?: boolean;
     readonly language?: string;
     /** The shapes inside it, saved as it is. */
@@ -1551,7 +1563,6 @@ export const saveCards = (
         ...(card.path ? { path: card.path } : {}),
         ...(card.line ? { line: savedLine(card.line, all) } : {}),
         ...(card.groups && card.groups.length > 0 ? { groups: card.groups } : {}),
-        ...(card.locked ? { locked: true } : {}),
         ...(card.rounded ? { rounded: true } : {}),
         ...(card.language === undefined ? {} : { language: card.language }),
         // A sheet's shapes are a flat list of their own; any other shape's are those that name it as `parent`.
@@ -1773,7 +1784,7 @@ export const readSavedCards = (
             const groups = saved.groups.filter(isGroupMark).slice(0, 32);
             if (groups.length > 0) card.groups = groups;
         }
-        if (saved.locked === true) card.locked = true;
+        // `locked` (Fix to canvas) is read past: the ops mode keeps every shape in place instead (U-03).
         if (saved.rounded === true) card.rounded = true;
         // The language its formulas are written in, where it names one apart from its sheet's.
         if (!isLine && typeof saved.language === 'string' && saved.language !== '') card.language = saved.language;
@@ -1965,7 +1976,6 @@ export const duplicateCards = (
                 return groupCopies.get(group)!;
             });
         }
-        delete copy.locked;
         copies.push(copy);
     }
     for (const copy of copies) {
@@ -2148,6 +2158,8 @@ export interface SavedBook {
         readonly libraries?: Readonly<Record<string, string>>;
         /** Whether each shape's name is shown beside it (Show names); off without it. */
         readonly showNames?: boolean;
+        /** Whether it opens in the ops mode, where shapes are used and not moved (U-03). */
+        readonly using?: boolean;
         readonly children: readonly SavedCard[];
     };
     readonly shown: readonly string[];

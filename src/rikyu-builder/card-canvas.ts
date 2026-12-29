@@ -9,7 +9,7 @@
 // which asks the workbook's guest language, in turn with runs.
 
 import { isGuestError, type GuestCatalog, type GuestLanguage, type GuestValue, type Notation } from './guest-language';
-import { offerSuggestions } from './suggestions';
+import { offerSuggestions, type NameContext } from './suggestions';
 import { isPlainText, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
 import {
     driveShapes,
@@ -77,6 +77,7 @@ import {
     restackCards,
     type Restack,
     renameCard,
+    renameWordCalls,
     resizeCard,
     saveBook,
     saveSheets,
@@ -164,7 +165,7 @@ import {
     type SavedBook,
     type Sheet
 } from './card-model';
-import { createHistory } from './card-history';
+import { createHistory, type KeptHistory } from './card-history';
 import { readWorkbookFile, toWorkbookFile } from './book-store';
 import { holdVoice, playSound, playTone, soundingVoices } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
@@ -174,7 +175,7 @@ import { drawingPoint, paintDrawing, readDrawing, type Drawing } from './draw-it
 import { parseDelimited, pasteInto, rowsInSight, setSquare, TABLE_ROW_PX, tableBox, tableColumnWidths, tableView, viewSquareText, widestRow, type TableGrid, type TableView } from './table-values';
 import { notTimeReason } from './time-values';
 import {
-    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, linkCurve, groupCards, joinOutlines, lockCards, outerGroup,
+    ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, linkCurve, groupCards, joinOutlines, outerGroup,
     onRings, pixelRings, ringsClipPath, ringsPath, routeLine, routeLines, dropLooseLines, toPixels, turnCards, ungroupCards, withGroups,
     type Arrows, type Join, type Point, type Turn
 } from './drawing';
@@ -218,9 +219,28 @@ export interface CardCanvasCallbacks {
      * list (on a narrow screen, under the desk instead).
      */
     readonly aside?: HTMLElement;
+    /**
+     * Opens a workbook read from a file as a project of its own, beside the
+     * one shown (U-10); without it, Open workbook… puts it in place of this one.
+     */
+    readonly openAsProject?: (book: unknown, filename: string) => void;
+    /** The shown project's name, which Save workbook… names its file by. */
+    readonly projectName?: () => string;
+    /** The mode changed, between editing the shapes and using them: the header's mode button follows it. */
+    readonly onMode?: (using: boolean) => void;
 }
 
 export interface CardCanvas {
+    /**
+     * Whether the workbook is in the ops mode (U-03), as an editor such as
+     * Vim has modes: its shapes are used, typed into and read, never moved,
+     * stretched, deleted or made, and choosing one shows no connections;
+     * otherwise, in the dev mode, they are drawn and arranged.
+     */
+    readonly using: () => boolean;
+    readonly setUsing: (on: boolean) => void;
+    /** Says `text` over the desk's top for a moment, as the canvas's own notes are said. */
+    readonly note: (text: string) => void;
     /** The language the shown sheet's formulas are written in. */
     readonly language: () => string;
     /** Opens the shown sheet's language's shared code in the large editor, for a language with no editor of its own. */
@@ -237,9 +257,13 @@ export interface CardCanvas {
     /**
      * The workbook kept from before; none kept (a first visit, or a new
      * project) starts with one sheet of one blank card. `then` runs once it
-     * shows, its languages started.
+     * shows, its languages started. Given the project's `key`, the undo
+     * history of the project shown before is kept, and this one's, kept
+     * when it was last shown, is taken up again (U-10).
      */
-    readonly restore: (saved: unknown, then?: () => void) => void;
+    readonly restore: (saved: unknown, then?: () => void, key?: string) => void;
+    /** The project's name (`projectName`) changed: the sheet's place, which names it on a phone, is written again. */
+    readonly placeChanged: () => void;
 }
 
 interface Selection {
@@ -290,7 +314,6 @@ const ICONS = {
     lineStyle: '<path d="M4 6h16"/><path d="M4 12h4M11 12h4M18 12h2"/><path d="M4 18h1M8 18h1M12 18h1M16 18h1M20 18h0"/>',
     textColor: '<path d="M6 18L12 4l6 14M8.5 13h7"/>',
     textSize: '<path d="M3 19l5-12 5 12M4.7 15h6.6"/><path d="M14 19l3.5-8 3.5 8M15.2 16.5h4.6"/>',
-    pin: '<path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/>',
     drawLine: '<path d="M4 20c3-8 6-2 9-9s5-5 7-7"/>',
     // A sheet's back: its page standing wide or high, and what is done to it.
     landscape: '<rect x="3" y="6.5" width="18" height="11" rx="1"/>',
@@ -339,6 +362,27 @@ const iconButton = (label: string, title: string, paths: string): HTMLButtonElem
     return button;
 };
 
+
+
+/**
+ * Selects all of a name field's text as it is entered, by a click, a tap or
+ * the keyboard, so a name typed replaces the one there rather than mixing
+ * into it (U-04), as it is selected after Enter.
+ */
+const selectOnEntry = (field: HTMLInputElement): void => {
+    let entering = false;
+    field.addEventListener('focus', () => {
+        entering = true;
+        field.select();
+    });
+    // The click that focused it would put the caret where it landed: kept selected instead.
+    field.addEventListener('mouseup', (event) => {
+        if (entering) event.preventDefault();
+        entering = false;
+    });
+    field.addEventListener('blur', () => { entering = false; });
+    field.addEventListener('keydown', () => { entering = false; });
+};
 
 export const createCardCanvas = (
     firstGuest: GuestLanguage,
@@ -399,6 +443,8 @@ export const createCardCanvas = (
     let nextId = 0;
     const makeId = (): string => `card-${(nextId += 1)}`;
     let selection: Selection | null = null;
+    /** Whether the shapes are used rather than edited (U-03): see `CardCanvas.using`. */
+    let using = false;
     // The cards chosen whole, as shapes are in a drawing program: by a box
     // dragged around them, Ctrl+click or Shift+click. While any are, no card is selected alone.
     let picked = new Set<string>();
@@ -441,6 +487,9 @@ export const createCardCanvas = (
     let generation = 0;
     // Undo and redo: the workbook's sheets as saved, after each change.
     const history = createHistory();
+    /** Each project's undo history while another is shown, by its key, and the shown one's key (U-10). */
+    const keptHistories = new Map<string, KeptHistory>();
+    let historyKey: string | undefined;
     /**
      * The workbook as undo keeps it. Each sheet's language is part of each
      * state, so undo takes a change of language back too. A state marked `moves`
@@ -569,7 +618,12 @@ export const createCardCanvas = (
     // The sheet's place between the buttons that turn the sheets, over the
     // middle of the page's top edge.
     const foot = el('div', 'canvas-foot');
-    foot.append(previousBtn, sheetPlace, nextBtn);
+    // How large the page is drawn, beside the sheet's place; pressed, it
+    // offers the whole page, the page's width or its own size (U-08).
+    const zoomBtn = el('button', 'canvas-zoom');
+    zoomBtn.type = 'button';
+    zoomBtn.setAttribute('aria-haspopup', 'menu');
+    foot.append(previousBtn, sheetPlace, nextBtn, zoomBtn);
     // Why the selected shape is in error, whole, under the formula bar: read
     // and copied there, and reached from the formula field by the keyboard
     // (S-13). It floats over the desk's top, so the page never moves.
@@ -1392,9 +1446,10 @@ export const createCardCanvas = (
         const painted = tablePainted.get(card.id);
         if (painted && painted.from === from && painted.cursor === cursorKey && painted.format === format && painted.spare === spare && painted.wrap.parentElement === shown) return;
         const head = view ? view.names : grid[0] ?? [];
-        const more = spare ? 1 : 0;
-        const width = view ? view.names.length : Math.max(1, widestRow(grid) + more);
-        const height = view ? view.rows.length + 1 : Math.max(1, grid.length) + more;
+        // The empty column to type into is always laid out, seen only while the table is selected,
+        // so choosing the table never moves its columns under the pointer (U-07); the empty row goes below them.
+        const width = view ? view.names.length : Math.max(1, widestRow(grid) + 1);
+        const height = view ? view.rows.length + 1 : Math.max(1, grid.length) + (spare ? 1 : 0);
         const text = (r: number, c: number): string => view
             ? r === 0 ? view.names[c] ?? '' : viewSquareText(view.rows[r - 1]?.[c], places, grouping === true)
             : (r === 0 ? head[c] : grid[r]?.[c]) ?? '';
@@ -1440,6 +1495,7 @@ export const createCardCanvas = (
                 square.title = notTime;
             }
             if (cursor && cursor.row === r && cursor.column === c) square.classList.add('is-cursor');
+            if (!view && !spare && c === width - 1) square.classList.add('is-spare');
             return square;
         };
         const rowOf = (r: number): HTMLElement => {
@@ -1702,7 +1758,12 @@ export const createCardCanvas = (
         // Away from a phone, a page larger than the desk is drawn smaller
         // until the whole of it shows, never smaller than half; on a phone
         // it keeps its size and the desk scrolls.
-        const fit = flipped || isNarrow() || scroller.clientWidth === 0 ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - roomDown) / height));
+        const fixed = flipped || isNarrow() || scroller.clientWidth === 0;
+        const wholeFit = fixed ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - roomDown) / height));
+        // Fitted as chosen beside the sheet's place (U-08): whole, as above; the page's width filling the desk's; or its own size.
+        const fit = fixed ? 1
+            : fitting === 'width' ? Math.max(0.5, Math.min(PINCH_MOST, (scroller.clientWidth - room) / width))
+                : fitting === 'actual' ? 1 : wholeFit;
         if (at) zoom = Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (deskHeight() - room) / cardRect(at).height));
         else if (flipped || scroller.clientWidth === 0) zoom = 1;
         else {
@@ -1712,6 +1773,9 @@ export const createCardCanvas = (
             pinched = zoom / fit;
         }
         surface.style.zoom = zoom === 1 ? '' : String(zoom);
+        zoomBtn.textContent = `${Math.round(zoom * 100)}%`;
+        zoomBtn.title = `The page is drawn at ${Math.round(zoom * 100)}%: press to show the whole page, its width or its own size`;
+        zoomBtn.setAttribute('aria-label', `Zoom ${Math.round(zoom * 100)}%: choose how the page fits`);
         // Name tags keep their size on the screen (.card-name-tag).
         surface.style.setProperty('--zoom', String(zoom));
         placeFoot();
@@ -1729,7 +1793,12 @@ export const createCardCanvas = (
         // band there for it), else, scrolled, over the page's top edge.
         const above = page.top - frame.top;
         const high = foot.offsetHeight;
-        foot.style.top = `${Math.max(8, above >= high + 16 ? (above - high) / 2 : above - high / 2)}px`;
+        const footTop = Math.max(8, above >= high + 16 ? (above - high) / 2 : above - high / 2);
+        foot.style.top = `${footTop}px`;
+        // A note stands just under the sheet's place, never over it (U-12).
+        // On a phone the note is fixed to the screen, so it is placed by the screen's measure; while a back shows, as before.
+        if (isNarrow()) message.style.top = high > 0 ? `${frame.top + footTop + high + 8}px` : '';
+        else message.style.top = `${footTop + high + 8}px`;
         // The project list's heading stands in the same band, centred alike.
         body.style.setProperty('--page-top', `${Math.max(0, Math.round(above))}px`);
     };
@@ -1743,10 +1812,35 @@ export const createCardCanvas = (
             seenWidth = scroller.clientWidth;
             seenHeight = scroller.clientHeight;
             sizeSurface();
+            paintTurns();
         }).observe(scroller);
     }
     /** How many times larger than it would be shown the page has been pinched: 1 until a pinch. */
     let pinched = 1;
+    /** How the page is fitted to the desk, as chosen beside its place and kept on this device (U-08). */
+    type Fitting = 'whole' | 'width' | 'actual';
+    const FITTING_KEY = 'rikyu-builder-fitting';
+    let fitting: Fitting = ((): Fitting => {
+        try {
+            const kept = globalThis.localStorage?.getItem(FITTING_KEY);
+            return kept === 'width' || kept === 'actual' ? kept : 'whole';
+        } catch {
+            return 'whole';
+        }
+    })();
+    const fitTo = (next: Fitting): void => {
+        fitting = next;
+        pinched = 1;
+        try {
+            globalThis.localStorage?.setItem(FITTING_KEY, next);
+        } catch {
+            // Kept for this visit only.
+        }
+        sizeSurface();
+        scroller.scrollLeft = 0;
+        scroller.scrollTop = 0;
+        placeFoot();
+    };
     /** The most a page is pinched up to, times its own size. */
     const PINCH_MOST = 4;
     /**
@@ -1803,7 +1897,7 @@ export const createCardCanvas = (
         JSON.stringify([
             // Its name, which its tag shows while names are shown, so a rename shows at once (S-14).
             card.name, card.rows, card.columns, card.corners, card.align, card.style, selection?.cardId === card.id ? 2 : picked.has(card.id) ? 1 : 0,
-            card.path ?? null, card.line ?? null, card.locked === true, card.rounded === true,
+            card.path ?? null, card.line ?? null, using, card.rounded === true,
             card.image ? [card.image.fit, card.image.src.length, card.image.src.slice(-24)] : null,
             boundaryLanguage(card), clipOf(card)
         ]);
@@ -1903,18 +1997,11 @@ export const createCardCanvas = (
     };
 
     /**
-     * A chosen shape's marks beside its outline: handles that shape it, or,
-     * while it is fixed to the canvas, a pin in their place, as it cannot
-     * be shaped.
+     * A chosen shape's marks beside its outline: handles that shape it, in
+     * the dev mode only; in the ops mode nothing is shaped (U-03).
      */
     const markChosen = (element: HTMLElement, card: Card): void => {
-        if (card.locked) {
-            const pin = el('span', 'card-pin');
-            pin.title = 'Fixed to the canvas: Let go of the canvas, in the shape menu, to move it';
-            pin.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS.pin}</svg>`;
-            element.append(pin);
-            return;
-        }
+        if (using) return;
         if (card.line) {
             // A chosen line is marked by a dot on each end, which only shows
             // it is chosen: a line is never joined again, but made anew.
@@ -2503,6 +2590,7 @@ export const createCardCanvas = (
         changed();
     };
 
+    selectOnEntry(nameBox);
     nameBox.addEventListener('change', () => commitName());
     nameBox.addEventListener('keydown', (event) => {
         if (composing(event)) return;
@@ -2543,8 +2631,7 @@ export const createCardCanvas = (
     const deleteCard = (cut = false): void => {
         const chosen = chosenCards();
         // A shape goes with every shape inside it.
-        const gone = withDescendants(chosen.filter((card) => !card.locked), sheet().children);
-        if (chosen.some((card) => card.locked)) say('A shape fixed to the canvas is not deleted: Let go of the canvas, in the shape menu, first.');
+        const gone = withDescendants(chosen, sheet().children);
         if (gone.length === 0) return;
         sheet().children = sheet().children.filter((other) => !gone.includes(other));
         const shapes = gone.filter((card) => !card.line);
@@ -2553,9 +2640,9 @@ export const createCardCanvas = (
         picked = new Set();
         const names = shapes.map((card) => card.name).join(', ');
         // A line on a deleted shape goes with it (onChanged drops it).
-        if (!chosen.some((card) => card.locked) && cut) {
+        if (cut) {
             say(`Cut ${names}. Paste (Ctrl+V) lays ${shapes.length === 1 ? 'it' : 'them'} on any sheet; till then, a formula that read ${shapes.length === 1 ? 'it' : 'them'} says so.`);
-        } else if (!chosen.some((card) => card.locked)) {
+        } else {
             say(shapes.length === 0 ? (gone.length === 1 ? 'Deleted the line.' : `Deleted ${gone.length} lines.`)
                 : `Deleted ${names}, and any line on ${shapes.length === 1 ? 'it' : 'them'}; a formula that read ${shapes.length === 1 ? 'it' : 'them'} now says so.`);
         }
@@ -2599,7 +2686,39 @@ export const createCardCanvas = (
         // Written again only when it changes, so text being selected there stays selected.
         if (errorDetail.dataset.text === text) return;
         errorDetail.dataset.text = text;
-        errorDetail.replaceChildren(...lines.map((line) => el('div', 'canvas-error-line', line)));
+        errorDetail.replaceChildren(...lines.map((line) => errorLine(line, card!)));
+    };
+    /**
+     * One line of why `card` is in error, each shape or sheet it names
+     * (`total`, `Stock.onhand`, `Stock`) a link that goes there (U-06). A
+     * name is linked only as written, case and all, so a plain word that
+     * happens to match a name ignoring case stays text.
+     */
+    const errorLine = (line: string, card: Card): HTMLElement => {
+        const row = el('div', 'canvas-error-line');
+        const home = sheetOf(card);
+        const target = (name: string): { go: () => void } | null => {
+            const [sheetName, shapeName] = name.includes('.') ? name.split('.', 2) as [string, string] : [null, name];
+            const where = sheetName === null ? home : sheets.find((each) => each.name === sheetName);
+            const shape = where?.children.find((each) => !each.line && each.name === shapeName && each !== card);
+            if (shape) return { go: () => goTo(shape) };
+            const named = sheetName === null ? sheets.find((each) => each.name === name && each !== home) : undefined;
+            return named ? { go: () => showSheetAt(sheets.indexOf(named)) } : null;
+        };
+        let from = 0;
+        for (const match of line.matchAll(/[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)?/gu)) {
+            const found = target(match[0]);
+            if (!found) continue;
+            row.append(line.slice(from, match.index));
+            const link = el('button', 'canvas-error-link', match[0]);
+            link.type = 'button';
+            link.title = `Go to ${match[0]}`;
+            link.addEventListener('click', found.go);
+            row.append(link);
+            from = match.index + match[0].length;
+        }
+        row.append(line.slice(from));
+        return row;
     };
     const paintFormulaBar = (): void => {
         const card = selection ? selectedCard() : undefined;
@@ -2747,7 +2866,8 @@ export const createCardCanvas = (
         const reader = sheet();
         // Only one shape chosen alone shows its connections: several chosen
         // together are being copied, moved or sized, and nothing blurs then.
-        const own = card && !flipped && picked.size === 0 ? connections().get(card.id) : undefined;
+        // In the ops mode nothing blurs: the shapes are being used, not traced (U-03).
+        const own = card && !flipped && picked.size === 0 && !using ? connections().get(card.id) : undefined;
         surface.querySelectorAll('.card.is-linked').forEach((each) => each.classList.remove('is-linked'));
         const elsewhere: string[] = [];
         const runs: typeof linkRuns = [];
@@ -2812,16 +2932,26 @@ export const createCardCanvas = (
      * (`Sheet2.price`), then its language's words. None for words that are
      * not a formula (a Text shape, a label).
      */
-    const formulaNames = (card: Card | undefined): readonly string[] => {
+    const formulaNames = (card: Card | undefined, context?: NameContext): readonly string[] => {
         if (!card || card.line || !takesNames(card)) return [];
         const home = sheetOf(card);
+        // Inside quotes a name is a key, not a word: a table read just before offers its columns, and nothing else is offered (U-11).
+        if (context?.quoted) {
+            const last = context.before.trim().split(/\s+/u).at(-1) ?? '';
+            const [sheetName, shapeName] = last.includes('.') ? last.split('.', 2) as [string, string] : [home.name, last];
+            const read = sheetNamed(sheetName)?.children.find((each) => !each.line && each.name.toUpperCase() === shapeName.toUpperCase());
+            const value = read ? values.get(read.id)?.value : undefined;
+            return value ? tableViewOf(value)?.names ?? [] : [];
+        }
         const byName = (a: string, b: string): number => a.localeCompare(b);
         const own = home.children.filter((each) => each !== card && !each.line).map((each) => each.name).sort(byName);
         const others = sheets.filter((each) => each !== home)
             .flatMap((each) => each.children.filter((shape) => !shape.line).map((shape) => `${each.name}.${shape.name}`)).sort(byName);
         return [...own, ...others, ...(guestOf(cardScope(card)).words?.() ?? [])];
     };
-    offerSuggestions(formula, () => formulaNames(selection ? selectedCard() : undefined));
+    /** What the selected shape's language says of a word offered, beside it. */
+    const describeWord = (card: Card | undefined) => (name: string): string | undefined => (card ? guestOf(cardScope(card)).describe?.(name) : undefined);
+    offerSuggestions(formula, (context) => formulaNames(selection ? selectedCard() : undefined, context), (name) => describeWord(selection ? selectedCard() : undefined)(name));
     formula.addEventListener('focus', () => paintKashin(selection ? selectedCard() : undefined));
     formula.addEventListener('blur', () => paintKashin(selection ? selectedCard() : undefined));
 
@@ -3043,7 +3173,6 @@ export const createCardCanvas = (
     };
     const cutCards = (): boolean => {
         if (!copyChosen()) return false;
-        // Deleted as Delete deletes it: a shape fixed to the canvas stays, and says why.
         deleteCard(true);
         return true;
     };
@@ -3742,7 +3871,7 @@ export const createCardCanvas = (
         input.value = initial ?? card.cell?.text ?? '';
         text.append(input);
         editor = input;
-        const offered = offerSuggestions(input, () => formulaNames(card));
+        const offered = offerSuggestions(input, (context) => formulaNames(card, context), describeWord(card));
         input.focus();
         input.setSelectionRange(input.value.length, input.value.length);
         let finished = false;
@@ -3827,12 +3956,16 @@ export const createCardCanvas = (
      * something, empties it, as a spreadsheet's Delete empties a cell, so a
      * form's field is never deleted with the formulas reading it; an empty
      * shape, an input, a line, or shapes chosen together are deleted, as a
-     * drawing program's Delete does. A shape fixed to the canvas is emptied
-     * the same way, its contents not being fixed.
+     * drawing program's Delete does.
      */
     const deleteKey = (): void => {
         const card = picked.size === 0 && selection ? selectedCard() : undefined;
         const target = card ? deleteTarget(card, tableCursors.has(card.id)) : 'shape';
+        // In the ops mode a table's square is emptied, and nothing else is: no shape is deleted, nor a formula emptied.
+        if (using && target !== 'square') {
+            if (card) say(`Shapes are not deleted or emptied in the ops mode: switch to the dev mode (Ctrl+E) first.`);
+            return;
+        }
         if (card && target === 'square') {
             // A table's chosen square empties alone; the table stays (S-02).
             const { row, column } = cursorOf(card);
@@ -3853,10 +3986,9 @@ export const createCardCanvas = (
 
     /** Moves the chosen cards one square, as a drawing program nudges shapes, unless one would leave the page. */
     const nudge = (columns: number, rows: number): void => {
-        const cards = chosenCards().filter((card) => !card.locked && !card.line);
+        const cards = chosenCards().filter((card) => !card.line);
         if (cards.length === 0) {
-            if (chosenCards().some((card) => card.locked)) say('A shape fixed to the canvas does not move: Let go of the canvas, in the shape menu, first.');
-            else if (chosenCards().length > 0) say(LINE_STAYS);
+            if (chosenCards().length > 0) say(LINE_STAYS);
             return;
         }
         const outcome = arrangeOnPage(sheet().children, () => {
@@ -3946,7 +4078,7 @@ export const createCardCanvas = (
         }
         if (move && (selection || picked.size > 0)) {
             event.preventDefault();
-            nudge(move[0], move[1]);
+            if (!using) nudge(move[0], move[1]);
             return;
         }
         if (!selection) {
@@ -4049,6 +4181,10 @@ export const createCardCanvas = (
     const openPressMenu = (x: number, y: number): void => {
         if (pressMenuShown) return;
         pressMenuShown = true;
+        if (using) {
+            openUseMenu({ x, y });
+            return;
+        }
         const hit = touchHit !== undefined ? touchHit : cellUnder(x, y);
         if (!hit) {
             openNewShapeMenu({ x, y });
@@ -4076,6 +4212,13 @@ export const createCardCanvas = (
             longPressHeld = true;
             navigator.vibrate?.(10);
             if (touchHit) {
+                follow(event, () => {}, (travelled) => {
+                    longPressHeld = false;
+                    if (!travelled) openPressMenu(event.clientX, event.clientY);
+                });
+                return;
+            }
+            if (using) {
                 follow(event, () => {}, (travelled) => {
                     longPressHeld = false;
                     if (!travelled) openPressMenu(event.clientX, event.clientY);
@@ -4273,6 +4416,12 @@ export const createCardCanvas = (
             }
             event.preventDefault();
             scroller.focus({ preventScroll: true });
+            // In the ops mode no shapes are chosen together: a press lets go of the one chosen, a right-click opens the use menu.
+            if (using) {
+                if (right) follow(event, () => {}, (_travelled, last) => openPressMenu(last.clientX, last.clientY));
+                else select(null);
+                return;
+            }
             startBand(event);
             return;
         }
@@ -4286,7 +4435,7 @@ export const createCardCanvas = (
             follow(event, () => {}, (_travelled, last) => openPressMenu(last.clientX, last.clientY));
             return;
         }
-        if (event.ctrlKey || event.metaKey || event.shiftKey) {
+        if ((event.ctrlKey || event.metaKey || event.shiftKey) && !using) {
             // Ctrl+click or Shift+click adds a card to the chosen, or takes it
             // out: a grouped one with its group.
             const next = new Set(picked);
@@ -4303,7 +4452,7 @@ export const createCardCanvas = (
         // drawing program takes a group whole; a click on it once the group
         // is chosen selects it alone, to write in it or style it.
         let tookGroup = false;
-        if (outerGroup(card) && !picked.has(card.id) && selection?.cardId !== card.id) {
+        if (!using && outerGroup(card) && !picked.has(card.id) && selection?.cardId !== card.id) {
             const members = withGroups(sheet().children, [card]);
             if (members.length > 1) {
                 pick(members);
@@ -4311,10 +4460,9 @@ export const createCardCanvas = (
             }
         }
         if (picked.has(card.id) && picked.size > 1) {
-            // A press on one of several chosen cards moves them all (but those
-            // fixed to the canvas); let go without moving, it selects that card alone.
-            const movable = chosenCards().filter((each) => !each.locked && !each.line);
-            const lead = card.locked || card.line ? movable[0] : card;
+            // A press on one of several chosen cards moves them all; let go without moving, it selects that card alone.
+            const movable = chosenCards().filter((each) => !each.line);
+            const lead = card.line ? movable[0] : card;
             let moving: ((move: PointerEvent | null) => void) | null = null;
             follow(event, (move) => {
                 if ((pressMenuShown || longPressHeld) && !moving) return;
@@ -4398,13 +4546,6 @@ export const createCardCanvas = (
         const control = (event.target as HTMLElement).closest('.card-check, .card-button, .card-clock-toggle') !== null || square !== null ||
             drawnAt !== null || card.cell?.kind === 'dropdown' || card.cell?.kind === 'button' || card.cell?.kind === 'clock';
         if (selection?.cardId !== card.id) select({ cardId: card.id });
-        if (card.locked && !control && event.pointerType !== 'touch') {
-            // A shape fixed to the canvas stays put: a drag from it draws a
-            // box that chooses shapes, as over the empty canvas, so shapes
-            // laid over a fixed background are chosen as easily.
-            startBand(event, () => {});
-            return;
-        }
         // A card is taken anywhere, as a shape is in a drawing program: a
         // press selects it, and moving on from it moves it.
         let moving: ((move: PointerEvent | null) => void) | null = null;
@@ -4412,7 +4553,8 @@ export const createCardCanvas = (
             // A long press opened the menu: the press moves nothing after it.
             if ((pressMenuShown || longPressHeld) && !moving) return;
             // A line is not moved: it is drawn between its shapes, and its ends are moved by their handles.
-            if (card.locked || card.line) return;
+            // In the ops mode no shape is moved (U-03).
+            if (using || card.line) return;
             moving ??= startMove([card], card, startX, startY);
             moving(move);
         }, (travelled) => {
@@ -4433,7 +4575,8 @@ export const createCardCanvas = (
      * program resizes a selection. A shape may grow over another.
      */
     const startResize = (event: PointerEvent, card: Card, at: Handle): void => {
-        const cards = (picked.has(card.id) && picked.size > 1 ? chosenCards() : [card]).filter((each) => !each.locked);
+        if (using) return;
+        const cards = picked.has(card.id) && picked.size > 1 ? chosenCards() : [card];
         const shapes = cards.flatMap((each) => {
             const element = surface.querySelector<HTMLElement>(`.card[data-card="${each.id}"]`);
             return element ? [{ card: each, element, before: cardRect(each), shaped: cardRect(each) }] : [];
@@ -4762,7 +4905,7 @@ export const createCardCanvas = (
             const key = outerGroup(card) ?? card.id;
             units.set(key, [...(units.get(key) ?? []), card]);
         }
-        return [...units.values()].filter((members) => members.every((card) => !card.locked)).map((members) => {
+        return [...units.values()].map((members) => {
             const rects = members.map(cardRect);
             const x = Math.min(...rects.map((r) => r.x));
             const y = Math.min(...rects.map((r) => r.y));
@@ -4794,10 +4937,10 @@ export const createCardCanvas = (
     };
     const align = (how: Alignment): void =>
         arrangeUnits(2, (units) => alignCards(units, how),
-            'Choose two or more shapes or groups, not fixed to the canvas, to align: drag a box around them on the empty canvas, or Ctrl+click each.');
+            'Choose two or more shapes or groups to align: drag a box around them on the empty canvas, or Ctrl+click each.');
     const distribute = (axis: 'horizontal' | 'vertical'): void =>
         arrangeUnits(3, (units) => distributeCards(units, axis),
-            'Choose three or more shapes or groups, not fixed to the canvas, to space evenly: drag a box around them on the empty canvas, or Ctrl+click each.');
+            'Choose three or more shapes or groups to space evenly: drag a box around them on the empty canvas, or Ctrl+click each.');
     /** Moves the chosen shapes in front of or behind others, as a drawing program does; one undo puts them back. */
     // ── Shapes inside shapes ────────────────────────────────────────────────
     /**
@@ -4866,13 +5009,12 @@ export const createCardCanvas = (
     /**
      * Turns or flips the chosen shapes together, as a drawing program does;
      * refused, every shape staying as it was, where one would then run past
-     * the page's edge. A shape fixed to the canvas is not turned.
+     * the page's edge.
      */
     const turn = (how: Turn): void => {
         // A line is not turned: it is drawn between its shapes.
         const chosen = chosenCards().filter((card) => !card.line);
-        const cards = chosen.filter((card) => !card.locked);
-        if (cards.length < chosen.length) say('A shape fixed to the canvas is not turned: Let go of the canvas, in the shape menu, first.');
+        const cards = chosen;
         if (chosen.length === 0 && chosenCards().length > 0) say(LINE_STAYS);
         if (cards.length === 0) return;
         const before = cards.map((card) => ({ x: card.x, y: card.y, rows: card.rows, columns: card.columns, path: card.path, line: card.line }));
@@ -4891,6 +5033,116 @@ export const createCardCanvas = (
         if (cards.length === chosen.length) say('');
         draw();
         onChanged();
+    };
+    /**
+     * Makes `card`'s formula a Word of its language's shared code named
+     * `name` (W-04): the shapes it reads become the Word's parameters, in the
+     * order the formula first reads them, the definition goes at the end of
+     * the shared code, and the formula becomes a call of it, reading the
+     * same shapes. Kept only when the shape's value comes out the same,
+     * as one change undone as any is; otherwise all is put back, saying why.
+     */
+    const makeWord = (card: Card, name: string): string | null => {
+        const written = guestOf(cardScope(card));
+        const language = written.name;
+        const text = card.cell?.kind === 'formula' ? card.cell.text : '';
+        const before = values.get(card.id);
+        if (!written.wordOf || text.trim() === '') return `${card.name} has no formula to make a Word of.`;
+        if (!before || before.error !== undefined) return `${card.name}'s formula is in error: put it right first, so the Word can be checked against its value.`;
+        if (!/^[^\s'"[\]{}#.]+$/u.test(name) || /^[\d+-]/u.test(name) || name.startsWith('_')) return `'${name}' cannot name a Word: one word, not starting with a digit, a sign or _ , with no quote, bracket, # or dot.`;
+        if (written.reserved(name)) return `${name} already means something in ${language}, or the shared code defines it: choose another name.`;
+        const clash = [...sheets, ...bookCards(sheets)].find((each) => each.name.toUpperCase() === name.toUpperCase());
+        if (clash) return `${clash.name} is already a ${sheets.includes(clash as Sheet) ? 'sheet' : 'shape'}'s name: choose another for the Word.`;
+        const read = written.read(text);
+        if (isGuestError(read)) return `${card.name}'s formula cannot be read: ${read.error}`;
+        // Each reference, a shape of its own sheet or of another (`Stock.onhand`), becomes a parameter named as the shape.
+        const params: string[] = [];
+        const replacements = new Map<string, string>();
+        for (const reference of read.names) {
+            const [sheetName, shapeName] = reference.includes('.') ? reference.split('.', 2) as [string, string] : [sheetOf(card).name, reference];
+            const shape = sheetNamed(sheetName)?.children.find((each) => !each.line && each.name.toUpperCase() === shapeName.toUpperCase());
+            if (!shape) return `${card.name}'s formula reads ${reference}, which is no shape: put it right first.`;
+            let param = shapeName;
+            for (let n = 2; params.some((each) => each.toUpperCase() === param.toUpperCase()); n += 1) param = `${shapeName}${n}`;
+            params.push(param);
+            if (param !== reference) replacements.set(reference.toUpperCase(), param);
+        }
+        const word = written.wordOf(written.rename(text, replacements), name, params);
+        const library = libraries.get(language) ?? '';
+        const reads = read.names.length > 0 ? ` (${read.names.join(' ')})` : '';
+        const code = `${library.trimEnd()}${library.trim() === '' ? '' : '\n\n'}# ${name}: made from ${sheetOf(card).name}.${card.name}'s formula${reads}\n${word.code}\n`;
+        const putBack = (): void => {
+            libraries.set(language, library);
+            applyLibrary(language);
+            if (card.cell) card.cell = { ...card.cell, text };
+            unpainted.add(card.id);
+            engine.reset();
+            recompute();
+        };
+        libraries.set(language, code);
+        const problem = applyLibrary(language);
+        if (problem !== null) {
+            putBack();
+            return `The Word could not be defined: ${problem}`;
+        }
+        card.cell = { ...card.cell!, text: word.call(read.names) };
+        unpainted.add(card.id);
+        engine.reset();
+        recompute((results) => {
+            const after = results.get(card.id);
+            if (after?.value === undefined || !sameValue(after.value, before.value)) {
+                putBack();
+                say(`${name} did not give ${card.name} the same value${after?.error ? ` (${after.error})` : ''}; its formula and the shared code are as they were.`);
+                return;
+            }
+            const field = document.getElementById('sheet-back-shared-code');
+            if (field instanceof HTMLTextAreaElement && guest().name === language) field.value = code;
+            onChanged();
+            draw();
+            say(`${card.name} now calls ${name}, defined at the end of the shared code (${language}), with the same value. Undo (Ctrl+Z) puts its formula back.`);
+        });
+        return null;
+    };
+    /** A panel naming the Word `card`'s formula is made into. */
+    const wordPanel = (card: Card): SideMenu => (close) => {
+        const panel = el('div', 'canvas-choices is-rules');
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Make a Word of this formula');
+        const status = el('div', 'canvas-rule-status');
+        const input = el('input', 'canvas-rule-when');
+        input.type = 'text';
+        input.spellcheck = false;
+        input.autocomplete = 'off';
+        const written = guestOf(cardScope(card));
+        let suggested = `${card.name.toUpperCase()}-OF`;
+        for (let n = 2; written.reserved(suggested); n += 1) suggested = `${card.name.toUpperCase()}-OF${n}`;
+        input.value = suggested;
+        input.setAttribute('aria-label', 'The Word\'s name');
+        const apply = (): void => {
+            const problem = makeWord(card, input.value.trim());
+            if (problem !== null) {
+                status.textContent = problem;
+                status.classList.add('is-error');
+                return;
+            }
+            close();
+        };
+        input.addEventListener('keydown', (event) => {
+            if (composing(event)) return;
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                apply();
+            }
+            if (event.key !== 'Escape') event.stopPropagation();
+        });
+        const button = el('button', 'canvas-rule-add', 'Make Word');
+        button.type = 'button';
+        button.addEventListener('click', apply);
+        const fields = el('div', 'canvas-check-fields');
+        fields.append(input, button, status);
+        panel.append(el('p', 'canvas-rules-note', `The formula goes into the shared code (${written.name}) as a Word of this name, the shapes it reads becoming what the Word is given, and ${card.name} calls it instead. Kept only if ${card.name}'s value stays the same`), fields);
+        window.setTimeout(() => input.select(), 0);
+        return panel;
     };
     /** A panel for turning the chosen shapes by any angle, in degrees clockwise. */
     const anglePanel = (): SideMenu => (close) => {
@@ -4951,28 +5203,16 @@ export const createCardCanvas = (
         draw();
         onChanged();
     };
-    /** Fixes the chosen shapes to the canvas, or lets them go. */
-    const lock = (fixed: boolean): void => {
-        if (!lockCards(chosenCards(), fixed)) return;
-        say(fixed ? 'Fixed to the canvas: it is not moved, resized, turned or deleted, and a drag from it chooses shapes. Its value and style still change.' : '');
-        draw();
-        onChanged();
-    };
     /**
      * Joins the chosen shapes into one, as an image editor joins paths: the
      * one furthest back takes the joined outline, keeping its name, its
      * contents, its style and its place in the order, and the others are
      * deleted (a formula that read one says so, and a line on one lets go).
-     * A shape fixed to the canvas is not joined.
      */
     const join = (how: Join): void => {
         const cards = chosenCards().filter((card) => !card.line);
         if (cards.length < 2) {
             say('Choose two or more shapes laid over one another to join them.');
-            return;
-        }
-        if (cards.some((card) => card.locked)) {
-            say('A shape fixed to the canvas is not joined: Let go of the canvas, in the shape menu, first.');
             return;
         }
         const joined = joinOutlines(cards, how);
@@ -5050,10 +5290,6 @@ export const createCardCanvas = (
         const grouped = cards.some((card) => outerGroup(card));
         if (cards.length >= 2) entries.push({ label: 'Group', shortcut: 'Ctrl+G', run: () => group(true) });
         if (grouped) entries.push({ label: 'Ungroup', shortcut: 'Ctrl+Shift+G', run: () => group(false) });
-        const fixed = cards.every((card) => card.locked);
-        entries.push(fixed
-            ? { label: 'Let go of the canvas', run: () => lock(false) }
-            : { label: 'Fix to canvas', title: 'Not moved, resized, turned or deleted until let go; a drag from it chooses shapes', run: () => lock(true) });
         return entries;
     };
 
@@ -5578,7 +5814,7 @@ export const createCardCanvas = (
             closeMenu();
             const open = openCodeEditor(`${card.name}: Next value`, card.next ?? '', (text) => {
                 if (text !== (card.next ?? '')) setNext(text);
-            }, () => extraValues.get(card.id)?.get(NEXT_EXTRA)?.error ?? null);
+            }, () => extraValues.get(card.id)?.get(NEXT_EXTRA)?.error ?? null, { names: (context) => formulaNames(card, context), describe: describeWord(card) });
             nextEdited = { id: card.id, open };
             recompute(() => open.dispatchEvent(new Event('repaint')));
         });
@@ -5763,6 +5999,10 @@ export const createCardCanvas = (
                 { label: 'Count from 0', run: () => resetClock(ruled) }
             );
         }
+        // A formula made into a Word of the shared code, called in its place (W-04).
+        if (count === 1 && ruled.cell?.kind === 'formula' && ruled.cell.text.trim() !== '' && guestOf(cardScope(ruled)).wordOf) {
+            entries.push({ label: 'Make a Word of this formula…', side: wordPanel(ruled) });
+        }
         entries.push({
             label: 'Validation',
             ...(count === 1
@@ -5885,10 +6125,43 @@ export const createCardCanvas = (
             ] : []),
             { label: `Turn ${(openShape() ?? sheet()).name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true, openShape()) },
             { label: `Show names${showNames ? ' ✓' : ''}`, title: 'Shows each shape\'s name outside its top-left corner, on screen only', run: () => setShowNames(!showNames) },
+            { label: 'Ops mode', shortcut: 'Ctrl+E', title: 'Shapes are used and typed into, never moved, and choosing one blurs nothing', run: () => setUsing(true) },
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry] : []),
             'separator',
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
+        ], scroller);
+    };
+    /** Puts the canvas in the ops mode or the dev mode, as the workbook keeps it, saying so to the header. */
+    function noteUsing(on: boolean): void {
+        using = on;
+        root.classList.toggle('is-using', on);
+        nameBox.readOnly = on;
+        callbacks.onMode?.(on);
+    }
+    /**
+     * Switches between the dev mode and the ops mode (U-03): what is chosen
+     * together is let go and New line stops, and the workbook keeps the mode
+     * it was left in, so a finished workbook opens ready to use.
+     */
+    function setUsing(on: boolean): void {
+        if (on === using) return;
+        if (drawMode) stopDrawing();
+        if (picked.size > 0) picked = new Set();
+        noteUsing(on);
+        draw();
+        paintKashin(selectedCard());
+        say(on ? 'Ops mode: shapes are used and typed into, not moved. Ctrl+E develops them again.' : 'Dev mode: shapes are drawn, moved and arranged. Ctrl+E puts them in operation.');
+        saveSession();
+    }
+    /** The ops mode's menu, on a shape or the empty canvas alike: going to a sheet, undo and redo, and back to the dev mode. */
+    const openUseMenu = (at: { x: number; y: number }): void => {
+        showPopupMenu(at, 'Ops', [
+            ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry, 'separator' as const] : []),
+            { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
+            { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() },
+            'separator',
+            { label: 'Dev mode', shortcut: 'Ctrl+E', title: 'Shapes are drawn, moved and arranged again', run: () => setUsing(false) }
         ], scroller);
     };
     /** Whether every shape's name is shown beside it, a setting the workbook keeps. */
@@ -5908,8 +6181,9 @@ export const createCardCanvas = (
      * Puts the workbook back as `state` holds it, showing the first sheet the
      * step changed, so an undo is never out of sight.
      */
-    const applyState = (state: string | null, moves: boolean): void => {
+    const applyState = (state: string | null, moves: boolean, how: 'Undid' | 'Redid'): void => {
         if (state === null) return;
+        const shownBefore = sheets[active];
         editor?.blur();
         current = state;
         const { libraries: shared = {}, sheets: target, ticks = {} } = JSON.parse(state) as { libraries?: Record<string, string>; sheets: { language?: string }[]; ticks?: Record<string, number> };
@@ -5950,10 +6224,19 @@ export const createCardCanvas = (
             linked = null;
             draw();
             recompute();
+            // The state put back is written out again as it now reads, so turning to another sheet
+            // is no change of itself: a value read back may write its keys in another order (U-02).
+            if (current === state) {
+                const fresh = snapshot(marksMoves(state));
+                history.amend(fresh);
+                current = fresh;
+            }
             saveSession();
             // A step that changed a sheet's language changes it back, and says so.
             const turned = sheets.filter((each) => languageBefore.has(each.name) && languageBefore.get(each.name) !== languageOf(each));
-            say(turned.map((each) => `${each.name}'s formulas are in ${guestOf(each).name} again.`).join(' '));
+            // A step shown on another sheet says where it went, so the turn is never a surprise (U-05).
+            const moved = shownBefore !== undefined && sheets[active]?.name !== shownBefore.name ? [`${how} a change on ${sheet().name}.`] : [];
+            say([...moved, ...turned.map((each) => `${each.name}'s formulas are in ${guestOf(each).name} again.`)].join(' '));
         };
         startLanguages(target.map((each) => each.language ?? firstLanguage), put);
     };
@@ -5962,11 +6245,11 @@ export const createCardCanvas = (
     // Undo takes a step's moves back when the step it leaves was a run; redo, when the step it goes to is.
     const undo = (): void => {
         const leaving = current;
-        applyState(history.undo(), marksMoves(leaving));
+        applyState(history.undo(), marksMoves(leaving), 'Undid');
     };
     const redo = (): void => {
         const state = history.redo();
-        applyState(state, marksMoves(state));
+        applyState(state, marksMoves(state), 'Redid');
     };
     /**
      * After undo or redo put back the sheets `was` replaced: what is of the
@@ -6043,6 +6326,17 @@ export const createCardCanvas = (
             return;
         }
         if (target.closest('input, textarea, [contenteditable="true"]')) return;
+        if (key === 'e' && !event.shiftKey) {
+            // The dev mode and the ops mode, in turn (U-03).
+            event.preventDefault();
+            if (!flipped) setUsing(!using);
+            return;
+        }
+        // Duplicating, grouping and restacking are the dev mode's.
+        if (using && (key === 'd' || key === 'g' || event.code === 'BracketRight' || event.code === 'BracketLeft')) {
+            event.preventDefault();
+            return;
+        }
         if (key === 'd' && !event.shiftKey) {
             // Duplicate, as a drawing program's Ctrl+D (Cmd+D) is, never the browser's bookmark.
             event.preventDefault();
@@ -6163,7 +6457,8 @@ export const createCardCanvas = (
             const siblings = openedSiblings(at);
             const place = siblings.indexOf(at);
             const path = openedPath(at);
-            sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-count', `Page ${place + 1}/${siblings.length}`));
+            // Where it lies, from its sheet down, so an opened shape is never taken for a sheet (U-05).
+            sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-name', path), el('span', 'canvas-sheet-place-count', `${place + 1}/${siblings.length}`));
             sheetPlace.title = `${at.name} is open: press to go back up (Escape goes back to ${homeOf(at).name})`;
             sheetPlace.dataset.baseTitle = sheetPlace.title;
             sheetPlace.setAttribute('aria-label', `${path}, shape ${place + 1} of ${siblings.length}: go back up`);
@@ -6177,8 +6472,10 @@ export const createCardCanvas = (
             return;
         }
         nextBtn.hidden = false;
-        // The sheet's name stands at the page's top-left, as a shape's does; here only its place.
-        sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-count', `Page ${active + 1}/${sheets.length}`));
+        // The sheet's name and its place, so where one is is always seen (U-05);
+        // on a phone, where the project list lies under the page, the project's name before it (U-10).
+        const project = isNarrow() ? callbacks.projectName?.() ?? '' : '';
+        sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-name', project ? `${project} › ${sheet().name}` : sheet().name), el('span', 'canvas-sheet-place-count', `${active + 1}/${sheets.length}`));
         // A clock running on another sheet is marked here, as it keeps running unseen (B-5).
         const elsewhere = sheets.filter((each, index) => index !== active && runningClocks(each).length > 0).map((each) => each.name);
         sheetPlace.classList.toggle('has-clock-elsewhere', elsewhere.length > 0);
@@ -6206,6 +6503,19 @@ export const createCardCanvas = (
             title: `${each.children.length} ${each.children.length === 1 ? 'shape' : 'shapes'}${ticking ? '; a clock runs on it' : ''}`,
             run: () => showSheetAt(index)
         };
+    });
+    zoomBtn.addEventListener('click', () => {
+        const box = zoomBtn.getBoundingClientRect();
+        const entry = (label: string, title: string, kind: Fitting): MenuEntry => ({
+            label: fitting === kind && pinched === 1 ? `${label} ✓` : label,
+            title,
+            run: () => fitTo(kind)
+        });
+        showPopupMenu({ x: box.left, y: box.bottom + 2 }, 'Zoom', [
+            entry('Whole page', 'The whole page in sight, drawn smaller where the desk is smaller', 'whole'),
+            entry('Fit width', 'The page as wide as the desk, its letters larger on a large screen; the desk scrolls down', 'width'),
+            entry('Actual size', 'The page at its own size, 100%', 'actual')
+        ]);
     });
     sheetPlace.addEventListener('click', () => {
         const box = sheetPlace.getBoundingClientRect();
@@ -6291,10 +6601,6 @@ export const createCardCanvas = (
      */
     const turnShape = (card: Card, orientation: Orientation): void => {
         if (orientationOf(card) === orientation || card.rows === card.columns) return;
-        if (card.locked) {
-            say(`${card.name} is fixed to the canvas: Let go of the canvas, in the shape menu, first.`);
-            return;
-        }
         if (!rectHolds(page(), { x: card.x, y: card.y, width: card.rows * SQUARE, height: card.columns * SQUARE })) {
             say(`${card.name} cannot stand ${orientation === 'portrait' ? 'upright' : 'wide'} here: it would lie past the page's edge. Move it first.`);
             return;
@@ -6332,9 +6638,22 @@ export const createCardCanvas = (
      * A large editor over the page for code of many lines: numbered lines,
      * the line an error names (`Line 3: …`) marked, Ctrl+Enter or Apply
      * putting it in and showing what is wrong now (`problem`), Close or
-     * Escape closing it.
+     * Escape closing it. Names are offered under the caret as in the formula
+     * bar (`assist.names`), and given `assist.trial`, a formula typed under
+     * the code is worked out with the code as written, before it is applied,
+     * from the shapes' values (W-07).
      */
-    function openCodeEditor(title: string, text: string, apply: (text: string) => void, problem: () => string | null): HTMLElement {
+    function openCodeEditor(
+        title: string,
+        text: string,
+        apply: (text: string) => string | null | void,
+        problem: () => string | null,
+        assist?: {
+            readonly names: (context: NameContext) => readonly string[];
+            readonly describe?: (name: string) => string | undefined;
+            readonly trial?: (code: string, formula: string) => { readonly text: string; readonly error: boolean };
+        }
+    ): HTMLElement {
         const shade = el('div', 'code-editor-shade');
         const box = el('div', 'code-editor');
         box.setAttribute('role', 'dialog');
@@ -6349,22 +6668,34 @@ export const createCardCanvas = (
         field.value = text;
         field.setAttribute('aria-label', title);
         const status = el('p', 'code-editor-status');
+        /** Why the text last applied was refused, said until the next is applied; the text is kept to be put right. */
+        let refused: string | null = null;
+        let applied = text;
         const paint = (): void => {
             const lines = field.value.split('\n').length;
-            const wrong = problem();
+            const wrong = refused ?? problem();
             const at = wrong ? Number(/(?:^|: )Line ([0-9]+):/u.exec(wrong)?.[1] ?? 0) : 0;
             gutter.replaceChildren(...Array.from({ length: lines }, (_, index) => el('span', index + 1 === at ? 'is-error' : '', String(index + 1))));
             gutter.scrollTop = field.scrollTop;
             status.classList.toggle('is-error', wrong !== null);
-            status.textContent = wrong ?? 'Ctrl+Enter applies; Escape closes';
+            status.textContent = wrong ?? 'Ctrl+Enter applies; Escape or Close applies and closes';
         };
         const put = (): void => {
-            apply(field.value);
+            refused = apply(field.value) ?? null;
+            if (refused === null) applied = field.value;
+            paint();
             recompute(paint);
         };
+        const offered = assist ? [offerSuggestions(field, assist.names, assist.describe)] : [];
         const close = (): void => {
+            for (const each of offered) each.dispose();
             shade.remove();
             scroller.focus({ preventScroll: true });
+        };
+        // Escape and Close alike apply what was written, so a long Word is never lost; text refused stays open to be put right.
+        const leave = (): void => {
+            if (field.value !== applied) put();
+            if (refused === null) close();
         };
         field.addEventListener('input', paint);
         field.addEventListener('scroll', () => { gutter.scrollTop = field.scrollTop; });
@@ -6375,7 +6706,7 @@ export const createCardCanvas = (
                 put();
             } else if (event.key === 'Escape') {
                 event.preventDefault();
-                close();
+                leave();
             } else if (event.key === 'Tab' && !event.shiftKey) {
                 event.preventDefault();
                 field.setRangeText('  ', field.selectionStart, field.selectionEnd, 'end');
@@ -6388,14 +6719,45 @@ export const createCardCanvas = (
         applyButton.addEventListener('click', put);
         const closeButton = el('button', 'btn', 'Close');
         closeButton.type = 'button';
-        closeButton.addEventListener('click', () => {
-            if (field.value !== text) put();
-            close();
-        });
+        closeButton.addEventListener('click', leave);
         const actions = el('div', 'code-editor-actions');
         actions.append(status, applyButton, closeButton);
         body.append(gutter, field);
-        box.append(heading, body, actions);
+        box.append(heading, body);
+        const trial = assist?.trial;
+        if (trial) {
+            // A formula tried with the code as written, not yet applied: Enter works it out from the shapes' values.
+            const row = el('div', 'code-editor-trial');
+            const label = el('label', 'code-editor-trial-label', 'Try');
+            const tried = el('textarea', 'code-editor-trial-field');
+            tried.rows = 1;
+            tried.spellcheck = false;
+            tried.autocomplete = 'off';
+            tried.placeholder = 'A formula, such as price TWICE: Enter works it out with the code above';
+            tried.setAttribute('aria-label', 'A formula to try with the code above');
+            label.htmlFor = tried.id = `code-editor-trial-${Date.now()}`;
+            const answer = el('output', 'code-editor-trial-answer');
+            answer.setAttribute('aria-live', 'polite');
+            tried.addEventListener('keydown', (event) => {
+                if (composing(event)) return;
+                if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    if (tried.value.trim() === '') return;
+                    const found = trial(field.value, tried.value);
+                    answer.textContent = found.text;
+                    answer.title = found.text;
+                    answer.classList.toggle('is-error', found.error);
+                } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    leave();
+                }
+                event.stopPropagation();
+            });
+            offered.push(offerSuggestions(tried, assist.names, assist.describe));
+            row.append(label, tried, answer);
+            box.append(row);
+        }
+        box.append(actions);
         shade.append(box);
         shade.addEventListener('pointerdown', (event) => {
             if (event.target === shade) closeButton.click();
@@ -6414,7 +6776,7 @@ export const createCardCanvas = (
      * applies goes in as the back's field puts it in (`apply`), or else as
      * one change of the workbook.
      */
-    function openSharedEditor(apply?: (text: string) => void): void {
+    function openSharedEditor(apply?: (text: string) => { refused: string | null; slip: string | null }): void {
         const written = guest();
         const name = written.name;
         if (!written.setLibrary) {
@@ -6422,23 +6784,128 @@ export const createCardCanvas = (
             return;
         }
         const code = (): string => libraries.get(name) ?? '';
-        openCodeEditor(`Shared code (${name})`, code(), apply ?? ((text) => {
-            const problem = setSharedCode(name, text);
-            if (problem !== null) say(problem);
-        }), () => (code().trim() === '' ? null : written.setLibrary?.(code()) ?? null));
+        // The code as stored may not read (a workbook saved before it was checked); once applied, it does.
+        let stored = code().trim() === '' ? null : written.setLibrary?.(code()) ?? null;
+        openCodeEditor(`Shared code (${name})`, code(), (text) => {
+            const { refused, slip } = apply ? apply(text) : applySharedCode(name, text);
+            if (refused === null) stored = slip;
+            return refused;
+        }, () => stored, {
+            names: (context) => (context.quoted ? [] : [...trialNames(), ...(written.words?.() ?? [])]),
+            describe: (word) => written.describe?.(word),
+            trial: (text, formula) => tryWithCode(written, text, formula)
+        });
     }
 
-    /** Sets the shared code of the language named, as one change of the workbook; why it cannot be used, or null. */
-    function setSharedCode(name: string, code: string): string | null {
-        if ((libraries.get(name) ?? '') === code) return null;
+    /** The shown sheet's shapes by name, then the other sheets' as `Sheet.name`: what a formula tried in the shared code's editor may read. */
+    function trialNames(): string[] {
+        const home = sheet();
+        return [
+            ...home.children.filter((each) => !each.line).map((each) => each.name),
+            ...sheets.filter((each) => each !== home).flatMap((each) => each.children.filter((shape) => !shape.line).map((shape) => `${each.name}.${shape.name}`))
+        ];
+    }
+
+    /**
+     * Works `formula` out as a shape of the shown sheet would, with `code` as
+     * the shared code of `written`'s language, before it is applied; the code
+     * in force is put back at once, so no shape changes (W-07).
+     */
+    function tryWithCode(written: GuestLanguage, code: string, formula: string): { text: string; error: boolean } {
+        const inForce = libraries.get(written.name) ?? '';
+        const set = written.setLibrary ? (text: string) => written.setLibrary!(text) : undefined;
+        if (!set) return { text: `${written.name} keeps no shared code.`, error: true };
+        try {
+            const problem = set(code);
+            if (problem !== null) return { text: problem, error: true };
+            const read = written.read(formula);
+            if (isGuestError(read)) return { text: read.error, error: true };
+            const given: Record<string, GuestValue> = {};
+            for (const reference of read.names) {
+                const [sheetName, shapeName] = reference.includes('.') ? reference.split('.', 2) as [string, string] : [sheet().name, reference];
+                const shape = sheetNamed(sheetName)?.children.find((each) => !each.line && each.name.toUpperCase() === shapeName.toUpperCase());
+                if (!shape) return { text: `${reference} is no shape and no word.`, error: true };
+                const value = values.get(shape.id)?.value;
+                if (value === undefined) return { text: `${reference} has no value now.`, error: true };
+                given[reference] = value;
+            }
+            const found = written.evaluate(formula, given);
+            return isGuestError(found) ? { text: found.error, error: true } : { text: `= ${showValue(found)}`, error: false };
+        } finally {
+            set(inForce);
+        }
+    }
+
+    /**
+     * Sets the shared code of the language named, as one change of the
+     * workbook, and says what it did: why it was refused, else a slip in code that was set. Code that
+     * cannot be read, or that defines a Word with a shape's name, is refused
+     * and the formulas keep the code before (W-02, W-08); a word the code
+     * does not know is said at once, as is how many shapes a change leaves
+     * with a formula in error, where (W-01, W-03).
+     */
+    function applySharedCode(name: string, code: string): { refused: string | null; slip: string | null } {
+        const done = setSharedCode(name, code);
+        if (done.refused !== null) say(done.refused);
+        return done;
+    }
+    function setSharedCode(name: string, code: string): { refused: string | null; slip: string | null } {
+        const was = libraries.get(name) ?? '';
+        if (was === code) return { refused: null, slip: null };
+        const written = guests.get(name);
+        // The shapes and sheets whose formulas are in this language: a Word may not take one's name.
+        const named: { name: string; where: string; id: string }[] = [
+            ...sheets.filter((each) => languageOf(each) === name).map((each) => ({ name: each.name, where: each.name, id: each.id })),
+            ...sheets.flatMap((each) => each.children.filter((card) => !card.line && languageOf(cardScope(card)) === name)
+                .map((card) => ({ name: card.name, where: `${each.name}.${card.name}`, id: card.id })))
+        ];
+        const clashedBefore = new Set(named.filter((each) => written?.reserved(each.name)).map((each) => each.id));
+        const wordsBefore = new Set((written?.words?.() ?? []).map((each) => each.toUpperCase()));
+        const putBack = (): void => {
+            libraries.set(name, was);
+            applyLibrary(name);
+        };
         libraries.set(name, code);
         const problem = applyLibrary(name);
+        if (problem !== null) {
+            putBack();
+            return { refused: `${sentence(problem)} Not applied: formulas keep the shared code as it was until this is put right.`, slip: null };
+        }
+        const clashing = named.filter((each) => !clashedBefore.has(each.id) && written?.reserved(each.name));
+        if (clashing.length > 0) {
+            putBack();
+            const list = clashing.slice(0, 5).map((each) => each.where).join(', ') + (clashing.length > 5 ? ', …' : '');
+            return { refused: `The shared code defines a Word named as ${clashing.length === 1 ? 'a shape is' : `${clashing.length} shapes are`} (${list}). Not applied: rename the Word or the ${clashing.length === 1 ? 'shape' : 'shapes'}.`, slip: null };
+        }
         // A sheet's back left showing shows the code as it is now.
         const field = document.getElementById('sheet-back-shared-code');
         if (field instanceof HTMLTextAreaElement && guest().name === name) field.value = code;
+        const slip = written?.checkLibrary?.(code) ?? null;
+        const before = errorCount(values, extraValues).total;
+        // One Word gone and one come is a Word renamed: the formulas that call it follow, as a shape's rename is followed (W-05).
+        const wordsAfter = written?.words?.() ?? [];
+        const gone = [...wordsBefore].filter((each) => !wordsAfter.some((word) => word.toUpperCase() === each));
+        const come = wordsAfter.filter((each) => !wordsBefore.has(each.toUpperCase()));
+        const followed = gone.length === 1 && come.length === 1
+            ? renameWordCalls(sheets, rules, gone[0]!, come[0]!, (scope) => languageOf(scope) === name) : 0;
+        if (followed > 0) draw();
         onChanged();
-        recomputeAll();
-        return problem;
+        engine.reset();
+        recompute((results) => {
+            const failing = errorCount(results, extraValues);
+            const parts: string[] = [];
+            if (followed > 0) parts.push(`${followed} ${followed === 1 ? 'shape calls' : 'shapes call'} ${come[0]} now, in place of ${gone[0]}.`);
+            if (slip !== null) parts.push(sentence(slip));
+            if (failing.total > before) {
+                parts.push(`${failing.total} ${failing.total === 1 ? 'shape has' : 'shapes have'} a formula in error (${failing.where}${before > 0 ? `; ${before} did before` : ''}). Undo (Ctrl+Z) puts the shared code back.`);
+            }
+            if (parts.length > 0) say(parts.join(' '));
+        });
+        return { refused: null, slip };
+    }
+    /** `text` ending as a sentence does. */
+    function sentence(text: string): string {
+        return /[.?!]$/u.test(text) ? text : `${text}.`;
     }
 
     /** The shared code's field on a sheet's back: the code of the sheet's language, with whether it can be read. */
@@ -6465,14 +6932,13 @@ export const createCardCanvas = (
             status.textContent = problem ?? `For every ${name} sheet. Applied on leaving the field or Ctrl+Enter`;
         };
         paint(code().trim() === '' ? null : written.setLibrary?.(code()) ?? null);
-        const commit = (): void => {
-            if (field.value === code()) return;
-            libraries.set(name, field.value);
-            paint(applyLibrary(name));
-            onChanged();
-            recomputeAll();
+        const commit = (): { refused: string | null; slip: string | null } => {
+            if (field.value === code()) return { refused: null, slip: null };
+            const done = applySharedCode(name, field.value);
+            paint(done.refused ?? done.slip);
+            return done;
         };
-        field.addEventListener('change', commit);
+        field.addEventListener('change', () => { commit(); });
         field.addEventListener('keydown', (event) => {
             if (composing(event)) return;
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -6484,7 +6950,7 @@ export const createCardCanvas = (
         const large = backButton('Large editor', ICONS.expand, `Open the shared code (${name}) in a large editor`, '', 'Enlarge');
         large.addEventListener('click', () => openSharedEditor((text) => {
             field.value = text;
-            commit();
+            return commit();
         }));
         const head = el('div', 'sheet-back-shared-head');
         head.append(label);
@@ -6539,7 +7005,9 @@ export const createCardCanvas = (
         surface.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 140, easing: 'ease-in' }).finished
             .then(() => {
                 swap();
-                surface.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 140, easing: 'ease-out' });
+                // The sheet's place is placed again once the page has turned whole: measured while it turns, it stood off centre (U-12).
+                surface.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 140, easing: 'ease-out' }).finished
+                    .then(placeFoot, () => undefined);
             })
             .catch(swap);
     }
@@ -6606,6 +7074,7 @@ export const createCardCanvas = (
             }
         });
         name.addEventListener('blur', () => commit());
+        selectOnEntry(name);
         const choice = (label: string, pressed: boolean, run: () => void, icon?: string): HTMLButtonElement => {
             const button = icon ? backButton(label, icon) : el('button', 'btn sheet-back-btn', label);
             button.type = 'button';
@@ -6700,7 +7169,7 @@ export const createCardCanvas = (
         const bar = el('div', 'sheet-back-bar');
         bar.append(over, where, isSheet
             ? sheets.length > 1 ? holdToDelete() : el('span', 'sheet-back-spacer')
-            : shown.locked ? el('span', 'sheet-back-spacer') : holdToDelete(shown));
+            : holdToDelete(shown));
         const panel = el('div', 'sheet-back-panel');
         panel.append(name, standing, written, ...(shared ? [shared] : []), ...(credit ? [credit] : []), actions);
         back.append(bar, panel);
@@ -6715,11 +7184,13 @@ export const createCardCanvas = (
     function workbookFileButtons(files: WorkbookFiles): HTMLButtonElement[] {
         const save = backButton('Save workbook…', ICONS.save, 'Save the whole workbook, every sheet, to a file', '', 'Save');
         save.addEventListener('click', () => {
-            files.save('workbook.json', toWorkbookFile(saveWorkbook()))
+            // Named by the project, so files of different projects are told apart (U-10).
+            const project = callbacks.projectName?.().trim().replace(/[\\/:*?"<>|]+/gu, '_') ?? '';
+            files.save(`${project === '' ? 'workbook' : project}.json`, toWorkbookFile(saveWorkbook()))
                 .then((saved) => say(`Workbook saved as ${saved.filename}.`))
                 .catch((error: unknown) => say(`The workbook could not be saved: ${error instanceof Error ? error.message : String(error)}`));
         });
-        const open = backButton('Open workbook…', ICONS.open, 'Open a workbook file in place of this one', '', 'Open');
+        const open = backButton('Open workbook…', ICONS.open, callbacks.openAsProject ? 'Open a workbook file as a new project, beside this one' : 'Open a workbook file in place of this one', '', 'Open');
         open.addEventListener('click', () => {
             files.open()
                 .then((opened) => {
@@ -6727,6 +7198,10 @@ export const createCardCanvas = (
                     const read = readWorkbookFile(opened.text);
                     if ('error' in read) {
                         say(`${opened.filename} cannot be opened. ${read.error}`);
+                        return;
+                    }
+                    if (callbacks.openAsProject) {
+                        callbacks.openAsProject(read.book, opened.filename);
                         return;
                     }
                     if (!window.confirm(`Open ${opened.filename} in place of this workbook? Every sheet is replaced, and this cannot be undone. Save workbook… keeps this one in a file first.`)) return;
@@ -6782,7 +7257,7 @@ export const createCardCanvas = (
             if (!(event.target as HTMLElement).closest('input, button')) flip(false);
             return;
         }
-        if (!cellUnder(event.clientX, event.clientY)) flip(true, openShape());
+        if (!cellUnder(event.clientX, event.clientY) && !using) flip(true, openShape());
     });
 
     // ── The toolbar ──────────────────────────────────────────────────────────
@@ -6886,7 +7361,8 @@ export const createCardCanvas = (
             }
             const value = values.get(id)?.value;
             const view = value ? tableViewOf(value) : null;
-            if (!view) continue;
+            // A table with no rows yet waits for its first: fitted now it would keep one row's height (U-09).
+            if (!view || view.rows.length === 0) continue;
             fitPending.delete(id);
             const { places, grouping } = card.style;
             // About two thousand rows are enough to measure by, as a table's columns are measured.
@@ -6965,13 +7441,13 @@ export const createCardCanvas = (
 
     // An image file dropped on the page, or pasted, becomes a shape holding it.
     scroller.addEventListener('dragover', (event) => {
-        if (flipped || ![...(event.dataTransfer?.items ?? [])].some((item) => item.kind === 'file')) return;
+        if (flipped || using || ![...(event.dataTransfer?.items ?? [])].some((item) => item.kind === 'file')) return;
         event.preventDefault();
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
     });
     scroller.addEventListener('drop', (event) => {
         const files = [...(event.dataTransfer?.files ?? [])];
-        if (flipped || files.length === 0) return;
+        if (flipped || using || files.length === 0) return;
         event.preventDefault();
         const file = files.find((each) => each.type === 'image/png');
         const box = surface.getBoundingClientRect();
@@ -6999,7 +7475,7 @@ export const createCardCanvas = (
         return !target?.closest('input, textarea, [contenteditable="true"]');
     };
     const copyOrCut = (event: ClipboardEvent, cut: boolean): void => {
-        if (!onSheet(event) || drawMode || editor) return;
+        if (!onSheet(event) || drawMode || editor || using) return;
         // Text chosen on the page (a message, a value) copies as text.
         if (!(window.getSelection()?.isCollapsed ?? true)) return;
         if (!(cut ? cutCards() : copyCards())) return;
@@ -7023,7 +7499,7 @@ export const createCardCanvas = (
                 pasteSquares(table, text);
                 return;
             }
-            if (clipboard.length === 0 || drawMode || editor || !ours) return;
+            if (clipboard.length === 0 || drawMode || editor || !ours || using) return;
             event.preventDefault();
             pasteCards();
             return;
@@ -7108,7 +7584,7 @@ export const createCardCanvas = (
             if (!original) return;
             blank.replaceWith(printedPicture(original));
         });
-        copy.querySelectorAll('.card-handle, .canvas-band, .card-pin, .canvas-stroke, .card-language').forEach((each) => each.remove());
+        copy.querySelectorAll('.card-handle, .canvas-band, .canvas-stroke, .card-language').forEach((each) => each.remove());
         copy.querySelectorAll('.is-active').forEach((each) => each.classList.remove('is-active'));
         // A shape's connections are shown on screen only.
         copy.classList.remove('has-links');
@@ -7146,18 +7622,21 @@ export const createCardCanvas = (
     // A state a clock or keys move is saved at its start, unless set to be saved as it is.
     function saveWorkbook(): SavedBook {
         const book = saveBook(sheets, active, Object.fromEntries(libraries), (card) => card.keepValue === true || !isLive(card));
-        return showNames ? { ...book, book: { ...book.book, showNames: true } } : book;
+        return showNames || using ? { ...book, book: { ...book.book, ...(showNames ? { showNames: true } : {}), ...(using ? { using: true } : {}) } } : book;
     }
 
     /** Puts `saved` in place of the workbook, with nothing to undo; `then` once its languages have started and it shows. */
-    function load(saved: unknown, then?: () => void): void {
+    function load(saved: unknown, then?: () => void, key?: string): void {
         stopAll(false);
+        if (historyKey !== undefined) keptHistories.set(historyKey, history.keep());
+        historyKey = key;
         libraries = new Map(Object.entries(savedLibraries(saved, firstLanguage)));
         for (const name of guests.keys()) applyLibrary(name);
         // The setting is the workbook's, kept on its outermost shape (or, saved before that, beside its sheets).
         const outer = saved !== null && typeof saved === 'object' ? saved as { showNames?: unknown; book?: { showNames?: unknown } } : {};
         showNames = (outer.book?.showNames ?? outer.showNames) === true;
         root.classList.toggle('shows-names', showNames);
+        noteUsing((outer.book as { using?: unknown } | undefined)?.using === true);
         const book = readSavedBook(saved, makeId);
         startLanguages(book.sheets.map(languageOf), () => {
             ({ sheets, active } = readSavedBook(saved, makeId, rules));
@@ -7166,7 +7645,13 @@ export const createCardCanvas = (
             linked = null;
             flipped = false;
             backOf = null;
-            history.reset((current = snapshot()));
+            current = snapshot();
+            // The project's own history, kept while another was shown, is taken up again, standing at the workbook as it now reads.
+            const kept = key === undefined ? undefined : keptHistories.get(key);
+            if (kept) {
+                history.take(kept);
+                history.amend(current);
+            } else history.reset(current);
             selection = null;
             draw();
             recomputeAll();
@@ -7178,8 +7663,13 @@ export const createCardCanvas = (
         language: () => guest().name,
         openSharedCode: () => openSharedEditor(),
         library: (name) => libraries.get(name) ?? '',
-        setLibrary: setSharedCode,
+        // The Ajisai editor keeps its Words here: refused only when they cannot be kept; a slip is said on the Sheet.
+        setLibrary: (language, code) => applySharedCode(language, code).refused,
         save: saveWorkbook,
-        restore: (saved, then) => load(saved, then)
+        restore: (saved, then, key) => load(saved, then, key),
+        placeChanged: () => paintTurns(),
+        note: (text) => say(text),
+        using: () => using,
+        setUsing
     };
 };

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import * as wasm from '../../wasm/generated/ajisai_core.js';
 import type { AjisaiInterpreter } from '../../wasm-interpreter-types';
 import type { GuestValue } from '../../rikyu-builder/guest-language';
-import { ajisaiGuest, definedWords } from './ajisai-guest';
+import { ajisaiGuest, bracketLine, builderOnlyWords, definedWords, unknownInLibrary, wordDefinition, wordNotes } from './ajisai-guest';
 
 wasm.initSync({ module: readFileSync(new URL('../../wasm/generated/ajisai_core_bg.wasm', import.meta.url)) });
 
@@ -150,5 +150,53 @@ describe('the words a formula is offered', () => {
         const words = own.words?.() ?? [];
         expect(words).toEqual(expect.arrayContaining(['MAP', 'MUL', 'COALESCE', 'NUMBER-TEXT', 'DOUBLE']));
         expect(words.some((word) => word.startsWith('_'))).toBe(false);
+    });
+});
+
+describe('shared code applied (W-03, W-08)', () => {
+    const check = (source: string): string => wasm.agent_check(source);
+    it('names the line of a bracket left open or closing none', () => {
+        expect(bracketLine("[ 1 ] 'A' DEF\n[ 1 [ 2 ] 'B' DEF\n[ 3 ] 'C' DEF")).toBe(2);
+        expect(bracketLine("[ 1 ] 'A' DEF\n1 ] 'B' DEF")).toBe(2);
+        expect(bracketLine("# a [ in a comment\n[ '[ quoted' ] 'A' DEF")).toBeNull();
+        const local = ajisaiGuest(new wasm.AjisaiInterpreter() as unknown as AjisaiInterpreter, check);
+        expect(local.setLibrary?.("[ 1 ] 'A' DEF\n\n[ 2 'B' DEF")).toMatch(/^Shared code: Line 3: Unclosed '\['/u);
+    });
+    it('finds a word no Word knows, with its line and a likely spelling', () => {
+        expect(unknownInLibrary(check, "[ 2 MUL ] 'TWICE' DEF\n[ 2 DIV FLOR ] 'HALF' DEF")).toBe('Line 2: Unknown words in the shared code: FLOR. FLOR — did you mean FLOOR?');
+        // The common functions and the code's own Words are known.
+        expect(unknownInLibrary(check, "[ 2 MUL ] 'TWICE' DEF\n[ TWICE [ 1 ] LATEST ] 'X' DEF")).toBeNull();
+        const local = ajisaiGuest(new wasm.AjisaiInterpreter() as unknown as AjisaiInterpreter, check);
+        expect(local.checkLibrary?.("[ 2 FLOR ] 'X' DEF")).toMatch(/^Line 1: .*FLOOR/u);
+    });
+});
+
+describe('a formula made a Word (W-04)', () => {
+    it('binds the shapes it read as parameters, in order, and is called with them', () => {
+        const local = ajisaiGuest(new wasm.AjisaiInterpreter() as unknown as AjisaiInterpreter);
+        const n = (v: number): GuestValue => ({ t: 'num', n: String(v), d: '1' });
+        const two = local.wordOf!('price qty MUL # each', 'TOTAL-OF', ['price', 'qty']);
+        const one = wordDefinition('x 1 ADD', 'NEXT-OF', ['x']);
+        const none = wordDefinition('1 2 ADD', 'THREE', []);
+        expect(local.setLibrary?.(`${two.code}\n${one}\n${none}`)).toBeNull();
+        expect(two.call(['Sheet1.price', 'qty'])).toBe('Sheet1.price qty TOTAL-OF');
+        expect((local.evaluate('a b TOTAL-OF', { a: n(1200), b: n(3) }) as GuestValue & { n: string }).n).toBe('3600');
+        expect((local.evaluate('a NEXT-OF', { a: n(4) }) as GuestValue & { n: string }).n).toBe('5');
+        expect((local.evaluate('THREE', {}) as GuestValue & { n: string }).n).toBe('3');
+    });
+});
+
+describe('what shared code says of its Words (W-06)', () => {
+    it('takes the comment above a definition, else the names it binds', () => {
+        const notes = wordNotes("# Twice the number given\n[ 2 MUL ] 'TWICE' DEF\n\n[ 2 COLLECT [ 'price' 'qty' ] BIND\n  price qty MUL\n] 'TOTAL-OF' DEF\n[ 'x' BIND x 1 ADD ] 'NEXT' DEF\n[ 1 ] 'ONE' DEF");
+        expect(Object.fromEntries(notes)).toEqual({ TWICE: 'Twice the number given', 'TOTAL-OF': 'price qty →', NEXT: 'x →' });
+    });
+});
+
+describe('Words only Rikyu Builder gives (W-12)', () => {
+    it('names each one the shared code calls, once, past strings, comments and its own Words', () => {
+        expect(builderOnlyWords("[ 'h' 3 LATEST ] 'RECENT' DEF\n# CELL here is a comment\n[ 'CELL' COALESCE LATEST ] 'X' DEF")).toEqual(['LATEST', 'COALESCE']);
+        expect(builderOnlyWords("[ 2 MUL ] 'LATEST' DEF\n[ 5 LATEST ] 'TEN' DEF")).toEqual([]);
+        expect(builderOnlyWords("[ 2 MUL ] 'TWICE' DEF")).toEqual([]);
     });
 });

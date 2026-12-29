@@ -28,6 +28,8 @@ export interface RikyuBuilderOptions {
     readonly runExclusive: <T>(task: () => Promise<T>) => Promise<T>;
     /** The shown sheet's language changed: the header's editor button follows it. */
     readonly onLanguageShown?: (language: string) => void;
+    /** The canvas went into the ops mode or the dev mode: the header's mode button follows it. */
+    readonly onMode?: (using: boolean) => void;
 }
 
 export interface RikyuBuilder {
@@ -100,6 +102,8 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
         if (toldBlocked) panel.notice(null);
         toldBlocked = false;
         panel.render(projects, shownKey);
+        // A phone shows the project's name with the sheet's place, so it follows a rename.
+        canvas?.placeChanged();
     };
     /** Puts `book` on the canvas as project `key`; `then` once it shows. */
     const showProject = (key: string, book: unknown, then?: () => void): void => {
@@ -110,7 +114,7 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
         shown.restore(book, () => {
             if (switching === token) switching = null;
             then?.();
-        });
+        }, key);
         void bookStore.setShown(key).catch(failed('The shown project could not be kept'));
     };
     /** Saves the shown project's last changes before another is shown or changed. */
@@ -159,6 +163,8 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
                 panel.render(projects, shownKey);
                 await bookStore.save(copy, book, name);
                 await refresh();
+                // The copy is made, and the original stays open: said, so the original is not changed by mistake (W-11).
+                shown.note(`Duplicated ${original?.name ?? 'the project'} as ${name}. ${key === shownKey ? `${original?.name ?? 'The original'} is still the one open; open ${name} in the list to change the copy.` : ''}`.trim());
             })().catch(failed('The project could not be duplicated'));
         },
         remove: (key) => {
@@ -185,6 +191,23 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
         files: options.files,
         runExclusive: options.runExclusive,
         onLanguageShown: (language) => options.onLanguageShown?.(language),
+        onMode: (using) => options.onMode?.(using),
+        projectName: () => projects.find((project) => project.key === shownKey)?.name ?? '',
+        // A workbook file opens as a project of its own, beside the one shown, named after the file (U-10).
+        openAsProject: (book, filename) => {
+            void (async () => {
+                await settle();
+                const key = newKey();
+                const stem = filename.replace(/\.json$/iu, '').trim() || freshName();
+                const name = nameFree(projects, stem) ? stem : copyName(projects, stem);
+                const now = new Date().toISOString();
+                projects = [...projects, { key, name, createdAt: now, updatedAt: now }];
+                await bookStore.save(key, book, name);
+                await new Promise<void>((resolve) => showProject(key, book, resolve));
+                await refresh();
+                shown.note(`Opened ${filename} as the project ${name}; the project shown before stays in the list.`);
+            })().catch(failed('The workbook could not be opened'));
+        },
         aside: panel.element
     });
     const shown = canvas;

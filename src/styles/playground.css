@@ -1075,6 +1075,9 @@ footer {
 }
 
 .editor-suggestion-item {
+    display: flex;
+    gap: 0.75rem;
+    align-items: baseline;
     width: 100%;
     border: none;
     background: transparent;
@@ -1094,6 +1097,18 @@ footer {
         min-height: 2.75rem;
         font-size: var(--text-base);
     }
+}
+
+/* What the shared code says of a word offered: its comment, or what it is given. */
+.editor-suggestion-detail {
+    min-width: 0;
+    max-width: 24rem;
+    overflow: hidden;
+    color: var(--color-text-light);
+    font-family: var(--font-stack-primary);
+    font-size: 0.72rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* The same list under the caret of a formula typed in a shape or the formula bar, over the canvas. */
@@ -1569,6 +1584,9 @@ body[data-page="sheet"] .container {
 body[data-page="sheet"] #sheet-btn,
 body[data-page="sheet"] #mcp-link,
 body:not([data-page="sheet"]) #editor-btn,
+body:not([data-page="sheet"]) #mode-btn,
+#mode-btn[aria-pressed="true"] .mode-edit,
+#mode-btn[aria-pressed="false"] .mode-use,
 body[data-page="sheet"] .logo-ajisai,
 body:not([data-page="sheet"]) .logo-rikyu-builder {
     display: none;
@@ -1666,6 +1684,10 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     position: fixed;
     z-index: 1500;
     min-width: 13rem;
+    /* A list taller than the window scrolls, so every item stays reachable. */
+    max-height: calc(100dvh - 8px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 0.35rem 0;
     border-radius: var(--radius-panel);
     background: var(--color-white);
@@ -1982,7 +2004,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     border: 1px solid var(--color-medium);
     border-radius: 4px;
     font: inherit;
-    font-family: var(--font-stack-mono, monospace);
+    font-family: var(--font-stack-mono);
     font-size: 0.8125rem;
 }
 
@@ -2436,6 +2458,15 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* The shown sheet's name (or where an opened shape lies), cut short with an ellipsis rather than pushing the turning buttons away. */
+.canvas-sheet-place-name {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .canvas-sheet-place-count {
     flex: none;
     color: var(--color-text);
@@ -2498,6 +2529,33 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 .sheet-canvas.shows-back .canvas-foot {
     display: none;
+}
+
+/* How large the page is drawn, past the turn button so the sheet's place
+   stays centred; a bare figure as the turn marks are bare (U-08). */
+.canvas-zoom {
+    position: absolute;
+    top: 50%;
+    left: 100%;
+    margin-left: var(--room-small);
+    transform: translateY(-50%);
+    padding: 0.2rem 0.5rem;
+    border: 0;
+    border-radius: var(--radius-button);
+    background: transparent;
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover {
+        background: oklch(0% 0 0 / 0.06);
+    }
+
+    @media (max-width: 768px) {
+        display: none;
+    }
 }
 
 .canvas-turn {
@@ -2914,6 +2972,18 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
     @media print {
         display: none !important;
+    }
+
+    /* A shape or sheet the reason names, pressed to go there (U-06). */
+    & .canvas-error-link {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        cursor: pointer;
     }
 }
 
@@ -3420,24 +3490,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     stroke-linejoin: round;
     pointer-events: stroke;
     cursor: default;
-}
-
-/* A chosen shape fixed to the canvas wears a pin, in place of the handles
-   it cannot be shaped by. */
-.card-pin {
-    position: absolute;
-    top: -9px;
-    left: -9px;
-    z-index: 4;
-    display: grid;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    border: 1px solid var(--color-primary);
-    border-radius: 50%;
-    background: var(--color-white);
-    color: var(--color-primary);
-    pointer-events: none;
 }
 
 /* While New line is on: a cross for the pointer, a drag on a touch screen
@@ -4063,6 +4115,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
    the names' row grey and bold over a firmer rule and kept in sight while
    the rows scroll, and as wide as its shape at least. Each square owns its
    rules (separate borders), so the names' row keeps its rule as it sticks. */
+/* The empty column kept for typing into, unseen until the table is selected. */
+.card-table-square.is-spare {
+    visibility: hidden;
+}
+
 .card-table {
     min-width: 100%;
     table-layout: fixed;
@@ -4356,5 +4413,40 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 @media print {
     .canvas-opened {
         display: none;
+    }
+}
+
+/* A formula tried with the shared code as written, under the large editor's field (W-07). */
+.code-editor-trial {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+}
+
+.code-editor-trial-label {
+    color: var(--color-text-light);
+    font-size: var(--text-sm);
+}
+
+.code-editor-trial-field {
+    flex: 1;
+    min-width: 0;
+    resize: none;
+    font: inherit;
+    padding: var(--space-xs);
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+}
+
+.code-editor-trial-answer {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: inherit;
+
+    &.is-error {
+        color: var(--color-output-error);
     }
 }

@@ -587,18 +587,6 @@ export const ungroupCards = (chosen: readonly Card[]): boolean => {
     return changed;
 };
 
-/** Fixes `chosen` to the canvas, or lets them go; answers whether any changed. */
-export const lockCards = (chosen: readonly Card[], locked: boolean): boolean => {
-    let changed = false;
-    for (const card of chosen) {
-        if ((card.locked === true) === locked) continue;
-        changed = true;
-        if (locked) card.locked = true;
-        else delete card.locked;
-    }
-    return changed;
-};
-
 /** Whether `point` lies inside `rings` or within `reach` pixels of their edge, as a line's end drawn onto a shape's edge does. */
 export const onRings = (point: Point, rings: readonly Ring[], reach: number): boolean => {
     if (insideRings(point, rings)) return true;

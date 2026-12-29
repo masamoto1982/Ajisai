@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeSheet, DEFAULT_ALIGN, DEFAULT_STYLE, SQUARE, duplicateCards, engineShapes, readSavedCards, saveCards, setCorners, type Card } from './card-model';
 import {
-    boxRings, CURVE_POINTS, drawnTextRoom, groupCards, linePorts, insideRings, joinOutlines, lockCards, outlineRings,
+    boxRings, CURVE_POINTS, drawnTextRoom, groupCards, linePorts, insideRings, joinOutlines, outlineRings,
     dropLooseLines, joinsTwo, linkCurve, pixelRings, ringArea, ringsClipPath, routeLine, turnCards, ungroupCards, withGroups
 } from './drawing';
 
@@ -222,27 +222,20 @@ describe('groups and fixing', () => {
         expect([a.groups, c.groups]).toEqual([['inner'], undefined]);
         expect(withGroups([a, b, c], [a])).toEqual([a, b]);
     });
-
-    it('fixes shapes to the canvas and lets them go', () => {
-        const a = card('a', 0, 0, 1, 1);
-        expect(lockCards([a], true)).toBe(true);
-        expect(lockCards([a], true)).toBe(false);
-        expect(lockCards([a], false)).toBe(true);
-        expect(a.locked).toBeUndefined();
-    });
 });
 
 describe('saving drawn shapes', () => {
-    it('keeps outlines, lines with their shapes by name, groups and fixing', () => {
-        const a = card('card-1', 0, 0, 4, 4, 4, { name: 'box', groups: ['g1'], locked: true });
+    it('keeps outlines, lines with their shapes by name and groups, and reads past fixing (U-03)', () => {
+        const a = card('card-1', 0, 0, 4, 4, 4, { name: 'box', groups: ['g1'] });
         const lens = card('card-2', 32, 0, 6, 6, 4, { name: 'lens', path: [[[0, 0], [1, 0], [0.5, 1]]], groups: ['g1'] });
         const line = card('card-3', 32, 16, 4, 1, 4, { name: '', line: { points: [[0, 0.5], [1, 0.5]], arrows: 'both', from: 'card-1', to: 'card-2' } });
         const saved = JSON.parse(JSON.stringify(saveCards([a, lens, line])));
+        saved[0].locked = true;
         expect(saved[2].line).toEqual({ points: [[0, 0.5], [1, 0.5]], arrows: 'both', from: 'box', to: 'lens' });
         expect(saved[2].name).toBe('');
         let n = 0;
         const read = readSavedCards(saved, () => `new-${(n += 1)}`);
-        expect(read[0]!.locked).toBe(true);
+        expect('locked' in read[0]!).toBe(false);
         expect(read[1]!.path).toEqual([[[0, 0], [1, 0], [0.5, 1]]]);
         expect(read[1]!.groups).toEqual(['g1']);
         expect(read[2]!.line).toEqual({ points: [[0, 0.5], [1, 0.5]], arrows: 'both', from: 'new-1', to: 'new-2' });

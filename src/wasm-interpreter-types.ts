@@ -289,4 +289,6 @@ export interface WasmModule {
     AjisaiInterpreter: AjisaiInterpreterClass;
     default?: () => Promise<any>;
     init_panic_hook?: () => void;
+    /** `ajisai agent check`: what is wrong with a program, found without running it, as JSON. */
+    agent_check?: (source: string) => string;
 }

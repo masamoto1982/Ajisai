@@ -2927,7 +2927,7 @@ FILTER</code></td>
 </div>
 <div class="word-entry" id="word-RECORD">
 <h4><code>RECORD</code> <span class="word-tier">Semantic Kernel</span></h4>
-<p>キーのベクトルと値のベクトルを位置ごとに対応付けて、Record(キーによる対応。第7の値領域)を組み立てる。<code>[ 'x' 'y' ] [ 1 2 ] RECORD 'y' GET</code>は<code>2</code>。キーは与えられた順序を保ち、ENTRIESがそれを読み戻す。RecordはNILを持たない(不在はキーの不在である。LANG.RECORDS.STRUCTURE)ので、値がNILの対は除かれる。<code>[ 'x' 'y' ] [ 1 NIL ] RECORD</code>は<code>[ 'x' ] [ 1 ] RECORD</code>。長さが違う、あるいは同じキーが2回現れるのはプログラムの誤りなので、どちらも黙って後勝ちにするのではなくERRORになる。キーはUNIQUEが1つの要素とみなすときに限り1つのキーになるので(LANG.VALUES.ORDER)、NILのキーは理由によらず2つあれば重複になる。</p>
+<p>キーのベクトルと値のベクトルを位置ごとに対応付けて、Record(キーによる対応。第7の値領域)を組み立てる。<code>[ 'x' 'y' ] [ 1 2 ] RECORD 'y' GET</code>は<code>2</code>。キーは与えられた順序を保ち、ENTRIESがそれを読み戻す。RecordはNILを持たない(不在はキーの不在である。LANG.RECORDS.STRUCTURE)ので、値がNILの対は除かれる。<code>[ 'x' 'y' ] [ 1 NIL ] RECORD</code>は<code>[ 'x' ] [ 1 ] RECORD</code>。長さが違う、あるいは同じキーが2回現れるのはプログラムの誤りなので、どちらも黙って後勝ちにするのではなくERRORになる。キーはUNIQUEが1つの要素とみなすときに限り1つのキーになるので(LANG.VALUES.ORDER)、NILのキーは理由によらず2つあれば重複になる。空のRecordは<code>[ ] [ ] RECORD</code>で、PUTでキーを足していく。キーのない<code>{ }</code>は空のVectorで、Recordではない。</p>
 <dl class="word-contract">
 <dt>構文</dt><dd><code>[ 'x' 'y' ] [ 1 2 ] RECORD</code></dd>
 <dt>スタック効果</dt><dd><span class="notation">[ keys ] [ values ] -&gt; [ record ]</span></dd>

@@ -94,6 +94,12 @@ export interface GuestLanguage {
      */
     words?(): readonly string[];
     /**
+     * What the shared code says of the word `name`, shown beside it as it is
+     * offered (W-06): the comment written just above its definition, else
+     * the names of what it is given, in order; undefined when nothing.
+     */
+    describe?(name: string): string | undefined;
+    /**
      * How the language writes a List, a Record, NIL and the truth values,
      * for writing a value into a formula (Rikyu Builder's own when not given).
      * A shape shows its value in Rikyu Builder's notation whatever the language.
@@ -108,6 +114,20 @@ export interface GuestLanguage {
      * Why it cannot be read, or null.
      */
     setLibrary?(code: string): string | null;
+    /**
+     * A mistake in shared code that reads and is set, but that a formula
+     * would meet on calling the Word it is in: a word the language does not
+     * know (W-03). Said when the code is applied, with its line, or null.
+     */
+    checkLibrary?(code: string): string | null;
+    /**
+     * A function of the shared code (a Word, in Ajisai) named `name` that
+     * works out `body`, a formula whose every reference is one of `params`,
+     * each then a parameter, in that order (W-04): the code that defines it,
+     * and how a formula calls it with the references `args` written in the
+     * same order. Absent where the language offers no such definition.
+     */
+    wordOf?(body: string, name: string, params: readonly string[]): { readonly code: string; readonly call: (args: readonly string[]) => string };
     /**
      * Ready-made chart code (Add chart code, on a sheet's back): NICE-STEP,
      * BAR-CHART, LINE-CHART and METER written in the language, added to

@@ -126,6 +126,24 @@ describe('S-05: dates compared and sorted', () => {
     });
 });
 
+describe('W-09: EARLIER over a date column', () => {
+    const starts: GuestValue = { t: 'list', items: ['2027-01-11', '2027-01-04', '2027-01-18'].map(squareValue) };
+    const ends: GuestValue = { t: 'list', items: ['2027-01-12', '2027-01-03', '2027-01-18'].map(squareValue) };
+    const answer = (...each: boolean[]): GuestValue => ({ t: 'list', items: each.map((v) => ({ t: 'bool', v })) });
+    const parsed = (written: string): unknown => JSON.parse(written);
+    it('in Ajisai, against one date or a column as long', () => {
+        expect(parsed(text('Ajisai', "starts '2027-01-10' AS-DATE EARLIER", { starts }))).toEqual(answer(false, true, false));
+        expect(parsed(text('Ajisai', "'2027-01-10' AS-DATE starts EARLIER", { starts }))).toEqual(answer(true, false, true));
+        expect(parsed(text('Ajisai', 'starts ends EARLIER', { starts, ends }))).toEqual(answer(true, false, false));
+        expect(text('Ajisai', "starts starts [ 0 2 ] SLICE EARLIER", { starts })).toMatch(/same length/u);
+    });
+    it('in Lua, alike', () => {
+        expect(parsed(text('Lua', "earlier(starts, as_date('2027-01-10'))", { starts }))).toEqual(answer(false, true, false));
+        expect(parsed(text('Lua', "earlier(as_date('2027-01-10'), starts)", { starts }))).toEqual(answer(true, false, true));
+        expect(parsed(text('Lua', 'earlier(starts, ends)', { starts, ends }))).toEqual(answer(true, false, false));
+    });
+});
+
 describe('S-06: a date written as text, as a shape shows it', () => {
     const values = ['2027-01-04', '09:05:01.25', '2027-01-04 09:05:00', '2027-03-10T01:00:00Z'].map(squareValue);
     for (const language of ['Ajisai', 'Lua'] as const) {

@@ -479,10 +479,29 @@ function COMMON.day_of_week(v)
   return (days + 3) % 7 + 1
 end
 
-function COMMON.earlier(a, b)
+local function earlier_one(a, b)
   if a == nil or b == nil then return nil end
   local x, y = same_kind(a, b, "earlier")
   return x < y
+end
+-- A list (a table's date column) is compared value by value, with one value or with a list as long (W-09).
+local function is_list(v) return type(v) == "table" and kind(v) == nil end
+function COMMON.earlier(a, b)
+  if is_list(a) and is_list(b) then
+    if #a ~= #b then error("earlier compares two lists of the same length, value by value", 2) end
+    local out = {}
+    for i = 1, #a do out[i] = earlier_one(a[i], b[i]) end
+    return out
+  elseif is_list(a) then
+    local out = {}
+    for i = 1, #a do out[i] = earlier_one(a[i], b) end
+    return out
+  elseif is_list(b) then
+    local out = {}
+    for i = 1, #b do out[i] = earlier_one(a, b[i]) end
+    return out
+  end
+  return earlier_one(a, b)
 end
 function COMMON.sort_dates(list)
   if list == nil then return nil end

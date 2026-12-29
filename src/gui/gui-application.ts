@@ -5,7 +5,7 @@ import type { CardCanvas } from '../rikyu-builder/card-canvas';
 import { createRikyuBuilder } from '../rikyu-builder/app';
 import { getPlatform } from '../platform';
 import type { GuestCatalog, GuestLanguage } from '../rikyu-builder/guest-language';
-import { ajisaiGuest } from '../guests/ajisai/ajisai-guest';
+import { ajisaiGuest, builderOnlyWords } from '../guests/ajisai/ajisai-guest';
 import { createEditor, createEditorHistory, type Editor } from './code-input-editor';
 import { createExecutionController, type ExecutionController } from './execution-controller';
 import type { ExecutionStateView } from './interpreter-execution-utils';
@@ -393,7 +393,7 @@ export interface GUI {
     readonly init: () => Promise<void>;
 }
 
-export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
+export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: string) => string): GUI => {
     const init = async (): Promise<void> => {
         console.log('[GUI] Initializing GUI...');
 
@@ -493,6 +493,13 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
                 ));
             }
             updateAllDisplays();
+            const builderOnly = wordsKept ? builderOnlyWords(canvas.library(ajisai.name)) : [];
+            if (builderOnly.length > 0) {
+                showInfo(
+                    `The shared code calls ${builderOnly.join(', ')}, which Rikyu Builder gives and Ajisai alone does not: a Word that calls ${builderOnly.length === 1 ? 'it' : 'one'} works on the Sheet and stops with an Unknown Word here or in another Ajisai.`,
+                    true
+                );
+            }
         });
 
         const editor = createEditor(elements.codeInput, {
@@ -518,7 +525,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         // and Dictionary, where the Words its formulas call are written — is
         // opened by the header's Ajisai editor button and left by Back to
         // Rikyu Builder; its title bar says Ajisai.
-        const ajisai = ajisaiGuest(interpreter);
+        const ajisai = ajisaiGuest(interpreter, check);
         // Lua is fetched and started only when a workbook is written in it.
         let lua: Promise<GuestLanguage> | null = null;
         const languages: GuestCatalog = {
@@ -550,6 +557,15 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
             // The header's editor button is the shown sheet's language's
             // editor: Ajisai's own, or, for a language with none of its own,
             // its shared code in the large editor.
+            // The header's mode button shows the mode the Sheet is in, and switches it.
+            onMode: (using) => {
+                const button = requireElement('#mode-btn', HTMLButtonElement);
+                button.setAttribute('aria-pressed', String(using));
+                requireElement('#mode-btn-name', HTMLElement).textContent = using ? 'Ops mode' : 'Dev mode';
+                button.title = using
+                    ? 'Ops mode: shapes are used and typed into, never moved, and choosing one blurs nothing. Press (or Ctrl+E) to develop them again'
+                    : 'Dev mode: shapes are drawn, moved and arranged. Press (or Ctrl+E) to put them in operation';
+            },
             onLanguageShown: (language) => {
                 requireElement('#editor-btn-name', HTMLElement).textContent = `${language} editor`;
                 editorBtn.title = language === ajisai.name
@@ -559,6 +575,9 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         });
         canvas = rikyuBuilder.canvas;
         elements.sheetBtn.addEventListener('click', () => rikyuBuilder.show());
+        requireElement('#mode-btn', HTMLButtonElement).addEventListener('click', () => {
+            rikyuBuilder.canvas.setUsing(!rikyuBuilder.canvas.using());
+        });
         editorBtn.addEventListener('click', () => {
             if (rikyuBuilder.canvas.language() !== ajisai.name) {
                 rikyuBuilder.canvas.openSharedCode();

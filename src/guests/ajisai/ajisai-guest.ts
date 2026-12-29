@@ -113,13 +113,145 @@ const keeper = (interpreter: AjisaiInterpreter) => {
 export const definedWords = (code: string): string[] =>
     [...code.matchAll(/'([^'\s]+)'\s+DEF(?=\s|$)/gu)].map((match) => match[1]!).filter((name) => !name.startsWith('_'));
 
-export const ajisaiGuest = (interpreter: AjisaiInterpreter): GuestLanguage => {
+/** Each word of `code`, with the line it starts on, as Ajisai reads them: `#` comments left out, a String one word. */
+const sourceWords = (code: string): { readonly text: string; readonly line: number; readonly quoted: boolean }[] => {
+    const words: { text: string; line: number; quoted: boolean }[] = [];
+    const space = /\s/u;
+    let at = 0;
+    let line = 1;
+    while (at < code.length) {
+        const c = code[at]!;
+        if (c === '\n') {
+            line += 1;
+            at += 1;
+        } else if (space.test(c)) at += 1;
+        else if (c === '#') {
+            while (at < code.length && code[at] !== '\n') at += 1;
+        } else {
+            let end = at + 1;
+            const quoted = c === "'";
+            // A String runs to the first quote followed by whitespace or the end (rust/src/tokenizer.rs).
+            if (quoted) while (end < code.length && !(code[end] === "'" && (end + 1 >= code.length || space.test(code[end + 1]!)))) end += 1;
+            if (quoted) end += 1;
+            while (!quoted && end < code.length && !space.test(code[end]!)) end += 1;
+            const text = code.slice(at, end);
+            words.push({ text, line, quoted });
+            line += text.split('\n').length - 1;
+            at = end;
+        }
+    }
+    return words;
+};
+
+/** The line of the `[` left open in `code`, or of a `]` closing none; null when its brackets pair up. */
+export const bracketLine = (code: string): number | null => {
+    const open: number[] = [];
+    for (const word of sourceWords(code)) {
+        if (word.quoted) continue;
+        if (word.text === '[') open.push(word.line);
+        else if (word.text === ']' && open.pop() === undefined) return word.line;
+    }
+    return open.at(-1) ?? null;
+};
+
+/** `problem` (why shared code cannot be read) with the line it is on, where it is a bracket's. */
+const withLine = (problem: string, code: string): string => {
+    if (!/Unclosed '\['|Unexpected '\]'/u.test(problem)) return problem;
+    const line = bracketLine(code);
+    return line === null ? problem : problem.replace(/^(Shared code: )?/u, (lead) => `${lead}Line ${line}: `);
+};
+
+/**
+ * The words the shared code's Words call that Ajisai does not know, with
+ * the line of the first and a likely spelling (W-03), as `agent check`
+ * finds them without running anything; null when there are none.
+ */
+export const unknownInLibrary = (check: (source: string) => string, code: string): string | null => {
+    let report: { status?: string; error?: { category?: string; word?: string } | null; message?: string | null };
+    try {
+        report = JSON.parse(check(`${RIKYU_BUILDER_WORDS}\n${code}`)) as typeof report;
+    } catch {
+        return null;
+    }
+    if (report.status !== 'error' || report.error?.category !== 'unknownWord') return null;
+    const word = report.error.word?.toUpperCase();
+    const line = sourceWords(code).find((each) => !each.quoted && each.text.toUpperCase() === word)?.line;
+    const message = (report.message ?? `Unknown words: ${word}`).replace(/^Unknown words:/u, 'Unknown words in the shared code:');
+    return line === undefined ? message : `Line ${line}: ${message}`;
+};
+
+/**
+ * The Words shared code calls that Rikyu Builder gives and Ajisai alone does
+ * not (W-12): `LATEST`, `CELL`, the dates and times. Shared code that calls
+ * one runs in Rikyu Builder and stops with an Unknown Word anywhere else,
+ * such as the Ajisai editor. A Word the code defines itself is its own.
+ */
+export const builderOnlyWords = (code: string): string[] => {
+    const builder = new Set(definedWords(RIKYU_BUILDER_WORDS).map((name) => name.toUpperCase()));
+    const own = new Set(definedWords(code).map((name) => name.toUpperCase()));
+    const found: string[] = [];
+    for (const each of sourceWords(code)) {
+        const name = each.text.toUpperCase();
+        if (!each.quoted && builder.has(name) && !own.has(name) && !found.includes(name)) found.push(name);
+    }
+    return found;
+};
+
+/**
+ * A Word named `name` that works out `body` with `params` bound from the
+ * values its caller leaves, in order (W-04): one by `'p' BIND`, several by
+ * `n COLLECT [ 'p' 'q' ] BIND`, as the chart code binds its own. Its closing
+ * bracket stands on a line of its own, so a comment ending the body never
+ * swallows it.
+ */
+export const wordDefinition = (body: string, name: string, params: readonly string[]): string => {
+    const binding = params.length === 0 ? ''
+        : params.length === 1 ? ` '${params[0]}' BIND`
+            : ` ${params.length} COLLECT [ ${params.map((each) => `'${each}'`).join(' ')} ] BIND`;
+    const lines = body.trim().split('\n').map((line) => `  ${line}`).join('\n');
+    return `[${binding}\n${lines}\n] '${name}' DEF`;
+};
+
+/**
+ * What shared code says of each Word it defines, by its name upper-cased
+ * (W-06): the `#` comment lines just above the definition, else, for a Word
+ * that binds what it is given (`[ 2 COLLECT [ 'price' 'qty' ] BIND`), those
+ * names in order, as `price qty →`.
+ */
+export const wordNotes = (code: string): Map<string, string> => {
+    const notes = new Map<string, string>();
+    let comment: string[] = [];
+    let body: string[] = [];
+    for (const line of code.split('\n')) {
+        const trimmed = line.trim();
+        if (body.length === 0 && trimmed.startsWith('#')) {
+            comment.push(trimmed.replace(/^#+\s?/u, ''));
+            continue;
+        }
+        if (body.length === 0 && trimmed === '') continue;
+        body.push(trimmed);
+        const defined = [...line.matchAll(/'([^'\s]+)'\s+DEF(?=\s|$)/gu)].map((match) => match[1]!);
+        if (defined.length === 0) continue;
+        const text = body.join(' ');
+        const bound = /^\[\s+(?:\d+\s+COLLECT\s+\[((?:\s+'[^'\s]+')+)\s+\]|('[^'\s]+'))\s+BIND\b/u.exec(text);
+        const given = bound ? (bound[1] ?? bound[2] ?? '').trim().split(/\s+/u).map((each) => each.replace(/'/gu, '')) : [];
+        const note = comment.join(' ').trim() || (given.length > 0 ? `${given.join(' ')} →` : '');
+        for (const name of defined) if (note !== '' && !name.startsWith('_')) notes.set(name.toUpperCase(), note);
+        comment = [];
+        body = [];
+    }
+    return notes;
+};
+
+/** `check`, when given, is Ajisai's `agent check` (`agent_check`), with which shared code is looked over when applied. */
+export const ajisaiGuest = (interpreter: AjisaiInterpreter, check?: (source: string) => string): GuestLanguage => {
     // Every formula has the common functions, whether or not the workbook
     // has shared code.
     interpreter.guest_set_library(RIKYU_BUILDER_WORDS, '');
     const kept = keeper(interpreter);
     let core: string[] | null = null;
     let shared: string[] = [];
+    let notes = new Map<string, string>();
     return {
         name: 'Ajisai',
         read: (text) => interpreter.guest_read(text),
@@ -134,8 +266,13 @@ export const ajisaiGuest = (interpreter: AjisaiInterpreter): GuestLanguage => {
         // workbook works out the same wherever it is opened.
         setLibrary: (code) => {
             shared = definedWords(code);
-            return interpreter.guest_set_library(RIKYU_BUILDER_WORDS, code) ?? null;
+            notes = wordNotes(code);
+            const problem = interpreter.guest_set_library(RIKYU_BUILDER_WORDS, code) ?? null;
+            return problem === null ? null : withLine(problem, code);
         },
+        ...(check ? { checkLibrary: (code: string) => unknownInLibrary(check, code) } : {}),
+        describe: (name) => notes.get(name.toUpperCase()),
+        wordOf: (body, name, params) => ({ code: wordDefinition(body, name, params), call: (args) => [...args, name].join(' ') }),
         chartCode: AJISAI_CHART_CODE
     };
 };
