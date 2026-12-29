@@ -424,7 +424,6 @@ header {
 .app-brand-block {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
     color: inherit;
 }
 
@@ -435,19 +434,20 @@ header {
 }
 
 .logo {
-    /* In step with the title (<h1>): 40px beside a 24px title, as drawn,
-       but never nearer the header's top and foot than the near room
-       (8px). */
-    width: min(calc(var(--heading-1) * 5 / 3), calc(2 * var(--bar-band) - 1px - 2 * var(--room-small)));
-    height: min(calc(var(--heading-1) * 5 / 3), calc(2 * var(--bar-band) - 1px - 2 * var(--room-small)));
+    /* A step (1 / √2) smaller than the height the header leaves inside the
+       near room (8px) above and below, then grown by its frame's line on
+       each side (the frame's line is 3.5 of the mark's 43.1), centred. */
+    --mark-high: calc((2 * var(--bar-band) - 1px - 2 * var(--room-small)) / sqrt(2) * (1 + 7 / 43.1));
+    width: var(--mark-high);
+    height: var(--mark-high);
     object-fit: contain;
 }
 
 /* Rikyu Builder's mark: the image is exactly its frame (1 : √2), open
    inside, so in the header it holds the header's own grey. */
 .logo-rikyu-builder {
-    width: min(calc(var(--heading-1) * 5 / 3), calc((2 * var(--bar-band) - 1px - 2 * var(--room-small)) * sqrt(2)));
-    height: min(calc(var(--heading-1) * 5 / 3 / sqrt(2)), calc(2 * var(--bar-band) - 1px - 2 * var(--room-small)));
+    width: calc(var(--mark-high) * sqrt(2));
+    height: var(--mark-high);
 }
 
 .version {
@@ -1603,12 +1603,13 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         min-width: 0;
 
         & .logo {
-            width: calc(var(--bar-band) - 1px - 2 * var(--room-small));
-            height: calc(var(--bar-band) - 1px - 2 * var(--room-small));
+            --mark-high: calc((var(--bar-band) - 1px - 2 * var(--room-small)) / sqrt(2) * (1 + 7 / 43.1));
+            width: var(--mark-high);
+            height: var(--mark-high);
         }
 
         & .logo-rikyu-builder {
-            width: calc((var(--bar-band) - 1px - 2 * var(--room-small)) * sqrt(2));
+            width: calc(var(--mark-high) * sqrt(2));
         }
 
         & h1 {
