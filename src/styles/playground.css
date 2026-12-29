@@ -1798,14 +1798,13 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 }
 
 .canvas-fx {
-    /* The rule before fx parts the bar in two areas, the shape's name and
-       its formula. fx and its field stand together in the middle of the
-       formula's area, as far from the rule as from the screen's edge, fx
-       the near room (8px) from its field. */
+    /* The bar is two areas, the shape's name and its formula, parted by no
+       drawn line. fx and its field stand together in the middle of the
+       formula's area, as far from the area's start as from the screen's
+       edge, fx the near room (8px) from its field. */
     flex: none;
     margin-inline-start: calc(var(--sheet-inset) - var(--room-near));
     padding-inline: var(--sheet-inset) 0;
-    border-inline-start: 1px solid var(--color-medium);
     color: var(--color-text-light);
     font-style: italic;
     font-family: var(--font-stack-serif, serif);
@@ -1840,6 +1839,13 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     &:focus {
         border-color: var(--color-border);
         background: var(--color-white);
+    }
+
+    /* The hint in the formula's hint's letters: grey, not bold. */
+    &::placeholder {
+        color: var(--color-text-light);
+        font-weight: var(--weight-regular);
+        opacity: 1;
     }
 }
 
