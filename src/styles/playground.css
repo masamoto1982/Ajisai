@@ -3626,11 +3626,13 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 /* Where the value is set: the room the outline holds (placed by
    textPlace), the value against the side the card's alignment names. A
    String wraps onto more lines; a number stays on one, cut short with … if
-   it does not fit. */
+   it does not fit. Whatever it holds keeps the room the design language
+   leaves at an area's edge: 16 pixels across and 8 down, so nothing in a
+   shape comes close to its edge. */
 .card-text {
     position: absolute;
     display: flex;
-    padding: 0.15rem 0.45rem;
+    padding: var(--room-small) var(--room-large);
     overflow: hidden;
     line-height: 1.25;
 
@@ -3734,20 +3736,33 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     cursor: pointer;
 }
 
-/* A slider or a knob fills its shape, but a margin by which the shape is
-   taken and moved: the sweep of its range in light grey, the part up to
-   where it stands in the deep blue of what can be operated, and its value. */
+/* A slider, a knob or an XY pad fills its shape but the room at its edges
+   (16 pixels across, 8 down), by which the shape is also taken and moved:
+   the sweep of its range in light grey, the part up to where it stands in
+   the deep blue of what can be operated, and its value. */
 .card-cell.is-range .card-text {
     inset: 0 !important;
     width: auto !important;
     height: auto !important;
-    padding: 6px;
+    padding: var(--room-small) var(--room-large);
 }
 
 .card-cell.is-range .card-cell-value {
     width: 100%;
     height: 100%;
     max-height: none;
+}
+
+/* A slider keeps the room the design language leaves at an area's edge,
+   the same at both ends: 16 pixels across from the groove's start and the
+   value's end (the groove's own 7 pixels, a thumb's half, counted in), 8
+   down from the value's top and the groove's foot. */
+.card-text:has(> .card-cell-value > .card-range.is-slider.is-across) {
+    padding-inline: calc(var(--room-large) - 7px) var(--room-large);
+}
+
+.card-text:has(> .card-cell-value > .card-range.is-slider.is-upright) {
+    padding-block: var(--room-small) calc(var(--room-small) - 7px);
 }
 
 .card-range {
@@ -3866,11 +3881,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
-/* A knob's dial leaves room round it, by which the shape is taken and moved. */
+/* A knob's dial fills the room inside its shape's edge room. */
 .card-knob {
     width: auto;
-    height: calc(100% - 16px);
-    max-width: calc(100% - 16px);
+    height: 100%;
+    max-width: 100%;
     aspect-ratio: 1;
     fill: none;
     stroke-linecap: round;

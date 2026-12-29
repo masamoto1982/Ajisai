@@ -4729,8 +4729,73 @@ export const createCardCanvas = (
      * every chosen card's same edges move by the same amount, as a drawing
      * program resizes a selection. A shape may grow over another.
      */
+    /**
+     * Whether the shape `card`, drawn as `element`, keeps what it holds
+     * readable at `width` by `height` pixels, with the room the design
+     * language leaves at an area's edge (16 pixels across, 8 down) round
+     * it: a value or a label on one line, or on as many lines as it then
+     * wraps onto, never cut (a number down to three digits, as a number
+     * gives up digits to fit); a slider's value and a groove a thumb can
+     * travel; a knob's dial and an XY pad's field large enough to take a
+     * finger. A board, a drawing, a table and an empty shape always do.
+     */
+    const SLIDER_GROOVE = 24;
+    const SLIDER_THUMB = 14;
+    /** The least a knob's dial or an XY pad's field may be, each way. */
+    const LEAST_DIAL = 40;
+    /** What each shape being stretched holds, laid out on one line: its width, a line's height, its font size and whether it never wraps. */
+    const measures = new Map<string, { whole: number; line: number; em: number; nowrap: boolean }>();
+    const roomForContent = (card: Card, element: HTMLElement, width: number, height: number): boolean => {
+        const kind = card.cell?.kind;
+        if (!card.cell || kind === 'board' || kind === 'table' || card.line) return true;
+        const text = element.querySelector<HTMLElement>('.card-text');
+        const value = text?.querySelector<HTMLElement>('.card-cell-value');
+        if (!text || !value) return true;
+        // The room an outline holds grows and shrinks with its box: a rectangle's is the whole box.
+        const box = cardRect(card);
+        const roomX = width * (text.offsetWidth / Math.max(box.width, 1)) - 2 * 16;
+        const roomY = height * (text.offsetHeight / Math.max(box.height, 1)) - 2 * 8;
+        if (kind === 'knob' || kind === 'pad') return roomX >= LEAST_DIAL && roomY >= LEAST_DIAL;
+        if (kind === 'slider') {
+            const control = value.querySelector<HTMLElement>('.card-range');
+            const written = control?.querySelector<HTMLElement>('.card-range-value');
+            if (!control || !written) return true;
+            const style = getComputedStyle(control);
+            const gap = parseFloat(style.columnGap) || 0;
+            const valueWidth = Math.max(written.scrollWidth, parseFloat(getComputedStyle(written).minWidth) || 0);
+            const line = written.offsetHeight || parseFloat(style.fontSize) * 1.25;
+            return width >= height
+                ? roomX >= valueWidth + gap + SLIDER_THUMB + SLIDER_GROOVE && roomY >= SLIDER_THUMB
+                : roomX >= Math.max(valueWidth, SLIDER_THUMB) && roomY >= line + gap + SLIDER_THUMB + SLIDER_GROOVE;
+        }
+        if ((value.textContent ?? '').trim() === '' && value.childElementCount === 0) return true;
+        // What it holds, laid out on one line, unseen: measured once a drag.
+        let measured = measures.get(card.id);
+        if (!measured) {
+            const probe = value.cloneNode(true) as HTMLElement;
+            Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'nowrap', width: 'max-content', maxWidth: 'none', maxHeight: 'none' });
+            text.append(probe);
+            const style = getComputedStyle(value);
+            const em = parseFloat(style.fontSize) || 12;
+            measured = { whole: probe.offsetWidth, line: Math.max(probe.offsetHeight, em), em, nowrap: style.whiteSpace.startsWith('nowrap') || element.querySelector('.card-cell.is-number') !== null };
+            probe.remove();
+            measures.set(card.id, measured);
+        }
+        const { whole, line, em, nowrap } = measured;
+        if (nowrap) {
+            // A number gives up digits down to three, with its mark: about four characters.
+            const least = element.querySelector('.card-cell.is-number') ? Math.min(whole, 2.6 * em) : whole;
+            return roomX >= least && roomY >= line;
+        }
+        // Words wrap onto as many lines as the width leaves; each line is a line's height.
+        if (roomX < Math.min(whole, 2 * em)) return false;
+        return roomY >= Math.ceil(whole / Math.max(roomX, 1)) * line;
+    };
     const startResize = (event: PointerEvent, card: Card, at: Handle): void => {
         if (using) return;
+        /** A shape refused to be made too small to read, said once the drag ends. */
+        let cramped: string | null = null;
+        measures.clear();
         const cards = picked.has(card.id) && picked.size > 1 ? chosenCards() : [card];
         const shapes = cards.flatMap((each) => {
             const element = surface.querySelector<HTMLElement>(`.card[data-card="${each.id}"]`);
@@ -4756,6 +4821,16 @@ export const createCardCanvas = (
                 if (at.includes('e')) right = Math.max(Math.min(right + dx, Math.max(bound.width, right)), left + SQUARE);
                 if (at.includes('n')) top = Math.min(Math.max(0, before.y + dy), bottom - SQUARE);
                 if (at.includes('s')) bottom = Math.max(Math.min(bottom + dy, Math.max(bound.height, bottom)), top + SQUARE);
+                // No shape is made too small to read what it holds: each edge dragged stops a square at a time short of where it was asked, at the least size that holds it.
+                // One already too small is not made smaller still, but may be stretched.
+                const toward = (from: number, to: number): number => (from < to ? Math.min(from + SQUARE, to) : Math.max(from - SQUARE, to));
+                while ((right - left < before.width || bottom - top < before.height) && !roomForContent(shape.card, shape.element, right - left, bottom - top)) {
+                    cramped = shape.card.name;
+                    left = toward(left, before.x);
+                    top = toward(top, before.y);
+                    right = toward(right, before.x + before.width);
+                    bottom = toward(bottom, before.y + before.height);
+                }
                 shape.shaped = { x: left, y: top, width: right - left, height: bottom - top };
             }
             for (const shape of shapes) placeElement(shape.element, shape.shaped);
@@ -4763,6 +4838,7 @@ export const createCardCanvas = (
                 [each.id, { ...each, x: shaped.x, y: shaped.y, rows: shaped.height / SQUARE, columns: shaped.width / SQUARE }])));
         }, () => {
             for (const shape of shapes) shape.element.classList.remove('is-resizing');
+            if (cramped !== null) say(`${cramped} stays large enough to read what it holds, with the room at its edges`);
             const same = (a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean =>
                 a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
             if (shapes.every((shape) => same(shape.shaped, shape.before))) return;
