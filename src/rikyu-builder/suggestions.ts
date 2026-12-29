@@ -102,7 +102,11 @@ export const nameContext = (text: string, at: number): NameContext => {
     return { quoted, before: text.slice(0, quoted ? from - 1 : from) };
 };
 
-export const offerSuggestions = (field: HTMLTextAreaElement, names: (context: NameContext) => readonly string[]): Suggestions => {
+export const offerSuggestions = (
+    field: HTMLTextAreaElement,
+    names: (context: NameContext) => readonly string[],
+    describe?: (name: string) => string | undefined
+): Suggestions => {
     const panel = document.createElement('div');
     panel.className = 'editor-suggestions canvas-suggestions';
     panel.setAttribute('role', 'listbox');
@@ -137,6 +141,15 @@ export const offerSuggestions = (field: HTMLTextAreaElement, names: (context: Na
             item.classList.toggle('is-selected', index === chosen);
             item.setAttribute('aria-selected', String(index === chosen));
             item.textContent = name;
+            // What the shared code says of a word (its comment, or what it is given), so its order is seen (W-06).
+            const note = describe?.(name);
+            if (note) {
+                const detail = document.createElement('span');
+                detail.className = 'editor-suggestion-detail';
+                detail.textContent = note;
+                item.append(detail);
+                item.title = `${name}: ${note}`;
+            }
             // Taken without taking the focus from the field (or the keyboard from a phone).
             item.addEventListener('pointerdown', (event) => event.preventDefault());
             item.addEventListener('click', () => take(name));

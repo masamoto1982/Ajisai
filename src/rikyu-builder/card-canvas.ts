@@ -219,19 +219,28 @@ export interface CardCanvasCallbacks {
      * list (on a narrow screen, under the desk instead).
      */
     readonly aside?: HTMLElement;
+    /**
+     * Opens a workbook read from a file as a project of its own, beside the
+     * one shown (U-10); without it, Open workbook… puts it in place of this one.
+     */
+    readonly openAsProject?: (book: unknown, filename: string) => void;
+    /** The shown project's name, which Save workbook… names its file by. */
+    readonly projectName?: () => string;
     /** The mode changed, between editing the shapes and using them: the header's mode button follows it. */
     readonly onMode?: (using: boolean) => void;
 }
 
 export interface CardCanvas {
     /**
-     * Whether the workbook is in the use mode (U-03), as an editor such as
+     * Whether the workbook is in the live mode (U-03), as an editor such as
      * Vim has modes: its shapes are used, typed into and read, never moved,
      * stretched, deleted or made, and choosing one shows no connections;
-     * otherwise, in the edit mode, they are drawn and arranged.
+     * otherwise, in the plan mode, they are drawn and arranged.
      */
     readonly using: () => boolean;
     readonly setUsing: (on: boolean) => void;
+    /** Says `text` over the desk's top for a moment, as the canvas's own notes are said. */
+    readonly note: (text: string) => void;
     /** The language the shown sheet's formulas are written in. */
     readonly language: () => string;
     /** Opens the shown sheet's language's shared code in the large editor, for a language with no editor of its own. */
@@ -1944,7 +1953,7 @@ export const createCardCanvas = (
 
     /**
      * A chosen shape's marks beside its outline: handles that shape it, in
-     * the edit mode only; in the use mode nothing is shaped (U-03).
+     * the plan mode only; in the live mode nothing is shaped (U-03).
      */
     const markChosen = (element: HTMLElement, card: Card): void => {
         if (using) return;
@@ -2780,7 +2789,7 @@ export const createCardCanvas = (
         const reader = sheet();
         // Only one shape chosen alone shows its connections: several chosen
         // together are being copied, moved or sized, and nothing blurs then.
-        // In the use mode nothing blurs: the shapes are being used, not traced (U-03).
+        // In the live mode nothing blurs: the shapes are being used, not traced (U-03).
         const own = card && !flipped && picked.size === 0 && !using ? connections().get(card.id) : undefined;
         surface.querySelectorAll('.card.is-linked').forEach((each) => each.classList.remove('is-linked'));
         const elsewhere: string[] = [];
@@ -2863,7 +2872,9 @@ export const createCardCanvas = (
             .flatMap((each) => each.children.filter((shape) => !shape.line).map((shape) => `${each.name}.${shape.name}`)).sort(byName);
         return [...own, ...others, ...(guestOf(cardScope(card)).words?.() ?? [])];
     };
-    offerSuggestions(formula, (context) => formulaNames(selection ? selectedCard() : undefined, context));
+    /** What the selected shape's language says of a word offered, beside it. */
+    const describeWord = (card: Card | undefined) => (name: string): string | undefined => (card ? guestOf(cardScope(card)).describe?.(name) : undefined);
+    offerSuggestions(formula, (context) => formulaNames(selection ? selectedCard() : undefined, context), (name) => describeWord(selection ? selectedCard() : undefined)(name));
     formula.addEventListener('focus', () => paintKashin(selection ? selectedCard() : undefined));
     formula.addEventListener('blur', () => paintKashin(selection ? selectedCard() : undefined));
 
@@ -3783,7 +3794,7 @@ export const createCardCanvas = (
         input.value = initial ?? card.cell?.text ?? '';
         text.append(input);
         editor = input;
-        const offered = offerSuggestions(input, (context) => formulaNames(card, context));
+        const offered = offerSuggestions(input, (context) => formulaNames(card, context), describeWord(card));
         input.focus();
         input.setSelectionRange(input.value.length, input.value.length);
         let finished = false;
@@ -3873,9 +3884,9 @@ export const createCardCanvas = (
     const deleteKey = (): void => {
         const card = picked.size === 0 && selection ? selectedCard() : undefined;
         const target = card ? deleteTarget(card, tableCursors.has(card.id)) : 'shape';
-        // In the use mode a table's square is emptied, and nothing else is: no shape is deleted, nor a formula emptied.
+        // In the live mode a table's square is emptied, and nothing else is: no shape is deleted, nor a formula emptied.
         if (using && target !== 'square') {
-            if (card) say(`Shapes are not deleted or emptied in the use mode: switch to the edit mode (Ctrl+E) first.`);
+            if (card) say(`Shapes are not deleted or emptied in the live mode: switch to the plan mode (Ctrl+E) first.`);
             return;
         }
         if (card && target === 'square') {
@@ -4328,7 +4339,7 @@ export const createCardCanvas = (
             }
             event.preventDefault();
             scroller.focus({ preventScroll: true });
-            // In the use mode no shapes are chosen together: a press lets go of the one chosen, a right-click opens the use menu.
+            // In the live mode no shapes are chosen together: a press lets go of the one chosen, a right-click opens the use menu.
             if (using) {
                 if (right) follow(event, () => {}, (_travelled, last) => openPressMenu(last.clientX, last.clientY));
                 else select(null);
@@ -4465,7 +4476,7 @@ export const createCardCanvas = (
             // A long press opened the menu: the press moves nothing after it.
             if ((pressMenuShown || longPressHeld) && !moving) return;
             // A line is not moved: it is drawn between its shapes, and its ends are moved by their handles.
-            // In the use mode no shape is moved (U-03).
+            // In the live mode no shape is moved (U-03).
             if (using || card.line) return;
             moving ??= startMove([card], card, startX, startY);
             moving(move);
@@ -6037,14 +6048,14 @@ export const createCardCanvas = (
             ] : []),
             { label: `Turn ${(openShape() ?? sheet()).name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true, openShape()) },
             { label: `Show names${showNames ? ' ✓' : ''}`, title: 'Shows each shape\'s name outside its top-left corner, on screen only', run: () => setShowNames(!showNames) },
-            { label: 'Use mode', shortcut: 'Ctrl+E', title: 'Shapes are used and typed into, never moved, and choosing one blurs nothing', run: () => setUsing(true) },
+            { label: 'Live mode', shortcut: 'Ctrl+E', title: 'Shapes are used and typed into, never moved, and choosing one blurs nothing', run: () => setUsing(true) },
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry] : []),
             'separator',
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
         ], scroller);
     };
-    /** Puts the canvas in the use mode or the edit mode, as the workbook keeps it, saying so to the header. */
+    /** Puts the canvas in the live mode or the plan mode, as the workbook keeps it, saying so to the header. */
     function noteUsing(on: boolean): void {
         using = on;
         root.classList.toggle('is-using', on);
@@ -6052,7 +6063,7 @@ export const createCardCanvas = (
         callbacks.onMode?.(on);
     }
     /**
-     * Switches between the edit mode and the use mode (U-03): what is chosen
+     * Switches between the plan mode and the live mode (U-03): what is chosen
      * together is let go and New line stops, and the workbook keeps the mode
      * it was left in, so a finished workbook opens ready to use.
      */
@@ -6063,17 +6074,17 @@ export const createCardCanvas = (
         noteUsing(on);
         draw();
         paintKashin(selectedCard());
-        say(on ? 'Use mode: shapes are used and typed into, not moved. Ctrl+E edits them again.' : 'Edit mode: shapes are drawn, moved and arranged. Ctrl+E uses them.');
+        say(on ? 'Live mode: shapes are used and typed into, not moved. Ctrl+E plans them again.' : 'Plan mode: shapes are drawn, moved and arranged. Ctrl+E puts them live.');
         saveSession();
     }
-    /** The use mode's menu, on a shape or the empty canvas alike: going to a sheet, undo and redo, and back to the edit mode. */
+    /** The live mode's menu, on a shape or the empty canvas alike: going to a sheet, undo and redo, and back to the plan mode. */
     const openUseMenu = (at: { x: number; y: number }): void => {
-        showPopupMenu(at, 'Use', [
+        showPopupMenu(at, 'Live', [
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry, 'separator' as const] : []),
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() },
             'separator',
-            { label: 'Edit mode', shortcut: 'Ctrl+E', title: 'Shapes are drawn, moved and arranged again', run: () => setUsing(false) }
+            { label: 'Plan mode', shortcut: 'Ctrl+E', title: 'Shapes are drawn, moved and arranged again', run: () => setUsing(false) }
         ], scroller);
     };
     /** Whether every shape's name is shown beside it, a setting the workbook keeps. */
@@ -6239,12 +6250,12 @@ export const createCardCanvas = (
         }
         if (target.closest('input, textarea, [contenteditable="true"]')) return;
         if (key === 'e' && !event.shiftKey) {
-            // The edit mode and the use mode, in turn (U-03).
+            // The plan mode and the live mode, in turn (U-03).
             event.preventDefault();
             if (!flipped) setUsing(!using);
             return;
         }
-        // Duplicating, grouping and restacking are the edit mode's.
+        // Duplicating, grouping and restacking are the plan mode's.
         if (using && (key === 'd' || key === 'g' || event.code === 'BracketRight' || event.code === 'BracketLeft')) {
             event.preventDefault();
             return;
@@ -6987,11 +6998,13 @@ export const createCardCanvas = (
     function workbookFileButtons(files: WorkbookFiles): HTMLButtonElement[] {
         const save = backButton('Save workbook…', ICONS.save, 'Save the whole workbook, every sheet, to a file', '', 'Save');
         save.addEventListener('click', () => {
-            files.save('workbook.json', toWorkbookFile(saveWorkbook()))
+            // Named by the project, so files of different projects are told apart (U-10).
+            const project = callbacks.projectName?.().trim().replace(/[\\/:*?"<>|]+/gu, '_') ?? '';
+            files.save(`${project === '' ? 'workbook' : project}.json`, toWorkbookFile(saveWorkbook()))
                 .then((saved) => say(`Workbook saved as ${saved.filename}.`))
                 .catch((error: unknown) => say(`The workbook could not be saved: ${error instanceof Error ? error.message : String(error)}`));
         });
-        const open = backButton('Open workbook…', ICONS.open, 'Open a workbook file in place of this one', '', 'Open');
+        const open = backButton('Open workbook…', ICONS.open, callbacks.openAsProject ? 'Open a workbook file as a new project, beside this one' : 'Open a workbook file in place of this one', '', 'Open');
         open.addEventListener('click', () => {
             files.open()
                 .then((opened) => {
@@ -6999,6 +7012,10 @@ export const createCardCanvas = (
                     const read = readWorkbookFile(opened.text);
                     if ('error' in read) {
                         say(`${opened.filename} cannot be opened. ${read.error}`);
+                        return;
+                    }
+                    if (callbacks.openAsProject) {
+                        callbacks.openAsProject(read.book, opened.filename);
                         return;
                     }
                     if (!window.confirm(`Open ${opened.filename} in place of this workbook? Every sheet is replaced, and this cannot be undone. Save workbook… keeps this one in a file first.`)) return;
@@ -7456,6 +7473,7 @@ export const createCardCanvas = (
         setLibrary: (language, code) => applySharedCode(language, code).refused,
         save: saveWorkbook,
         restore: (saved, then) => load(saved, then),
+        note: (text) => say(text),
         using: () => using,
         setUsing
     };

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import * as wasm from '../../wasm/generated/ajisai_core.js';
 import type { AjisaiInterpreter } from '../../wasm-interpreter-types';
 import type { GuestValue } from '../../rikyu-builder/guest-language';
-import { ajisaiGuest, bracketLine, definedWords, unknownInLibrary, wordDefinition } from './ajisai-guest';
+import { ajisaiGuest, bracketLine, definedWords, unknownInLibrary, wordDefinition, wordNotes } from './ajisai-guest';
 
 wasm.initSync({ module: readFileSync(new URL('../../wasm/generated/ajisai_core_bg.wasm', import.meta.url)) });
 
@@ -183,5 +183,12 @@ describe('a formula made a Word (W-04)', () => {
         expect((local.evaluate('a b TOTAL-OF', { a: n(1200), b: n(3) }) as GuestValue & { n: string }).n).toBe('3600');
         expect((local.evaluate('a NEXT-OF', { a: n(4) }) as GuestValue & { n: string }).n).toBe('5');
         expect((local.evaluate('THREE', {}) as GuestValue & { n: string }).n).toBe('3');
+    });
+});
+
+describe('what shared code says of its Words (W-06)', () => {
+    it('takes the comment above a definition, else the names it binds', () => {
+        const notes = wordNotes("# Twice the number given\n[ 2 MUL ] 'TWICE' DEF\n\n[ 2 COLLECT [ 'price' 'qty' ] BIND\n  price qty MUL\n] 'TOTAL-OF' DEF\n[ 'x' BIND x 1 ADD ] 'NEXT' DEF\n[ 1 ] 'ONE' DEF");
+        expect(Object.fromEntries(notes)).toEqual({ TWICE: 'Twice the number given', 'TOTAL-OF': 'price qty →', NEXT: 'x →' });
     });
 });

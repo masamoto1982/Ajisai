@@ -554,10 +554,10 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
             onMode: (using) => {
                 const button = requireElement('#mode-btn', HTMLButtonElement);
                 button.setAttribute('aria-pressed', String(using));
-                requireElement('#mode-btn-name', HTMLElement).textContent = using ? 'Use mode' : 'Edit mode';
+                requireElement('#mode-btn-name', HTMLElement).textContent = using ? 'Live mode' : 'Plan mode';
                 button.title = using
-                    ? 'Use mode: shapes are used and typed into, never moved, and choosing one blurs nothing. Press (or Ctrl+E) to edit them'
-                    : 'Edit mode: shapes are drawn, moved and arranged. Press (or Ctrl+E) to use them instead';
+                    ? 'Live mode: shapes are used and typed into, never moved, and choosing one blurs nothing. Press (or Ctrl+E) to plan them again'
+                    : 'Plan mode: shapes are drawn, moved and arranged. Press (or Ctrl+E) to put them live';
             },
             onLanguageShown: (language) => {
                 requireElement('#editor-btn-name', HTMLElement).textContent = `${language} editor`;

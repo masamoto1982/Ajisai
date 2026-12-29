@@ -94,6 +94,12 @@ export interface GuestLanguage {
      */
     words?(): readonly string[];
     /**
+     * What the shared code says of the word `name`, shown beside it as it is
+     * offered (W-06): the comment written just above its definition, else
+     * the names of what it is given, in order; undefined when nothing.
+     */
+    describe?(name: string): string | undefined;
+    /**
      * How the language writes a List, a Record, NIL and the truth values,
      * for writing a value into a formula (Rikyu Builder's own when not given).
      * A shape shows its value in Rikyu Builder's notation whatever the language.

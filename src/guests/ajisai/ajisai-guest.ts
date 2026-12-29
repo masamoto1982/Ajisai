@@ -195,6 +195,37 @@ export const wordDefinition = (body: string, name: string, params: readonly stri
     return `[${binding}\n${lines}\n] '${name}' DEF`;
 };
 
+/**
+ * What shared code says of each Word it defines, by its name upper-cased
+ * (W-06): the `#` comment lines just above the definition, else, for a Word
+ * that binds what it is given (`[ 2 COLLECT [ 'price' 'qty' ] BIND`), those
+ * names in order, as `price qty →`.
+ */
+export const wordNotes = (code: string): Map<string, string> => {
+    const notes = new Map<string, string>();
+    let comment: string[] = [];
+    let body: string[] = [];
+    for (const line of code.split('\n')) {
+        const trimmed = line.trim();
+        if (body.length === 0 && trimmed.startsWith('#')) {
+            comment.push(trimmed.replace(/^#+\s?/u, ''));
+            continue;
+        }
+        if (body.length === 0 && trimmed === '') continue;
+        body.push(trimmed);
+        const defined = [...line.matchAll(/'([^'\s]+)'\s+DEF(?=\s|$)/gu)].map((match) => match[1]!);
+        if (defined.length === 0) continue;
+        const text = body.join(' ');
+        const bound = /^\[\s+(?:\d+\s+COLLECT\s+\[((?:\s+'[^'\s]+')+)\s+\]|('[^'\s]+'))\s+BIND\b/u.exec(text);
+        const given = bound ? (bound[1] ?? bound[2] ?? '').trim().split(/\s+/u).map((each) => each.replace(/'/gu, '')) : [];
+        const note = comment.join(' ').trim() || (given.length > 0 ? `${given.join(' ')} →` : '');
+        for (const name of defined) if (note !== '' && !name.startsWith('_')) notes.set(name.toUpperCase(), note);
+        comment = [];
+        body = [];
+    }
+    return notes;
+};
+
 /** `check`, when given, is Ajisai's `agent check` (`agent_check`), with which shared code is looked over when applied. */
 export const ajisaiGuest = (interpreter: AjisaiInterpreter, check?: (source: string) => string): GuestLanguage => {
     // Every formula has the common functions, whether or not the workbook
@@ -203,6 +234,7 @@ export const ajisaiGuest = (interpreter: AjisaiInterpreter, check?: (source: str
     const kept = keeper(interpreter);
     let core: string[] | null = null;
     let shared: string[] = [];
+    let notes = new Map<string, string>();
     return {
         name: 'Ajisai',
         read: (text) => interpreter.guest_read(text),
@@ -217,10 +249,12 @@ export const ajisaiGuest = (interpreter: AjisaiInterpreter, check?: (source: str
         // workbook works out the same wherever it is opened.
         setLibrary: (code) => {
             shared = definedWords(code);
+            notes = wordNotes(code);
             const problem = interpreter.guest_set_library(RIKYU_BUILDER_WORDS, code) ?? null;
             return problem === null ? null : withLine(problem, code);
         },
         ...(check ? { checkLibrary: (code: string) => unknownInLibrary(check, code) } : {}),
+        describe: (name) => notes.get(name.toUpperCase()),
         wordOf: (body, name, params) => ({ code: wordDefinition(body, name, params), call: (args) => [...args, name].join(' ') }),
         chartCode: AJISAI_CHART_CODE
     };

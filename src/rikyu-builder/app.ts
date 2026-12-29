@@ -28,7 +28,7 @@ export interface RikyuBuilderOptions {
     readonly runExclusive: <T>(task: () => Promise<T>) => Promise<T>;
     /** The shown sheet's language changed: the header's editor button follows it. */
     readonly onLanguageShown?: (language: string) => void;
-    /** The canvas went into the use mode or the edit mode: the header's mode button follows it. */
+    /** The canvas went into the live mode or the plan mode: the header's mode button follows it. */
     readonly onMode?: (using: boolean) => void;
 }
 
@@ -161,6 +161,8 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
                 panel.render(projects, shownKey);
                 await bookStore.save(copy, book, name);
                 await refresh();
+                // The copy is made, and the original stays open: said, so the original is not changed by mistake (W-11).
+                shown.note(`Duplicated ${original?.name ?? 'the project'} as ${name}. ${key === shownKey ? `${original?.name ?? 'The original'} is still the one open; open ${name} in the list to change the copy.` : ''}`.trim());
             })().catch(failed('The project could not be duplicated'));
         },
         remove: (key) => {
@@ -188,6 +190,22 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
         runExclusive: options.runExclusive,
         onLanguageShown: (language) => options.onLanguageShown?.(language),
         onMode: (using) => options.onMode?.(using),
+        projectName: () => projects.find((project) => project.key === shownKey)?.name ?? '',
+        // A workbook file opens as a project of its own, beside the one shown, named after the file (U-10).
+        openAsProject: (book, filename) => {
+            void (async () => {
+                await settle();
+                const key = newKey();
+                const stem = filename.replace(/\.json$/iu, '').trim() || freshName();
+                const name = nameFree(projects, stem) ? stem : copyName(projects, stem);
+                const now = new Date().toISOString();
+                projects = [...projects, { key, name, createdAt: now, updatedAt: now }];
+                await bookStore.save(key, book, name);
+                await new Promise<void>((resolve) => showProject(key, book, resolve));
+                await refresh();
+                shown.note(`Opened ${filename} as the project ${name}; the project shown before stays in the list.`);
+            })().catch(failed('The workbook could not be opened'));
+        },
         aside: panel.element
     });
     const shown = canvas;
