@@ -538,7 +538,7 @@ export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
         const rikyuBuilder = createRikyuBuilder({
             page: elements.sheetPage,
             canvasRoot: requireElement('#sheet-canvas', HTMLElement),
-            title: requireElement('.app-brand-block h1', HTMLElement),
+            title: requireElement('.app-brand-meta h1', HTMLElement),
             guest: ajisai,
             languages,
             bookStore,
