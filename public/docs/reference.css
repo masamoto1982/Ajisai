@@ -156,7 +156,7 @@ a {
 
 /* Language switch, right of the Reference tag in the brand row. A link would
    not read as a control and could not show the current language, so it is a
-   <select> like the Playground's area selector (area-selector select in
+   <select> like the Playground's area selector (surface-selector select in
    components.css): the selected option is the language being shown, and a
    new language is one more <option>. Its font-size/line-height/padding/
    border-radius copy components.css, which these pages cannot load. */

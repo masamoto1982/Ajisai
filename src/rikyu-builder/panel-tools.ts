@@ -4,7 +4,7 @@
 // menus' own (workspace.ts gives them), so the back never offers what a
 // right-click would not, nor misses what it would. A short side menu of
 // commands (New shape, Align shapes, Space evenly, Order) is laid out as a
-// button each; any other item with a side menu or a panel opens it beside
+// button each; any other item with a side menu or a dialog opens it beside
 // its button, as the menu does.
 
 import type { CanvasTools } from './workspace';

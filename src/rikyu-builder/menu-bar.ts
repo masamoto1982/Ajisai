@@ -1,10 +1,10 @@
 // The Sheet's pop-up menus (src/rikyu-builder/SPECIFICATION.md): a list of
 // commands opened from a sheet's tab or by a right-click on the canvas. It
 // closes on a command, a click elsewhere or Escape, and the arrow keys walk
-// its items. An item may open a side menu, or a panel of choices, beside it,
+// its items. An item may open a side menu, or a dialog of choices, beside it,
 // as a drawing program's right-click menu opens its submenus.
 
-/** What an item opens beside it: a list of further items, or a panel its owner builds. */
+/** What an item opens beside it: a list of further items, or a dialog its owner builds. */
 export type SideMenu = readonly MenuEntry[] | ((close: () => void) => HTMLElement);
 
 export type MenuEntry =
@@ -81,7 +81,7 @@ export const showPopupMenu = (
     entries: readonly MenuEntry[],
     /** Where the keyboard goes back to when a menu opened at a point closes, as an anchor's goes back to it. */
     returnTo?: HTMLElement,
-    /** Opens the first item's side menu or panel at once, for a menu of one item opened only to show it. */
+    /** Opens the first item's side menu or dialog at once, for a menu of one item opened only to show it. */
     openFirstSide = false
 ): void => {
     const home = anchor instanceof HTMLElement ? anchor : returnTo;
@@ -115,7 +115,7 @@ export const showPopupMenu = (
         window.removeEventListener('resize', close);
     };
     // Escape closes one level at a time, the deepest side menu first and the
-    // menu itself last, wherever the focus is (on an item, in a panel's
+    // menu itself last, wherever the focus is (on an item, in a dialog's
     // field, or nowhere after a click on a menu's bare edge).
     const onEscape = (event: KeyboardEvent): void => {
         if (event.key !== 'Escape' || escapeHandlers[escapeHandlers.length - 1] !== onEscape) return;
@@ -173,7 +173,7 @@ export const showPopupMenu = (
         element.classList.add('is-side');
         show(element);
         placeBeside(element, item);
-        // A panel that grows (a status line filled in after a formula is
+        // A dialog that grows (a status line filled in after a formula is
         // worked out) is placed again, so it never runs off the window.
         if (typeof ResizeObserver !== 'undefined') {
             const watch = new ResizeObserver(() => {

@@ -71,7 +71,7 @@
     --radius-main: 2px;
     --radius-button: 6px;
     --radius-word-button: 4px;
-    --radius-panel: 8px;
+    --radius-box: 8px;
 
     /* --- Layout ----------------------------------------------------------- */
     --col-left-flex: 1;
@@ -668,7 +668,7 @@ footer {
 
 
 /* The three content boxes: Output, Stack, and the word lists. */
-.display-area,
+.output-text,
 .state-display,
 .words-display {
     min-height: 0;
@@ -687,7 +687,7 @@ footer {
 }
 /* ── Layout: two columns on desktop, one surface at a time on mobile ─────── */
 
-.main-layout {
+.app-layout {
     display: flex;
     flex: 1;
     min-height: 0;
@@ -699,8 +699,8 @@ footer {
     }
 }
 
-#editor-panel,
-#state-panel {
+#left-column,
+#right-column {
     display: flex;
     flex-direction: column;
     gap: var(--space-xs);
@@ -730,7 +730,7 @@ footer {
     }
 }
 
-#editor-panel {
+#left-column {
     flex: var(--col-left-flex);
     border-right: var(--border-main);
 
@@ -739,7 +739,7 @@ footer {
     }
 }
 
-#state-panel {
+#right-column {
     flex: var(--col-right-flex);
 
     @media (769px <= width <= 1024px) {
@@ -749,16 +749,16 @@ footer {
 
 /* Mobile shows one surface: the column that does not hold it is gone. */
 @media (width <= 768px) {
-    body:is([data-active-area="input"], [data-active-area="output"]) #state-panel,
-    body:is([data-active-area="stack"], [data-active-area="dictionary"]) #editor-panel {
+    body:is([data-active-surface="input"], [data-active-surface="output"]) #right-column,
+    body:is([data-active-surface="stack"], [data-active-surface="dictionary"]) #left-column {
         display: none;
     }
 }
 
-.input-area,
-.output-area,
-.stack-area,
-.dictionary-area {
+.input-surface,
+.output-surface,
+.stack-surface,
+.dictionary-surface {
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -769,7 +769,7 @@ footer {
 
 @media (width >= 769px) {
     /* The editor's surfaces; the Sheet's sheets and tool groups are sections of their own. */
-    body[data-active-area] .main-layout section:not(.sheet-page *) {
+    body[data-active-surface] .app-layout section:not(.sheet-page *) {
         flex: 1;
         min-height: 0;
     }
@@ -778,11 +778,11 @@ footer {
 
 /* ── Surface selectors ───────────────────────────────────────────────────── */
 
-.area-selector {
+.surface-selector {
     flex-shrink: 0;
 }
 
-.area-selector select,
+.surface-selector select,
 .dictionary-toolbar select {
     /* Monospace metrics render slightly high in compact controls; asymmetric
        block padding sits the label optically centred. */
@@ -800,7 +800,7 @@ footer {
     transition: background-color var(--transition-fast);
 }
 
-.area-selector select:focus,
+.surface-selector select:focus,
 .dictionary-toolbar select:focus {
     outline: none;
     background: var(--color-light);
@@ -843,19 +843,19 @@ footer {
     }
 }
 
-.area-selector-left {
+.surface-selector-left {
     @media (width <= 768px) {
         display: none;
     }
 }
 
-.area-selector-right {
+.surface-selector-right {
     @media (width <= 768px) {
         display: none;
     }
 }
 
-.area-selector-mobile {
+.surface-selector-mobile {
     display: none;
 
     /* Outside the panel, so it carries the page gutter and surface colour
@@ -1068,7 +1068,7 @@ footer {
     color: var(--color-text-light);
 }
 
-#stack-panel.is-empty-stack #stack-clear-btn {
+#stack-surface.is-empty-stack #stack-clear-btn {
     display: none;
 }
 
@@ -1148,8 +1148,8 @@ footer {
     font-weight: var(--weight-bold);
 }
 
-.output-area,
-.stack-area {
+.output-surface,
+.stack-surface {
     /* Both count double-taps to move to the next surface — the gesture the
        browser reads as zoom. */
     @media (width <= 768px) {
@@ -1390,7 +1390,7 @@ footer {
     flex-wrap: wrap;
     align-items: flex-start;
     align-content: flex-start;
-    border-radius: var(--radius-panel);
+    border-radius: var(--radius-box);
     /* The space between the buttons is a control: a click writes a space. */
     cursor: pointer;
 
@@ -1564,7 +1564,7 @@ footer {
    editor (the four surfaces) is opened by the header's Ajisai editor button
    and left by Back to Rikyu Builder. */
 
-body[data-page="sheet"] :is(#editor-panel, #state-panel, .area-selector-mobile) {
+body[data-page="sheet"] :is(#left-column, #right-column, .surface-selector-mobile) {
     display: none;
 }
 
@@ -1698,7 +1698,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 0.35rem 0;
-    border-radius: var(--radius-panel);
+    border-radius: var(--radius-box);
     background: var(--color-white);
     box-shadow: 0 0 0 1px oklch(0% 0 0 / 0.08), var(--shadow-popover);
 
@@ -2643,7 +2643,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     justify-self: end;
 }
 
-.sheet-back-panel {
+.sheet-back-settings {
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -2780,7 +2780,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     width: min(64rem, 94vw);
     height: min(48rem, 88vh);
     padding: var(--space-sm);
-    border-radius: var(--radius-panel);
+    border-radius: var(--radius-box);
     background: var(--color-white);
     box-shadow: var(--shadow-popover);
 }

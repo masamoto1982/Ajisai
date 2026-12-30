@@ -2559,23 +2559,23 @@ export const createWorkspace = (
     type Choice = { readonly content: Node | string; readonly title: string; readonly chosen: boolean; readonly run: () => void };
 
     /**
-     * A panel of choices for a menu item to open beside it, each drawn as
+     * A dialog of choices for a menu item to open beside it, each drawn as
      * what it gives, the one the chosen shapes have marked; a choice closes
      * the menu.
      */
-    const choicePanel = (
+    const choiceDialog = (
         label: string,
         className: string,
         // `null` keeps a place empty, so the palette's columns line up.
         choices: readonly (Choice | null)[],
         extra?: (close: () => void) => HTMLElement
     ): SideMenu => (close) => {
-        const panel = el('div', `canvas-choices ${className}`);
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-label', label);
+        const dialog = el('div', `canvas-choices ${className}`);
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-label', label);
         for (const choice of choices) {
             if (!choice) {
-                panel.append(el('span'));
+                dialog.append(el('span'));
                 continue;
             }
             const button = el('button', 'canvas-choice');
@@ -2589,10 +2589,10 @@ export const createWorkspace = (
                 choice.run();
                 scroller.focus({ preventScroll: true });
             });
-            panel.append(button);
+            dialog.append(button);
         }
-        if (extra) panel.append(extra(close));
-        return panel;
+        if (extra) dialog.append(extra(close));
+        return dialog;
     };
 
     const chip = (color: string): HTMLElement => {
@@ -2617,7 +2617,7 @@ export const createWorkspace = (
         ];
         const choices = colors.map((color) => color === null ? null
             : { content: chip(color), title: named(color), chosen: current === color, run: () => restyle(key, color) });
-        return choicePanel(label, 'is-palette', choices, (close) => {
+        return choiceDialog(label, 'is-palette', choices, (close) => {
             // Any colour, beyond the palette's.
             const other = el('label', 'canvas-choice-other');
             const input = el('input');
@@ -2666,7 +2666,7 @@ export const createWorkspace = (
                 choices.push({ content: spot, title, chosen: align?.across === across && align.down === down, run: () => setTextAlign(across, down) });
             }
         }
-        return choicePanel('Text position', 'is-places', choices);
+        return choiceDialog('Text position', 'is-places', choices);
     };
 
     /** A menu item's icon, drawn as the tools' are. */
@@ -2699,7 +2699,7 @@ export const createWorkspace = (
             { label: 'Line colour', icon: menuIcon(ICONS.line), detail: chip(style.line), side: paletteChoices('Line colour', 'line') },
             {
                 label: 'Line width', icon: menuIcon(ICONS.lineWidth), detail: text(style.lineWidth === 0 ? 'None' : `${style.lineWidth} px`),
-                side: choicePanel('Line width', 'is-list', LINE_WIDTHS.map((width) => {
+                side: choiceDialog('Line width', 'is-list', LINE_WIDTHS.map((width) => {
                     const row = el('span', 'canvas-choice-row');
                     row.append(linePreview(width, 'solid', 48), el('span', undefined, width === 0 ? 'None' : `${width} px`));
                     return { content: row, title: width === 0 ? 'No line' : `${width} px`, chosen: style.lineWidth === width, run: () => restyle('lineWidth', width) };
@@ -2707,7 +2707,7 @@ export const createWorkspace = (
             },
             {
                 label: 'Line style', icon: menuIcon(ICONS.lineStyle), detail: linePreview(Math.max(1, style.lineWidth), style.lineStyle, 28),
-                side: choicePanel('Line style', 'is-list', LINE_STYLES.map((dash) => {
+                side: choiceDialog('Line style', 'is-list', LINE_STYLES.map((dash) => {
                     const row = el('span', 'canvas-choice-row');
                     row.append(linePreview(Math.max(1, style.lineWidth), dash, 48), el('span', undefined, LINE_STYLE_NAMES[dash]));
                     return { content: row, title: LINE_STYLE_NAMES[dash], chosen: style.lineStyle === dash, run: () => restyle('lineStyle', dash) };
@@ -2717,7 +2717,7 @@ export const createWorkspace = (
             { label: 'Text colour', icon: menuIcon(ICONS.textColor), detail: chip(style.textColor), side: paletteChoices('Text colour', 'textColor') },
             {
                 label: 'Text size', icon: menuIcon(ICONS.textSize), detail: text(TEXT_SIZE_NAMES[style.textSize]),
-                side: choicePanel('Text size', 'is-list', TEXT_SIZES.map((size) => {
+                side: choiceDialog('Text size', 'is-list', TEXT_SIZES.map((size) => {
                     const row = el('span', 'canvas-choice-row');
                     const sample = el('span', 'canvas-size-sample', 'A');
                     sample.style.fontSize = `${Math.min(TEXT_SIZE_PX[size], 34)}px`;
@@ -2727,21 +2727,21 @@ export const createWorkspace = (
             },
             {
                 label: 'Font', icon: text('Aa', `menu-font-icon font-${style.font}`), detail: text(FONT_NAMES[style.font]),
-                side: choicePanel('Font', 'is-list', FONTS.map((font) => {
+                side: choiceDialog('Font', 'is-list', FONTS.map((font) => {
                     const row = el('span', `canvas-choice-row font-${font}`, `${FONT_NAMES[font]} · 120 あじさい`);
                     return { content: row, title: FONT_NAMES[font], chosen: style.font === font, run: () => restyle('font', font) };
                 }))
             },
             {
                 label: 'Decimal places', icon: text('.00', 'menu-font-icon'), detail: text(placesName(style.places)),
-                side: choicePanel('Decimal places', 'is-list', [null, ...DECIMAL_PLACES].map((places) => {
+                side: choiceDialog('Decimal places', 'is-list', [null, ...DECIMAL_PLACES].map((places) => {
                     const row = el('span', 'canvas-choice-row', `${placesName(places)} · ${places === null ? '1/3 → ≈0.3333333333' : `1/3 → ${showFixed(1n, 3n, places)}`}`);
                     return { content: row, title: placesName(places), chosen: style.places === places, run: () => restyle('places', places) };
                 }))
             },
             {
                 label: 'Digit grouping', icon: text('#,#', 'menu-font-icon'), detail: text(style.grouping ? 'On' : 'Off'),
-                side: choicePanel('Digit grouping', 'is-list', [false, true].map((grouping) => {
+                side: choiceDialog('Digit grouping', 'is-list', [false, true].map((grouping) => {
                     const row = el('span', 'canvas-choice-row', `${grouping ? 'On' : 'Off'} · 1234567.5 → ${grouping ? groupDigits('1234567.5') : '1234567.5'}`);
                     return { content: row, title: grouping ? 'On' : 'Off', chosen: style.grouping === grouping, run: () => restyle('grouping', grouping) };
                 }))
@@ -5472,11 +5472,11 @@ export const createWorkspace = (
         });
         return null;
     };
-    /** A panel naming the Word `card`'s formula is made into. */
-    const wordPanel = (card: Card): SideMenu => (close) => {
-        const panel = el('div', 'canvas-choices is-rules');
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-label', 'Make a Word of this formula');
+    /** A dialog naming the Word `card`'s formula is made into. */
+    const wordDialog = (card: Card): SideMenu => (close) => {
+        const dialog = el('div', 'canvas-choices is-rules');
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-label', 'Make a Word of this formula');
         const status = el('div', 'canvas-rule-status');
         const input = el('input', 'canvas-rule-when');
         input.type = 'text';
@@ -5509,15 +5509,15 @@ export const createWorkspace = (
         button.addEventListener('click', apply);
         const fields = el('div', 'canvas-check-fields');
         fields.append(input, button, status);
-        panel.append(el('p', 'canvas-rules-note', `The formula goes into the shared code (${written.name}) as a Word of this name, the shapes it reads becoming what the Word is given, and ${card.name} calls it instead. Kept only if ${card.name}'s value stays the same`), fields);
+        dialog.append(el('p', 'canvas-rules-note', `The formula goes into the shared code (${written.name}) as a Word of this name, the shapes it reads becoming what the Word is given, and ${card.name} calls it instead. Kept only if ${card.name}'s value stays the same`), fields);
         window.setTimeout(() => input.select(), 0);
-        return panel;
+        return dialog;
     };
-    /** A panel for turning the chosen shapes by any angle, in degrees clockwise. */
-    const anglePanel = (): SideMenu => (close) => {
-        const panel = el('div', 'canvas-choices is-rules');
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-label', 'Turn by an angle');
+    /** A dialog for turning the chosen shapes by any angle, in degrees clockwise. */
+    const angleDialog = (): SideMenu => (close) => {
+        const dialog = el('div', 'canvas-choices is-rules');
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-label', 'Turn by an angle');
         const status = el('div', 'canvas-rule-status');
         const input = el('input', 'canvas-rule-when');
         input.type = 'text';
@@ -5549,9 +5549,9 @@ export const createWorkspace = (
         button.addEventListener('click', apply);
         const fields = el('div', 'canvas-check-fields');
         fields.append(input, button, status);
-        panel.append(el('p', 'canvas-rules-note', 'Degrees, clockwise. The outline turns and its box stays upright, so its handles still stretch it; its value is always read upright'), fields);
+        dialog.append(el('p', 'canvas-rules-note', 'Degrees, clockwise. The outline turns and its box stays upright, so its handles still stretch it; its value is always read upright'), fields);
         window.setTimeout(() => input.select(), 0);
-        return panel;
+        return dialog;
     };
     /** Makes the chosen shapes one group, or takes them out of their outermost group. */
     const group = (together: boolean): void => {
@@ -5620,7 +5620,7 @@ export const createWorkspace = (
                 { label: 'Turn right 90°', run: () => turn({ degrees: 90 }) },
                 { label: 'Turn left 90°', run: () => turn({ degrees: -90 }) },
                 { label: 'Turn 180°', run: () => turn({ degrees: 180 }) },
-                { label: 'By an angle…', side: anglePanel() },
+                { label: 'By an angle…', side: angleDialog() },
                 'separator',
                 { label: 'Flip left to right', run: () => turn({ flip: 'horizontal' }) },
                 { label: 'Flip top to bottom', run: () => turn({ flip: 'vertical' }) }
@@ -5680,15 +5680,15 @@ export const createWorkspace = (
     };
 
     /**
-     * The conditional style of the selected shape, as a panel beside its
+     * The conditional style of the selected shape, as a dialog beside its
      * menu item: each rule's formula, its look and what it gives now, and a
      * button that adds a rule. A formula is kept as it is written, and the
      * shapes are worked out again, when it is let go or Enter is pressed.
      */
-    const rulesPanel = (card: Card): SideMenu => () => {
-        const panel = el('div', 'canvas-choices is-rules');
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-label', 'Conditional style');
+    const rulesDialog = (card: Card): SideMenu => () => {
+        const dialog = el('div', 'canvas-choices is-rules');
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-label', 'Conditional style');
         const statuses: HTMLElement[] = [];
         /** Says under each rule what its formula gives now. */
         const paintStatus = (): void => {
@@ -5711,7 +5711,7 @@ export const createWorkspace = (
                 }
             });
         };
-        /** Sets the rules; `focus` redraws the panel, then puts the focus there, so Escape still closes it. */
+        /** Sets the rules; `focus` redraws the dialog, then puts the focus there, so Escape still closes it. */
         const setRules = (next: readonly StyleRule[], focus?: string): void => {
             card.rules = next;
             unpainted.add(card.id);
@@ -5719,14 +5719,14 @@ export const createWorkspace = (
             recompute(paintStatus);
             if (focus === undefined) return;
             render();
-            panel.querySelector<HTMLElement>(focus)?.focus();
+            dialog.querySelector<HTMLElement>(focus)?.focus();
         };
         const example = examples().above(card.name, 100);
         const render = (): void => {
-            panel.replaceChildren();
+            dialog.replaceChildren();
             statuses.length = 0;
             const note = el('p', 'canvas-rules-note', `The first rule whose formula gives ${RIKYU_BUILDER_NOTATION.true} styles ${card.name}, and a rule's sound plays each time its formula turns ${RIKYU_BUILDER_NOTATION.true}; a formula reads its value as ${card.name}`);
-            panel.append(note);
+            dialog.append(note);
             const rules = card.rules ?? [];
             rules.forEach((rule, index) => {
                 const row = el('div', 'canvas-rule');
@@ -5749,7 +5749,7 @@ export const createWorkspace = (
                         event.preventDefault();
                         commit();
                     }
-                    // Escape closes the panel; any other key is the field's.
+                    // Escape closes the dialog; any other key is the field's.
                     if (event.key !== 'Escape') event.stopPropagation();
                 });
                 const remove = el('button', 'canvas-rule-remove', '×');
@@ -5798,35 +5798,35 @@ export const createWorkspace = (
                 const status = el('div', 'canvas-rule-status');
                 statuses.push(status);
                 row.append(el('span', 'canvas-rule-number', String(index + 1)), input, remove, looks, sounds, status);
-                panel.append(row);
+                dialog.append(row);
             });
             const add = el('button', 'canvas-rule-add', 'Add rule');
             add.type = 'button';
             add.addEventListener('click', () => {
                 setRules([...(card.rules ?? []), NEW_RULE], `.canvas-rule:nth-of-type(${rules.length + 1}) .canvas-rule-when`);
             });
-            panel.append(add);
+            dialog.append(add);
             paintStatus();
-            // A panel grown by a rule stays inside the window.
+            // A dialog grown by a rule stays inside the window.
             requestAnimationFrame(() => {
-                const box = panel.getBoundingClientRect();
-                if (box.bottom > window.innerHeight - 4) panel.style.top = `${Math.max(4, window.innerHeight - box.height - 4)}px`;
+                const box = dialog.getBoundingClientRect();
+                if (box.bottom > window.innerHeight - 4) dialog.style.top = `${Math.max(4, window.innerHeight - box.height - 4)}px`;
             });
         };
         render();
-        return panel;
+        return dialog;
     };
 
     /**
-     * The validation of the selected shape, as a panel beside its menu
+     * The validation of the selected shape, as a dialog beside its menu
      * item: the formula its value must meet, the message shown when it
      * does not, whether a value that breaks it is refused, and what it says
      * of the value now.
      */
-    const checkPanel = (card: Card): SideMenu => () => {
-        const panel = el('div', 'canvas-choices is-rules');
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-label', 'Validation');
+    const checkDialog = (card: Card): SideMenu => () => {
+        const dialog = el('div', 'canvas-choices is-rules');
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-label', 'Validation');
         const current = (): ValueCheck => card.check ?? { when: '', message: '', refuse: false };
         const status = el('div', 'canvas-rule-status');
         const paintStatus = (): void => {
@@ -5866,7 +5866,7 @@ export const createWorkspace = (
             });
             return input;
         };
-        panel.append(el('p', 'canvas-rules-note', `${card.name}'s value must meet a formula that reads it as ${card.name}; a value that breaks it is marked at the shape's corner`));
+        dialog.append(el('p', 'canvas-rules-note', `${card.name}'s value must meet a formula that reads it as ${card.name}; a value that breaks it is marked at the shape's corner`));
         const when = field(current().when, examples().above(card.name, 0), 'Validation formula', true, (text) => {
             if (text !== current().when) setCheck({ ...current(), when: text });
         });
@@ -5889,19 +5889,19 @@ export const createWorkspace = (
         });
         const fields = el('div', 'canvas-check-fields');
         fields.append(when, message, refuse, status, remove);
-        panel.append(fields);
+        dialog.append(fields);
         paintStatus();
-        return panel;
+        return dialog;
     };
 
     /**
-     * The Show when formula of the selected shape, as a panel beside its
+     * The Show when formula of the selected shape, as a dialog beside its
      * menu item: the formula, and whether the shape is shown now.
      */
-    const showPanel = (card: Card): SideMenu => () => {
-        const panel = el('div', 'canvas-choices is-rules');
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-label', 'Show when');
+    const showDialog = (card: Card): SideMenu => () => {
+        const dialog = el('div', 'canvas-choices is-rules');
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-label', 'Show when');
         const status = el('div', 'canvas-rule-status');
         const paintStatus = (): void => {
             const result = extraValues.get(card.id)?.get('show');
@@ -5949,20 +5949,20 @@ export const createWorkspace = (
         });
         const fields = el('div', 'canvas-check-fields');
         fields.append(input, status, remove);
-        panel.append(el('p', 'canvas-rules-note', `${card.name} is shown while this formula gives ${RIKYU_BUILDER_NOTATION.true}; hidden, it stays faint here to be chosen, and is not printed`), fields);
+        dialog.append(el('p', 'canvas-rules-note', `${card.name} is shown while this formula gives ${RIKYU_BUILDER_NOTATION.true}; hidden, it stays faint here to be chosen, and is not printed`), fields);
         paintStatus();
-        return panel;
+        return dialog;
     };
 
     /**
-     * A shape's effects, as a panel beside its menu item: each the shape it
+     * A shape's effects, as a dialog beside its menu item: each the shape it
      * drives, the part, and the formula whose value drives it (NIL drives
      * nothing), with what it gives now; a shape may drive itself.
      */
-    const effectsPanel = (card: Card): SideMenu => () => {
-        const panel = el('div', 'canvas-choices is-rules is-effects');
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-label', 'Effects');
+    const effectsDialog = (card: Card): SideMenu => () => {
+        const dialog = el('div', 'canvas-choices is-rules is-effects');
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-label', 'Effects');
         const statuses: HTMLElement[] = [];
         const paintStatus = (): void => {
             const results = extraValues.get(card.id);
@@ -5994,16 +5994,16 @@ export const createWorkspace = (
             recompute(paintStatus);
             if (focus === undefined) return;
             render();
-            panel.querySelector<HTMLElement>(focus)?.focus();
+            dialog.querySelector<HTMLElement>(focus)?.focus();
         };
         const reader = sheetOf(card);
         // Every shape of the workbook, this sheet's first, by the name a formula here would write.
         const targets = [...reader.children.filter((each) => !each.line).map((each) => [each.id, each.name] as const),
             ...sheets.filter((each) => each !== reader).flatMap((each) => each.children.filter((other) => !other.line).map((other) => [other.id, `${each.name}.${other.name}`] as const))];
         const render = (): void => {
-            panel.replaceChildren();
+            dialog.replaceChildren();
             statuses.length = 0;
-            panel.append(el('p', 'canvas-rules-note', `Each effect drives a part of a shape with its formula's value, for as long as it gives it; ${RIKYU_BUILDER_NOTATION.nil} drives nothing, leaving the shape's own setting. Two effects giving one part different values are both set aside. Start over and Play sound happen once, as the formula turns from ${RIKYU_BUILDER_NOTATION.false} to ${RIKYU_BUILDER_NOTATION.true}; Sound on sounds for as long as it is ${RIKYU_BUILDER_NOTATION.true}, following its Pitch, Volume, Timbre, Filter and Resonance as they change; Sound, Pitch, Volume, Sound length, Timbre, Decay, Attack, Filter and Resonance shape what Play sound plays, Release how a held sound fades`));
+            dialog.append(el('p', 'canvas-rules-note', `Each effect drives a part of a shape with its formula's value, for as long as it gives it; ${RIKYU_BUILDER_NOTATION.nil} drives nothing, leaving the shape's own setting. Two effects giving one part different values are both set aside. Start over and Play sound happen once, as the formula turns from ${RIKYU_BUILDER_NOTATION.false} to ${RIKYU_BUILDER_NOTATION.true}; Sound on sounds for as long as it is ${RIKYU_BUILDER_NOTATION.true}, following its Pitch, Volume, Timbre, Filter and Resonance as they change; Sound, Pitch, Volume, Sound length, Timbre, Decay, Attack, Filter and Resonance shape what Play sound plays, Release how a held sound fades`));
             const effects = card.effects ?? [];
             effects.forEach((effect, index) => {
                 const row = el('div', 'canvas-rule canvas-effect');
@@ -6052,7 +6052,7 @@ export const createWorkspace = (
                 const parts = el('div', 'canvas-effect-parts');
                 parts.append(target, item);
                 row.append(el('span', 'canvas-rule-number', String(index + 1)), input, remove, parts, status);
-                panel.append(row);
+                dialog.append(row);
             });
             const add = el('button', 'canvas-rule-add', 'Add effect');
             add.type = 'button';
@@ -6061,26 +6061,26 @@ export const createWorkspace = (
                 const last = (card.effects ?? []).at(-1);
                 setEffects([...(card.effects ?? []), { target: last?.target ?? card.id, item: 'fill', when: '' }], `.canvas-effect:nth-of-type(${effects.length + 1}) .canvas-rule-when`);
             });
-            panel.append(add);
+            dialog.append(add);
             paintStatus();
             requestAnimationFrame(() => {
-                const box = panel.getBoundingClientRect();
-                if (box.bottom > window.innerHeight - 4) panel.style.top = `${Math.max(4, window.innerHeight - box.height - 4)}px`;
+                const box = dialog.getBoundingClientRect();
+                if (box.bottom > window.innerHeight - 4) dialog.style.top = `${Math.max(4, window.innerHeight - box.height - 4)}px`;
             });
         };
         render();
-        return panel;
+        return dialog;
     };
 
     /**
-     * A state's Next formula, as a panel beside its menu item: the formula
+     * A state's Next formula, as a dialog beside its menu item: the formula
      * (of several lines if need be), which inputs move it on, what it would
      * move on to now, and Start over, back to its start formula's value.
      */
-    const nextPanel = (card: Card): SideMenu => (closeMenu) => {
-        const panel = el('div', 'canvas-choices is-rules');
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-label', 'Next value');
+    const nextDialog = (card: Card): SideMenu => (closeMenu) => {
+        const dialog = el('div', 'canvas-choices is-rules');
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-label', 'Next value');
         const status = el('div', 'canvas-rule-status');
         // A state a clock or keys move is not taken back by undo, nor is a person's use that moves it (P-04).
         const undoNote = el('p', 'canvas-rules-note', 'It reads a clock or keys, so undo does not take its moves back, not even one a click made; Undo takes back: Every move makes it');
@@ -6191,22 +6191,22 @@ export const createWorkspace = (
         buttons.append(large, restart);
         const fields = el('div', 'canvas-check-fields');
         fields.append(input, status, used, undoNote, buttons);
-        // While the panel is open its state's Next value is worked out, to show what it would move on to.
-        nextEdited = { id: card.id, open: panel };
+        // While the dialog is open its state's Next value is worked out, to show what it would move on to.
+        nextEdited = { id: card.id, open: dialog };
         recompute(paintStatus);
-        panel.append(el('p', 'canvas-rules-note', `Each time a checkbox, dropdown, button, slider, knob, XY pad or board this formula reads is used, a clock it reads ticks, or a key of keys it reads is pressed or let go, ${card.name} becomes what it gives; it reads ${card.name} as it was, ${TRIGGER} as the name of the input used (reading ${TRIGGER}, any input on its sheet moves it), and RANDOM, a number from its Random seed. Ctrl+Enter puts it in`), fields);
+        dialog.append(el('p', 'canvas-rules-note', `Each time a checkbox, dropdown, button, slider, knob, XY pad or board this formula reads is used, a clock it reads ticks, or a key of keys it reads is pressed or let go, ${card.name} becomes what it gives; it reads ${card.name} as it was, ${TRIGGER} as the name of the input used (reading ${TRIGGER}, any input on its sheet moves it), and RANDOM, a number from its Random seed. Ctrl+Enter puts it in`), fields);
         paintStatus();
-        return panel;
+        return dialog;
     };
 
     /**
-     * The panel that gives a state the seed its random numbers start from:
+     * The dialog that gives a state the seed its random numbers start from:
      * the same seed, the same numbers, every time it starts over.
      */
-    const seedPanel = (card: Card): SideMenu => () => {
-        const panel = el('div', 'canvas-choices is-rules');
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-label', 'Random seed');
+    const seedDialog = (card: Card): SideMenu => () => {
+        const dialog = el('div', 'canvas-choices is-rules');
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-label', 'Random seed');
         const status = el('div', 'canvas-rule-status');
         const input = el('input', 'canvas-rule-when');
         input.type = 'text';
@@ -6244,8 +6244,8 @@ export const createWorkspace = (
         });
         const fields = el('div', 'canvas-check-fields');
         fields.append(input, status);
-        panel.append(el('p', 'canvas-rules-note', `RANDOM, in ${card.name}'s Next value${examples().random ? ` (${examples().random} too)` : ''}, gives a number from 0 up to 1, drawn from this seed: the same seed, the same numbers. Start over goes back to it`), fields);
-        return panel;
+        dialog.append(el('p', 'canvas-rules-note', `RANDOM, in ${card.name}'s Next value${examples().random ? ` (${examples().random} too)` : ''}, gives a number from 0 up to 1, drawn from this seed: the same seed, the same numbers. Start over goes back to it`), fields);
+        return dialog;
     };
 
     /** Makes the chosen shapes `kind` of input, or values again, keeping what each holds as far as it can. */
@@ -6324,24 +6324,24 @@ export const createWorkspace = (
         entries.push({
             label: 'Conditional style',
             ...(count === 1
-                ? { side: rulesPanel(ruled), detail: el('span', undefined, (ruled.rules ?? []).length > 0 ? String(ruled.rules!.length) : '') }
+                ? { side: rulesDialog(ruled), detail: el('span', undefined, (ruled.rules ?? []).length > 0 ? String(ruled.rules!.length) : '') }
                 : { disabled: true, title: 'Choose one shape to give it a conditional style' })
         });
         entries.push({
             label: 'Show when',
             ...(count === 1
-                ? { side: showPanel(ruled), detail: el('span', undefined, ruled.showWhen ? 'Formula' : '') }
+                ? { side: showDialog(ruled), detail: el('span', undefined, ruled.showWhen ? 'Formula' : '') }
                 : { disabled: true, title: 'Choose one shape to decide when it is shown' })
         });
         entries.push({
             label: 'Effects',
             ...(count === 1
-                ? { side: effectsPanel(ruled), detail: el('span', undefined, (ruled.effects ?? []).length > 0 ? String(ruled.effects!.length) : '') }
+                ? { side: effectsDialog(ruled), detail: el('span', undefined, (ruled.effects ?? []).length > 0 ? String(ruled.effects!.length) : '') }
                 : { disabled: true, title: 'Choose one shape to give it effects' })
         });
         if (count === 1 && ruled.cell?.kind === 'state') {
-            entries.push({ label: 'Next value', side: nextPanel(ruled), detail: el('span', undefined, ruled.next ? 'Formula' : '') });
-            entries.push({ label: 'Random seed', side: seedPanel(ruled), detail: el('span', undefined, String(ruled.seed ?? DEFAULT_SEED)) });
+            entries.push({ label: 'Next value', side: nextDialog(ruled), detail: el('span', undefined, ruled.next ? 'Formula' : '') });
+            entries.push({ label: 'Random seed', side: seedDialog(ruled), detail: el('span', undefined, String(ruled.seed ?? DEFAULT_SEED)) });
             const setting = (label: string, on: boolean, set: (on: boolean) => void, choices: [string, string], title: string): MenuEntry => ({
                 label,
                 title,
@@ -6379,12 +6379,12 @@ export const createWorkspace = (
         }
         // A formula made into a Word of the shared code, called in its place (W-04).
         if (count === 1 && ruled.cell?.kind === 'formula' && ruled.cell.text.trim() !== '' && guestOf(cardScope(ruled)).wordOf) {
-            entries.push({ label: 'Make a Word of this formula…', side: wordPanel(ruled) });
+            entries.push({ label: 'Make a Word of this formula…', side: wordDialog(ruled) });
         }
         entries.push({
             label: 'Validation',
             ...(count === 1
-                ? { side: checkPanel(ruled), detail: el('span', undefined, ruled.check && ruled.check.when.trim() !== '' ? (ruled.check.refuse ? 'Refuse' : 'Warn') : '') }
+                ? { side: checkDialog(ruled), detail: el('span', undefined, ruled.check && ruled.check.when.trim() !== '' ? (ruled.check.refuse ? 'Refuse' : 'Warn') : '') }
                 : { disabled: true, title: 'Choose one shape to give it a validation' })
         });
         entries.push({
@@ -7585,9 +7585,9 @@ export const createWorkspace = (
         bar.append(over, where, isSheet
             ? sheets.length > 1 ? holdToDelete() : el('span', 'sheet-back-spacer')
             : holdToDelete(shown));
-        const panel = el('div', 'sheet-back-panel');
-        panel.append(name, standing, written, ...(shared ? [shared] : []), ...(credit ? [credit] : []), actions);
-        back.append(bar, panel);
+        const settings = el('div', 'sheet-back-settings');
+        settings.append(name, standing, written, ...(shared ? [shared] : []), ...(credit ? [credit] : []), actions);
+        back.append(bar, settings);
         return back;
     }
 
