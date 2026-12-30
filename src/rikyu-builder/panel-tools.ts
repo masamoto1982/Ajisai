@@ -1,13 +1,13 @@
-// The project list's back (src/rikyu-builder/SPECIFICATION.md): what the
+// The panel's back (src/rikyu-builder/SPECIFICATION.md): what the
 // right-click menus on the Sheet offer, laid out as buttons in sections, as
 // a drawing program's tool bars lay out its commands. The items are the
-// menus' own (card-canvas.ts gives them), so the back never offers what a
+// menus' own (workspace.ts gives them), so the back never offers what a
 // right-click would not, nor misses what it would. A short side menu of
 // commands (New shape, Align shapes, Space evenly, Order) is laid out as a
 // button each; any other item with a side menu or a panel opens it beside
 // its button, as the menu does.
 
-import type { CanvasTools } from './card-canvas';
+import type { CanvasTools } from './workspace';
 import { showPopupMenu, type MenuEntry } from './menu-bar';
 
 type Item = Exclude<MenuEntry, 'separator'>;

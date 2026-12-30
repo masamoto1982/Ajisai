@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CanvasTools } from './card-canvas';
+import type { CanvasTools } from './workspace';
 import type { MenuEntry } from './menu-bar';
-import { laySections, spreadItems } from './project-tools';
+import { laySections, spreadItems } from './panel-tools';
 
 const run = (): void => {};
 const canvas: MenuEntry[] = [
@@ -17,7 +17,7 @@ const canvas: MenuEntry[] = [
     { label: 'Redo', disabled: true, run }
 ];
 
-describe('the project list\'s back', () => {
+describe('the panel\'s back', () => {
     it('lays a short side menu of commands out item by item', () => {
         expect(spreadItems(canvas).map((item) => item.label).slice(0, 4)).toEqual(['1 corner', '3 corners', '4 corners', 'New line']);
     });

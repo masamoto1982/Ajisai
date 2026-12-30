@@ -1,8 +1,11 @@
-// The Sheet (src/rikyu-builder/SPECIFICATION.md): a canvas on which cards stand
-// where the author puts them, as shapes do in a drawing program. A card is
-// one cell, shaped by its handles on an unseen grid, holding a value or an
-// Ajisai formula, and what the canvas shows is what the cards are: there is
-// no separate print or layout view to arrange.
+// The Sheet's workspace (src/rikyu-builder/SPECIFICATION.md): under the
+// header, the formula bar, and under it the panel (handed in by the app) and
+// the canvas, the grey area on which the shown sheet's page lies; shapes
+// stand on the page where the author puts them, as in a drawing program. A
+// shape is one cell, shaped by its handles on an unseen grid, holding a value
+// or a formula, and what the page shows is what the shapes are: there is no
+// separate print or layout view to arrange. Notes about the canvas show as a
+// toast over its top. (In the code a shape is still a `Card`.)
 //
 // The rules are `card-model.ts`'s; this module draws them and takes the
 // pointer and the keys. What a formula works out to is `sheet-engine.ts`'s,
@@ -221,7 +224,7 @@ export interface WorkbookFiles {
     readonly open: () => Promise<{ readonly filename: string; readonly text: string } | null>;
 }
 
-export interface CardCanvasCallbacks {
+export interface WorkspaceCallbacks {
     /** The workbook changed: it is saved in Rikyu Builder's own store. */
     readonly onChanged: () => void;
     /** Where a sheet's back saves the workbook to a file and opens one; without it, it offers neither. */
@@ -236,10 +239,10 @@ export interface CardCanvasCallbacks {
      */
     readonly onLanguageShown?: (language: string) => void;
     /**
-     * Stands beside the desk, under the formula bar: the app's project
-     * list (on a narrow screen, under the desk instead).
+     * Stands beside the canvas, under the formula bar: the app's project
+     * list (on a narrow screen, under the canvas instead).
      */
-    readonly aside?: HTMLElement;
+    readonly panel?: HTMLElement;
     /**
      * Opens a workbook read from a file as a project of its own, beside the
      * one shown (U-10); without it, Open workbook… puts it in place of this one.
@@ -249,7 +252,7 @@ export interface CardCanvasCallbacks {
     readonly projectName?: () => string;
     /** The mode changed, between editing the shapes and using them: the header's mode button follows it. */
     readonly onMode?: (using: boolean) => void;
-    /** What the right-click menus would offer may have changed (a shape chosen, an undo, a mode): the project list's back follows it. */
+    /** What the right-click menus would offer may have changed (a shape chosen, an undo, a mode): the panel's back follows it. */
     readonly onToolsChanged?: () => void;
 }
 
@@ -265,7 +268,7 @@ export interface CanvasTools {
     readonly chosen: readonly MenuEntry[] | null;
 }
 
-export interface CardCanvas {
+export interface Workspace {
     /**
      * Whether the workbook is in the ops mode (U-03), as an editor such as
      * Vim has modes: its shapes are used, typed into and read, never moved,
@@ -274,8 +277,8 @@ export interface CardCanvas {
      */
     readonly using: () => boolean;
     readonly setUsing: (on: boolean) => void;
-    /** Says `text` over the desk's top for a moment, as the canvas's own notes are said. */
-    readonly note: (text: string) => void;
+    /** Says `text` over the canvas's top for a moment, as the canvas's own notes are said. */
+    readonly toast: (text: string) => void;
     /** The language the shown sheet's formulas are written in. */
     readonly language: () => string;
     /** Opens the shown sheet's language's shared code in the large editor, for a language with no editor of its own. */
@@ -420,11 +423,11 @@ const selectOnEntry = (field: HTMLInputElement): void => {
     field.addEventListener('keydown', () => { entering = false; });
 };
 
-export const createCardCanvas = (
+export const createWorkspace = (
     firstGuest: GuestLanguage,
     root: HTMLElement,
-    callbacks: CardCanvasCallbacks
-): CardCanvas => {
+    callbacks: WorkspaceCallbacks
+): Workspace => {
     const { onChanged: saveSession, runExclusive } = callbacks;
     const languages: GuestCatalog = callbacks.languages ?? { names: [firstGuest.name], load: async () => firstGuest };
     /** The language a sheet with none named is written in. */
@@ -446,7 +449,7 @@ export const createCardCanvas = (
     /** The shape whose back shows while `flipped`: null for the shown sheet's. */
     let backOf: Card | null = null;
     /**
-     * The shape opened to fill the desk, as a sheet does: only the shapes
+     * The shape opened to fill the canvas, as a sheet does: only the shapes
      * inside it are shown, on it, and what is made or pasted goes into it;
      * null while the sheet itself is shown.
      */
@@ -479,7 +482,7 @@ export const createCardCanvas = (
     let nextId = 0;
     const makeId = (): string => `card-${(nextId += 1)}`;
     let selection: Selection | null = null;
-    /** Whether the shapes are used rather than edited (U-03): see `CardCanvas.using`. */
+    /** Whether the shapes are used rather than edited (U-03): see `Workspace.using`. */
     let using = false;
     /** The bytes last written to each serial port shape's port by its Send, as JSON: written again only when they change. */
     const lastSent = new Map<string, string>();
@@ -515,7 +518,7 @@ export const createCardCanvas = (
         closed: (id, reason) => {
             lastSent.delete(id);
             const card = serialCard(id);
-            if (card && reason !== null) say(`${card.name} closed: ${asSentence(reason)}`);
+            if (card && reason !== null) toast(`${card.name} closed: ${asSentence(reason)}`);
             void moveBy(id, (each) => {
                 const cell = each.cell;
                 if (cell?.kind !== 'serial' || cell.serialOpen !== true) return false;
@@ -635,7 +638,7 @@ export const createCardCanvas = (
     // a right-click on a shape, or on shapes chosen together, styles,
     // arranges and reshapes them; a shape's size is changed by its handles.
     root.replaceChildren();
-    const formulaBar = el('div', 'canvas-formula-bar');
+    const formulaBar = el('div', 'formula-bar');
     // The name box names the selected shape, as a spreadsheet's names a range.
     const nameBox = el('input', 'canvas-name-box');
     nameBox.spellcheck = false;
@@ -656,8 +659,8 @@ export const createCardCanvas = (
     formula.placeholder = FORMULA_PLACEHOLDER;
     formula.title = 'Enter puts the formula in the shape; Shift+Enter starts a new line';
     formula.setAttribute('aria-label', 'Formula');
-    const message = el('div', 'canvas-message');
-    message.setAttribute('aria-live', 'polite');
+    const toastBox = el('div', 'toast');
+    toastBox.setAttribute('aria-live', 'polite');
     const fx = el('span', 'canvas-fx', 'fx');
     fx.setAttribute('aria-hidden', 'true');
     // The field stands in a holder one line high, so the bar never changes
@@ -685,15 +688,15 @@ export const createCardCanvas = (
     previousBtn.classList.add('canvas-turn', 'is-previous');
     nextBtn.classList.add('canvas-turn', 'is-next');
     // Under the header only the formula bar; the page is centred on the
-    // desk, and what a command says floats over the desk's top.
-    const work = el('div', 'canvas-work');
+    // canvas, and what a command says floats over the canvas's top.
+    const canvasArea = el('div', 'canvas');
     // Which sheet this is, of how many, always in sight over the page's top
     // edge; pressed, it lists every sheet to go straight to any of them.
     const sheetPlace = el('button', 'canvas-sheet-place');
     sheetPlace.type = 'button';
     sheetPlace.title = 'Go to another sheet (Ctrl+PageUp / Ctrl+PageDown turn one sheet)';
     sheetPlace.setAttribute('aria-haspopup', 'menu');
-    // The chosen shape's connections, as 仮身 at the desk's foot: what it
+    // The chosen shape's connections, as 仮身 at the canvas's foot: what it
     // reads, what reads it, what it drives, what drives it.
     // The sheet's place between the buttons that turn the sheets, over the
     // middle of the page's top edge.
@@ -706,33 +709,33 @@ export const createCardCanvas = (
     foot.append(previousBtn, sheetPlace, nextBtn, zoomBtn);
     // Why the selected shape is in error, whole, under the formula bar: read
     // and copied there, and reached from the formula field by the keyboard
-    // (S-13). It floats over the desk's top, so the page never moves.
+    // (S-13). It floats over the canvas's top, so the page never moves.
     const errorDetail = el('div', 'canvas-error-detail');
     errorDetail.id = `canvas-error-detail-${Math.random().toString(36).slice(2)}`;
     errorDetail.tabIndex = 0;
     errorDetail.setAttribute('role', 'status');
     errorDetail.setAttribute('aria-label', 'Why the selected shape is in error');
     errorDetail.hidden = true;
-    work.append(scroller, foot, message, errorDetail);
-    // Under the formula bar, the desk and, beside it, whatever the app stands there.
-    const body = el('div', 'canvas-body');
-    if (callbacks.aside) body.append(callbacks.aside);
-    body.append(work);
-    root.append(formulaBar, body);
+    canvasArea.append(scroller, foot, toastBox, errorDetail);
+    // Under the formula bar, the panel and the canvas beside it (on a phone, the panel under it).
+    const workspaceMain = el('div', 'workspace-main');
+    if (callbacks.panel) workspaceMain.append(callbacks.panel);
+    workspaceMain.append(canvasArea);
+    root.append(formulaBar, workspaceMain);
 
     /**
-     * Shows `text` over the desk's top for as long as it takes to read
+     * Shows `text` over the canvas's top for as long as it takes to read
      * (two and a half seconds and a little more per word, at most six), or until the
      * canvas is pressed: a note never stays over the shapes it covers.
      */
-    let sayTimer = 0;
-    const say = (text: string): void => {
-        message.textContent = text;
-        window.clearTimeout(sayTimer);
-        if (text !== '') sayTimer = window.setTimeout(() => { message.textContent = ''; }, Math.min(6000, 2500 + 40 * text.length));
+    let toastTimer = 0;
+    const toast = (text: string): void => {
+        toastBox.textContent = text;
+        window.clearTimeout(toastTimer);
+        if (text !== '') toastTimer = window.setTimeout(() => { toastBox.textContent = ''; }, Math.min(6000, 2500 + 40 * text.length));
     };
     scroller.addEventListener('pointerdown', () => {
-        if (message.textContent !== '' && starting === null) say('');
+        if (toastBox.textContent !== '' && starting === null) toast('');
     }, { capture: true });
 
     // Before the first workbook is put on the canvas (its store still opening) there is no sheet, and no card.
@@ -809,7 +812,7 @@ export const createCardCanvas = (
                 for (const each of waiting) each(results);
             })
             .catch((error: unknown) => {
-                if (run === generation) say(`The shapes could not be worked out: ${String(error)}`);
+                if (run === generation) toast(`The shapes could not be worked out: ${String(error)}`);
             });
     };
     /**
@@ -825,7 +828,7 @@ export const createCardCanvas = (
         }
         const waiting = missing.join(', ');
         starting = waiting;
-        say(`Starting ${waiting}…`);
+        toast(`Starting ${waiting}…`);
         const problems: string[] = [];
         void Promise.all(missing.map((name) => languages.load(name).then(
             (started) => {
@@ -838,7 +841,7 @@ export const createCardCanvas = (
         ))).then(() => {
             if (starting !== waiting) return;
             starting = null;
-            say(problems.join(' '));
+            toast(problems.join(' '));
             ruleTruth = null;
             startLevels = null;
             linked = null;
@@ -865,7 +868,7 @@ export const createCardCanvas = (
             text += `${failing.total > 0 ? ';' : ''} ${clashing.length === 1 ? 'a name' : `${clashing.length} names`} ${written.name} uses (${clashing.slice(0, 5).join(', ')}${clashing.length > 5 ? ', …' : ''}) must be renamed`;
         }
         if (failing.total > before || clashing.length > 0) text += '. Undo (Ctrl+Z) changes the language back.';
-        say(text);
+        toast(text);
     };
     /**
      * How many shapes have a formula in error as `results` and `extras` have
@@ -1691,7 +1694,7 @@ export const createCardCanvas = (
         unpainted.add(card.id);
         draw();
         changedValue(card, cell);
-        say(`Pasted ${rowsSaid(rows.length, row === 0)} into ${card.name}.`);
+        toast(`Pasted ${rowsSaid(rows.length, row === 0)} into ${card.name}.`);
     };
     /**
      * Types into the chosen square of the table `card`, in place: Enter
@@ -1856,43 +1859,43 @@ export const createCardCanvas = (
         return above ? innerTrim(cardRect(above)) : area();
     };
     /**
-     * How tall the desk shows: on a phone the desk is as tall as its page and
-     * scrolls with the project list under it, so it is what shows of the two.
+     * How tall the canvas shows: on a phone the canvas is as tall as its page and
+     * scrolls with the panel under it, so it is what shows of the two.
      */
-    /** The desk's least room above the page, where the sheet's place stands (--desk-head: 32px + 1.75rem). */
-    const DESK_HEAD = 60;
-    const deskHeight = (): number => Math.min(scroller.clientHeight, body.clientHeight || scroller.clientHeight);
+    /** The canvas's least room above the page, where the sheet's place stands (--canvas-head: 32px + 1.75rem). */
+    const CANVAS_HEAD = 60;
+    const canvasHeight = (): number => Math.min(scroller.clientHeight, workspaceMain.clientHeight || scroller.clientHeight);
     const sizeSurface = (): void => {
         let { width, height } = page();
-        // A sheet's back fits what shows of the desk, so its corners, where
+        // A sheet's back fits what shows of the canvas, so its corners, where
         // its buttons stand, are always in view.
         if (flipped) {
-            // The desk's least room: 32px at the sides and foot, 60px above (.canvas-scroll).
+            // The canvas's least room: 32px at the sides and foot, 60px above (.canvas-scroll).
             width = Math.max(240, Math.min(width, scroller.clientWidth - 2 * 32));
-            height = Math.max(240, Math.min(height, deskHeight() - DESK_HEAD - 32));
+            height = Math.max(240, Math.min(height, canvasHeight() - CANVAS_HEAD - 32));
         }
         surface.style.width = `${width}px`;
         surface.style.height = `${height}px`;
         surface.dataset.orientation = orientationOf(sheet());
-        // An opened shape is enlarged to fill what shows of the desk, as a sheet's page does, up to six times its size.
+        // An opened shape is enlarged to fill what shows of the canvas, as a sheet's page does, up to six times its size.
         const at = flipped ? null : openShape();
         const room = 2 * 32;
         // Across, 32px either side; down, the band above for the sheet's place and 32px below.
-        const roomDown = DESK_HEAD + 32;
-        // Away from a phone, a page larger than the desk is drawn smaller
+        const roomDown = CANVAS_HEAD + 32;
+        // Away from a phone, a page larger than the canvas is drawn smaller
         // until the whole of it shows, never smaller than half; on a phone
-        // it keeps its size and the desk scrolls.
+        // it keeps its size and the canvas scrolls.
         const fixed = flipped || isNarrow() || scroller.clientWidth === 0;
-        const wholeFit = fixed ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - roomDown) / height));
-        // Fitted as chosen beside the sheet's place (U-08): whole, as above; the page's width filling the desk's; or its own size.
+        const wholeFit = fixed ? 1 : Math.max(0.5, Math.min(1, (scroller.clientWidth - room) / width, (canvasHeight() - roomDown) / height));
+        // Fitted as chosen beside the sheet's place (U-08): whole, as above; the page's width filling the canvas's; or its own size.
         const fit = fixed ? 1
             : fitting === 'width' ? Math.max(0.5, Math.min(PINCH_MOST, (scroller.clientWidth - room) / width))
                 : fitting === 'actual' ? 1 : wholeFit;
-        if (at) zoom = Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (deskHeight() - room) / cardRect(at).height));
+        if (at) zoom = Math.max(1, Math.min(6, (scroller.clientWidth - room) / cardRect(at).width, (canvasHeight() - room) / cardRect(at).height));
         else if (flipped || scroller.clientWidth === 0) zoom = 1;
         else {
             // Pinched larger or smaller: from the whole page in sight up to four times its size.
-            const whole = Math.max(0.1, Math.min(1, (scroller.clientWidth - room) / width, (deskHeight() - roomDown) / height));
+            const whole = Math.max(0.1, Math.min(1, (scroller.clientWidth - room) / width, (canvasHeight() - roomDown) / height));
             zoom = Math.min(PINCH_MOST, Math.max(Math.min(whole, fit), fit * pinched));
             pinched = zoom / fit;
         }
@@ -1904,16 +1907,16 @@ export const createCardCanvas = (
         surface.style.setProperty('--zoom', String(zoom));
         placeFoot();
     };
-    /** Centres the row of the sheet's place on what shows of the page, or on the desk when none of it shows. */
+    /** Centres the row of the sheet's place on what shows of the page, or on the canvas when none of it shows. */
     const placeFoot = (): void => {
         const page = surface.getBoundingClientRect();
-        const desk = scroller.getBoundingClientRect();
-        const from = Math.max(page.left, desk.left);
-        const to = Math.min(page.right, desk.right);
-        const middle = from < to ? (from + to) / 2 : (desk.left + desk.right) / 2;
-        const frame = work.getBoundingClientRect();
+        const canvas = scroller.getBoundingClientRect();
+        const from = Math.max(page.left, canvas.left);
+        const to = Math.min(page.right, canvas.right);
+        const middle = from < to ? (from + to) / 2 : (canvas.left + canvas.right) / 2;
+        const frame = canvasArea.getBoundingClientRect();
         foot.style.left = `${middle - frame.left}px`;
-        // Halfway between the desk's top and the page's (the desk keeps a
+        // Halfway between the canvas's top and the page's (the canvas keeps a
         // band there for it), else, scrolled, over the page's top edge.
         const above = page.top - frame.top;
         const high = foot.offsetHeight;
@@ -1921,13 +1924,13 @@ export const createCardCanvas = (
         foot.style.top = `${footTop}px`;
         // A note stands just under the sheet's place, never over it (U-12).
         // On a phone the note is fixed to the screen, so it is placed by the screen's measure; while a back shows, as before.
-        if (isNarrow()) message.style.top = high > 0 ? `${frame.top + footTop + high + 8}px` : '';
-        else message.style.top = `${footTop + high + 8}px`;
-        // The project list's heading stands in the same band, centred alike.
-        body.style.setProperty('--page-top', `${Math.max(0, Math.round(above))}px`);
+        if (isNarrow()) toastBox.style.top = high > 0 ? `${frame.top + footTop + high + 8}px` : '';
+        else toastBox.style.top = `${footTop + high + 8}px`;
+        // The panel's heading stands in the same band, centred alike.
+        workspaceMain.style.setProperty('--page-top', `${Math.max(0, Math.round(above))}px`);
     };
     scroller.addEventListener('scroll', placeFoot, { passive: true });
-    // The desk changes size with the window, so the page is fitted again.
+    // The canvas changes size with the window, so the page is fitted again.
     if (typeof ResizeObserver !== 'undefined') {
         let seenWidth = -1;
         let seenHeight = -1;
@@ -1941,7 +1944,7 @@ export const createCardCanvas = (
     }
     /** How many times larger than it would be shown the page has been pinched: 1 until a pinch. */
     let pinched = 1;
-    /** How the page is fitted to the desk, as chosen beside its place and kept on this device (U-08). */
+    /** How the page is fitted to the canvas, as chosen beside its place and kept on this device (U-08). */
     type Fitting = 'whole' | 'width' | 'actual';
     const FITTING_KEY = 'rikyu-builder-fitting';
     let fitting: Fitting = ((): Fitting => {
@@ -1982,11 +1985,11 @@ export const createCardCanvas = (
         let after = surface.getBoundingClientRect();
         scroller.scrollLeft += after.left + across * zoom - x;
         scroller.scrollTop += after.top + down * zoom - y;
-        // On a phone the screen, not the desk, scrolls down.
+        // On a phone the screen, not the canvas, scrolls down.
         after = surface.getBoundingClientRect();
-        body.scrollTop += after.top + down * zoom - y;
+        workspaceMain.scrollTop += after.top + down * zoom - y;
     };
-    /** How many times larger the surface is drawn than its own pixels: above 1 while an opened shape is enlarged, below 1 while a page larger than the desk is fitted to it, and either while pinched. */
+    /** How many times larger the surface is drawn than its own pixels: above 1 while an opened shape is enlarged, below 1 while a page larger than the canvas is fitted to it, and either while pinched. */
     let zoom = 1;
 
     /** Places `element` where `rect` is on the canvas. */
@@ -2050,7 +2053,7 @@ export const createCardCanvas = (
         // the outline's edge and shadow the same way for every outline.
         const outline = card.path ? ringsClipPath(shapeRings(card)) : shapeOutline(card);
         const { style } = card;
-        // A shape with no fill casts no shadow: the desk shows through it.
+        // A shape with no fill casts no shadow: the canvas shows through it.
         if (style.fill !== 'none') {
             const shade = el('div', 'card-shade');
             const edge = el('div', 'card-shade-edge');
@@ -2417,13 +2420,13 @@ export const createCardCanvas = (
     };
     const openedFrame = el('div', 'canvas-opened');
     openedFrame.setAttribute('aria-hidden', 'true');
-    /** Opens `card` to fill the desk, or the sheet itself for null. */
+    /** Opens `card` to fill the canvas, or the sheet itself for null. */
     const openAt = (card: Card | null): void => {
         editor?.blur();
         opened = card;
         selection = null;
         picked = new Set();
-        say(card ? `${card.name} is open: what you make or paste goes into it. Escape goes back to ${homeOf(card).name}.` : '');
+        toast(card ? `${card.name} is open: what you make or paste goes into it. Escape goes back to ${homeOf(card).name}.` : '');
         draw();
         if (card) openedFrame.scrollIntoView({ block: 'center', inline: 'center' });
         else scroller.scrollTo({ left: 0, top: 0 });
@@ -2447,7 +2450,7 @@ export const createCardCanvas = (
     const openedSiblings = (at: Card): Card[] => sheet().children.filter((card) => !card.line && card.parent === at.parent);
     let toolsDue = 0;
     const draw = (): void => {
-        // The project list's back follows what the menus would offer, once a frame.
+        // The panel's back follows what the menus would offer, once a frame.
         if (callbacks.onToolsChanged && toolsDue === 0) {
             toolsDue = requestAnimationFrame(() => {
                 toolsDue = 0;
@@ -2456,7 +2459,7 @@ export const createCardCanvas = (
         }
         noteLanguage();
         // The formula bar works on shapes, so it has no work, and is not
-        // shown, while a sheet's back is; the back fits the desk left.
+        // shown, while a sheet's back is; the back fits the canvas left.
         root.classList.toggle('shows-back', flipped);
         sizeSurface();
         paintTurns();
@@ -2485,7 +2488,7 @@ export const createCardCanvas = (
             return element;
         });
         drawn = kept;
-        // An opened shape is the page: the desk covers the rest of the sheet, round it.
+        // An opened shape is the page: the canvas covers the rest of the sheet, round it.
         const at = openShape();
         pageTag.textContent = at ? openedPath(at) : sheet().name;
         if (at) {
@@ -2756,12 +2759,12 @@ export const createCardCanvas = (
         if (name === card.name) return;
         const problem = nameProblem(sheets, card, name, rules, reservedBy(name, sheetOf(card)) ?? reservedBy(name, cardScope(card)) ?? guest().name);
         if (problem !== null || !renameCard(sheets, card, name, rules)) {
-            say(`${problem ?? `'${name}' cannot be a name`}. ${card.name} keeps its name.`);
+            toast(`${problem ?? `'${name}' cannot be a name`}. ${card.name} keeps its name.`);
             if (keep) nameBox.select();
             else nameBox.value = card.name;
             return;
         }
-        say('');
+        toast('');
         draw();
         changed();
     };
@@ -2817,9 +2820,9 @@ export const createCardCanvas = (
         const names = shapes.map((card) => card.name).join(', ');
         // A line on a deleted shape goes with it (onChanged drops it).
         if (cut) {
-            say(`Cut ${names}. Paste (Ctrl+V) lays ${shapes.length === 1 ? 'it' : 'them'} on any sheet; till then, a formula that read ${shapes.length === 1 ? 'it' : 'them'} says so.`);
+            toast(`Cut ${names}. Paste (Ctrl+V) lays ${shapes.length === 1 ? 'it' : 'them'} on any sheet; till then, a formula that read ${shapes.length === 1 ? 'it' : 'them'} says so.`);
         } else {
-            say(shapes.length === 0 ? (gone.length === 1 ? 'Deleted the line.' : `Deleted ${gone.length} lines.`)
+            toast(shapes.length === 0 ? (gone.length === 1 ? 'Deleted the line.' : `Deleted ${gone.length} lines.`)
                 : `Deleted ${names}, and any line on ${shapes.length === 1 ? 'it' : 'them'}; a formula that read ${shapes.length === 1 ? 'it' : 'them'} now says so.`);
         }
         draw();
@@ -3227,7 +3230,7 @@ export const createCardCanvas = (
             card.cell = before;
             unpainted.add(card.id);
             recompute();
-            say(`${card.name} was left as it was: ${verdict.message}`);
+            toast(`${card.name} was left as it was: ${verdict.message}`);
         });
     };
 
@@ -3265,7 +3268,7 @@ export const createCardCanvas = (
         const copies = duplicateCards(sheet().children, originals, makeId, area(), sheet().children, sheetNames(sheets), (name) => rules.reserved(name, sheet()),
             { rules, from, dest: sheet() });
         if (!copies || copies.length === 0) {
-            say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}.`);
+            toast(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}.`);
             return;
         }
         // Pasted while a shape is open, the copies go into it.
@@ -3282,7 +3285,7 @@ export const createCardCanvas = (
         const shapes = copies.filter((card) => !card.line);
         const lines = copies.length - shapes.length;
         const text = `${done} as ${shapes.map((card) => card.name).join(', ')}${lines === 0 ? '' : lines === 1 ? ', with the line between them' : `, with the ${lines} lines between them`}.`;
-        say(text);
+        toast(text);
         draw();
         onChanged();
         const read = languageOf(sheet());
@@ -3291,7 +3294,7 @@ export const createCardCanvas = (
             const failing = shapes.filter((card) => hasFormulaError(card, results, extraValues)).length;
             if (failing === 0) return;
             const one = shapes.length === 1;
-            say(`${text} ${one ? 'It was' : 'They were'} written in ${written} and ${one ? 'is' : 'are'} read as ${read} here: ${one ? 'it has' : `${failing} ${failing === 1 ? 'has' : 'have'}`} a formula in error.`);
+            toast(`${text} ${one ? 'It was' : 'They were'} written in ${written} and ${one ? 'is' : 'are'} read as ${read} here: ${one ? 'it has' : `${failing} ${failing === 1 ? 'has' : 'have'}`} a formula in error.`);
         });
         surface.querySelector(`.card[data-card="${copies[0]!.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         scroller.focus({ preventScroll: true });
@@ -3309,7 +3312,7 @@ export const createCardCanvas = (
         const originals = chosenCards();
         if (originals.length === 0) return;
         if (originals.every((card) => card.line)) {
-            say(LINE_ALONE);
+            toast(LINE_ALONE);
             return;
         }
         placeCopies(withLines(originals), 'Duplicated');
@@ -3332,7 +3335,7 @@ export const createCardCanvas = (
         const chosen = chosenCards();
         if (chosen.length === 0) return false;
         if (chosen.every((card) => card.line)) {
-            say(LINE_ALONE);
+            toast(LINE_ALONE);
             return false;
         }
         clipboard = structuredClone(withLines(chosen));
@@ -3346,7 +3349,7 @@ export const createCardCanvas = (
     const copyCards = (): boolean => {
         if (!copyChosen()) return false;
         const shapes = clipboard.filter((card) => !card.line).map((card) => card.name);
-        say(`Copied ${shapes.join(', ')}. Paste (Ctrl+V) lays ${shapes.length === 1 ? 'a copy' : 'copies'} on any sheet.`);
+        toast(`Copied ${shapes.join(', ')}. Paste (Ctrl+V) lays ${shapes.length === 1 ? 'a copy' : 'copies'} on any sheet.`);
         return true;
     };
     const cutCards = (): boolean => {
@@ -3432,7 +3435,7 @@ export const createCardCanvas = (
         if (card.cell?.kind !== 'dropdown' || !element) return;
         const offered = dropdownOptions(extraValues.get(card.id)?.get('options'));
         if ('problem' in offered) {
-            say(offered.problem);
+            toast(offered.problem);
             formula.focus();
             return;
         }
@@ -3669,7 +3672,7 @@ export const createCardCanvas = (
             if (!result) continue;
             if (result.error !== undefined) {
                 // Marked on the state till it next moves, and said once for the same error (B-3).
-                if (stuck.get(card.id) !== result.error) say(`${card.name} stayed as it was: its Next value has an error: ${result.error}`);
+                if (stuck.get(card.id) !== result.error) toast(`${card.name} stayed as it was: its Next value has an error: ${result.error}`);
                 if (stuck.get(card.id) !== result.error) unpainted.add(card.id);
                 stuck.set(card.id, result.error);
                 continue;
@@ -3698,7 +3701,7 @@ export const createCardCanvas = (
                 card.cell = before;
                 unpainted.add(card.id);
                 recompute();
-                say(`${card.name} was left as it was: ${verdict.message}`);
+                toast(`${card.name} was left as it was: ${verdict.message}`);
                 return false;
             });
             if (moved === null) return;
@@ -3718,7 +3721,7 @@ export const createCardCanvas = (
     let waiting = 0;
     const inTurn = (task: () => Promise<void>): Promise<void> => {
         waiting += 1;
-        turns = turns.then(task).catch((error: unknown) => say(`The shapes could not be moved on: ${String(error)}`)).finally(() => {
+        turns = turns.then(task).catch((error: unknown) => toast(`The shapes could not be moved on: ${String(error)}`)).finally(() => {
             waiting -= 1;
         });
         return turns;
@@ -3777,20 +3780,20 @@ export const createCardCanvas = (
             return;
         }
         if (!ports.supported) {
-            say('This browser has no serial ports: Chrome, Edge and Firefox have them; Safari does not.');
+            toast('This browser has no serial ports: Chrome, Edge and Firefox have them; Safari does not.');
             return;
         }
         if (!using) {
-            say(`${card.name} is connected in the ops mode (Ctrl+E): the dev mode draws and arranges shapes.`);
+            toast(`${card.name} is connected in the ops mode (Ctrl+E): the dev mode draws and arranges shapes.`);
             return;
         }
         const baud = baudOf(card);
         if ('problem' in baud) {
-            say(`${card.name} cannot connect: ${asSentence(baud.problem)}`);
+            toast(`${card.name} cannot connect: ${asSentence(baud.problem)}`);
             return;
         }
         const outcome = await ports.open(card.id, baud.baud, true);
-        if (!outcome.opened && outcome.reason !== null) say(`${card.name} cannot connect: ${asSentence(outcome.reason)}`);
+        if (!outcome.opened && outcome.reason !== null) toast(`${card.name} cannot connect: ${asSentence(outcome.reason)}`);
     }
     /**
      * Writes each serial port's Send, where its bytes changed; closes the
@@ -3876,7 +3879,7 @@ export const createCardCanvas = (
             const rated = clockRate(clock.cell.text, extraValues.get(id)?.get(RATE_EXTRA));
             if ('problem' in rated) {
                 stopClock(clock);
-                say(`${clock.name} stopped: ${rated.problem}.`);
+                toast(`${clock.name} stopped: ${rated.problem}.`);
                 continue;
             }
             // A new rate counts from now.
@@ -3901,7 +3904,7 @@ export const createCardCanvas = (
         if (clock.cell?.kind !== 'clock' || runs.has(clock.id)) return;
         const rated = clockRate(clock.cell.text, extraValues.get(clock.id)?.get(RATE_EXTRA));
         if ('problem' in rated) {
-            say(`${clock.name} cannot start: ${rated.problem}.`);
+            toast(`${clock.name} cannot start: ${rated.problem}.`);
             return;
         }
         runs.set(clock.id, { since: performance.now(), rate: rated.rate, issued: 0 });
@@ -3939,7 +3942,7 @@ export const createCardCanvas = (
         const driving = driven.drives.get(clock.id)?.running;
         if (driving !== undefined) {
             const by = [...(connections().get(clock.id)?.drivenBy ?? [])].map((id) => anyCard(id)?.name).filter(Boolean).join(', ');
-            say(`${clock.name} ${driving ? 'runs' : 'is stopped'} by an effect${by ? ` of ${by}` : ''}: it ${driving ? 'runs' : 'stays stopped'} while that effect's formula gives ${driving ? RIKYU_BUILDER_NOTATION.true : RIKYU_BUILDER_NOTATION.false}`);
+            toast(`${clock.name} ${driving ? 'runs' : 'is stopped'} by an effect${by ? ` of ${by}` : ''}: it ${driving ? 'runs' : 'stays stopped'} while that effect's formula gives ${driving ? RIKYU_BUILDER_NOTATION.true : RIKYU_BUILDER_NOTATION.false}`);
             return;
         }
         if (runs.has(clock.id)) stopClock(clock);
@@ -4045,7 +4048,7 @@ export const createCardCanvas = (
         else if (card.cell?.kind === 'keys') {
             select(null);
             scroller.focus({ preventScroll: true });
-            say(listening() ? `${card.name} listens: press its keys` : `${card.name} listens once nothing else takes the keys`);
+            toast(listening() ? `${card.name} listens: press its keys` : `${card.name} listens once nothing else takes the keys`);
         }
         else return false;
         return true;
@@ -4055,7 +4058,7 @@ export const createCardCanvas = (
         const card = selectedCard();
         if (!card || !selection) return;
         if (card.line) {
-            say(LINE_ONLY);
+            toast(LINE_ONLY);
             return;
         }
         // An input is not typed into: it is used.
@@ -4154,13 +4157,13 @@ export const createCardCanvas = (
         const card = selectedCard();
         const result = card ? values.get(card.id) : undefined;
         if (!card || !result || result.error !== undefined || !result.value) {
-            say(card ? `${card.name} has no value to copy` : 'Select a shape to copy its value');
+            toast(card ? `${card.name} has no value to copy` : 'Select a shape to copy its value');
             return;
         }
         const text = exactText(result.value);
         void navigator.clipboard?.writeText(text).then(
-            () => say(`Copied ${card.name}'s exact value (${text.length.toLocaleString('en-US')} characters)`),
-            () => say('The clipboard could not be written to')
+            () => toast(`Copied ${card.name}'s exact value (${text.length.toLocaleString('en-US')} characters)`),
+            () => toast('The clipboard could not be written to')
         );
     };
     const clearSelected = (): void => {
@@ -4205,7 +4208,7 @@ export const createCardCanvas = (
         const target = card ? deleteTarget(card, tableCursors.has(card.id)) : 'shape';
         // In the ops mode a table's square is emptied, and nothing else is: no shape is deleted, nor a formula emptied.
         if (using && target !== 'square') {
-            if (card) say(`Shapes are not deleted or emptied in the ops mode: switch to the dev mode (Ctrl+E) first.`);
+            if (card) toast(`Shapes are not deleted or emptied in the ops mode: switch to the dev mode (Ctrl+E) first.`);
             return;
         }
         if (card && target === 'square') {
@@ -4216,7 +4219,7 @@ export const createCardCanvas = (
             return;
         }
         if (card && target === 'computed-square') {
-            say(`${card.name} is worked out by its formula: change the formula to change it, or use Delete in the shape menu to delete the table.`);
+            toast(`${card.name} is worked out by its formula: change the formula to change it, or use Delete in the shape menu to delete the table.`);
             return;
         }
         if (target === 'contents') {
@@ -4230,7 +4233,7 @@ export const createCardCanvas = (
     const nudge = (columns: number, rows: number): void => {
         const cards = chosenCards().filter((card) => !card.line);
         if (cards.length === 0) {
-            if (chosenCards().length > 0) say(LINE_STAYS);
+            if (chosenCards().length > 0) toast(LINE_STAYS);
             return;
         }
         // Each stays within the inner trim of what it lies in, unless it lay past it already.
@@ -4246,9 +4249,9 @@ export const createCardCanvas = (
             }
             return moved && cards.every((card, i) => !within[i] || rectHolds(roomOf(card), cardRect(card))) ? true : moved ? null : false;
         });
-        if (outcome === 'outside') say('Shapes stay within the room at the edge of what they lie in: that would take one into it.');
+        if (outcome === 'outside') toast('Shapes stay within the room at the edge of what they lie in: that would take one into it.');
         if (outcome !== 'moved') return;
-        say('');
+        toast('');
         draw();
         onChanged();
     };
@@ -4262,7 +4265,7 @@ export const createCardCanvas = (
             // Escape stops New line.
             if (event.key !== 'Escape') return;
             stopDrawing();
-            say('');
+            toast('');
             event.preventDefault();
             return;
         }
@@ -4355,7 +4358,7 @@ export const createCardCanvas = (
             const chosen = selectedCard();
             const player = chosen && inputKind(chosen) === 'value' ? keysFor(event.code)[0] : undefined;
             startEdit(event.key);
-            if (player && chosen) say(`${player.name} is not listening while ${chosen.name} is selected: press Escape twice, then play`);
+            if (player && chosen) toast(`${player.name} is not listening while ${chosen.name} is selected: press Escape twice, then play`);
         } else if (event.isComposing || event.keyCode === 229) {
             // An input method starts composing on the selected shape: the shape
             // is opened for writing now, before the composition begins, so it
@@ -4439,14 +4442,14 @@ export const createCardCanvas = (
         if (!picked.has(hit.card.id) && selection?.cardId !== hit.card.id) select({ cardId: hit.card.id });
         openShapeMenu({ x, y });
     };
-    // The platform's own menu never opens over the canvas or the desk; a
+    // The platform's own menu never opens over the canvas; a
     // touch screen's long press is timed here, as not every one sends it.
     scroller.addEventListener('contextmenu', (event) => event.preventDefault());
     /** How long a touch must rest to open the menu or start a box, in milliseconds. */
     const LONG_PRESS = 500;
     /**
      * Watches a touch for a long press: once it has rested in place, the
-     * page stops scrolling under it; over the empty canvas or the desk it
+     * page stops scrolling under it; over the empty canvas it
      * starts a box that, moved, chooses shapes and, lifted in place, opens
      * the menu; over a shape, lifted, it opens the shape menu.
      */
@@ -4484,15 +4487,15 @@ export const createCardCanvas = (
         window.addEventListener('pointerup', stop);
         window.addEventListener('pointercancel', stop);
     };
-    /** Whether the screen is a phone's: the desk then lies over the project list, and the page keeps its size. */
+    /** Whether the screen is a phone's: the canvas then lies over the panel, and the page keeps its size. */
     const isNarrow = (): boolean => typeof window.matchMedia === 'function' && window.matchMedia('(width <= 768px)').matches;
-    /** The desk still gliding after a flick, stopped by the next press. */
+    /** The canvas still gliding after a flick, stopped by the next press. */
     let glide = 0;
     /**
-     * On a phone a drag over the empty canvas or the desk moves the page
+     * On a phone a drag over the empty canvas moves the page
      * under it freely, across and down at once, as a hand moves paper: the
-     * desk scrolls across, and the screen, with the project list under the
-     * desk, down. A flick lets it glide on. A press held still first is a
+     * canvas scrolls across, and the screen, with the panel under the
+     * canvas, down. A flick lets it glide on. A press held still first is a
      * long press, which draws a box instead.
      */
     const startPan = (event: PointerEvent): void => {
@@ -4510,7 +4513,7 @@ export const createCardCanvas = (
             const dy = moved.clientY - lastY;
             const dt = Math.max(1, moved.timeStamp - lastAt);
             scroller.scrollLeft -= dx;
-            body.scrollTop -= dy;
+            workspaceMain.scrollTop -= dy;
             speedX = 0.8 * (dx / dt) + 0.2 * speedX;
             speedY = 0.8 * (dy / dt) + 0.2 * speedY;
             lastX = moved.clientX;
@@ -4529,7 +4532,7 @@ export const createCardCanvas = (
                 const dt = now - frameAt;
                 frameAt = now;
                 scroller.scrollLeft -= speedX * dt;
-                body.scrollTop -= speedY * dt;
+                workspaceMain.scrollTop -= speedY * dt;
                 const fade = Math.pow(0.995, dt);
                 speedX *= fade;
                 speedY *= fade;
@@ -4599,7 +4602,7 @@ export const createCardCanvas = (
         if (longPressHeld && event.cancelable) event.preventDefault();
     }, { passive: false });
 
-    // Presses are taken over the whole desk, not the page alone, so a box
+    // Presses are taken over the whole canvas, not the page alone, so a box
     // can be started beside the page, as on a drawing program's pasteboard.
     scroller.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 && event.button !== 2) return;
@@ -4613,7 +4616,7 @@ export const createCardCanvas = (
             drawPress(event);
             return;
         }
-        // The desk's scroll bars scroll it.
+        // The canvas's scroll bars scroll it.
         const frame = scroller.getBoundingClientRect();
         if (event.clientX - frame.left >= scroller.clientWidth || event.clientY - frame.top >= scroller.clientHeight) return;
         const touch = event.pointerType === 'touch';
@@ -4960,7 +4963,7 @@ export const createCardCanvas = (
                 [each.id, { ...each, x: shaped.x, y: shaped.y, rows: shaped.height / SQUARE, columns: shaped.width / SQUARE }])));
         }, () => {
             for (const shape of shapes) shape.element.classList.remove('is-resizing');
-            if (cramped !== null) say(`${cramped} stays large enough to read what it holds, with the room at its edges`);
+            if (cramped !== null) toast(`${cramped} stays large enough to read what it holds, with the room at its edges`);
             const same = (a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean =>
                 a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
             if (shapes.every((shape) => same(shape.shaped, shape.before))) return;
@@ -5044,7 +5047,7 @@ export const createCardCanvas = (
         if (picked.size > 0 || selection) select(null);
         drawMode = true;
         root.classList.add('is-drawing');
-        say('Press the shape the line starts from, then the shape it goes to (or drag from one to the other). Escape stops.');
+        toast('Press the shape the line starts from, then the shape it goes to (or drag from one to the other). Escape stops.');
         scroller.focus({ preventScroll: true });
     };
     const stopDrawing = (): void => {
@@ -5089,7 +5092,7 @@ export const createCardCanvas = (
         if (event.button === 2) {
             follow(event, () => {}, () => {
                 stopDrawing();
-                say('');
+                toast('');
             });
             return;
         }
@@ -5097,12 +5100,12 @@ export const createCardCanvas = (
         const shape = shapeAt(at);
         if (!lineFrom) {
             if (!shape) {
-                say('Press a shape: a line only joins two shapes. Escape stops.');
+                toast('Press a shape: a line only joins two shapes. Escape stops.');
                 return;
             }
             lineFrom = shape;
             paintLinePreview(at);
-            say(`From ${shape.name}: now press the shape the line goes to. Escape stops.`);
+            toast(`From ${shape.name}: now press the shape the line goes to. Escape stops.`);
         }
         const from = lineFrom;
         follow(event, (move) => {
@@ -5113,13 +5116,13 @@ export const createCardCanvas = (
             const to = shapeAt(onPagePoint(surfacePoint(travelled ? last : event)));
             if (!to || to === from) {
                 if (shape && shape !== from) return;
-                if (travelled && !to) say(`A line only joins two shapes: press the shape it goes to from ${from.name}. Escape stops.`);
+                if (travelled && !to) toast(`A line only joins two shapes: press the shape it goes to from ${from.name}. Escape stops.`);
                 return;
             }
             stopDrawing();
             const line = joinWithLine(from, to);
             if (!line) return;
-            say(`Joined ${from.name} and ${to.name} with a line. ${LINE_ONLY}`);
+            toast(`Joined ${from.name} and ${to.name} with a line. ${LINE_ONLY}`);
             select({ cardId: line.id });
         });
     };
@@ -5138,7 +5141,7 @@ export const createCardCanvas = (
         const joined = sheet().children.some((card) => card.line &&
             ((card.line.from === from.id && card.line.to === to.id) || (card.line.from === to.id && card.line.to === from.id)));
         if (joined) {
-            say(`${from.name} and ${to.name} are already joined by a line: two shapes are joined by one line at most.`);
+            toast(`${from.name} and ${to.name} are already joined by a line: two shapes are joined by one line at most.`);
             return null;
         }
         const line: Card = {
@@ -5157,10 +5160,10 @@ export const createCardCanvas = (
     const joinChosen = (): void => {
         const shapes = chosenCards().filter((card) => !card.line);
         if (shapes.length !== 2) {
-            say('Choose two shapes to join them with a line.');
+            toast('Choose two shapes to join them with a line.');
             return;
         }
-        if (joinWithLine(shapes[0]!, shapes[1]!)) say(`Joined ${shapes[0]!.name} and ${shapes[1]!.name} with a line. ${LINE_ONLY}`);
+        if (joinWithLine(shapes[0]!, shapes[1]!)) toast(`Joined ${shapes[0]!.name} and ${shapes[1]!.name} with a line. ${LINE_ONLY}`);
     };
 
     // ── Moving cards ─────────────────────────────────────────────────────────
@@ -5245,7 +5248,7 @@ export const createCardCanvas = (
     /** Arranges the chosen cards; they may come to lie over others. */
     const arranged = (arrange: () => boolean): void => {
         if (arrangeOnPage(sheet().children, arrange) === 'unchanged') return;
-        say('');
+        toast('');
         draw();
         onChanged();
     };
@@ -5275,7 +5278,7 @@ export const createCardCanvas = (
     const arrangeUnits = (least: number, arrange: (units: Card[]) => boolean, refusal: string): void => {
         const units = movingUnits();
         if (units.length < least) {
-            say(refusal);
+            toast(refusal);
             return;
         }
         arranged(() => {
@@ -5331,7 +5334,7 @@ export const createCardCanvas = (
         for (const card of shapes) card.parent = into.id;
         selection = null;
         picked = new Set(shapes.map((card) => card.id));
-        say(`Put ${shapes.map((card) => card.name).join(', ')} into ${into.name}.`);
+        toast(`Put ${shapes.map((card) => card.name).join(', ')} into ${into.name}.`);
         linked = null;
         onChanged();
         draw();
@@ -5346,7 +5349,7 @@ export const createCardCanvas = (
             if (above?.parent !== undefined) card.parent = above.parent;
             else delete card.parent;
         }
-        say(`Took ${shapes.map((card) => card.name).join(', ')} out.`);
+        toast(`Took ${shapes.map((card) => card.name).join(', ')} out.`);
         linked = null;
         onChanged();
         draw();
@@ -5354,12 +5357,12 @@ export const createCardCanvas = (
     };
     const restack = (how: Restack): void => {
         if (!restackCards(sheet().children, chosenCards(), how)) {
-            say(how === 'forward' ? 'Nothing lies over the chosen shapes to bring them in front of.'
+            toast(how === 'forward' ? 'Nothing lies over the chosen shapes to bring them in front of.'
                 : how === 'backward' ? 'Nothing lies under the chosen shapes to send them behind.'
                     : '');
             return;
         }
-        say('');
+        toast('');
         draw();
         onChanged();
     };
@@ -5373,7 +5376,7 @@ export const createCardCanvas = (
         // A line is not turned: it is drawn between its shapes.
         const chosen = chosenCards().filter((card) => !card.line);
         const cards = chosen;
-        if (chosen.length === 0 && chosenCards().length > 0) say(LINE_STAYS);
+        if (chosen.length === 0 && chosenCards().length > 0) toast(LINE_STAYS);
         if (cards.length === 0) return;
         const before = cards.map((card) => ({ x: card.x, y: card.y, rows: card.rows, columns: card.columns, path: card.path, line: card.line }));
         if (!turnCards(cards, how)) return;
@@ -5385,10 +5388,10 @@ export const createCardCanvas = (
                 else delete card.path;
                 if (was.line) card.line = was.line;
             });
-            say('Shapes stay on the page: turned, one would run past its edge.');
+            toast('Shapes stay on the page: turned, one would run past its edge.');
             return;
         }
-        if (cards.length === chosen.length) say('');
+        if (cards.length === chosen.length) toast('');
         draw();
         onChanged();
     };
@@ -5450,14 +5453,14 @@ export const createCardCanvas = (
             const after = results.get(card.id);
             if (after?.value === undefined || !sameValue(after.value, before.value)) {
                 putBack();
-                say(`${name} did not give ${card.name} the same value${after?.error ? ` (${after.error})` : ''}; its formula and the shared code are as they were.`);
+                toast(`${name} did not give ${card.name} the same value${after?.error ? ` (${after.error})` : ''}; its formula and the shared code are as they were.`);
                 return;
             }
             const field = document.getElementById('sheet-back-shared-code');
             if (field instanceof HTMLTextAreaElement && guest().name === language) field.value = code;
             onChanged();
             draw();
-            say(`${card.name} now calls ${name}, defined at the end of the shared code (${language}), with the same value. Undo (Ctrl+Z) puts its formula back.`);
+            toast(`${card.name} now calls ${name}, defined at the end of the shared code (${language}), with the same value. Undo (Ctrl+Z) puts its formula back.`);
         });
         return null;
     };
@@ -5548,15 +5551,15 @@ export const createCardCanvas = (
         if (together) {
             const id = `g${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
             if (!groupCards(cards, id)) {
-                say(cards.length < 2 ? 'Choose two or more shapes to group: drag a box around them, or Ctrl+click each.' : 'They are one group already.');
+                toast(cards.length < 2 ? 'Choose two or more shapes to group: drag a box around them, or Ctrl+click each.' : 'They are one group already.');
                 return;
             }
-            say(`Grouped ${cards.length} shapes: a click takes them together, a second click one alone.`);
+            toast(`Grouped ${cards.length} shapes: a click takes them together, a second click one alone.`);
         } else if (!ungroupCards(cards)) {
-            say('No chosen shape is in a group.');
+            toast('No chosen shape is in a group.');
             return;
         } else {
-            say('');
+            toast('');
         }
         draw();
         onChanged();
@@ -5570,12 +5573,12 @@ export const createCardCanvas = (
     const join = (how: Join): void => {
         const cards = chosenCards().filter((card) => !card.line);
         if (cards.length < 2) {
-            say('Choose two or more shapes laid over one another to join them.');
+            toast('Choose two or more shapes laid over one another to join them.');
             return;
         }
         const joined = joinOutlines(cards, how);
         if (!joined) {
-            say(how === 'intersect' ? 'The chosen shapes have no part where they all overlap.' : 'Joined that way, nothing is left.');
+            toast(how === 'intersect' ? 'The chosen shapes have no part where they all overlap.' : 'Joined that way, nothing is left.');
             return;
         }
         const [kept, ...gone] = cards as [Card, ...Card[]];
@@ -5584,7 +5587,7 @@ export const createCardCanvas = (
         for (const card of gone) deleted.set(card.name.toUpperCase(), 'shape');
         selection = { cardId: kept.id };
         picked = new Set();
-        say(`Joined into ${kept.name}; ${gone.map((card) => card.name).join(', ')} ${gone.length === 1 ? 'is' : 'are'} gone.`);
+        toast(`Joined into ${kept.name}; ${gone.map((card) => card.name).join(', ')} ${gone.length === 1 ? 'is' : 'are'} gone.`);
         draw();
         changed();
     };
@@ -6245,21 +6248,21 @@ export const createCardCanvas = (
         const valueOf = (card: Card): GuestValue | undefined => values.get(card.id)?.value;
         if (!setInputKind(cards, kind, valueOf, (value) => formulaOf(value, notation(), show))) return;
         for (const card of cards) unpainted.add(card.id);
-        if (kind === 'dropdown') say('Write the options in the formula bar, as a List or the name of a shape holding one');
-        if (kind === 'table') say('Type into its squares: the first row names the columns, and its value is a Record of its columns. Paste rows copied from a spreadsheet or drop a CSV file to fill it; a formula in the formula bar shows its value as a table instead');
-        if (kind === 'drawing') say(`Write what it draws in the formula bar: a List of items such as { rect: [ 0 0 40 16 ] fill: 'blue' }, oval, path [ x1 y1 x2 y2 … ] and text with at: [ x y ]; a List where a number goes draws one per element, view: [ width height ] sets its units, and clip: [ x y width height ] keeps an item inside a box.${guest().name === 'Ajisai' ? ' Names inside [ ] are Symbols: write { xs ys 8 16 } to use their values.' : ''} A click makes the point its value, [x y]`);
+        if (kind === 'dropdown') toast('Write the options in the formula bar, as a List or the name of a shape holding one');
+        if (kind === 'table') toast('Type into its squares: the first row names the columns, and its value is a Record of its columns. Paste rows copied from a spreadsheet or drop a CSV file to fill it; a formula in the formula bar shows its value as a table instead');
+        if (kind === 'drawing') toast(`Write what it draws in the formula bar: a List of items such as { rect: [ 0 0 40 16 ] fill: 'blue' }, oval, path [ x1 y1 x2 y2 … ] and text with at: [ x y ]; a List where a number goes draws one per element, view: [ width height ] sets its units, and clip: [ x y width height ] keeps an item inside a box.${guest().name === 'Ajisai' ? ' Names inside [ ] are Symbols: write { xs ys 8 16 } to use their values.' : ''} A click makes the point its value, [x y]`);
         if (kind === 'board' || kind === 'checkered') {
             // The row and the column are counted from 1, as a board's are read by eye (S-10); Ajisai's GET counts from 0.
-            say(`Write the picture in the formula bar, a List of rows: 1 to 9 or a colour name fill a square, 0 leaves it empty, other values are written in it. A click on a square makes it the value, [row column], each counted from 1${guest().name === 'Ajisai' ? ': subtract 1 from each before GET, which counts from 0' : ''}`);
+            toast(`Write the picture in the formula bar, a List of rows: 1 to 9 or a colour name fill a square, 0 leaves it empty, other values are written in it. A click on a square makes it the value, [row column], each counted from 1${guest().name === 'Ajisai' ? ': subtract 1 from each before GET, which counts from 0' : ''}`);
         }
-        if (kind === 'button' || kind === 'checkbox') say(`Write the ${kind}'s label in the formula bar`);
-        if (kind === 'text') say('What is typed in it stays characters, whatever the language: never a formula, a date or JSON');
-        if (kind === 'state') say('Write the start value in the formula bar, and how it moves on under Next value in the shape menu');
-        if (kind === 'clock') say(`Write how many times a second it ticks in the formula bar (${DEFAULT_RATE} when empty); click it to start or stop it`);
-        if (kind === 'slider' || kind === 'knob') say(`Write the range in the formula bar, as a List of the least value, the greatest and the step (0 to 100 by 1 when empty); ${kind === 'knob' ? 'drag it up or down to turn it' : 'drag it to set it'}`);
-        if (kind === 'pad') say('Write the range in the formula bar, one for both ways or a List of two, across and up (0 to 100 by 1 when empty). Its value is {x, y, held}, held TRUE while it is pressed');
-        if (kind === 'keys') say('Write the keys it takes in the formula bar, as a List of key names (the arrows and Space when empty)');
-        if (kind === 'serial') say(`Write how fast its port talks in the formula bar (${DEFAULT_BAUD} bits a second when empty); in the ops mode, Connect opens a port. Its value is {line, count}, the last line the port sent and how many, NIL while closed; an effect's Send writes to it`);
+        if (kind === 'button' || kind === 'checkbox') toast(`Write the ${kind}'s label in the formula bar`);
+        if (kind === 'text') toast('What is typed in it stays characters, whatever the language: never a formula, a date or JSON');
+        if (kind === 'state') toast('Write the start value in the formula bar, and how it moves on under Next value in the shape menu');
+        if (kind === 'clock') toast(`Write how many times a second it ticks in the formula bar (${DEFAULT_RATE} when empty); click it to start or stop it`);
+        if (kind === 'slider' || kind === 'knob') toast(`Write the range in the formula bar, as a List of the least value, the greatest and the step (0 to 100 by 1 when empty); ${kind === 'knob' ? 'drag it up or down to turn it' : 'drag it to set it'}`);
+        if (kind === 'pad') toast('Write the range in the formula bar, one for both ways or a List of two, across and up (0 to 100 by 1 when empty). Its value is {x, y, held}, held TRUE while it is pressed');
+        if (kind === 'keys') toast('Write the keys it takes in the formula bar, as a List of key names (the arrows and Space when empty)');
+        if (kind === 'serial') toast(`Write how fast its port talks in the formula bar (${DEFAULT_BAUD} bits a second when empty); in the ops mode, Connect opens a port. Its value is {line, count}, the last line the port sent and how many, NIL while closed; an effect's Send writes to it`);
         draw();
         changed();
     };
@@ -6278,7 +6281,7 @@ export const createCardCanvas = (
     const narrowToShapes = (): void => {
         if (chosenCards().some((card) => card.line) && chosenCards().some((card) => !card.line)) pick(chosenCards().filter((card) => !card.line));
     };
-    /** The shape menu's items, for the shapes chosen: opened by a right-click, or laid out on the project list's back. */
+    /** The shape menu's items, for the shapes chosen: opened by a right-click, or laid out on the panel's back. */
     const shapeMenuEntries = (): MenuEntry[] => {
         const count = chosenCards().filter((card) => !card.line).length;
         const entries: MenuEntry[] = [...styleEntries(), 'separator'];
@@ -6432,7 +6435,7 @@ export const createCardCanvas = (
             // Emptying a shape, which Backspace did before it deleted, as Delete does.
             ...(count === 1 && selection ? [{ label: 'Clear contents', title: 'Empties the shape: its formula or text, a tick, a choice', run: clearSelected }] : []),
             // A shape turns over as a sheet does, to its back: its name, standing, language, Print and Delete.
-            ...(count === 1 && selection ? [{ label: 'Open', title: 'Fills the desk with the shape, as a sheet: only the shapes inside it show, and what you make or paste goes into it', run: () => { const card = selectedCard(); if (card) openAt(card); } }] : []),
+            ...(count === 1 && selection ? [{ label: 'Open', title: 'Fills the canvas with the shape, as a sheet: only the shapes inside it show, and what you make or paste goes into it', run: () => { const card = selectedCard(); if (card) openAt(card); } }] : []),
             ...(count === 1 && selection ? [{ label: 'Turn over', title: 'Shows the shape\'s back, as a sheet\'s: its name, which way it stands, its language, Print and Delete', icon: menuIcon(ICONS.flip), run: () => { const card = selectedCard(); if (card) flip(true, card); } }] : []),
             { label: count === 1 ? 'Duplicate shape' : `Duplicate ${count} shapes`, shortcut: 'Ctrl+D', run: duplicate },
             { label: count === 1 ? 'Delete shape' : `Delete ${count} shapes`, shortcut: 'Del', run: () => deleteCard() }
@@ -6469,13 +6472,13 @@ export const createCardCanvas = (
             if (!card) return;
             const into = openShape();
             if (!rectHolds(into ? innerTrim(cardRect(into)) : area(), cardRect(card))) {
-                say(into ? `There is no room for a new shape there: it would run past ${into.name}'s edge.` : 'There is no room for a new shape there: it would run past the page\'s edge.');
+                toast(into ? `There is no room for a new shape there: it would run past ${into.name}'s edge.` : 'There is no room for a new shape there: it would run past the page\'s edge.');
                 return;
             }
             if (into) card.parent = into.id;
             placeNew(card);
         };
-        // Beside the page, on the desk, no shape can be made: only undo and redo.
+        // Beside the page, on the canvas, no shape can be made: only undo and redo.
         const onPage = rectHolds(area(), { ...point, width: 0, height: 0 });
         return [
             ...(onPage ? newShapeEntries(make) : []),
@@ -6516,7 +6519,7 @@ export const createCardCanvas = (
         noteUsing(on);
         draw();
         paintKashin(selectedCard());
-        say(on ? 'Ops mode: shapes are used and typed into, not moved. Ctrl+E develops them again.' : 'Dev mode: shapes are drawn, moved and arranged. Ctrl+E puts them in operation.');
+        toast(on ? 'Ops mode: shapes are used and typed into, not moved. Ctrl+E develops them again.' : 'Dev mode: shapes are drawn, moved and arranged. Ctrl+E puts them in operation.');
         saveSession();
     }
     /** The ops mode's menu, on a shape or the empty canvas alike: going to a sheet, undo and redo, and back to the dev mode. */
@@ -6625,7 +6628,7 @@ export const createCardCanvas = (
             const turned = sheets.filter((each) => languageBefore.has(each.name) && languageBefore.get(each.name) !== languageOf(each));
             // A step shown on another sheet says where it went, so the turn is never a surprise (U-05).
             const moved = shownBefore !== undefined && sheets[active]?.name !== shownBefore.name ? [`${how} a change on ${sheet().name}.`] : [];
-            say([...moved, ...turned.map((each) => `${each.name}'s formulas are in ${guestOf(each).name} again.`)].join(' '));
+            toast([...moved, ...turned.map((each) => `${each.name}'s formulas are in ${guestOf(each).name} again.`)].join(' '));
         };
         startLanguages(target.map((each) => each.language ?? firstLanguage), put);
     };
@@ -6817,7 +6820,7 @@ export const createCardCanvas = (
         backOf = null;
         selection = null;
         picked = new Set();
-        say('');
+        toast('');
         draw();
         scroller.scrollTo({ left: 0, top: 0 });
         onChanged();
@@ -6877,7 +6880,7 @@ export const createCardCanvas = (
         }
         nextBtn.hidden = false;
         // The sheet's name and its place, so where one is is always seen (U-05);
-        // on a phone, where the project list lies under the page, the project's name before it (U-10).
+        // on a phone, where the panel lies under the page, the project's name before it (U-10).
         const project = isNarrow() ? callbacks.projectName?.() ?? '' : '';
         sheetPlace.replaceChildren(el('span', 'canvas-sheet-place-name', project ? `${project} › ${sheet().name}` : sheet().name), el('span', 'canvas-sheet-place-count', `${active + 1}/${sheets.length}`));
         // A clock running on another sheet is marked here, as it keeps running unseen (B-5).
@@ -6916,8 +6919,8 @@ export const createCardCanvas = (
             run: () => fitTo(kind)
         });
         showPopupMenu({ x: box.left, y: box.bottom + 2 }, 'Zoom', [
-            entry('Whole page', 'The whole page in sight, drawn smaller where the desk is smaller', 'whole'),
-            entry('Fit width', 'The page as wide as the desk, its letters larger on a large screen; the desk scrolls down', 'width'),
+            entry('Whole page', 'The whole page in sight, drawn smaller where the canvas is smaller', 'whole'),
+            entry('Fit width', 'The page as wide as the canvas, its letters larger on a large screen; the canvas scrolls down', 'width'),
             entry('Actual size', 'The page at its own size, 100%', 'actual')
         ]);
     });
@@ -6949,7 +6952,7 @@ export const createCardCanvas = (
         ]);
     });
 
-    // A swipe across the desk turns the sheet, where the page cannot scroll
+    // A swipe across the canvas turns the sheet, where the page cannot scroll
     // that way any further, so a swipe that scrolls the page still does.
     let swipe: { x: number; y: number; atLeft: boolean; atRight: boolean } | null = null;
     scroller.addEventListener('touchstart', (event) => {
@@ -6992,7 +6995,7 @@ export const createCardCanvas = (
         flipped = false;
         backOf = null;
         selection = null;
-        say(`Deleted ${gone.name}.`);
+        toast(`Deleted ${gone.name}.`);
         draw();
         changed();
     };
@@ -7006,11 +7009,11 @@ export const createCardCanvas = (
     const turnShape = (card: Card, orientation: Orientation): void => {
         if (orientationOf(card) === orientation || card.rows === card.columns) return;
         if (!rectHolds(roomOf(card), { x: card.x, y: card.y, width: card.rows * SQUARE, height: card.columns * SQUARE })) {
-            say(`${card.name} cannot stand ${orientation === 'portrait' ? 'upright' : 'wide'} here: it would lie past the page's edge. Move it first.`);
+            toast(`${card.name} cannot stand ${orientation === 'portrait' ? 'upright' : 'wide'} here: it would lie past the page's edge. Move it first.`);
             return;
         }
         resizeCard(card, card.columns, card.rows);
-        say('');
+        toast('');
         draw();
         changed();
     };
@@ -7025,11 +7028,11 @@ export const createCardCanvas = (
         const shown = sheet();
         if (orientationOf(shown) === orientation) return;
         if (!cardsFitPage(shown.children, orientation)) {
-            say(`The page cannot stand ${orientation === 'portrait' ? 'upright' : 'wide'}: some shapes would lie past its edge. Move them in first.`);
+            toast(`The page cannot stand ${orientation === 'portrait' ? 'upright' : 'wide'}: some shapes would lie past its edge. Move them in first.`);
             return;
         }
         setOrientation(shown, orientation);
-        say('');
+        toast('');
         draw();
         onChanged();
     };
@@ -7184,7 +7187,7 @@ export const createCardCanvas = (
         const written = guest();
         const name = written.name;
         if (!written.setLibrary) {
-            say(`${name} keeps no shared code.`);
+            toast(`${name} keeps no shared code.`);
             return;
         }
         const code = (): string => libraries.get(name) ?? '';
@@ -7250,7 +7253,7 @@ export const createCardCanvas = (
      */
     function applySharedCode(name: string, code: string): { refused: string | null; slip: string | null } {
         const done = setSharedCode(name, code);
-        if (done.refused !== null) say(done.refused);
+        if (done.refused !== null) toast(done.refused);
         return done;
     }
     function setSharedCode(name: string, code: string): { refused: string | null; slip: string | null } {
@@ -7303,7 +7306,7 @@ export const createCardCanvas = (
             if (failing.total > before) {
                 parts.push(`${failing.total} ${failing.total === 1 ? 'shape has' : 'shapes have'} a formula in error (${failing.where}${before > 0 ? `; ${before} did before` : ''}). Undo (Ctrl+Z) puts the shared code back.`);
             }
-            if (parts.length > 0) say(parts.join(' '));
+            if (parts.length > 0) toast(parts.join(' '));
         });
         return { refused: null, slip };
     }
@@ -7364,13 +7367,13 @@ export const createCardCanvas = (
             add.addEventListener('click', () => {
                 const defined = charts.definedIn(code());
                 if (defined.length > 0) {
-                    say(`The shared code already defines ${defined.join(', ')}; the chart code was not added, so nothing is defined twice.`);
+                    toast(`The shared code already defines ${defined.join(', ')}; the chart code was not added, so nothing is defined twice.`);
                     return;
                 }
                 const before = code().trimEnd();
                 field.value = before === '' ? charts.code : `${before}\n\n${charts.code}`;
                 commit();
-                say(`Added ${words.join(', ')} to the shared code; a comment above each says how to use it.`);
+                toast(`Added ${words.join(', ')} to the shared code; a comment above each says how to use it.`);
             });
             head.append(add);
         }
@@ -7456,11 +7459,11 @@ export const createCardCanvas = (
             if (typed === shown.name) return true;
             const problem = nameProblem(sheets, shown, typed, rules, (isSheet ? reservedBy(typed) : reservedBy(typed, home) ?? reservedBy(typed, scope())) ?? guest().name);
             if (problem === null && (isSheet ? renameSheet(sheets, home, typed, rules) : renameCard(sheets, shown, typed, rules))) {
-                say('');
+                toast('');
                 changed();
                 return true;
             }
-            say(`${problem ?? `'${typed}' cannot be a name`}. ${shown.name} keeps its name.`);
+            toast(`${problem ?? `'${typed}' cannot be a name`}. ${shown.name} keeps its name.`);
             if (!keep) name.value = shown.name;
             return false;
         };
@@ -7519,13 +7522,13 @@ export const createCardCanvas = (
                     draw();
                 };
                 // What the change would break is said, and asked, first: either way, to any language.
-                say(`Working ${shown.name} out in ${name}…`);
+                toast(`Working ${shown.name} out in ${name}…`);
                 void foresee(shown, name).then((failing) => {
                     if (failing === null) {
-                        say(`${name} could not be started; ${shown.name}'s formulas stay in ${guestOf(scope()).name}.`);
+                        toast(`${name} could not be started; ${shown.name}'s formulas stay in ${guestOf(scope()).name}.`);
                         return;
                     }
-                    say('');
+                    toast('');
                     if (failing.total <= before) change();
                     else if (window.confirm(`Write ${shown.name}'s formulas in ${name}? ${failing.total} ${failing.total === 1 ? 'shape' : 'shapes'} would have a formula in error (${failing.where})${before > 0 ? `, against ${before} now` : ''}. ${isSheet ? 'Other sheets keep their languages' : `The rest of ${home.name} stays in ${languageOf(home)}`}. Undo changes it back.`)) change();
                 });
@@ -7589,8 +7592,8 @@ export const createCardCanvas = (
             // Named by the project, so files of different projects are told apart (U-10).
             const project = callbacks.projectName?.().trim().replace(/[\\/:*?"<>|]+/gu, '_') ?? '';
             files.save(`${project === '' ? 'workbook' : project}.json`, toWorkbookFile(saveWorkbook()))
-                .then((saved) => say(`Workbook saved as ${saved.filename}.`))
-                .catch((error: unknown) => say(`The workbook could not be saved: ${error instanceof Error ? error.message : String(error)}`));
+                .then((saved) => toast(`Workbook saved as ${saved.filename}.`))
+                .catch((error: unknown) => toast(`The workbook could not be saved: ${error instanceof Error ? error.message : String(error)}`));
         });
         const open = backButton('Open workbook…', ICONS.open, callbacks.openAsProject ? 'Open a workbook file as a new project, beside this one' : 'Open a workbook file in place of this one', '', 'Open');
         open.addEventListener('click', () => {
@@ -7599,7 +7602,7 @@ export const createCardCanvas = (
                     if (opened === null) return;
                     const read = readWorkbookFile(opened.text);
                     if ('error' in read) {
-                        say(`${opened.filename} cannot be opened. ${read.error}`);
+                        toast(`${opened.filename} cannot be opened. ${read.error}`);
                         return;
                     }
                     if (callbacks.openAsProject) {
@@ -7609,10 +7612,10 @@ export const createCardCanvas = (
                     if (!window.confirm(`Open ${opened.filename} in place of this workbook? Every sheet is replaced, and this cannot be undone. Save workbook… keeps this one in a file first.`)) return;
                     load(read.book, () => {
                         saveSession();
-                        say(`Opened ${opened.filename}.`);
+                        toast(`Opened ${opened.filename}.`);
                     });
                 })
-                .catch((error: unknown) => say(`The file could not be opened: ${error instanceof Error ? error.message : String(error)}`));
+                .catch((error: unknown) => toast(`The file could not be opened: ${error instanceof Error ? error.message : String(error)}`));
         });
         return [save, open];
     }
@@ -7647,7 +7650,7 @@ export const createCardCanvas = (
         for (const type of ['pointerup', 'pointerleave', 'pointercancel'] as const) button.addEventListener(type, release);
         button.addEventListener('contextmenu', (event) => event.preventDefault());
         button.addEventListener('click', () => {
-            if (!held) say(`Hold Delete ${kind} to delete this ${kind}.`);
+            if (!held) toast(`Hold Delete ${kind} to delete this ${kind}.`);
         });
         return button;
     }
@@ -7716,7 +7719,7 @@ export const createCardCanvas = (
             const file = input.files?.[0];
             if (!file) return;
             void readPicture(file).then((read) => {
-                if (typeof read === 'string') say(read);
+                if (typeof read === 'string') toast(read);
                 else then(read);
             });
         });
@@ -7815,13 +7818,13 @@ export const createCardCanvas = (
         if (!card) return;
         const { across, down } = tableFit(card, rows);
         if (across < 1 || down < 1) {
-            say('There is no room for the table there: it would run past the page\'s edge.');
+            toast('There is no room for the table there: it would run past the page\'s edge.');
             return;
         }
         resizeCard(card, down, across);
         card.cell = { kind: 'table', text: '', table: rows };
         placeNew(card);
-        say(`${filename} is the table ${card.name}: ${rowsSaid(rows.length, true)}, ${widestRow(rows)} ${widestRow(rows) === 1 ? 'column' : 'columns'}.`);
+        toast(`${filename} is the table ${card.name}: ${rowsSaid(rows.length, true)}, ${widestRow(rows)} ${widestRow(rows) === 1 ? 'column' : 'columns'}.`);
     };
 
     /**
@@ -7835,7 +7838,7 @@ export const createCardCanvas = (
         Object.assign(card, imageCardSize(image.width, image.height));
         card.image = { ...image, fit: 'stretch' };
         if (!rectHolds(area(), cardRect(card))) {
-            say('There is no room for the image there: it would run past the page\'s edge.');
+            toast('There is no room for the image there: it would run past the page\'s edge.');
             return;
         }
         placeNew(card);
@@ -7860,11 +7863,11 @@ export const createCardCanvas = (
             return;
         }
         if (!file) {
-            say('Only PNG images and CSV files can be used');
+            toast('Only PNG images and CSV files can be used');
             return;
         }
         void readPicture(file).then((read) => {
-            if (typeof read === 'string') say(read);
+            if (typeof read === 'string') toast(read);
             else placeImage(read, point);
         });
     });
@@ -7912,13 +7915,13 @@ export const createCardCanvas = (
         const seen = scroller.getBoundingClientRect();
         const point = { x: Math.max(0, seen.left - box.left) / zoom + SQUARE * 2, y: Math.max(0, seen.top - box.top) / zoom + SQUARE * 2 };
         void readPicture(file).then((read) => {
-            if (typeof read === 'string') say(read);
+            if (typeof read === 'string') toast(read);
             else placeImage(read, point);
         });
     });
 
     function placeNew(card: Card): void {
-        say('');
+        toast('');
         sheet().children.push(card);
         selection = { cardId: card.id };
         picked = new Set();
@@ -8065,7 +8068,7 @@ export const createCardCanvas = (
     }
 
     /**
-     * The right-click menus' items, for the project list's back. A shape
+     * The right-click menus' items, for the panel's back. A shape
      * made there is made in the middle of the page in sight, or of the
      * shape opened; shapes and lines chosen together are narrowed to the
      * shapes as an item is used, as the shape menu narrows them.
@@ -8114,7 +8117,7 @@ export const createCardCanvas = (
         save: saveWorkbook,
         restore: (saved, then, key) => load(saved, then, key),
         placeChanged: () => paintTurns(),
-        note: (text) => say(text),
+        toast: (text) => toast(text),
         using: () => using,
         setUsing
     };

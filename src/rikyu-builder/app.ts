@@ -1,14 +1,14 @@
 // Rikyu Builder, the app (src/rikyu-builder/SPECIFICATION.md): its page, its
 // title, the projects it keeps in a store of its own (each a workbook with a
-// name, listed beside the desk) and the canvas that shows the open one. It is handed the languages its formulas may be written in and
+// name, listed in the panel) and the canvas that shows the open one. It is handed the languages its formulas may be written in and
 // the editor of each, if it has one, and knows none of them: Ajisai is one
 // guest, put together with it in `src/gui/gui-application.ts`.
 
 import { BOOK_STORE_BLOCKED, createBookSaver, type BookStore, type ProjectSummary } from './book-store';
-import { createCardCanvas, type CardCanvas, type WorkbookFiles } from './card-canvas';
+import { createWorkspace, type Workspace, type WorkbookFiles } from './workspace';
 import { randomName } from './card-model';
 import type { GuestCatalog, GuestLanguage } from './guest-language';
-import { createProjectPanel } from './project-panel';
+import { createPanel } from './panel';
 
 export const APP_NAME = 'Rikyu Builder';
 
@@ -16,7 +16,7 @@ export interface RikyuBuilderOptions {
     /** The page the Sheet is: shown over everything else while it is open. */
     readonly page: HTMLElement;
     /** Where the canvas is drawn, inside the page. */
-    readonly canvasRoot: HTMLElement;
+    readonly workspaceRoot: HTMLElement;
     /** The title bar's name, which reads Rikyu Builder while the Sheet shows and the editor's name otherwise. */
     readonly title: HTMLElement;
     /** The language a new workbook's formulas are written in. */
@@ -33,7 +33,7 @@ export interface RikyuBuilderOptions {
 }
 
 export interface RikyuBuilder {
-    readonly canvas: CardCanvas;
+    readonly canvas: Workspace;
     /**
      * Shows the Sheet, or (`editorName`) hides it for the editor of that
      * name, a language's own, which covers the same page.
@@ -64,7 +64,7 @@ const newKey = (): string => `p${Date.now().toString(36)}${Math.random().toStrin
 
 export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder => {
     const { page, title, bookStore } = options;
-    let canvas: CardCanvas | null = null;
+    let canvas: Workspace | null = null;
     /** The project shown, whose workbook the canvas holds. */
     let shownKey: string | null = null;
     let projects: ProjectSummary[] = [];
@@ -121,7 +121,7 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
     const settle = (): Promise<void> => bookSaver.flush();
     const freshName = (): string => randomName(Math.random, (name) => nameFree(projects, name));
 
-    const panel = createProjectPanel({
+    const panel = createPanel({
         open: (key) => {
             void (async () => {
                 await settle();
@@ -164,7 +164,7 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
                 await bookStore.save(copy, book, name);
                 await refresh();
                 // The copy is made, and the original stays open: said, so the original is not changed by mistake (W-11).
-                shown.note(`Duplicated ${original?.name ?? 'the project'} as ${name}. ${key === shownKey ? `${original?.name ?? 'The original'} is still the one open; open ${name} in the list to change the copy.` : ''}`.trim());
+                shown.toast(`Duplicated ${original?.name ?? 'the project'} as ${name}. ${key === shownKey ? `${original?.name ?? 'The original'} is still the one open; open ${name} in the list to change the copy.` : ''}`.trim());
             })().catch(failed('The project could not be duplicated'));
         },
         remove: (key) => {
@@ -185,7 +185,7 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
         }
     });
 
-    canvas = createCardCanvas(options.guest, options.canvasRoot, {
+    canvas = createWorkspace(options.guest, options.workspaceRoot, {
         languages: options.languages,
         onChanged: () => { if (bookOpened) bookSaver.request(); },
         files: options.files,
@@ -205,10 +205,10 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
                 await bookStore.save(key, book, name);
                 await new Promise<void>((resolve) => showProject(key, book, resolve));
                 await refresh();
-                shown.note(`Opened ${filename} as the project ${name}; the project shown before stays in the list.`);
+                shown.toast(`Opened ${filename} as the project ${name}; the project shown before stays in the list.`);
             })().catch(failed('The workbook could not be opened'));
         },
-        aside: panel.element,
+        panel: panel.element,
         onToolsChanged: () => panel.toolsChanged()
     });
     const shown = canvas;

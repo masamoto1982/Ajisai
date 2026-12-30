@@ -90,7 +90,7 @@
     --color-white:  oklch(100% 0     0);
     --color-light:  oklch(98.2% 0.002 247.8);   /* hover fills, nav rail  */
     --color-medium: oklch(94.3% 0.006 264.5);   /* inline-code bg, scrollbar */
-    --color-desk:   oklch(95.6% 0.003 264.5);   /* the Sheet's desk, around the white page */
+    --color-canvas:   oklch(95.6% 0.003 264.5);   /* the Sheet's canvas, around the white page */
 
     /* --- Border ----------------------------------------------------------- */
     --color-border: oklch(73.2% 0.014 251.6);
@@ -363,7 +363,7 @@ a {
 header,
 footer,
 .utsuroi,
-.canvas-formula-bar,
+.formula-bar,
 .card.is-editing .card-cell,
 .canvas-surface.is-back {
     --utsuroi: linear-gradient(
@@ -383,7 +383,7 @@ footer,
 }
 
 body[data-page="sheet"] :is(header, footer) {
-    background: var(--color-desk);
+    background: var(--color-canvas);
     animation: none;
 }
 
@@ -395,7 +395,7 @@ header {
     height: calc(2 * var(--bar-band) + 1px);
     border-bottom: var(--border-main);
     /* The bars keep their inner trim (8px) round what they hold, above and
-       below and at the screen's sides, on a phone and beside the desk alike. */
+       below and at the screen's sides, on a phone and beside the canvas alike. */
     padding: 0 var(--inner-trim);
     display: flex;
     flex-direction: row;
@@ -1667,7 +1667,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
    tabs at the foot in place of the footer. */
 @media (width <= 768px) {
     body[data-page="sheet"] {
-        & .sheet-canvas {
+        & .workspace {
             --sheet-inset: var(--inner-trim);
         }
 
@@ -1678,7 +1678,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         /* What the last command said, as a note near the top, where the
            keyboard never rises, and below the row of a sheet back's
            Turn back over, which it must not hide. */
-        & .canvas-message {
+        & .toast {
             position: fixed;
             inset-inline: var(--space-sm);
             top: 7.5rem;
@@ -1790,8 +1790,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     border-top: 1px solid var(--color-medium);
 }
 
-.sheet-canvas {
-    /* The desk and the formula bar's rule run to the screen's edges; only
+.workspace {
+    /* The canvas and the formula bar's rule run to the screen's edges; only
        the bars' contents keep this inset, their inner trim. */
     --sheet-inset: var(--inner-trim);
 
@@ -1827,7 +1827,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 /* The name box and the formula, as one bar: the selection's name, fx, then
    what the selected cell holds. */
-.canvas-formula-bar {
+.formula-bar {
     display: flex;
     align-items: center;
     gap: var(--space-xs);
@@ -1837,7 +1837,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     padding: 0 var(--sheet-inset);
 }
 
-.sheet-canvas.shows-back .canvas-formula-bar {
+.workspace.shows-back .formula-bar {
     display: none;
 }
 
@@ -1857,7 +1857,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .canvas-name-box {
     flex: none;
     /* The name's area runs from the screen's edge to the rule before fx:
-       two thirds of the project list's width beside the desk (room for a
+       two thirds of the panel's width beside the canvas (room for a
        fairly long name), 8rem and its rooms on a phone. The field stands
        the same room from both of the area's ends, and the name is centred
        in it, so the name stands in the middle of its area. Its letters keep
@@ -2288,13 +2288,13 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     white-space: nowrap;
     pointer-events: none;
 
-    .sheet-canvas.shows-names &,
+    .workspace.shows-names &,
     .print-page.shows-names & {
         display: block;
     }
 }
 
-/* The shown page's own name tag, over the desk outside its top-left
+/* The shown page's own name tag, over the canvas outside its top-left
    corner: the same letters as a shape's, with no white behind them. */
 .page-name-tag {
     background: none;
@@ -2439,7 +2439,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .font-rounded { font-family: ui-rounded, "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "M PLUS Rounded 1c", sans-serif; }
 
 /* The buttons at either side of the page that turn to the sheet before or
-   after it, the one after the last adding a sheet: round, over the desk,
+   after it, the one after the last adding a sheet: round, over the canvas,
    halfway down what shows of it. */
 /* Which sheet is shown, of how many, in the style of the turning buttons;
    pressed, it lists the sheets to go to any of them. */
@@ -2493,7 +2493,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     background: oklch(0.55 0.15 262.2);
 }
 
-.sheet-canvas.shows-back .canvas-sheet-place {
+.workspace.shows-back .canvas-sheet-place {
     display: none;
 }
 
@@ -2535,7 +2535,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     max-width: calc(100% - 1rem);
 }
 
-.sheet-canvas.shows-back .canvas-foot {
+.workspace.shows-back .canvas-foot {
     display: none;
 }
 
@@ -2808,7 +2808,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     padding: 0.4rem 0.5rem 0.4rem 0;
     overflow: hidden;
     border-right: 1px solid var(--color-border);
-    background: var(--color-desk);
+    background: var(--color-canvas);
     color: var(--color-text-light);
     text-align: right;
     user-select: none;
@@ -2924,13 +2924,13 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     font-weight: var(--weight-bold);
 }
 
-/* What the last command said: a note floating over the foot of the desk. */
-.canvas-message {
+/* What the last command said: a note floating over the foot of the canvas. */
+.toast {
     position: absolute;
     inset-inline: 0;
-    /* At the top of the desk, where a phone's keyboard never rises, as far
+    /* At the top of the canvas, where a phone's keyboard never rises, as far
        inside the page's top edge as a sheet back's Turn back over: the
-       page lies var(--space-md) down the desk, the button that again
+       page lies var(--space-md) down the canvas, the button that again
        below its edge. */
     top: calc(var(--space-md) * 2);
     z-index: 1400;
@@ -2950,7 +2950,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 }
 
 /* Why the selected shape is in error, whole, just under the formula bar:
-   one reason a line, to be read, selected and copied; over the desk's top,
+   one reason a line, to be read, selected and copied; over the canvas's top,
    so the page never moves. */
 .canvas-error-detail {
     position: absolute;
@@ -2995,21 +2995,21 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
-/* Under the formula bar: the project list on the left, the desk on the
-   right; on a narrow screen the list lies under the desk. */
-.canvas-body {
+/* Under the formula bar: the panel on the left, the canvas on the
+   right; on a narrow screen the list lies under the canvas. */
+.workspace-main {
     flex: 1;
     min-height: 0;
     display: flex;
 
-    /* On a phone the desk is as tall as its page, never cut short, and the
+    /* On a phone the canvas is as tall as its page, never cut short, and the
        list lies under it: the two scroll up and down together. */
     @media (width <= 768px) {
         flex-direction: column;
         overflow-y: auto;
         scrollbar-width: thin;
 
-        & > .canvas-work {
+        & > .canvas {
             flex: none;
         }
 
@@ -3023,12 +3023,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
-/* The projects the app keeps, the shown one marked. It stands on the desk's
-   grey, ruled off from the desk, the frame round the tray as the header and
+/* The projects the app keeps, the shown one marked. It stands on the canvas's
+   grey, ruled off from the canvas, the frame round the tray as the header and
    footer are. */
-.project-panel {
+.panel {
     flex: none;
-    /* The list and the desk share the width in the silver ratio,
+    /* The list and the canvas share the width in the silver ratio,
        1 : (1 + √2) ≈ 1 : 2.414, of the same family as the page's 1 : √2:
        the list takes 1 / (2 + √2) of it, but never so little that a name
        and its buttons no longer fit. */
@@ -3038,11 +3038,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     display: flex;
     flex-direction: column;
     border-right: var(--border-main);
-    background: var(--color-desk);
+    background: var(--color-canvas);
 
     @media (width <= 768px) {
         order: 2;
-        /* Under the desk it takes whatever height the desk leaves, so its
+        /* Under the canvas it takes whatever height the canvas leaves, so its
            grey runs down to the footer however short the page and the list. */
         flex: 1 0 auto;
         width: auto;
@@ -3056,13 +3056,13 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
-.project-panel-head {
+.panel-head {
     display: flex;
     align-items: center;
     gap: var(--space-2xs);
     padding: var(--space-xs) calc(var(--inner-trim) - var(--mark-slack)) var(--space-2xs) var(--inner-trim);
 
-    /* Beside the desk the heading stands in the band above the page, its
+    /* Beside the canvas the heading stands in the band above the page, its
        middle level with the middle of the sheet's place, and the first
        project at the page's top edge (--page-top, set by the canvas). */
     @media (width > 768px) {
@@ -3073,7 +3073,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
-.project-panel-title {
+.panel-title {
     flex: 1;
     margin: 0;
     /* An <h2>, a step under the page's title (<h1>); its items large, when
@@ -3231,21 +3231,21 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     background: var(--color-white);
 }
 
-/* Closed, the area is a strip at the desk's side, its open button at the
+/* Closed, the area is a strip at the canvas's side, its open button at the
    top and its heading read down the strip; on a phone, its heading row. */
-.project-panel.is-closed {
+.panel.is-closed {
     @media (width > 768px) {
         width: auto;
         min-width: 0;
 
-        & .project-panel-head {
+        & .panel-head {
             flex-direction: column;
             align-items: center;
             padding: var(--space-xs) var(--space-2xs);
             min-height: 0;
         }
 
-        & .project-panel-title {
+        & .panel-title {
             flex: none;
             order: 2;
             writing-mode: vertical-rl;
@@ -3266,14 +3266,14 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 /* The back: the Sheet's right-click menus laid out as buttons, in sections
    as a drawing program's tool bars are, each under its small heading. */
-.tool-board {
+.panel-tools {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     padding: 0 calc(var(--inner-trim) - var(--mark-slack)) var(--space-xs) var(--inner-trim);
     scrollbar-width: thin;
 
-    /* On a phone it lies under the desk at its full height, scrolled with it. */
+    /* On a phone it lies under the canvas at its full height, scrolled with it. */
     @media (width <= 768px) {
         flex: none;
         overflow: visible;
@@ -3363,12 +3363,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     line-height: 1.3;
 }
 
-/* The desk under the formula bar, nothing floating over it but a note. */
-.canvas-work {
+/* The canvas under the formula bar, nothing floating over it but a note. */
+.canvas {
     position: relative;
     flex: 1;
     min-height: 0;
-    /* Never wider than what the project list leaves, so the buttons at its
+    /* Never wider than what the panel leaves, so the buttons at its
        sides stay in view. */
     min-width: 0;
     display: flex;
@@ -3380,21 +3380,21 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     min-height: 12rem;
     min-width: 0;
     overflow: auto;
-    /* The desk around the page, a very light grey with no frame, so the
+    /* The canvas around the page, a very light grey with no frame, so the
        white page reads as paper laid on it; a shape still comes to rest on
        an unseen grid of the shapes' own squares. */
-    background: var(--color-desk);
+    background: var(--color-canvas);
     scrollbar-width: thin;
-    /* The page keeps at least 32px of desk on every side, lies in the
-       middle of the desk's width, and keeps the same 32px below it as at
+    /* The page keeps at least 32px of canvas on every side, lies in the
+       middle of the canvas's width, and keeps the same 32px below it as at
        its sides; any height to spare goes above it, where the sheet's
-       place and its buttons stand, at least --desk-head of it, so they
+       place and its buttons stand, at least --canvas-head of it, so they
        never cover the page. */
-    --desk-edge: calc(2 * var(--space-md));
-    --desk-head: calc(var(--desk-edge) + 1.75rem);
+    --canvas-edge: calc(2 * var(--space-md));
+    --canvas-head: calc(var(--canvas-edge) + 1.75rem);
     display: grid;
-    grid-template-columns: minmax(var(--desk-edge), 1fr) auto minmax(var(--desk-edge), 1fr);
-    grid-template-rows: minmax(var(--desk-head), 1fr) auto var(--desk-edge);
+    grid-template-columns: minmax(var(--canvas-edge), 1fr) auto minmax(var(--canvas-edge), 1fr);
+    grid-template-rows: minmax(var(--canvas-head), 1fr) auto var(--canvas-edge);
 
     /* The selected card's glow shows where the keys go; the canvas itself
        draws no focus frame. */
@@ -3408,9 +3408,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     /* Every card's shadow and selection ring lie under every card. */
     isolation: isolate;
     /* The page: the Canvas in the silver ratio, as A and B paper are, laid
-       on the desk with room around it; its size is set by the sheet's way
+       on the canvas with room around it; its size is set by the sheet's way
        of standing (pageRect). */
-    /* Placed in the middle of the desk by the desk's grid (.canvas-scroll). */
+    /* Placed in the middle of the canvas by the canvas's grid (.canvas-scroll). */
     grid-area: 2 / 2;
     background: var(--color-white);
     box-shadow: 0 0 0 1px var(--color-border), 0 2px 8px oklch(0% 0 0 / 0.08);
@@ -3455,7 +3455,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     pointer-events: none;
 }
 
-/* A card: one cell, white paper on the desk with a faint shadow and a hairline
+/* A card: one cell, white paper on the canvas with a faint shadow and a hairline
    edge. Cards brought side by side join edge to edge; a card may lie over
    others, the later in the sheet's order in front. */
 .card {
@@ -4621,12 +4621,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     cursor: default;
 }
 
-/* A shape opened to fill the desk: the rest of the sheet lies under the desk, round it. */
+/* A shape opened to fill the canvas: the rest of the sheet lies under the canvas, round it. */
 .canvas-opened {
     position: absolute;
     pointer-events: none;
     background: oklch(1 0 0);
-    box-shadow: 0 0 0 1px var(--color-border, oklch(0.85 0 0)), 0 0 0 200vmax var(--color-desk);
+    box-shadow: 0 0 0 1px var(--color-border, oklch(0.85 0 0)), 0 0 0 200vmax var(--color-canvas);
 }
 
 @media print {

@@ -1,7 +1,7 @@
 import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 import { createDisplay, type Display } from './output-display-renderer';
 import { createVocabularyManager, type VocabularyManager } from './vocabulary-state-controller';
-import type { CardCanvas } from '../rikyu-builder/card-canvas';
+import type { Workspace } from '../rikyu-builder/workspace';
 import { createRikyuBuilder } from '../rikyu-builder/app';
 import { getPlatform } from '../platform';
 import type { GuestCatalog, GuestLanguage } from '../rikyu-builder/guest-language';
@@ -452,7 +452,7 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
         // drawn from the interpreter; a run passes the view it has already
         // read back and what it changed, so only the changed panel is rebuilt
         // and the stack is not collected a second time for the drawing.
-        let canvas: CardCanvas | null = null;
+        let canvas: Workspace | null = null;
         const updateAllDisplays = (after?: ExecutionStateView, changes?: ExecutionSurfaceChanges): void => {
             const redrawStack = changes?.stackChanged ?? true;
             const redrawDictionary = changes?.dictionaryChanged ?? true;
@@ -550,7 +550,7 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
         const ajisaiEditorTitle = editorBtn.title;
         const rikyuBuilder = createRikyuBuilder({
             page: elements.sheetPage,
-            canvasRoot: requireElement('#sheet-canvas', HTMLElement),
+            workspaceRoot: requireElement('#workspace', HTMLElement),
             title: requireElement('.app-brand-meta h1', HTMLElement),
             guest: ajisai,
             languages,

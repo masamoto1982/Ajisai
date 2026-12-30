@@ -1,4 +1,4 @@
-// A workbook used headless, as the canvas uses it (`card-canvas.ts`), for
+// A workbook used headless, as the canvas uses it (`workspace.ts`), for
 // tests that run a whole workbook in a real guest language
 // (`estimate-invoice.test.ts`).
 
@@ -26,7 +26,7 @@ import {
 } from '../rikyu-builder/card-model';
 
 /**
- * A workbook used as the canvas uses it (`card-canvas.ts`): text typed into
+ * A workbook used as the canvas uses it (`workspace.ts`): text typed into
  * a shape decided once as text or a formula, an input used moving on every
  * state whose Next value reaches it (or reads TRIGGER on its sheet), each
  * from the values as they stood after the use, and then, in waves, the

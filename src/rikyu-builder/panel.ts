@@ -1,13 +1,14 @@
-// The project list beside the desk (src/rikyu-builder/SPECIFICATION.md): every
+// The panel, left of the canvas or, on a phone, under it
+// (src/rikyu-builder/SPECIFICATION.md). Its front is the project list: every
 // project the app keeps, the shown one marked, to open, make, rename, copy
 // and delete them. It only draws the list and says what was asked; the app
-// (app.ts) keeps the projects.
+// (app.ts) keeps the projects. Its back is Tools (panel-tools.ts).
 
 import type { ProjectSummary } from './book-store';
-import type { CanvasTools } from './card-canvas';
-import { paintTools } from './project-tools';
+import type { CanvasTools } from './workspace';
+import { paintTools } from './panel-tools';
 
-export interface ProjectPanelActions {
+export interface PanelActions {
     readonly open: (key: string) => void;
     readonly create: () => void;
     /** Renames a project; why the name cannot be used, or null. */
@@ -16,12 +17,12 @@ export interface ProjectPanelActions {
     readonly remove: (key: string) => void;
 }
 
-export interface ProjectPanel {
+export interface Panel {
     readonly element: HTMLElement;
     readonly render: (projects: readonly ProjectSummary[], shown: string | null) => void;
     /** Shows what keeps the projects from being read or saved above the list, or (null) takes it away. */
     readonly notice: (text: string | null) => void;
-    /** Where the back's buttons come from: the Sheet's right-click menus (card-canvas.ts). */
+    /** Where the back's buttons come from: the Sheet's right-click menus (workspace.ts). */
     readonly useTools: (from: () => CanvasTools) => void;
     /** What the menus offer may have changed: the back is laid out again, while it shows. */
     readonly toolsChanged: () => void;
@@ -32,7 +33,7 @@ interface PanelView {
     readonly open: boolean;
     readonly face: 'front' | 'back';
 }
-const VIEW_KEY = 'rikyu-builder.project-panel';
+const VIEW_KEY = 'rikyu-builder.panel';
 const readView = (): PanelView => {
     try {
         const kept = JSON.parse(globalThis.localStorage?.getItem(VIEW_KEY) ?? 'null') as Partial<PanelView> | null;
@@ -84,26 +85,26 @@ export const changedAt = (iso: string, now: Date = new Date()): string => {
     return at.getFullYear() === now.getFullYear() ? day : `${at.getFullYear()}/${day}`;
 };
 
-export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel => {
+export const createPanel = (actions: PanelActions): Panel => {
     const element = document.createElement('aside');
-    element.className = 'project-panel';
+    element.className = 'panel';
     element.setAttribute('aria-label', 'Projects');
     const head = document.createElement('div');
-    head.className = 'project-panel-head';
+    head.className = 'panel-head';
     const title = document.createElement('h2');
-    title.className = 'project-panel-title';
+    title.className = 'panel-title';
     title.textContent = 'Projects';
     // New project, beside the heading; the new one comes first in the list.
     const add = iconButton('New project', ICONS.add, 'is-new');
     add.addEventListener('click', () => actions.create());
     // The area turns over, as a sheet does, to its back: the Sheet's
     // right-click menus laid out as buttons. And it closes to a strip at the
-    // desk's side (on a phone, to its heading), opened again from there.
+    // canvas's side (on a phone, to its heading), opened again from there.
     const turn = iconButton('Turn over: tools', ICONS.flip, 'is-turn');
     const fold = iconButton('Close', ICONS.close, 'is-fold');
     head.append(title, add, turn, fold);
     const board = document.createElement('div');
-    board.className = 'tool-board';
+    board.className = 'panel-tools';
     let toolsOf: (() => CanvasTools) | null = null;
     let view = readView();
     const keepView = (): void => {
