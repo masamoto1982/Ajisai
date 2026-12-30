@@ -47,6 +47,6 @@ describe('the panel\'s back', () => {
 
     it('shows only what is offered in the ops mode', () => {
         const laid = laySections({ state: 'ops', canvas: [{ label: 'Undo', run }, { label: 'Dev mode', run }], chosen: null });
-        expect(laid.map((section) => [section.name, section.items.map((each) => each.label)])).toEqual([['Edit', ['Undo']], ['Sheet', ['Dev mode']]]);
+        expect(laid.map((section) => [section.name, section.items.map((each) => each.label)])).toEqual([['Sheet', ['Dev mode']], ['Edit', ['Undo']]]);
     });
 });

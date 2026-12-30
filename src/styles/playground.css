@@ -2920,6 +2920,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* A language chosen shows at once, while the sheet is worked out in it. */
+.sheet-back-btn[aria-busy] {
+    cursor: progress;
+}
+
 .sheet-back-btn[aria-pressed="true"] {
     background: var(--color-medium);
     font-weight: var(--weight-bold);
@@ -3012,6 +3017,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
         & > .canvas {
             flex: none;
+        }
+
+        /* With the panel closed to its heading, the canvas takes the height
+           the panel gave up, however small the page is pinched. */
+        &:has(> .panel.is-closed) > .canvas {
+            flex: 1 0 auto;
         }
 
         /* A finger moves the page itself, across and down at once (see
@@ -3790,6 +3801,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 .card-cell {
     position: absolute;
     inset: 0;
+    /* Its height is read by its text (.card-text) to narrow the room at
+       its edges when the shape is lower than that room and a line. */
+    container-type: size;
     color: var(--card-ink, var(--color-text));
     cursor: default;
     touch-action: none;
@@ -3820,7 +3834,10 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     position: absolute;
     display: flex;
     --room-x: var(--inner-trim);
-    --room-y: var(--inner-trim);
+    /* A shape lower than its inner trim twice and a line gives up the
+       room over and under its text first, so a line it still holds stays
+       in its middle rather than slipping below it. */
+    --room-y: clamp(0px, (100cqh - var(--text-line, 16px)) / 2, var(--inner-trim));
 
     padding: var(--room-y) var(--room-x);
     overflow: hidden;

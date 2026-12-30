@@ -1822,6 +1822,18 @@ export const createWorkspace = (
     /** The canvas's least room above the page, where the sheet's place stands (--canvas-head: 32px + 1.75rem). */
     const CANVAS_HEAD = 60;
     const canvasHeight = (): number => Math.min(scroller.clientHeight, workspaceAreas.clientHeight || scroller.clientHeight);
+    /**
+     * How tall a sheet's back may stand with its room: what shows of the
+     * canvas; on a phone, where the canvas is only as tall as what it holds,
+     * the whole height under the formula bar, less the panel's heading row
+     * while the panel is closed, so the back grows again once a keyboard
+     * closes or the panel does, and fills the height the panel gave up.
+     */
+    const backRoom = (): number => {
+        if (!isNarrow() || workspaceAreas.clientHeight === 0) return canvasHeight();
+        const panel = workspaceAreas.querySelector<HTMLElement>(':scope > .panel.is-closed');
+        return workspaceAreas.clientHeight - (panel?.offsetHeight ?? 0);
+    };
     const sizeSurface = (): void => {
         let { width, height } = page();
         // A sheet's back fits what shows of the canvas, so its corners, where
@@ -1829,7 +1841,7 @@ export const createWorkspace = (
         if (flipped) {
             // The canvas's least room: 32px at the sides and foot, 60px above (.canvas-scroll).
             width = Math.max(240, Math.min(width, scroller.clientWidth - 2 * 32));
-            height = Math.max(240, Math.min(height, canvasHeight() - CANVAS_HEAD - 32));
+            height = Math.max(240, Math.min(height, backRoom() - CANVAS_HEAD - 32));
         }
         surface.style.width = `${width}px`;
         surface.style.height = `${height}px`;
@@ -1898,6 +1910,20 @@ export const createWorkspace = (
             sizeSurface();
             paintTurns();
         }).observe(scroller);
+        // On a phone the canvas is as tall as what it holds, so a back fitted
+        // to a shorter screen (a keyboard up) or an open panel is fitted again
+        // when the screen under the formula bar grows or the panel closes.
+        let seenRoom = -1;
+        const refit = new ResizeObserver(() => {
+            if (!flipped || sheets.length === 0) return;
+            const room = backRoom();
+            if (room === seenRoom) return;
+            seenRoom = room;
+            sizeSurface();
+            paintTurns();
+        });
+        refit.observe(workspaceAreas);
+        if (callbacks.panel) refit.observe(callbacks.panel);
     }
     /** How many times larger than it would be shown the page has been pinched: 1 until a pinch. */
     let pinched = 1;
@@ -4842,14 +4868,14 @@ export const createWorkspace = (
         let cramped: string | null = null;
         measures.clear();
         const cards = picked.has(card.id) && picked.size > 1 ? chosenCards() : [card];
+        // A shape is not stretched past the inner trim of what it lies in.
+        const all = sheet().children;
         const shapes = cards.flatMap((each) => {
             const element = surface.querySelector<HTMLElement>(`.card[data-card="${each.id}"]`);
             return element ? [{ card: each, element, before: cardRect(each), shaped: cardRect(each), bound: roomOf(each), inside: all.filter((child) => child.parent === each.id && !child.line) }] : [];
         });
         if (shapes.length === 0) return;
         const from = surfacePoint(event);
-        // A shape is not stretched past the inner trim of what it lies in.
-        const all = sheet().children;
         for (const shape of shapes) shape.element.classList.add('is-resizing');
         follow(event, (move) => {
             const to = surfacePoint(move);
@@ -7337,6 +7363,16 @@ export const createWorkspace = (
             tongues.push(choice(name, name === languageOf(scope()), () => {
                 if (name === languageOf(scope()) || starting !== null) return;
                 const before = errorCount(values, extraValues).total;
+                // The choice shows at once, while the shapes are worked out in it; it goes back if the change is not made.
+                const mark = (chosen: string): void => {
+                    for (const button of tongues) {
+                        const on = button.textContent?.trim() === chosen;
+                        button.setAttribute('aria-pressed', String(on));
+                        button.toggleAttribute('aria-busy', on && chosen === name);
+                    }
+                };
+                const unmark = (): void => mark(languageOf(scope()));
+                mark(name);
                 const change = (): void => {
                     startLanguages([name], () => {
                         // A shape given the language of what it lies on names none of its own: it follows that.
@@ -7354,15 +7390,21 @@ export const createWorkspace = (
                 toast(`Working ${shown.name} out in ${name}…`);
                 void foresee(shown, name).then((failing) => {
                     if (failing === null) {
+                        unmark();
                         toast(`${name} could not be started; ${shown.name}'s formulas stay in ${guestOf(scope()).name}.`);
                         return;
                     }
                     toast('');
                     if (failing.total <= before) change();
                     else if (window.confirm(`Write ${shown.name}'s formulas in ${name}? ${failing.total} ${failing.total === 1 ? 'shape' : 'shapes'} would have a formula in error (${failing.where})${before > 0 ? `, against ${before} now` : ''}. ${isSheet ? 'Other sheets keep their languages' : `The rest of ${home.name} stays in ${languageOf(home)}`}. Undo changes it back.`)) change();
+                    else unmark();
                 });
             }));
         }
+        // The other languages are fetched and started while the back shows, so choosing one need not wait for it.
+        window.setTimeout(() => {
+            for (const name of languages.names) if (!guests.has(name)) void languages.load(name).catch(() => {});
+        }, 400);
         const written = setting('Language', ...tongues);
         written.title = isSheet
             ? `The language ${shown.name}'s formulas are written in; other sheets keep theirs, and a shape may name its own`
