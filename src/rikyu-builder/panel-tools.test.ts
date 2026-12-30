@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CanvasTools } from './workspace';
-import type { MenuEntry } from './menu-bar';
+import type { MenuEntry } from './popup-menu';
 import { laySections, spreadItems } from './panel-tools';
 
 const run = (): void => {};

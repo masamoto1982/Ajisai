@@ -12,6 +12,9 @@
 // which asks the workbook's guest language, in turn with runs.
 
 import { isGuestError, type GuestCatalog, type GuestExamples, type GuestLanguage, type GuestValue, type Notation } from './guest-language';
+import { composing, el, keepInWindow, readDeviceSetting, SVG_NS, writeDeviceSetting } from './dom';
+import { ICONS, strokeIcon } from './icons';
+import { openCodeEditor } from './code-editor';
 import { offerSuggestions, type NameContext } from './suggestions';
 import { isPlainText, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
 import { asSentence, browserSerial, serialPorts } from './serial-ports';
@@ -186,7 +189,7 @@ import { readWorkbookFile, toWorkbookFile } from './book-store';
 import { holdVoice, playSound, playTone, soundingVoices } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { clampNotch, fractionOf, notchAt, readPadRange, rangeStep, rangeValue, readRange, type PadRange, type Range } from './range-input';
-import { showPopupMenu, type MenuEntry, type SideMenu } from './menu-bar';
+import { showPopupMenu, type MenuEntry, type SideMenu } from './popup-menu';
 import { drawingPoint, paintDrawing, readDrawing, type Drawing } from './draw-items';
 import { parseDelimited, pasteInto, rowsInSight, setSquare, TABLE_ROW_PX, tableBox, tableColumnWidths, tableView, viewSquareText, widestRow, type TableGrid, type TableView } from './table-values';
 import { notTimeReason } from './time-values';
@@ -203,17 +206,6 @@ const AJISAI_EXAMPLES: GuestExamples = {
     ticked: (name) => name,
     plus: (name, n) => `${name} ${n} ADD`,
     sharedCode: `[ 2 MUL ] 'TWICE' DEF\n[ [ 'O' 'I' 'T' ] ] 'PIECES' DEF`
-};
-/**
- * Whether a key belongs to text being composed by an input method (a
- * Japanese conversion): Enter there confirms the conversion and Escape
- * cancels it, so a field's own keys must leave it alone. The field keeps
- * it, as it does any key it takes, so no shortcut of the canvas sees it.
- */
-const composing = (event: KeyboardEvent): boolean => {
-    if (!event.isComposing && event.keyCode !== 229) return false;
-    event.stopPropagation();
-    return true;
 };
 
 /** The host's file dialogs, through which a workbook is saved to a file and opened from one. */
@@ -313,16 +305,6 @@ interface Selection {
 type Handle = 'nw' | 'n' | 'ne' | 'w' | 'e' | 'sw' | 's' | 'se';
 const HANDLES: readonly Handle[] = ['nw', 'n', 'ne', 'w', 'e', 'sw', 's', 'se'];
 
-const el = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className?: string,
-    text?: string
-): HTMLElementTagNameMap[K] => {
-    const element = document.createElement(tag);
-    if (className) element.className = className;
-    if (text !== undefined) element.textContent = text;
-    return element;
-};
 
 /** How far, in pixels, a press must travel before it moves the card it took. */
 const MOVE_THRESHOLD = 4;
@@ -331,45 +313,11 @@ const KNOB_TRAVEL = 200;
 /** An XY pad's dot, across, in pixels (as the stylesheet draws it). */
 const PAD_DOT = 14;
 
-// Tool icons, drawn as strokes in the text colour (24 × 24).
-const ICONS = {
-    add: '<path d="M12 5v14M5 12h14"/>',
-    previous: '<path d="M15 5l-7 7 7 7"/>',
-    next: '<path d="M9 5l7 7-7 7"/>',
-    flip: '<path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/>',
-    undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
-    redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
-    list: '<path d="M4 6h16M4 12h16M4 18h16"/>',
-    left: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
-    center: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
-    right: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
-    top: '<path d="M4 4h16M12 20V9M8 13l4-4 4 4"/>',
-    middle: '<path d="M4 12h16M12 3v5M9 6l3 2 3-2M12 21v-5M9 18l3-2 3 2"/>',
-    bottom: '<path d="M4 20h16M12 4v11M8 11l4 4 4-4"/>',
-    // The style tools draw their icon in the top part, over a bar showing the value.
-    fill: '<path d="M5 11l6-6 7 7-6 6z"/><path d="M19 13c1 1.5 1.5 2.3 1.5 3a1.5 1.5 0 0 1-3 0c0-.7.5-1.5 1.5-3z"/>',
-    line: '<path d="M4 17L17 4l3 3L7 20H4z"/>',
-    lineWidth: '<path d="M4 5h16" stroke-width="1"/><path d="M4 10h16" stroke-width="2.2"/><path d="M4 16h16" stroke-width="3.6"/>',
-    lineStyle: '<path d="M4 6h16"/><path d="M4 12h4M11 12h4M18 12h2"/><path d="M4 18h1M8 18h1M12 18h1M16 18h1M20 18h0"/>',
-    textColor: '<path d="M6 18L12 4l6 14M8.5 13h7"/>',
-    textSize: '<path d="M3 19l5-12 5 12M4.7 15h6.6"/><path d="M14 19l3.5-8 3.5 8M15.2 16.5h4.6"/>',
-    drawLine: '<path d="M4 20c3-8 6-2 9-9s5-5 7-7"/>',
-    // A sheet's back: its page standing wide or high, and what is done to it.
-    landscape: '<rect x="3" y="6.5" width="18" height="11" rx="1"/>',
-    portrait: '<rect x="6.5" y="3" width="11" height="18" rx="1"/>',
-    trash: '<path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
-    expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
-    chart: '<path d="M4 20h16M4 4v16"/><path d="M8 16v-5M12 16V7M16 16v-8"/>',
-    print: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="1"/><path d="M7 14h10v7H7z"/>',
-    save: '<path d="M12 4v11M7 10l5 5 5-5M4 20h16"/>',
-    open: '<path d="M3 6h6l2 2h10v11H3z"/>'
-} as const;
 
 /** How Decimal places names a choice. */
 const placesName = (places: number | null): string =>
     places === null ? 'Automatic' : places === 1 ? '1 place' : `${places} places`;
 
-const SVG = 'http://www.w3.org/2000/svg';
 
 /**
  * A button on a sheet's back: its icon and its word, the word hidden on a
@@ -382,7 +330,7 @@ const backButton = (label: string, paths: string, title = label, className = '',
     button.className = `btn sheet-back-btn${className ? ` ${className}` : ''}`;
     button.title = title;
     button.setAttribute('aria-label', label);
-    button.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+    button.append(strokeIcon(paths, 18));
     const word = document.createElement('span');
     word.className = 'sheet-back-word';
     word.textContent = shown;
@@ -397,7 +345,7 @@ const iconButton = (label: string, title: string, paths: string): HTMLButtonElem
     button.className = 'canvas-tool';
     button.title = title;
     button.setAttribute('aria-label', label);
-    button.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+    button.append(strokeIcon(paths, 18));
     return button;
 };
 
@@ -731,6 +679,8 @@ export const createWorkspace = (
      * (two and a half seconds and a little more per word, at most six), or until the
      * canvas is pressed: a note never stays over the shapes it covers.
      */
+    /** Where the large code editor opens, and what applying its code works out again. */
+    const codeEditorAt = { host: root, back: scroller, afterApply: (repaint: () => void) => recompute(repaint) };
     let toastTimer = 0;
     const toast = (text: string): void => {
         toastBox.textContent = text;
@@ -1175,10 +1125,10 @@ export const createWorkspace = (
         box.setAttribute('aria-checked', String(checked));
         box.title = checked ? `${RIKYU_BUILDER_NOTATION.true}: click to untick` : `${RIKYU_BUILDER_NOTATION.false}: click to tick`;
         if (checked) {
-            const svg = document.createElementNS(SVG, 'svg');
+            const svg = document.createElementNS(SVG_NS, 'svg');
             svg.setAttribute('viewBox', '0 0 16 16');
             svg.setAttribute('aria-hidden', 'true');
-            const tick = document.createElementNS(SVG, 'path');
+            const tick = document.createElementNS(SVG_NS, 'path');
             tick.setAttribute('d', 'M3.5 8.5l3 3 6-7');
             svg.append(tick);
             box.append(svg);
@@ -1285,24 +1235,24 @@ export const createWorkspace = (
         control.setAttribute('aria-valuetext', text.textContent ?? '');
         if (!knob) control.setAttribute('aria-orientation', across ? 'horizontal' : 'vertical');
         if (knob) {
-            const svg = document.createElementNS(SVG, 'svg');
+            const svg = document.createElementNS(SVG_NS, 'svg');
             svg.setAttribute('viewBox', '0 0 100 100');
             svg.setAttribute('aria-hidden', 'true');
             svg.classList.add('card-knob');
             const arc = (from: number, to: number, className: string): SVGPathElement => {
-                const path = document.createElementNS(SVG, 'path');
+                const path = document.createElementNS(SVG_NS, 'path');
                 path.setAttribute('d', `M ${knobPoint(from, 40)} A 40 40 0 ${(to - from) * 270 > 180 ? 1 : 0} 1 ${knobPoint(to, 40)}`);
                 path.classList.add(className);
                 return path;
             };
-            const face = document.createElementNS(SVG, 'circle');
+            const face = document.createElementNS(SVG_NS, 'circle');
             face.setAttribute('cx', '50');
             face.setAttribute('cy', '50');
             face.setAttribute('r', '46');
             face.classList.add('card-knob-face');
             svg.append(face, arc(0, 1, 'card-knob-sweep'));
             if (at > 0) svg.append(arc(0, at, 'card-knob-fill'));
-            const pointer = document.createElementNS(SVG, 'path');
+            const pointer = document.createElementNS(SVG_NS, 'path');
             pointer.setAttribute('d', `M ${knobPoint(at, 18)} L ${knobPoint(at, 31)}`);
             pointer.classList.add('card-knob-pointer');
             svg.append(pointer);
@@ -1950,22 +1900,11 @@ export const createWorkspace = (
     /** How the page is fitted to the canvas, as chosen beside its place and kept on this device (U-08). */
     type Fitting = 'whole' | 'width' | 'actual';
     const FITTING_KEY = 'rikyu-builder-fitting';
-    let fitting: Fitting = ((): Fitting => {
-        try {
-            const kept = globalThis.localStorage?.getItem(FITTING_KEY);
-            return kept === 'width' || kept === 'actual' ? kept : 'whole';
-        } catch {
-            return 'whole';
-        }
-    })();
+    let fitting: Fitting = ((kept): Fitting => (kept === 'width' || kept === 'actual' ? kept : 'whole'))(readDeviceSetting(FITTING_KEY));
     const fitTo = (next: Fitting): void => {
         fitting = next;
         pinched = 1;
-        try {
-            globalThis.localStorage?.setItem(FITTING_KEY, next);
-        } catch {
-            // Kept for this visit only.
-        }
+        writeDeviceSetting(FITTING_KEY, next);
         sizeSurface();
         scroller.scrollLeft = 0;
         scroller.scrollTop = 0;
@@ -2186,7 +2125,7 @@ export const createWorkspace = (
         placeElement(element, rect);
         const { line, lineWidth, lineStyle } = card.style;
         const width = Math.max(1, lineWidth);
-        const svg = document.createElementNS(SVG, 'svg');
+        const svg = document.createElementNS(SVG_NS, 'svg');
         svg.setAttribute('class', 'card-line');
         svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
         svg.setAttribute('aria-hidden', 'true');
@@ -2213,7 +2152,7 @@ export const createWorkspace = (
         const d = `M${drawn.map(([x, y]) => `${x} ${y}`).join(' L')}`;
         const chosen = selection?.cardId === card.id || picked.has(card.id);
         if (line !== 'none' && lineWidth > 0) {
-            const path = document.createElementNS(SVG, 'path');
+            const path = document.createElementNS(SVG_NS, 'path');
             path.setAttribute('d', d);
             path.setAttribute('fill', 'none');
             path.setAttribute('stroke', cssColor(line));
@@ -2223,14 +2162,14 @@ export const createWorkspace = (
             if (dashes) path.setAttribute('stroke-dasharray', dashes);
             svg.append(path);
             for (const head of heads) {
-                const polygon = document.createElementNS(SVG, 'polygon');
+                const polygon = document.createElementNS(SVG_NS, 'polygon');
                 polygon.setAttribute('points', head.map(([x, y]) => `${x},${y}`).join(' '));
                 polygon.setAttribute('fill', cssColor(line));
                 svg.append(polygon);
             }
         }
         // What a press takes: the stroke, widened.
-        const hit = document.createElementNS(SVG, 'path');
+        const hit = document.createElementNS(SVG_NS, 'path');
         hit.setAttribute('class', 'card-hit');
         hit.dataset.card = card.id;
         hit.setAttribute('d', `M${points.map(([x, y]) => `${x} ${y}`).join(' L')}`);
@@ -2263,16 +2202,16 @@ export const createWorkspace = (
     const outlineLine = (card: Card): SVGSVGElement | null => {
         const { line, lineWidth, lineStyle } = card.style;
         if (line === 'none' || lineWidth === 0) return null;
-        const svg = document.createElementNS(SVG, 'svg');
+        const svg = document.createElementNS(SVG_NS, 'svg');
         svg.setAttribute('class', 'card-line');
         svg.setAttribute('viewBox', '0 0 100 100');
         svg.setAttribute('preserveAspectRatio', 'none');
         svg.setAttribute('aria-hidden', 'true');
         const path = card.path
-            ? document.createElementNS(SVG, 'path')
+            ? document.createElementNS(SVG_NS, 'path')
             : card.corners === ELLIPSE
-                ? document.createElementNS(SVG, 'ellipse')
-                : document.createElementNS(SVG, 'polygon');
+                ? document.createElementNS(SVG_NS, 'ellipse')
+                : document.createElementNS(SVG_NS, 'polygon');
         if (card.path) {
             path.setAttribute('d', ringsPath(shapeRings(card)));
             path.setAttribute('fill-rule', 'evenodd');
@@ -2307,7 +2246,7 @@ export const createWorkspace = (
      * inner trim is not drawn.
      */
     let showGrid = false;
-    const gridLayer = document.createElementNS(SVG, 'svg');
+    const gridLayer = document.createElementNS(SVG_NS, 'svg');
     gridLayer.setAttribute('class', 'canvas-grid');
     gridLayer.setAttribute('aria-hidden', 'true');
     let gridDrawn = '';
@@ -2337,7 +2276,7 @@ export const createWorkspace = (
         for (let y = top + 4 * SQUARE; y < bottom; y += 4 * SQUARE) line(left, y, right, y, (y - top) % (8 * SQUARE) === 0 ? 'grid-pale' : 'grid-dotted');
         gridLayer.innerHTML = parts.join('');
     };
-    const overlaps = document.createElementNS(SVG, 'svg');
+    const overlaps = document.createElementNS(SVG_NS, 'svg');
     overlaps.setAttribute('class', 'canvas-overlaps');
     overlaps.setAttribute('aria-hidden', 'true');
     const paintOverlaps = (): void => {
@@ -2357,14 +2296,14 @@ export const createWorkspace = (
         const outlineOf = (card: Card): SVGElement => {
             const { x, y, width: w, height: h } = cardRect(card);
             if (card.path) {
-                const drawnPath = document.createElementNS(SVG, 'path');
+                const drawnPath = document.createElementNS(SVG_NS, 'path');
                 drawnPath.setAttribute('d', ringsPath(shapeRings(card), w, h));
                 drawnPath.setAttribute('transform', `translate(${x} ${y})`);
                 drawnPath.setAttribute('fill-rule', 'evenodd');
                 drawnPath.setAttribute('clip-rule', 'evenodd');
                 return drawnPath;
             }
-            const shape = document.createElementNS(SVG, card.corners === ELLIPSE ? 'ellipse' : 'polygon');
+            const shape = document.createElementNS(SVG_NS, card.corners === ELLIPSE ? 'ellipse' : 'polygon');
             if (card.corners === ELLIPSE) {
                 for (const [name, value] of [['cx', x + w / 2], ['cy', y + h / 2], ['rx', w / 2], ['ry', h / 2]] as const) shape.setAttribute(name, String(value));
             } else {
@@ -2374,7 +2313,7 @@ export const createWorkspace = (
         };
         pairs.forEach(([back, front], index) => {
             // Only where the front one's own outline covers it.
-            const clip = document.createElementNS(SVG, 'clipPath');
+            const clip = document.createElementNS(SVG_NS, 'clipPath');
             clip.id = `overlap-${index}`;
             clip.append(outlineOf(front));
             const outline = outlineOf(back);
@@ -2391,7 +2330,7 @@ export const createWorkspace = (
      * from it into a shape that depends on it, green; dashed where an effect
      * is the link. Painted over the shapes, on screen only (paintKashin).
      */
-    const links = document.createElementNS(SVG, 'svg');
+    const links = document.createElementNS(SVG_NS, 'svg');
     links.setAttribute('class', 'canvas-links');
     links.setAttribute('aria-hidden', 'true');
     let linkRuns: { readonly from: string; readonly to: string; readonly mark: string }[] = [];
@@ -2406,10 +2345,10 @@ export const createWorkspace = (
             if (!from || !to) continue;
             const points = linkCurve(from, to);
             const last = points.length - 1;
-            const curve = document.createElementNS(SVG, 'polyline');
+            const curve = document.createElementNS(SVG_NS, 'polyline');
             curve.setAttribute('class', `link-curve ${run.mark}`);
             curve.setAttribute('points', points.map(([x, y]) => `${x},${y}`).join(' '));
-            const head = document.createElementNS(SVG, 'polygon');
+            const head = document.createElementNS(SVG_NS, 'polygon');
             head.setAttribute('class', `link-head ${run.mark}`);
             head.setAttribute('points', arrowHead(points[last - 1]!, points[last]!, 1.5).map(([x, y]) => `${x},${y}`).join(' '));
             parts.push(curve, head);
@@ -2634,12 +2573,12 @@ export const createWorkspace = (
 
     /** A line `width` pixels wide drawn as `style`, `length` long, for a menu item or a choice. */
     function linePreview(width: number, style: LineStyle, length: number): SVGSVGElement {
-        const svg = document.createElementNS(SVG, 'svg');
+        const svg = document.createElementNS(SVG_NS, 'svg');
         svg.setAttribute('width', String(length));
         svg.setAttribute('height', '8');
         svg.setAttribute('aria-hidden', 'true');
         if (width > 0) {
-            const line = document.createElementNS(SVG, 'line');
+            const line = document.createElementNS(SVG_NS, 'line');
             for (const [name, value] of [['x1', '0'], ['y1', '4'], ['x2', String(length)], ['y2', '4']] as const) line.setAttribute(name, value);
             line.setAttribute('stroke', 'currentColor');
             line.setAttribute('stroke-width', String(width));
@@ -2670,14 +2609,7 @@ export const createWorkspace = (
     };
 
     /** A menu item's icon, drawn as the tools' are. */
-    const menuIcon = (paths: string): SVGSVGElement => {
-        const svg = document.createElementNS(SVG, 'svg');
-        for (const [name, value] of [['width', '16'], ['height', '16'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.8'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']] as const) {
-            svg.setAttribute(name, value);
-        }
-        svg.innerHTML = paths;
-        return svg;
-    };
+    const menuIcon = (paths: string): SVGSVGElement => strokeIcon(paths);
 
     /** A small picture of the outline of `corners` corners, for the menus that offer it. */
     const outlineIcon = (corners: number): SVGSVGElement => {
@@ -5079,7 +5011,7 @@ export const createWorkspace = (
     const paintLinePreview = (pointer: Point): void => {
         if (!lineFrom) return;
         if (!drawing) {
-            const preview = document.createElementNS(SVG, 'svg');
+            const preview = document.createElementNS(SVG_NS, 'svg');
             preview.setAttribute('class', 'canvas-stroke');
             preview.setAttribute('aria-hidden', 'true');
             drawing = { preview };
@@ -5669,11 +5601,11 @@ export const createWorkspace = (
      */
     /** A small speaker, for a sound's button. */
     const speakerIcon = (): SVGSVGElement => {
-        const svg = document.createElementNS(SVG, 'svg');
+        const svg = document.createElementNS(SVG_NS, 'svg');
         for (const [name, value] of [['width', '12'], ['height', '12'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']] as const) {
             svg.setAttribute(name, value);
         }
-        const path = document.createElementNS(SVG, 'path');
+        const path = document.createElementNS(SVG_NS, 'path');
         path.setAttribute('d', 'M4 9h4l5-4v14l-5-4H4zM17 9a4 4 0 0 1 0 6');
         svg.append(path);
         return svg;
@@ -5808,10 +5740,7 @@ export const createWorkspace = (
             dialog.append(add);
             paintStatus();
             // A dialog grown by a rule stays inside the window.
-            requestAnimationFrame(() => {
-                const box = dialog.getBoundingClientRect();
-                if (box.bottom > window.innerHeight - 4) dialog.style.top = `${Math.max(4, window.innerHeight - box.height - 4)}px`;
-            });
+            keepInWindow(dialog);
         };
         render();
         return dialog;
@@ -6063,10 +5992,7 @@ export const createWorkspace = (
             });
             dialog.append(add);
             paintStatus();
-            requestAnimationFrame(() => {
-                const box = dialog.getBoundingClientRect();
-                if (box.bottom > window.innerHeight - 4) dialog.style.top = `${Math.max(4, window.innerHeight - box.height - 4)}px`;
-            });
+            keepInWindow(dialog);
         };
         render();
         return dialog;
@@ -6181,7 +6107,7 @@ export const createWorkspace = (
         large.title = 'Edit the Next value with numbered lines, the line an error names marked';
         large.addEventListener('click', () => {
             closeMenu();
-            const open = openCodeEditor(`${card.name}: Next value`, card.next ?? '', (text) => {
+            const open = openCodeEditor(codeEditorAt, `${card.name}: Next value`, card.next ?? '', (text) => {
                 if (text !== (card.next ?? '')) setNext(text);
             }, () => extraValues.get(card.id)?.get(NEXT_EXTRA)?.error ?? null, { names: (context) => formulaNames(card, context), describe: describeWord(card) });
             nextEdited = { id: card.id, open };
@@ -7051,142 +6977,6 @@ export const createWorkspace = (
      * Turns the shown sheet over, to its back or to its face, as a card is
      * turned: the page narrows to an edge and opens again on the other side.
      */
-    /**
-     * A large editor over the page for code of many lines: numbered lines,
-     * the line an error names (`Line 3: …`) marked, Ctrl+Enter or Apply
-     * putting it in and showing what is wrong now (`problem`), Close or
-     * Escape closing it. Names are offered under the caret as in the formula
-     * bar (`assist.names`), and given `assist.trial`, a formula typed under
-     * the code is worked out with the code as written, before it is applied,
-     * from the shapes' values (W-07).
-     */
-    function openCodeEditor(
-        title: string,
-        text: string,
-        apply: (text: string) => string | null | void,
-        problem: () => string | null,
-        assist?: {
-            readonly names: (context: NameContext) => readonly string[];
-            readonly describe?: (name: string) => string | undefined;
-            readonly trial?: (code: string, formula: string) => { readonly text: string; readonly error: boolean };
-        }
-    ): HTMLElement {
-        const shade = el('div', 'code-editor-shade');
-        const box = el('div', 'code-editor');
-        box.setAttribute('role', 'dialog');
-        box.setAttribute('aria-label', title);
-        const heading = el('div', 'code-editor-title', title);
-        const body = el('div', 'code-editor-body');
-        const gutter = el('div', 'code-editor-gutter');
-        gutter.setAttribute('aria-hidden', 'true');
-        const field = el('textarea', 'code-editor-field');
-        field.spellcheck = false;
-        field.autocomplete = 'off';
-        field.value = text;
-        field.setAttribute('aria-label', title);
-        const status = el('p', 'code-editor-status');
-        /** Why the text last applied was refused, said until the next is applied; the text is kept to be put right. */
-        let refused: string | null = null;
-        let applied = text;
-        const paint = (): void => {
-            const lines = field.value.split('\n').length;
-            const wrong = refused ?? problem();
-            const at = wrong ? Number(/(?:^|: )Line ([0-9]+):/u.exec(wrong)?.[1] ?? 0) : 0;
-            gutter.replaceChildren(...Array.from({ length: lines }, (_, index) => el('span', index + 1 === at ? 'is-error' : '', String(index + 1))));
-            gutter.scrollTop = field.scrollTop;
-            status.classList.toggle('is-error', wrong !== null);
-            status.textContent = wrong ?? 'Ctrl+Enter applies; Escape or Close applies and closes';
-        };
-        const put = (): void => {
-            refused = apply(field.value) ?? null;
-            if (refused === null) applied = field.value;
-            paint();
-            recompute(paint);
-        };
-        const offered = assist ? [offerSuggestions(field, assist.names, assist.describe)] : [];
-        const close = (): void => {
-            for (const each of offered) each.dispose();
-            shade.remove();
-            scroller.focus({ preventScroll: true });
-        };
-        // Escape and Close alike apply what was written, so a long Word is never lost; text refused stays open to be put right.
-        const leave = (): void => {
-            if (field.value !== applied) put();
-            if (refused === null) close();
-        };
-        field.addEventListener('input', paint);
-        field.addEventListener('scroll', () => { gutter.scrollTop = field.scrollTop; });
-        field.addEventListener('keydown', (event) => {
-            if (composing(event)) return;
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-                event.preventDefault();
-                put();
-            } else if (event.key === 'Escape') {
-                event.preventDefault();
-                leave();
-            } else if (event.key === 'Tab' && !event.shiftKey) {
-                event.preventDefault();
-                field.setRangeText('  ', field.selectionStart, field.selectionEnd, 'end');
-                paint();
-            }
-            event.stopPropagation();
-        });
-        const applyButton = el('button', 'btn', 'Apply');
-        applyButton.type = 'button';
-        applyButton.addEventListener('click', put);
-        const closeButton = el('button', 'btn', 'Close');
-        closeButton.type = 'button';
-        closeButton.addEventListener('click', leave);
-        const actions = el('div', 'code-editor-actions');
-        actions.append(status, applyButton, closeButton);
-        body.append(gutter, field);
-        box.append(heading, body);
-        const trial = assist?.trial;
-        if (trial) {
-            // A formula tried with the code as written, not yet applied: Enter works it out from the shapes' values.
-            const row = el('div', 'code-editor-trial');
-            const label = el('label', 'code-editor-trial-label', 'Try');
-            const tried = el('textarea', 'code-editor-trial-field');
-            tried.rows = 1;
-            tried.spellcheck = false;
-            tried.autocomplete = 'off';
-            tried.placeholder = 'A formula, such as price TWICE: Enter works it out with the code above';
-            tried.setAttribute('aria-label', 'A formula to try with the code above');
-            label.htmlFor = tried.id = `code-editor-trial-${Date.now()}`;
-            const answer = el('output', 'code-editor-trial-answer');
-            answer.setAttribute('aria-live', 'polite');
-            tried.addEventListener('keydown', (event) => {
-                if (composing(event)) return;
-                if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault();
-                    if (tried.value.trim() === '') return;
-                    const found = trial(field.value, tried.value);
-                    answer.textContent = found.text;
-                    answer.title = found.text;
-                    answer.classList.toggle('is-error', found.error);
-                } else if (event.key === 'Escape') {
-                    event.preventDefault();
-                    leave();
-                }
-                event.stopPropagation();
-            });
-            offered.push(offerSuggestions(tried, assist.names, assist.describe));
-            row.append(label, tried, answer);
-            box.append(row);
-        }
-        box.append(actions);
-        shade.append(box);
-        shade.addEventListener('pointerdown', (event) => {
-            if (event.target === shade) closeButton.click();
-        });
-        // Inside the page, where its keys (Escape) are the Sheet's to take.
-        root.append(shade);
-        // Painted again when what `problem` reads is worked out.
-        shade.addEventListener('repaint', paint);
-        paint();
-        field.focus();
-        return shade;
-    }
 
     /**
      * The shown sheet's language's shared code in the large editor; what it
@@ -7203,7 +6993,7 @@ export const createWorkspace = (
         const code = (): string => libraries.get(name) ?? '';
         // The code as stored may not read (a workbook saved before it was checked); once applied, it does.
         let stored = code().trim() === '' ? null : written.setLibrary?.(code()) ?? null;
-        openCodeEditor(`Shared code (${name})`, code(), (text) => {
+        openCodeEditor(codeEditorAt, `Shared code (${name})`, code(), (text) => {
             const { refused, slip } = apply ? apply(text) : applySharedCode(name, text);
             if (refused === null) stored = slip;
             return refused;
@@ -8008,7 +7798,7 @@ export const createWorkspace = (
             flipped = true;
             draw();
         }
-        const svg = document.createElementNS(SVG, 'svg');
+        const svg = document.createElementNS(SVG_NS, 'svg');
         svg.setAttribute('viewBox', `${box.x} ${box.y} ${width} ${height}`);
         if (alone) {
             // Only the shape is printed, with the shapes inside it: every other shape is left off the copy.
@@ -8018,7 +7808,7 @@ export const createWorkspace = (
             });
         }
         svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-        const holder = document.createElementNS(SVG, 'foreignObject');
+        const holder = document.createElementNS(SVG_NS, 'foreignObject');
         // The copy is the whole page; the view picks out of it what is printed.
         const whole = page();
         for (const [name, value] of [['x', '0'], ['y', '0'], ['width', String(whole.width)], ['height', String(whole.height)]] as const) holder.setAttribute(name, value);

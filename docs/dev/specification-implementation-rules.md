@@ -20,8 +20,11 @@ not part of the language.
 ## Mandatory
 
 - Prefer explicit, structurally searchable function and module names.
-- Keep newly created Rust source files, and files that are substantially
-  rewritten, at or under 500 lines. Existing over-budget files are recorded
+- Keep newly created source files, and files that are substantially
+  rewritten, at or under 500 lines. The budget covers Ajisai's Rust
+  (`rust/src`) and Rikyu Builder's TypeScript (`src/rikyu-builder`), which
+  inherits the same discipline: a module small enough to be read whole, and
+  a name that says what is in it. Existing over-budget files are recorded
   as a baseline (`docs/quality/file-size-baseline.json`) and, as a goal,
   must not be changed in ways that further increase their line count.
 - Keep control flow shallow and phase-separated.

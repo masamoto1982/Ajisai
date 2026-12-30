@@ -6,6 +6,8 @@
 
 import type { ProjectSummary } from './book-store';
 import type { CanvasTools } from './workspace';
+import { readDeviceSetting, writeDeviceSetting } from './dom';
+import { ICONS, strokeIcon } from './icons';
 import { paintTools } from './panel-tools';
 
 export interface PanelActions {
@@ -35,34 +37,15 @@ interface PanelView {
 }
 const VIEW_KEY = 'rikyu-builder.panel';
 const readView = (): PanelView => {
+    let kept: Partial<PanelView> | null = null;
     try {
-        const kept = JSON.parse(globalThis.localStorage?.getItem(VIEW_KEY) ?? 'null') as Partial<PanelView> | null;
-        return { open: kept?.open !== false, face: kept?.face === 'back' ? 'back' : 'front' };
+        kept = JSON.parse(readDeviceSetting(VIEW_KEY) ?? 'null') as Partial<PanelView> | null;
     } catch {
-        return { open: true, face: 'front' };
+        // A setting that does not read opens the panel open, on its front.
     }
+    return { open: kept?.open !== false, face: kept?.face === 'back' ? 'back' : 'front' };
 };
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const ICONS = {
-    add: 'M12 5v14M5 12h14',
-    rename: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',
-    duplicate: 'M9 9h11v11H9zM5 15H4V4h11v1',
-    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
-    flip: 'M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4',
-    close: 'M4 4h16v16H4zM9 4v16M16 9l-3 3 3 3',
-    open: 'M4 4h16v16H4zM9 4v16M13 9l3 3-3 3'
-} as const;
-
-const icon = (path: string): SVGSVGElement => {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    const line = document.createElementNS(SVG_NS, 'path');
-    line.setAttribute('d', path);
-    svg.append(line);
-    return svg;
-};
 
 const iconButton = (label: string, path: string, className: string): HTMLButtonElement => {
     const button = document.createElement('button');
@@ -70,7 +53,7 @@ const iconButton = (label: string, path: string, className: string): HTMLButtonE
     button.className = `project-tool ${className}`;
     button.title = label;
     button.setAttribute('aria-label', label);
-    button.append(icon(path));
+    button.append(strokeIcon(path));
     return button;
 };
 
@@ -101,7 +84,7 @@ export const createPanel = (actions: PanelActions): Panel => {
     // right-click menus laid out as buttons. And it closes to a strip at the
     // canvas's side (on a phone, to its heading), opened again from there.
     const turn = iconButton('Turn over: tools', ICONS.flip, 'is-turn');
-    const fold = iconButton('Close', ICONS.close, 'is-fold');
+    const fold = iconButton('Close', ICONS.closePanel, 'is-fold');
     head.append(title, add, turn, fold);
     const board = document.createElement('div');
     board.className = 'panel-tools';
@@ -109,13 +92,7 @@ export const createPanel = (actions: PanelActions): Panel => {
     board.setAttribute('aria-label', 'Tools');
     let toolsOf: (() => CanvasTools) | null = null;
     let view = readView();
-    const keepView = (): void => {
-        try {
-            globalThis.localStorage?.setItem(VIEW_KEY, JSON.stringify(view));
-        } catch {
-            // A browser that keeps nothing opens the area open, on its front.
-        }
-    };
+    const keepView = (): void => writeDeviceSetting(VIEW_KEY, JSON.stringify(view));
     const paintBoard = (): void => {
         if (toolsOf && view.open && view.face === 'back') paintTools(board, toolsOf());
     };
@@ -132,7 +109,7 @@ export const createPanel = (actions: PanelActions): Panel => {
         fold.title = view.open ? 'Close' : `Open ${back ? 'tools' : 'projects'}`;
         fold.setAttribute('aria-label', fold.title);
         fold.setAttribute('aria-expanded', String(view.open));
-        fold.replaceChildren(icon(view.open ? ICONS.close : ICONS.open));
+        fold.replaceChildren(strokeIcon(view.open ? ICONS.closePanel : ICONS.openPanel));
         projectsNav.hidden = back || !view.open;
         board.hidden = !back || !view.open;
         paintBoard();

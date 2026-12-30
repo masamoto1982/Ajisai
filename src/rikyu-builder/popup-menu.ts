@@ -1,5 +1,5 @@
 // The Sheet's pop-up menus (src/rikyu-builder/SPECIFICATION.md): a list of
-// commands opened from a sheet's tab or by a right-click on the canvas. It
+// commands opened by a right-click on the canvas or from a tile of the Tools. It
 // closes on a command, a click elsewhere or Escape, and the arrow keys walk
 // its items. An item may open a side menu, or a dialog of choices, beside it,
 // as a drawing program's right-click menu opens its submenus.
@@ -69,7 +69,7 @@ const walkKeys = (list: HTMLElement, back: () => void, leftGoesBack: boolean): v
 };
 
 /**
- * A menu opened from `anchor` on its own, as a sheet's tab opens one, or at
+ * A menu opened from `anchor` on its own, as a tile of the Tools opens one, or at
  * a point, as a right-click opens one: above when there is no room below. It
  * closes on a command, a click elsewhere or Escape, and focus goes back to
  * the anchor. An item with a side menu opens it beside itself when pointed
