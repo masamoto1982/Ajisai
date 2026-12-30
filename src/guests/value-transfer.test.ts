@@ -179,3 +179,34 @@ describe('a rectangular List of integers', () => {
         }
     });
 });
+
+describe('Lists another language made, sent packed', () => {
+    it('reads numbers and Strings sent as columns as the Lists they are', () => {
+        const { guest } = fresh();
+        const n = (v: string, d = '1'): GuestValue => ({ t: 'num', n: v, d });
+        const s = (v: string): GuestValue => ({ t: 'str', v });
+        // A table as a Lua sheet sends it: fresh objects every time.
+        const table = (): GuestValue => ({
+            t: 'record',
+            entries: [
+                [s('code'), { t: 'list', items: [s('a'), s('b'), s('a')] }],
+                [s('qty'), { t: 'list', items: [n('1', '2'), n('3'), n('123456789012345678901234567890')] }],
+                [s('mixed'), { t: 'list', items: [n('1'), s('x'), { t: 'nil' }] }]
+            ]
+        });
+        const read = (formula: string) => {
+            const value = guest.evaluate(formula, { m: table() }) as GuestValue;
+            return value.exact;
+        };
+        expect(read("m 'qty' GET")).toBe('[ 1/2 3/1 123456789012345678901234567890/1 ]');
+        expect(read("m 'code' GET m 'qty' GET GROUP 'a' GET")).toBe('[ 1/2 123456789012345678901234567890/1 ]');
+        expect(read("m 'mixed' GET")).toBe("[ 1/1 'x' NIL ]");
+    });
+
+    it('answers a List of fractions as the List of nums, crossed as columns', () => {
+        const { guest } = fresh();
+        const value = guest.evaluate('1 4 RANGE 3 DIV', {}) as GuestValue;
+        expect(value.t === 'list' && value.items.map((item) => item.t === 'num' && `${item.n}/${item.d}`)).toEqual(['1/3', '2/3', '1/1', '4/3']);
+        expect(value.exact).toBe('[ 1/3 2/3 1/1 4/3 ]');
+    });
+});

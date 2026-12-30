@@ -32,26 +32,62 @@ export const AJISAI_CHART_CODE: ChartCode = {
 };
 
 /** What `guest_evaluate` answers: a value or an error, with the number a value is kept by and those of the values sent that are now kept. */
-type Answer = (GuestValue | { error: string } | IntegerGrid) & { held?: number; took?: Record<string, number> };
+type Answer = (GuestValue | { error: string } | NumberGrid) & { held?: number; took?: Record<string, number> };
 
-/** A rectangular List of integers as it crosses (A-3): its shape, outermost first, and its numbers in order. */
-interface IntegerGrid {
-    readonly t: 'list';
-    readonly shape: readonly number[];
-    readonly ints: readonly number[];
-}
+/**
+ * A rectangular List of numbers as it crosses: its shape, outermost first,
+ * and its numbers in order, integers as `ints` (A-3), else each as its
+ * numerator in `nums` over its denominator in `dens`, already in lowest terms.
+ */
+type NumberGrid = { readonly t: 'list'; readonly shape: readonly number[] } & (
+    | { readonly ints: readonly number[] }
+    | { readonly nums: readonly number[]; readonly dens: readonly number[] }
+);
+
+const isGrid = (answer: object): answer is NumberGrid => 'shape' in answer;
 
 /** The List in the shared form that `grid` stands for, each number as a `num` in lowest terms. */
-const fromGrid = (grid: IntegerGrid): GuestValue => {
+const fromGrid = (grid: NumberGrid): GuestValue => {
     let at = 0;
+    const number: () => GuestValue = 'ints' in grid
+        ? () => ({ t: 'num', n: String(grid.ints[at++]), d: '1' })
+        : () => {
+            const value: GuestValue = { t: 'num', n: String(grid.nums[at]), d: String(grid.dens[at]) };
+            at += 1;
+            return value;
+        };
     const level = (depth: number): GuestValue => {
         const items: GuestValue[] = new Array(grid.shape[depth]);
         for (let index = 0; index < items.length; index += 1) {
-            items[index] = depth + 1 < grid.shape.length ? level(depth + 1) : { t: 'num', n: String(grid.ints[at++]), d: '1' };
+            items[index] = depth + 1 < grid.shape.length ? level(depth + 1) : number();
         }
         return { t: 'list', items };
     };
     return level(0);
+};
+
+/**
+ * `value` as it is sent, with every List of `num`s (none carrying Ajisai's
+ * own form) written as its numerators and denominators, `{ t: 'list', nums,
+ * dens }`, and every List of `str`s as `{ t: 'list', strs }`: the same List,
+ * read by Ajisai into a column with no tagged object per element to write
+ * and read (a table a Lua sheet made). Anything else is sent as it is.
+ */
+const packed = (value: GuestValue): unknown => {
+    if (value.own !== undefined) return value;
+    if (value.t === 'record') {
+        return { t: 'record', entries: value.entries.map(([key, entry]) => [packed(key), packed(entry)]) };
+    }
+    if (value.t !== 'list' || value.items.length === 0) return value;
+    const items = value.items;
+    if (items.every((item) => item.t === 'num' && item.own === undefined)) {
+        const numbers = items as readonly Extract<GuestValue, { t: 'num' }>[];
+        return { t: 'list', nums: numbers.map((item) => item.n), dens: numbers.map((item) => item.d) };
+    }
+    if (items.every((item) => item.t === 'str' && item.own === undefined)) {
+        return { t: 'list', strs: (items as readonly Extract<GuestValue, { t: 'str' }>[]).map((item) => item.v) };
+    }
+    return { t: 'list', items: items.map(packed) };
 };
 
 /**
@@ -77,7 +113,9 @@ const keeper = (interpreter: AjisaiInterpreter) => {
         const out: Record<string, unknown> = {};
         for (const [name, value] of Object.entries(values)) {
             const id = numbers.get(value);
-            out[name] = id !== undefined ? { held: id } : (value.t === 'list' || value.t === 'record') && finalizer ? { ...value, keep: true } : value;
+            if (id !== undefined) out[name] = { held: id };
+            else if (value.t === 'list' || value.t === 'record') out[name] = finalizer ? { ...(packed(value) as object), keep: true } : packed(value);
+            else out[name] = value;
         }
         return JSON.stringify(out);
     };
@@ -90,7 +128,7 @@ const keeper = (interpreter: AjisaiInterpreter) => {
             else interpreter.guest_release(id);
         }
         if (held === undefined) return rest as GuestValue | { error: string };
-        const value = 'ints' in rest ? fromGrid(rest) : (rest as GuestValue);
+        const value = isGrid(rest) ? fromGrid(rest) : (rest as GuestValue);
         let own: string | undefined;
         let exact: string | undefined;
         Object.defineProperties(value, {

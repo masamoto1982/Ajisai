@@ -1,0 +1,9 @@
+# One Life generation on a torus: cells is the board, 1 alive, 0 dead.
+cells 'C' BIND
+C [ 1 NIL ] SLICE C [ 0 1 ] SLICE CONCAT 'U' BIND
+C [ -1 NIL ] SLICE C [ 0 -1 ] SLICE CONCAT 'D' BIND
+U C ADD D ADD 'V' BIND
+V [ DUP [ 1 NIL ] SLICE SWAP [ 0 1 ] SLICE CONCAT ] MAP 'L' BIND
+V [ DUP [ -1 NIL ] SLICE SWAP [ 0 -1 ] SLICE CONCAT ] MAP 'R' BIND
+L V ADD R ADD C SUB 2 MUL C ADD 'X' BIND
+X 4 GT X 8 LT AND 1 0 SELECT

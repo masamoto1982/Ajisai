@@ -23,6 +23,9 @@ use crate::types::exact::ExactReal;
 use crate::types::fraction::Fraction;
 use crate::types::{Value, ValueData};
 
+pub use super::guest_columns::integer_grid;
+use super::guest_columns::{fraction_grid, number_column, packed_list, small_number};
+
 /// How many leading digits an irrational crosses with: enough for Rikyu Builder
 /// to round it to ten significant digits wherever its point stands (fifteen
 /// before the point at most) and see the digit after.
@@ -134,10 +137,15 @@ pub fn from_guest(json: &Json) -> Result<Value, String> {
         BigInt::from_str(text(key)?).map_err(|_| format!("A value's '{key}' is not an integer"))
     };
     match json.get("t").and_then(Json::as_str) {
-        Some("num") => Ok(Value::from_fraction(Fraction::new(
-            integer("n")?,
-            integer("d")?,
-        ))),
+        Some("num") => {
+            if let Some(fraction) = small_number(json) {
+                return Ok(Value::from_fraction(fraction));
+            }
+            Ok(Value::from_fraction(Fraction::new(
+                integer("n")?,
+                integer("d")?,
+            )))
+        }
         Some("float") => {
             let v = json
                 .get("v")
@@ -153,12 +161,16 @@ pub fn from_guest(json: &Json) -> Result<Value, String> {
         )),
         Some("nil") => Ok(Value::nil()),
         Some("sym") => Ok(Value::from_symbol(text("v")?)),
+        Some("list") if json.get("items").is_none() => packed_list(json),
         Some("list") => {
             let items = json
                 .get("items")
                 .and_then(Json::as_array)
                 .ok_or("A list has no 'items'")?;
-            Ok(Value::from_vector(
+            if let Some(column) = number_column(items) {
+                return Ok(column);
+            }
+            Ok(Value::from_vector_promoted(
                 items.iter().map(from_guest).collect::<Result<_, _>>()?,
             ))
         }
@@ -347,69 +359,17 @@ pub fn worth_holding(value: &Value) -> bool {
 pub fn held_result_of(value: &Value, id: u32) -> Json {
     let mut json = match integer_grid(value) {
         Some((shape, ints)) => json!({ "t": "list", "shape": shape, "ints": ints }),
-        None => to_guest(value),
+        None => match fraction_grid(value) {
+            Some((shape, nums, dens)) => {
+                json!({ "t": "list", "shape": shape, "nums": nums, "dens": dens })
+            }
+            None => to_guest(value),
+        },
     };
     if let Some(object) = json.as_object_mut() {
         object.insert("held".to_string(), Json::from(id));
     }
     json
-}
-
-/// The largest integer a host's number (an IEEE double) holds exactly.
-const HOST_SAFE_INTEGER: i64 = (1 << 53) - 1;
-
-/// `value`'s shape and its numbers in order, when it is a non-empty List
-/// whose every level has the same length all through and whose every
-/// element is an integer within [`HOST_SAFE_INTEGER`]; otherwise nothing.
-pub fn integer_grid(value: &Value) -> Option<(Vec<usize>, Vec<i64>)> {
-    if !matches!(value.data, ValueData::Vector(_) | ValueData::Tensor { .. }) {
-        return None;
-    }
-    let mut shape = Vec::new();
-    let mut ints = Vec::new();
-    grid_walk(value, 0, &mut shape, &mut ints).then_some((shape, ints))
-}
-
-/// Walks `value`, found `depth` Lists deep, into `shape` (each level's
-/// length, fixed by the first List met at that level) and `ints`.
-fn grid_walk(value: &Value, depth: usize, shape: &mut Vec<usize>, ints: &mut Vec<i64>) -> bool {
-    match &value.data {
-        ValueData::Scalar(number) => {
-            // Every number stands as deep as the first one did.
-            if depth != shape.len() {
-                return false;
-            }
-            match number.extract_i64_pair() {
-                Some((n, 1)) if n.abs() <= HOST_SAFE_INTEGER => {
-                    ints.push(n);
-                    true
-                }
-                _ => false,
-            }
-        }
-        ValueData::Vector(_) | ValueData::Tensor { .. } => {
-            let length = value.len();
-            if length == 0 {
-                return false;
-            }
-            if depth == shape.len() {
-                // A level not met before: only while no number has been, else
-                // this List stands where a number stood.
-                if !ints.is_empty() {
-                    return false;
-                }
-                shape.push(length);
-            } else if shape[depth] != length {
-                return false;
-            }
-            (0..length).all(|index| {
-                value
-                    .child(index)
-                    .is_some_and(|child| grid_walk(&child, depth + 1, shape, ints))
-            })
-        }
-        _ => false,
-    }
 }
 
 /// The lossless form of `value` (`own`).

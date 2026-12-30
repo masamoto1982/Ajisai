@@ -100,6 +100,13 @@ where
         interp.stack.extend(operands);
         return Err(e);
     }
+    let max = pick_left(std::cmp::Ordering::Greater);
+    if let Some(answer) =
+        crate::interpreter::dense_kernels::extremum(max, &operands[0], &operands[1])
+    {
+        interp.stack.push(answer);
+        return Ok(());
+    }
     let select = |a: &Value, b: &Value| -> Result<Value> {
         let Some(ord) = compare_for_numeric(a, b)? else {
             return Ok(crate::interpreter::comparison::unordered_projection());

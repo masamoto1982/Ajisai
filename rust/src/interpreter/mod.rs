@@ -21,6 +21,8 @@ mod dense_kernels_tests;
 #[cfg(test)]
 mod dense_quotient_tests;
 #[cfg(test)]
+mod dense_rank_tests;
+#[cfg(test)]
 mod dense_slice_route_tests;
 mod dictionary_source;
 pub(crate) mod engine;
@@ -46,6 +48,10 @@ mod fused_block_tests;
 mod fused_block_tier_tests;
 mod fused_block_wide;
 pub mod guest;
+#[cfg(any(test, feature = "wasm"))]
+mod guest_columns;
+#[cfg(test)]
+mod guest_columns_tests;
 #[cfg(test)]
 mod guest_tests;
 #[cfg(any(test, feature = "wasm"))]

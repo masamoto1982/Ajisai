@@ -1,0 +1,5 @@
+# Trial 4's Life board, 64 x 64: square (i, j), from 0, lives when
+# (3i² + 5j² + 7ij + 11i + j) mod 17 is under 5.
+0 63 RANGE [ 'I' BIND 0 63 RANGE [ 'J' BIND
+  3 I I MUL MUL 5 J J MUL MUL ADD 7 I J MUL MUL ADD 11 I MUL ADD J ADD 'S' BIND
+  S S 17 DIV FLOOR 17 MUL SUB 5 LT 1 0 SELECT ] MAP ] MAP

@@ -159,6 +159,21 @@ pub fn op_depth(interp: &mut Interpreter) -> Result<()> {
 /// collapsed into one.
 pub fn op_flatten(interp: &mut Interpreter) -> Result<()> {
     let value = take_operand(interp)?;
+    // A dense Tensor's leaves are its lanes, already in index order.
+    if let ValueData::Tensor { data, shape } = &value.data {
+        let n = data.len();
+        if let Err(e) = charge_materialization(interp, n) {
+            restore(interp, value);
+            return Err(e);
+        }
+        let flat = if shape.len() == 1 {
+            value
+        } else {
+            Value::from_dense_tensor(data.lanes(0, n, &[n]), vec![n])
+        };
+        interp.stack.push(flat);
+        return Ok(());
+    }
     let children = match elements_of(&value, "a Vector") {
         Ok(children) => children,
         Err(e) => {

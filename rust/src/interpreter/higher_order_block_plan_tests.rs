@@ -135,3 +135,35 @@ async fn a_cached_block_is_recompiled_after_the_dictionary_changes() {
         assert_eq!(stack, expected, "`{program}`");
     }
 }
+
+/// A Word with more blocks than the old four-entry cache held finds each one
+/// compiled on every call, answers the same as the first call, and the cache
+/// stays bounded however many distinct blocks pass through it.
+#[tokio::test]
+async fn many_blocks_in_one_word_answer_the_same_and_the_cache_stays_bounded() {
+    let mut interp = Interpreter::new();
+    interp
+        .execute(
+            "[ [ 1 ADD ] MAP [ 2 MUL ] MAP [ 3 SUB ] MAP [ 0 GT ] FILTER \
+             [ 4 ADD ] MAP [ 5 MUL ] MAP 0 [ ADD ] FOLD ] 'G' DEF",
+        )
+        .await
+        .unwrap();
+    let mut answers = Vec::new();
+    for _ in 0..5 {
+        interp.execute("[ 1 2 3 ] G").await.unwrap();
+        answers.push(format!("{:?}", interp.stack.pop()));
+    }
+    assert!(
+        answers.windows(2).all(|pair| pair[0] == pair[1]),
+        "{answers:?}"
+    );
+    // Distinct blocks written at top level, each its own Vector.
+    for n in 0..(super::higher_order::BLOCK_CACHE_ENTRIES + 40) {
+        interp
+            .execute(&format!("[ 1 ] [ {n} ADD ] MAP DROP"))
+            .await
+            .unwrap();
+    }
+    assert!(interp.block_cache.len() <= super::higher_order::BLOCK_CACHE_ENTRIES);
+}
