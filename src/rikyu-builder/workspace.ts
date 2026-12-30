@@ -4842,14 +4842,14 @@ export const createWorkspace = (
         let cramped: string | null = null;
         measures.clear();
         const cards = picked.has(card.id) && picked.size > 1 ? chosenCards() : [card];
+        // A shape is not stretched past the inner trim of what it lies in.
+        const all = sheet().children;
         const shapes = cards.flatMap((each) => {
             const element = surface.querySelector<HTMLElement>(`.card[data-card="${each.id}"]`);
             return element ? [{ card: each, element, before: cardRect(each), shaped: cardRect(each), bound: roomOf(each), inside: all.filter((child) => child.parent === each.id && !child.line) }] : [];
         });
         if (shapes.length === 0) return;
         const from = surfacePoint(event);
-        // A shape is not stretched past the inner trim of what it lies in.
-        const all = sheet().children;
         for (const shape of shapes) shape.element.classList.add('is-resizing');
         follow(event, (move) => {
             const to = surfacePoint(move);
