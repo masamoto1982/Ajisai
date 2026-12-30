@@ -26,7 +26,7 @@ export const LIMIT = 100_000_000;
 /** The environment the guest's own code runs in: the libraries it reads with, and (rikyu builder)'s own names. */
 const DRIVER_ENVIRONMENT = "(mutable-environment '(scheme base) '(scheme read) '(scheme write) '(scheme eval) '(scheme cxr) " +
     "'(only (srfi 1) delete-duplicates append-map filter) '(srfi 69) " +
-    "'(only (chibi) make-immutable! env-exports env-parent) '(only (chibi ast) env-cell) " +
+    "'(only (chibi) make-immutable! env-exports env-parent) '(only (chibi ast) env-cell) '(only (chibi io) make-generated-input-port) " +
     "'(only (rikyu builder) nil record %export %set-random!))";
 
 /** The engine the guest runs on: Chibi-Scheme, with the guest's own code loaded. */
@@ -35,7 +35,54 @@ export interface SchemeEngine {
     run(code: string, steps: number): string;
     /** Sets where `random` draws from while a state's Next value is worked out; undefined elsewhere. */
     setRandom(random: (() => number) | undefined): void;
+    /** Starts a fresh engine in place of one that stopped (threw), with the guest's own code loaded: absent when it cannot. */
+    restart?(): Promise<void>;
 }
+
+/**
+ * The most UTF-8 bytes a string is handed over in at once, written as a
+ * literal. Emscripten puts a call's string on WebAssembly's stack, 64 KB in
+ * all, the engine's own frames included; text past that overran it and
+ * broke the engine until the page was reloaded (K-02). Longer text goes in
+ * pieces (driver.scm, `rikyu-give`), each call staying well inside it.
+ */
+export const PIECE_BYTES = 8_000;
+
+/**
+ * The most characters of values one formula may be handed, written as
+ * Scheme data: about 170,000 whole numbers, which Chibi-Scheme reads in
+ * about three seconds. More is refused before the engine is called, as an
+ * error of that formula alone.
+ */
+export const HAND_OVER_LIMIT = 1_000_000;
+
+/** How many bytes `char` takes in a string literal (`stringLiteral`). */
+const literalBytes = (char: string): number => {
+    const code = char.codePointAt(0)!;
+    if (char === '"' || char === '\\') return 2;
+    if (code < 0x20 || code === 0x7f) return 4 + code.toString(16).length;
+    return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+};
+
+/** `text` cut into pieces each written as a literal of at most `PIECE_BYTES` bytes, never inside a character; one piece when it fits. */
+export const pieces = (text: string): string[] => {
+    const out: string[] = [];
+    let start = 0;
+    let at = 0;
+    let bytes = 2;
+    for (const char of text) {
+        const size = literalBytes(char);
+        if (bytes + size > PIECE_BYTES) {
+            out.push(text.slice(start, at));
+            start = at;
+            bytes = 2;
+        }
+        bytes += size;
+        at += char.length;
+    }
+    out.push(text.slice(start));
+    return out;
+};
 
 /** The chart code as Scheme procedures, each defined by `(define (name …`. */
 export const SCHEME_CHART_CODE: ChartCode = {
@@ -212,12 +259,58 @@ export const schemeGuestOf = (engine: SchemeEngine, credit?: GuestLanguage['cred
     const words = [...new Set([...SCHEME_KEYWORDS, ...builtIn])].sort();
     let shared: string[] = [];
     let notes = new Map<string, string>();
+    let library = '';
+    // Why the engine stopped, while a fresh one starts (or for good, when none can).
+    let stopped: string | null = null;
+    const stop = (error: unknown): string => {
+        const why = error instanceof Error ? error.message : String(error);
+        if (!engine.restart) {
+            stopped = `The Scheme engine stopped (${why}): reload the page to start it again`;
+            return stopped;
+        }
+        stopped = `The Scheme engine stopped (${why}) and is starting again: work the formula out once more in a moment (edit it, or change a value it reads), or reload the page if it stays stopped`;
+        const message = stopped;
+        engine.restart().then(() => {
+            stopped = null;
+            if (library !== '') call('rikyu-set-library', [library], 0);
+        }, () => {
+            stopped = `The Scheme engine stopped (${why}) and could not start again: reload the page to start it again`;
+        });
+        return message;
+    };
     const run = (code: string, steps: number): string => {
+        if (stopped !== null) return `!${stopped}`;
         try {
             return engine.run(code, steps);
         } catch (error) {
-            return `!The Scheme engine stopped: ${error instanceof Error ? error.message : String(error)}`;
+            return `!${stop(error)}`;
         }
+    };
+    /**
+     * Calls the driver's `procedure` with the strings `texts` and then
+     * `rest` (already Scheme), each string handed over in pieces when too
+     * long for one call (`PIECE_BYTES`).
+     */
+    const give = (slot: number, parts: readonly string[]): string => {
+        for (const [index, part] of parts.entries()) {
+            const given = run(`(rikyu-give ${slot} ${index === 0 ? '#t' : '#f'} ${stringLiteral(part)})`, 0);
+            if (given !== '') return given;
+        }
+        return '';
+    };
+    const call = (procedure: string, texts: readonly string[], steps: number, rest = ''): string => {
+        const args: string[] = [];
+        for (const [slot, text] of texts.entries()) {
+            const parts = pieces(text);
+            if (parts.length === 1) {
+                args.push(stringLiteral(text));
+                continue;
+            }
+            const given = give(slot, parts);
+            if (given !== '') return given;
+            args.push(`(rikyu-take ${slot})`);
+        }
+        return run(`(${procedure} ${args.join(' ')}${rest === '' ? '' : ` ${rest}`})`, steps);
     };
     return {
         name: 'Scheme',
@@ -239,7 +332,7 @@ export const schemeGuestOf = (engine: SchemeEngine, credit?: GuestLanguage['cred
             const foreign = tokens.some((token) => token.kind !== 'string' && /[^\u0000-\u007f]/u.test(token.text));
             const plain = tokens.length > 0 && (foreign || tokens.every((token) => token.kind === 'name'));
             if (!plain) {
-                const problem = run(`(rikyu-check ${stringLiteral(text)})`, 0);
+                const problem = call('rikyu-check', [text], 0);
                 if (problem !== '') return { error: schemeMessage(problem.replace(/^!/u, '')) };
             }
             const { references, bound } = schemeReferences(schemeData(tokens));
@@ -248,10 +341,19 @@ export const schemeGuestOf = (engine: SchemeEngine, credit?: GuestLanguage['cred
         },
         evaluate: (text, values, random) => {
             const given = `(${Object.entries(values).map(([name, value]) => `(|${name.replace(/[|\\]/gu, (c) => `\\${c}`)}| . ${schemeDatum(value)})`).join(' ')})`;
+            if (given.length > HAND_OVER_LIMIT) {
+                return { error: `The values this formula reads are too large to hand to Scheme (${given.length.toLocaleString('en')} characters written as Scheme data; at most ${HAND_OVER_LIMIT.toLocaleString('en')}): read a part of them, or work them out in a shape written in another language` };
+            }
             engine.setRandom(random);
             let written: string;
             try {
-                written = run(`(rikyu-run ${stringLiteral(text)} ${stringLiteral(given)} ${random ? '#t' : '#f'})`, LIMIT);
+                // A large hand-over is read first, apart from the formula's steps (driver.scm, rikyu-read-given).
+                const parts = pieces(given);
+                const large = parts.length > 1;
+                const read = large ? give(2, parts) || run('(rikyu-read-given 2)', 0) : '';
+                written = read !== '' ? read
+                    : large ? call('rikyu-run', [text], LIMIT, `#f ${random ? '#t' : '#f'}`)
+                    : call('rikyu-run', [text, given], LIMIT, random ? '#t' : '#f');
             } finally {
                 engine.setRandom(undefined);
             }
@@ -275,7 +377,8 @@ export const schemeGuestOf = (engine: SchemeEngine, credit?: GuestLanguage['cred
         setLibrary: (code) => {
             shared = schemeDefinitions(code);
             notes = notesOf(code);
-            const problem = run(`(rikyu-set-library ${stringLiteral(code)})`, 0);
+            library = code;
+            const problem = call('rikyu-set-library', [code], 0);
             return problem === '' ? null : `Shared code: ${schemeMessage(problem.replace(/^!/u, ''))}`;
         },
         chartCode: SCHEME_CHART_CODE
@@ -292,21 +395,31 @@ interface ChibiModule {
 /** Starts Chibi-Scheme, fetching its WebAssembly from `wasmUrl` (beside its script when not given), with the guest's own code loaded. */
 export const loadSchemeGuest = async (wasmUrl?: string, credit?: GuestLanguage['credit']): Promise<GuestLanguage> => {
     const { default: Chibi } = await import('./generated/chibi.mjs') as { default: (options: object) => Promise<ChibiModule> };
-    const module = await Chibi(wasmUrl ? { locateFile: (path: string) => (path.endsWith('.wasm') ? wasmUrl : path) } : {});
-    module.FS.mkdir('/lib/rikyu');
-    module.FS.writeFile('/lib/rikyu/builder.sld', builderLibrary);
-    module.FS.writeFile('/lib/rikyu/builder.scm', builderBody);
-    const init = module.cwrap('rb_init', 'string', ['string']);
-    const evaluate = module.cwrap('rb_eval', 'string', ['string', 'number']);
-    const started = init(DRIVER_ENVIRONMENT);
-    if (started !== '') throw new Error(`Scheme could not start: ${started.replace(/^!/u, '')}`);
-    // The driver's last form is a definition, whose value is no string.
-    const loaded = evaluate(`(begin ${driver}\n)`, 0);
-    if (loaded.startsWith('!') && loaded !== '!not a string') throw new Error(`Scheme could not start: ${loaded.slice(1)}`);
+    const start = async (): Promise<{ module: ChibiModule; evaluate: (code: string, steps: number) => string }> => {
+        const module = await Chibi(wasmUrl ? { locateFile: (path: string) => (path.endsWith('.wasm') ? wasmUrl : path) } : {});
+        module.FS.mkdir('/lib/rikyu');
+        module.FS.writeFile('/lib/rikyu/builder.sld', builderLibrary);
+        module.FS.writeFile('/lib/rikyu/builder.scm', builderBody);
+        const init = module.cwrap('rb_init', 'string', ['string']);
+        const evaluate = module.cwrap('rb_eval', 'string', ['string', 'number']) as (code: string, steps: number) => string;
+        const started = init(DRIVER_ENVIRONMENT);
+        if (started !== '') throw new Error(`Scheme could not start: ${started.replace(/^!/u, '')}`);
+        // The driver's last form is a definition, whose value is no string.
+        const loaded = evaluate(`(begin ${driver}\n)`, 0);
+        if (loaded.startsWith('!') && loaded !== '!not a string') throw new Error(`Scheme could not start: ${loaded.slice(1)}`);
+        return { module, evaluate };
+    };
+    let engine = await start();
+    let random: (() => number) | undefined;
     return schemeGuestOf({
-        run: (code, steps) => evaluate(code, steps),
-        setRandom: (random) => {
-            module.rikyuRandom = random;
+        run: (code, steps) => engine.evaluate(code, steps),
+        setRandom: (given) => {
+            random = given;
+            engine.module.rikyuRandom = given;
+        },
+        restart: async () => {
+            engine = await start();
+            engine.module.rikyuRandom = random;
         }
     }, credit);
 };

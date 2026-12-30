@@ -4,7 +4,9 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+    CARD_MARGIN,
     CORNER_CHOICES,
+    INNER_TRIM,
     deleteTarget,
     outlineCorners,
     outlineName,
@@ -176,6 +178,14 @@ describe('a card is one cell', () => {
         expect(SQUARE).toBe(8);
         expect([card.rows * SQUARE, card.columns * SQUARE, card.corners, card.align, card.cell])
             .toEqual([64, 88, 4, { across: 'center', down: 'middle' }, null]);
+    });
+
+    it('puts a new sheet\'s first shape on the grid\'s line every 4 squares, inside the page\'s inner trim (K-08)', () => {
+        const card = newCard([], makeId());
+        expect([card.x, card.y]).toEqual([INNER_TRIM + CARD_MARGIN, INNER_TRIM + CARD_MARGIN]);
+        expect(card.x).toBe(40);
+        // The grid is laid out from the trim, a dotted line every 4 squares.
+        expect((card.x - INNER_TRIM) % (4 * SQUARE)).toBe(0);
     });
 
     it('takes an outline of 1 to 12 corners, one an ellipse and two a lens, filling its box', () => {

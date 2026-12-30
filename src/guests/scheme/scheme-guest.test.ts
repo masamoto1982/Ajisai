@@ -8,7 +8,7 @@ import { evaluateShapes, isPlainText, SheetEngine, type EngineShape } from '../.
 import { showValue } from '../../rikyu-builder/value-display';
 import { zoneValue } from '../../rikyu-builder/time-values';
 import { readDrawing } from '../../rikyu-builder/draw-items';
-import { loadSchemeGuest, schemeLiteral } from './scheme-guest';
+import { HAND_OVER_LIMIT, loadSchemeGuest, PIECE_BYTES, pieces, schemeGuestOf, schemeLiteral, stringLiteral, type SchemeEngine } from './scheme-guest';
 import { schemeDefinitions } from './scheme-lexer';
 
 let scheme: GuestLanguage;
@@ -87,6 +87,20 @@ describe('working a Scheme formula out', () => {
         expect(shown("(record-keys (record-set r 'qty 3))", { r })).toBe('(list "name" "price" "qty")');
     });
 
+    it('replaces only the value of the key it is given, keeping the keys in order (K-01)', () => {
+        expect(shown("(record-set (record 'a 1 'b 2) 'a 9)")).toBe("(record 'a 9 'b 2)");
+        expect(shown("(record 'a 1 'b 2 'a 9)")).toBe("(record 'a 9 'b 2)");
+        expect(shown("(alist->record (list (cons 'a 1) (cons 'b 2) (cons 'a 9)))")).toBe("(record 'a 9 'b 2)");
+        const keys = ['a', 'b', 'c', 'd'];
+        for (let size = 2; size <= 4; size += 1) {
+            const made = `(record ${keys.slice(0, size).map((k, i) => `'${k} ${i + 1}`).join(' ')})`;
+            keys.slice(0, size).forEach((key, at) => {
+                const expected = `(record ${keys.slice(0, size).map((k, i) => `'${k} ${i === at ? 9 : i + 1}`).join(' ')})`;
+                expect(shown(`(record-set ${made} '${key} 9)`)).toBe(expected);
+            });
+        }
+    });
+
     it('refuses more than one value, a procedure and a runaway loop, and has nothing it was not given', () => {
         expect(shown('(values 1 2)')).toBe('error: A shape holds one value; this formula gives 2');
         expect(shown('(lambda (x) x)')).toMatch(/^error: a shape holds a value, not a procedure/u);
@@ -127,6 +141,133 @@ describe('working a Scheme formula out', () => {
         expect(schemeLiteral(num('1', '0'))).toBe('+inf.0');
         // Japanese is written as itself, never escaped; a control character is.
         expect(schemeLiteral(str('白\n'))).toBe('"白\\xa;"');
+    });
+});
+
+describe('large values, formulas and shared code (K-02)', () => {
+    const ints = (n: number): GuestValue => ({ t: 'list', items: Array.from({ length: n }, (_, i) => num(String(i))) });
+
+    it('cuts long text into pieces that each fit one call, never inside a character', () => {
+        const text = `${'紫陽花"\\\n'.repeat(3000)}😀`;
+        const parts = pieces(text);
+        expect(parts.length).toBeGreaterThan(1);
+        expect(parts.join('')).toBe(text);
+        for (const part of parts) expect(new TextEncoder().encode(stringLiteral(part)).length).toBeLessThanOrEqual(PIECE_BYTES);
+        expect(pieces('(+ 1 2)')).toEqual(['(+ 1 2)']);
+    });
+
+    it('takes a List of 30,000 numbers and a 100 KB string, and works on afterwards', () => {
+        expect(value('(fold + 0 big)', { big: ints(30_000) })).toEqual(num('449985000'));
+        const long = '紫陽花の"庭"\\と\n'.repeat(10_000);
+        expect(value('s', { s: str(long) })).toEqual(str(long));
+        expect(value('(string-length s)', { s: str(long) })).toEqual(num(String([...long].length)));
+        expect(value('(+ 1 2)')).toEqual(num('3'));
+    });
+
+    it('works 100,000 numbers out, refuses more than it can hand over as that formula\'s error, and works on afterwards', () => {
+        expect(value('(fold + 0 big)', { big: ints(100_000) })).toEqual(num('4999950000'));
+        expect(value('(+ 1 2)')).toEqual(num('3'));
+        const huge = value('(fold + 0 big)', { big: ints(200_000) });
+        expect(huge).toMatchObject({ error: expect.stringContaining(`too large to hand to Scheme`) });
+        expect((huge as { error: string }).error).toContain(`at most ${HAND_OVER_LIMIT.toLocaleString('en')}`);
+        expect(value('(+ 1 2)')).toEqual(num('3'));
+    }, 30_000);
+
+    it('reads a formula and shared code longer than one call', () => {
+        const formula = `(+ ${'1 '.repeat(10_000)})`;
+        expect(scheme.read(formula)).toMatchObject({ plain: false });
+        expect(value(formula)).toEqual(num('10000'));
+        const code = `${';; '.padEnd(20_000, 'x')}\n(define (twice n) (* n 2))`;
+        expect(scheme.setLibrary!(code)).toBeNull();
+        expect(value('(twice 21)')).toEqual(num('42'));
+        expect(scheme.setLibrary!('')).toBeNull();
+        expect(value('(+ 1 2)')).toEqual(num('3'));
+    });
+
+    it('starts a fresh engine when the engine stops, and sets the shared code on it again', async () => {
+        const calls: string[] = [];
+        let broken = false;
+        let restarted!: () => void;
+        const restarting = new Promise<void>((resolve) => { restarted = resolve; });
+        const engine: SchemeEngine = {
+            run: (code) => {
+                calls.push(code);
+                if (broken) throw new Error('memory access out of bounds');
+                if (code === '(rikyu-words)') return '';
+                return code.startsWith('(rikyu-run') ? '{"t":"num","n":"3","d":"1"}' : '';
+            },
+            setRandom: () => undefined,
+            restart: async () => {
+                broken = false;
+                restarted();
+                await Promise.resolve();
+            }
+        };
+        const guest = schemeGuestOf(engine);
+        expect(guest.setLibrary!('(define x 1)')).toBeNull();
+        broken = true;
+        expect(guest.evaluate('(+ 1 2)', {})).toMatchObject({ error: expect.stringMatching(/^The Scheme engine stopped \(memory access out of bounds\) and is starting again/u) });
+        // While it starts, a formula is told so, and the stopped engine is not called.
+        const before = calls.length;
+        expect(guest.evaluate('(+ 1 2)', {})).toMatchObject({ error: expect.stringMatching(/is starting again/u) });
+        expect(calls.length).toBe(before);
+        await restarting;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(calls.at(-1)).toBe('(rikyu-set-library "(define x 1)")');
+        expect(guest.evaluate('(+ 1 2)', {})).toEqual(num('3'));
+        // Without a way to start again, it says to reload the page.
+        const lasting = schemeGuestOf({ run: (code) => { if (code === '(rikyu-words)') return ''; throw new Error('boom'); }, setRandom: () => undefined });
+        expect(lasting.evaluate('1', {})).toMatchObject({ error: expect.stringMatching(/reload the page/u) });
+    });
+});
+
+describe('formulas that used to hold the engine for seconds (K-04)', () => {
+    const timed = (text: string): { result: GuestValue | { error: string }; ms: number } => {
+        const start = performance.now();
+        const result = value(text);
+        return { result, ms: performance.now() - start };
+    };
+
+    it('writes a long List, and applies + and * to a long List, within a second', () => {
+        const listed = timed('(iota 30000)');
+        expect(listed.result).toMatchObject({ t: 'list' });
+        expect((listed.result as unknown as { items: unknown[] }).items).toHaveLength(30_000);
+        expect(listed.ms).toBeLessThan(3000);
+        const summed = timed('(apply + (iota 50000))');
+        expect(summed.result).toEqual(num('1249975000'));
+        expect(summed.ms).toBeLessThan(1000);
+    });
+
+    it('applies as Scheme does', () => {
+        expect(value("(apply + '())")).toEqual(num('0'));
+        expect(value("(apply * '())")).toEqual(num('1'));
+        expect(value("(apply + 1 2 '(3 4))")).toEqual(num('10'));
+        expect(value("(apply * 1 2 '(3 4))")).toEqual(num('24'));
+        expect(value("(apply max '(1 5 2))")).toEqual(num('5'));
+        expect(value("(apply list 1 '(2))")).toEqual({ t: 'list', items: [num('1'), num('2')] });
+        expect(value("(apply + '(1.5 2))")).toEqual({ t: 'float', v: 3.5 });
+        expect(shown("(apply + 1 'x)")).toMatch(/^error: apply: /u);
+        expect(shown("(apply + '(1 \"a\"))")).toMatch(/^error: /u);
+    });
+
+    it('refuses an exact power of more than 100,000 bits at once, and gives every other as before', () => {
+        const huge = timed('(expt 3 1000000)');
+        expect(huge.result).toMatchObject({ error: expect.stringMatching(/^expt: an exact result of more than 100000 bits/u) });
+        expect(huge.ms).toBeLessThan(1000);
+        expect(shown('(expt 2 100001)')).toMatch(/more than 100000 bits/u);
+        expect(shown('(expt 1/2 100001)')).toMatch(/more than 100000 bits/u);
+        expect(value('(expt 2 100)')).toEqual(num('1267650600228229401496703205376'));
+        expect(value('(expt 3/2 5)')).toEqual(num('243', '32'));
+        expect(value('(expt 2 1/12)')).toEqual({ t: 'float', v: 2 ** (1 / 12) });
+        expect(value('(expt 2 -3)')).toEqual(num('1', '8'));
+        expect(value('(expt 1 100000000000)')).toEqual(num('1'));
+        expect(value('(expt 0 5)')).toEqual(num('0'));
+        expect(value('(expt 2.5 2)')).toEqual({ t: 'float', v: 6.25 });
+        expect(value('(string-length (number->string (expt 2 100000)))')).toEqual(num('30103'));
+    });
+
+    it('still stops a loop that never ends at the step limit', () => {
+        expect(shown('(let loop () (loop))')).toBe('error: This formula ran too long (more than 100000000 steps)');
     });
 });
 

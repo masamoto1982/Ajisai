@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GuestValue } from './guest-language';
 import { newCard, newSheet, readSavedBook, saveBook, SQUARE, type Card } from './card-model';
-import { bytesOf, driveShapes, drivenCard, drivenOrder, effectExtra, noteHz, readDrive, risingEdges, toneOf, voiceOf, type Effect } from './effects';
+import { bytesOf, numberOf, driveShapes, drivenCard, drivenOrder, effectExtra, noteHz, readDrive, risingEdges, toneOf, voiceOf, type Effect } from './effects';
 
 let ids = 0;
 const makeId = (): string => `e${(ids += 1)}`;
@@ -220,6 +220,30 @@ describe('sending down a serial port', () => {
         expect(readDrive('send', str('on'))).toEqual({ send: [111, 110, 10] });
         expect(readDrive('send', NIL)).toBeNull();
         expect(readDrive('send', bool(true))).toHaveProperty('problem');
+    });
+
+    it('reads an irrational with the point after its first digit, for Send, Pitch, Volume and Opacity alike (K-03)', () => {
+        const line = (text: string): number[] => [...new TextEncoder().encode(`${text}\n`)];
+        // 2 SQRT, 440 2 SQRT MUL, 2 SQRT 2 DIV and a negative one of exponent -3, as Ajisai hands them over.
+        const root2: GuestValue = { t: 'real', sign: '', exponent: 0, digits: '14142135623730950' };
+        const pitch: GuestValue = { t: 'real', sign: '', exponent: 2, digits: '62225396744416183' };
+        const half: GuestValue = { t: 'real', sign: '', exponent: -1, digits: '70710678118654752' };
+        const small: GuestValue = { t: 'real', sign: '-', exponent: -3, digits: '70710678118654752' };
+        expect(bytesOf(root2)).toEqual(line('1.414213562373095'));
+        expect(numberOf(pitch)).toBeCloseTo(622.254, 3);
+        expect(readDrive('pitch', pitch)).toEqual({ pitch: numberOf(pitch) });
+        expect(readDrive('volume', half)).toEqual({ volume: numberOf(half) });
+        expect(readDrive('opacity', half)).toEqual({ opacity: numberOf(half) });
+        expect(numberOf(half)).toBeCloseTo(0.7071067811865475, 15);
+        expect(numberOf(small)).toBeCloseTo(-0.007071067811865475, 17);
+        expect(bytesOf(small)).toEqual(line('-0.007071067811865475'));
+        // Too small to find an exponent for: 0.
+        expect(numberOf({ t: 'real', sign: '', exponent: null, digits: '' })).toBe(0);
+        expect(bytesOf({ t: 'real', sign: '', exponent: null, digits: '' })).toEqual(line('0'));
+        // Integers, fractions, Strings and bytes send as before.
+        expect(bytesOf(num(-7))).toEqual(line('-7'));
+        expect(bytesOf({ t: 'num', n: '-1', d: '3' })).toEqual(line('-1/3'));
+        expect(bytesOf({ t: 'float', v: 0.5 })).toEqual(line('0.5'));
     });
 
     it('sends only to a serial port, and two different values sent at once send neither', () => {

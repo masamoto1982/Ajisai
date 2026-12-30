@@ -21,12 +21,14 @@
 
 (define (%record-from pairs)
   ;; pairs: ((key . value) ...), later keys replacing earlier ones in place.
+  ;; keys and values gather in reverse, side by side, so a key found at
+  ;; `at` in keys has its value at `at` in values.
   (let loop ((pairs pairs) (keys '()) (values '()))
     (if (null? pairs)
         (%make-record (reverse keys) (reverse values))
         (let* ((k (caar pairs)) (v (cdar pairs)) (at (list-index (lambda (x) (equal? x k)) keys)))
           (if at
-              (loop (cdr pairs) keys (let ((i (- (length values) 1 at))) (append (take values i) (list v) (drop values (+ i 1)))))
+              (loop (cdr pairs) keys (append (take values at) (list v) (drop values (+ at 1))))
               (loop (cdr pairs) (cons k keys) (cons v values)))))))
 
 (define (record . kvs)
@@ -62,6 +64,32 @@
 (define (make-string n . fill) (%size "make-string" n) (apply %base-make-string n fill))
 (define (make-list n . fill) (%size "make-list" n) (apply %base-make-list n fill))
 (define (iota n . rest) (%size "iota" n) (apply %base-iota n rest))
+
+;; apply, with + and * worked out a number at a time: Chibi-Scheme's own
+;; takes time growing with the square of the count for those two (K-04).
+;; The first number goes through the procedure alone, so a value that is
+;; no number is refused as before.
+(define (apply f . args)
+  (if (and (or (eq? f +) (eq? f *)) (pair? args) (list? (last args)))
+      (let ((all (append (drop-right args 1) (last args))))
+        (if (null? all)
+            (f)
+            (fold (lambda (x acc) (f acc x)) (f (car all)) (cdr all))))
+      (%base-apply %base-apply f args)))
+
+;; expt, refusing an exact result of more than 100,000 bits (about 30,000
+;; digits) before working it out: such a number takes many seconds to
+;; make and to write, and the steps a formula may take cannot stop it (K-04).
+(define %most-bits 100000)
+(define (%log2 n)
+  ;; About log2 n, n an exact whole number above 0.
+  (let ((bits (string-length (number->string n 2))))
+    (if (< bits 1000) (/ (log (inexact n)) (log 2)) (- bits 1))))
+(define (expt base power)
+  (when (and (exact? base) (rational? base) (not (zero? base)) (exact-integer? power)
+             (> (* (abs power) (max (%log2 (abs (numerator base))) (%log2 (denominator base)))) %most-bits))
+    (error "expt: an exact result of more than 100000 bits (about 30000 digits)" base power))
+  (%base-expt base power))
 
 (define (exact->inexact x) (inexact x))
 (define (inexact->exact x) (exact x))
@@ -500,8 +528,12 @@
     (write-char #\" out)
     (get-output-string out)))
 (define (%join parts)
-  (if (null? parts) ""
-      (fold (lambda (p acc) (string-append acc "," p)) (car parts) (cdr parts))))
+  ;; Written into one port: joining string by string made each List's text again for every element (K-04).
+  (let ((out (open-output-string)))
+    (unless (null? parts)
+      (write-string (car parts) out)
+      (for-each (lambda (p) (write-char #\, out) (write-string p out)) (cdr parts)))
+    (get-output-string out)))
 (define (%export v depth)
   (when (> depth 64) (error "a value nested deeper than 64 lists"))
   (cond ((nil? v) "{\"t\":\"nil\"}")

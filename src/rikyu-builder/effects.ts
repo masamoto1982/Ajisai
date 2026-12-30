@@ -191,7 +191,9 @@ export const numberOf = (value: GuestValue): number | null => {
     }
     if (value.t === 'float') return Number.isFinite(value.v) ? value.v : null;
     if (value.t === 'real') {
-        const n = Number(`${value.sign}${value.digits}${value.exponent === null ? '' : `e${value.exponent}`}`);
+        // Its leading digits with the point after the first, times 10 to its exponent (guest-language.ts); no exponent: too small to find, 0 (K-03).
+        if (value.exponent === null || value.digits === '') return 0;
+        const n = Number(`${value.sign}${value.digits[0]}.${value.digits.slice(1)}e${value.exponent}`);
         return Number.isFinite(n) ? n : null;
     }
     return null;
@@ -386,7 +388,8 @@ export const MAX_SEND = 4096;
  * The bytes `value` sends down a serial port, or null for a value it cannot
  * send: a String as its UTF-8 and a line end; a number written exactly, as
  * the value display writes it (an integer as itself, a fraction as `n/d`),
- * and a line end, so a microcontroller reads it as a line of text; a List
+ * and a line end, so a microcontroller reads it as a line of text (an
+ * irrational as the decimal of the float nearest it); a List
  * of whole numbers 0 to 255 as those bytes, nothing added.
  */
 export const bytesOf = (value: GuestValue): number[] | null => {
@@ -395,8 +398,11 @@ export const bytesOf = (value: GuestValue): number[] | null => {
     if (value.t === 'str') bytes = line(value.v);
     else if (value.t === 'num') bytes = line(value.d === '1' ? value.n : `${value.n}/${value.d}`);
     else if (value.t === 'float' && Number.isFinite(value.v)) bytes = line(String(value.v));
-    else if (value.t === 'real') bytes = line(`${value.sign === '-' ? '-' : ''}${value.digits}${value.exponent === null ? '' : `e${value.exponent}`}`);
-    else if (value.t === 'list') {
+    else if (value.t === 'real') {
+        // An irrational as the float nearest it, as a microcontroller reads a decimal (K-03).
+        const n = numberOf(value);
+        bytes = n === null ? null : line(String(n));
+    } else if (value.t === 'list') {
         const each = value.items.map((item) => (item.t === 'num' && item.d === '1' ? Number(item.n) : numberOf(item)));
         bytes = each.every((n) => n !== null && Number.isInteger(n) && n >= 0 && n <= 255) ? (each as number[]) : null;
     }
