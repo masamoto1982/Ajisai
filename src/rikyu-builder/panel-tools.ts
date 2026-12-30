@@ -35,6 +35,17 @@ const SPREAD = /^(New shape|Align shapes|Space evenly|Order)$/u;
 
 
 const SECTIONS: readonly Section[] = [
+    // The sheet's own items first: on a phone the panel lies under the canvas, and these are the first wanted there.
+    {
+        name: 'Sheet',
+        slots: [
+            { match: /^Turn .+ over$/u, label: 'Turn sheet over', icon: ICONS.flip },
+            { match: /^Show names$/u, label: 'Show names', icon: ICONS.names },
+            { match: /^Show grid$/u, label: 'Show grid', icon: ICONS.grid },
+            { match: /^(Ops|Dev) mode$/u, label: 'Ops mode', icon: ICONS.ops, ownLabel: true }
+        ],
+        also: /^(Go to sheet|Menu language)$/u
+    },
     {
         name: 'Edit',
         slots: [
@@ -93,17 +104,7 @@ const SECTIONS: readonly Section[] = [
         also: /^(Decimal places|Digit grouping|Background image|Arrowheads)$/u
     },
     // Whatever else the shape menu offers (what the shape is, its rules, its back) falls here.
-    { name: 'Shape', slots: [{ match: /^Kind$/u, label: 'Kind', icon: ICONS.kind }] },
-    {
-        name: 'Sheet',
-        slots: [
-            { match: /^Turn .+ over$/u, label: 'Turn sheet over', icon: ICONS.flip },
-            { match: /^Show names$/u, label: 'Show names', icon: ICONS.names },
-            { match: /^Show grid$/u, label: 'Show grid', icon: ICONS.grid },
-            { match: /^(Ops|Dev) mode$/u, label: 'Ops mode', icon: ICONS.ops, ownLabel: true }
-        ],
-        also: /^(Go to sheet|Menu language)$/u
-    }
+    { name: 'Shape', slots: [{ match: /^Kind$/u, label: 'Kind', icon: ICONS.kind }] }
 ];
 const OTHERS = 'Shape';
 

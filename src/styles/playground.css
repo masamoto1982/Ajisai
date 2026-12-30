@@ -2920,6 +2920,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     }
 }
 
+/* A language chosen shows at once, while the sheet is worked out in it. */
+.sheet-back-btn[aria-busy] {
+    cursor: progress;
+}
+
 .sheet-back-btn[aria-pressed="true"] {
     background: var(--color-medium);
     font-weight: var(--weight-bold);

@@ -7363,6 +7363,16 @@ export const createWorkspace = (
             tongues.push(choice(name, name === languageOf(scope()), () => {
                 if (name === languageOf(scope()) || starting !== null) return;
                 const before = errorCount(values, extraValues).total;
+                // The choice shows at once, while the shapes are worked out in it; it goes back if the change is not made.
+                const mark = (chosen: string): void => {
+                    for (const button of tongues) {
+                        const on = button.textContent?.trim() === chosen;
+                        button.setAttribute('aria-pressed', String(on));
+                        button.toggleAttribute('aria-busy', on && chosen === name);
+                    }
+                };
+                const unmark = (): void => mark(languageOf(scope()));
+                mark(name);
                 const change = (): void => {
                     startLanguages([name], () => {
                         // A shape given the language of what it lies on names none of its own: it follows that.
@@ -7380,15 +7390,21 @@ export const createWorkspace = (
                 toast(`Working ${shown.name} out in ${name}…`);
                 void foresee(shown, name).then((failing) => {
                     if (failing === null) {
+                        unmark();
                         toast(`${name} could not be started; ${shown.name}'s formulas stay in ${guestOf(scope()).name}.`);
                         return;
                     }
                     toast('');
                     if (failing.total <= before) change();
                     else if (window.confirm(`Write ${shown.name}'s formulas in ${name}? ${failing.total} ${failing.total === 1 ? 'shape' : 'shapes'} would have a formula in error (${failing.where})${before > 0 ? `, against ${before} now` : ''}. ${isSheet ? 'Other sheets keep their languages' : `The rest of ${home.name} stays in ${languageOf(home)}`}. Undo changes it back.`)) change();
+                    else unmark();
                 });
             }));
         }
+        // The other languages are fetched and started while the back shows, so choosing one need not wait for it.
+        window.setTimeout(() => {
+            for (const name of languages.names) if (!guests.has(name)) void languages.load(name).catch(() => {});
+        }, 400);
         const written = setting('Language', ...tongues);
         written.title = isSheet
             ? `The language ${shown.name}'s formulas are written in; other sheets keep theirs, and a shape may name its own`
