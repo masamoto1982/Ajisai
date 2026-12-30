@@ -2228,7 +2228,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 }
 
 /* A shape's name, outside its top-left corner, while Show names is on: small,
-   never taking a press, never printed. */
+   never taking a press, printed while shown. */
 /* A shape written in a language other than its sheet's names it at its
    top-right, outside the outline: the language boundary, on screen only. */
 .card-language {
@@ -2272,12 +2272,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     white-space: nowrap;
     pointer-events: none;
 
-    .sheet-canvas.shows-names & {
+    .sheet-canvas.shows-names &,
+    .print-page.shows-names & {
         display: block;
-    }
-
-    @media print {
-        display: none !important;
     }
 }
 
@@ -3350,6 +3347,46 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 /* Where a shape lies over another, the outline of the one behind, dashed,
    over the one in front (paintOverlaps), so nothing hides unseen; on screen
    only. */
+/* The grid under the shapes while Show grid is on, printed as shown: in
+   the greys, the dots and dotted lines faintest, the deep line round the
+   inner trim the darkest. */
+.canvas-grid {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    fill: none;
+
+    & .grid-dot {
+        stroke: oklch(0.72 0 0);
+        stroke-width: 1.2;
+        stroke-linecap: round;
+    }
+
+    & .grid-dotted {
+        stroke: oklch(0.8 0 0);
+        stroke-width: 0.6;
+        stroke-dasharray: 1 3;
+    }
+
+    & .grid-pale {
+        stroke: oklch(0.86 0 0);
+        stroke-width: 0.8;
+    }
+
+    & .grid-longimeter {
+        stroke: oklch(0.82 0.04 250);
+        stroke-width: 0.5;
+    }
+
+    & .grid-deep {
+        stroke: oklch(0.62 0 0);
+        stroke-width: 0.8;
+    }
+}
+
 .canvas-overlaps {
     position: absolute;
     top: 0;

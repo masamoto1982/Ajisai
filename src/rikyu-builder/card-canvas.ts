@@ -2265,6 +2265,64 @@ export const createCardCanvas = (
      * apart from them (`is-stacked`), so its paper hides what is behind it
      * and its shadow falls on them.
      */
+    /**
+     * The grid shown under the shapes while Show grid is on, a setting the
+     * workbook keeps and the page prints. Grid paper is not plain squares:
+     * a dot where each square's lines cross (8 pixels), a dotted line every
+     * 4 squares (32), a pale line every 8 (64), and a deep line round the
+     * page's inner trim, where shapes may stand. The longimeter is Hugo
+     * Steinhaus's: six sets of parallel lines, 30 degrees apart (three
+     * square grids turned 30 degrees against each other), 12/π squares
+     * apart, so the lines a curve crosses, counted, are about its length in
+     * squares (Crofton's formula: a set of lines d apart is crossed 2L/πd
+     * times by a curve of length L, averaged over its turns).
+     */
+    type GridKind = 'paper' | 'longimeter';
+    let showGrid: GridKind | null = null;
+    const gridLayer = document.createElementNS(SVG, 'svg');
+    gridLayer.setAttribute('class', 'canvas-grid');
+    gridLayer.setAttribute('aria-hidden', 'true');
+    let gridDrawn = '';
+    const paintGrid = (): void => {
+        const { width, height } = page();
+        const key = `${showGrid}:${width}x${height}`;
+        if (key === gridDrawn) return;
+        gridDrawn = key;
+        gridLayer.setAttribute('width', String(width));
+        gridLayer.setAttribute('height', String(height));
+        gridLayer.setAttribute('viewBox', `0 0 ${width} ${height}`);
+        const parts: string[] = [];
+        const line = (x1: number, y1: number, x2: number, y2: number, kind: string): void => {
+            parts.push(`<line class="${kind}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+        };
+        if (showGrid === 'paper') {
+            const dots: string[] = [];
+            for (let y = SQUARE; y < height; y += SQUARE) {
+                for (let x = SQUARE; x < width; x += SQUARE) {
+                    if (x % (4 * SQUARE) !== 0 && y % (4 * SQUARE) !== 0) dots.push(`M${x} ${y}h0`);
+                }
+            }
+            parts.push(`<path class="grid-dot" d="${dots.join('')}"/>`);
+            for (let x = 4 * SQUARE; x < width; x += 4 * SQUARE) line(x, 0, x, height, x % (8 * SQUARE) === 0 ? 'grid-pale' : 'grid-dotted');
+            for (let y = 4 * SQUARE; y < height; y += 4 * SQUARE) line(0, y, width, y, y % (8 * SQUARE) === 0 ? 'grid-pale' : 'grid-dotted');
+            parts.push(`<rect class="grid-deep" x="${INNER_TRIM}" y="${INNER_TRIM}" width="${width - 2 * INNER_TRIM}" height="${height - 2 * INNER_TRIM}"/>`);
+        } else if (showGrid === 'longimeter') {
+            const gap = (12 / Math.PI) * SQUARE;
+            const reach = Math.hypot(width, height);
+            const [cx, cy] = [width / 2, height / 2];
+            for (let step = 0; step < 6; step++) {
+                const turn = (step * Math.PI) / 6;
+                const [ux, uy] = [Math.cos(turn), Math.sin(turn)];
+                for (let k = -Math.ceil(reach / 2 / gap); k <= Math.ceil(reach / 2 / gap); k++) {
+                    // A line across the page, k gaps from its middle, square to (ux, uy).
+                    const [px, py] = [cx + k * gap * ux, cy + k * gap * uy];
+                    line(px - uy * reach, py + ux * reach, px + uy * reach, py - ux * reach, 'grid-longimeter');
+                }
+            }
+            parts.push(`<rect class="grid-deep" x="${INNER_TRIM}" y="${INNER_TRIM}" width="${width - 2 * INNER_TRIM}" height="${height - 2 * INNER_TRIM}"/>`);
+        }
+        gridLayer.innerHTML = parts.join('');
+    };
     const overlaps = document.createElementNS(SVG, 'svg');
     overlaps.setAttribute('class', 'canvas-overlaps');
     overlaps.setAttribute('aria-hidden', 'true');
@@ -2425,6 +2483,10 @@ export const createCardCanvas = (
             elements.unshift(openedFrame);
         } else {
             elements.unshift(pageTag);
+        }
+        if (showGrid && !at) {
+            paintGrid();
+            elements.unshift(gridLayer);
         }
         // Only what changed is taken out or put in: anything else on the
         // surface goes, and each shape stands in the sheet's order, the
@@ -6402,7 +6464,16 @@ export const createCardCanvas = (
                 'separator' as const
             ] : []),
             { label: `Turn ${(openShape() ?? sheet()).name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true, openShape()) },
-            { label: `Show names${showNames ? ' ✓' : ''}`, title: 'Shows each shape\'s name outside its top-left corner, on screen only', run: () => setShowNames(!showNames) },
+            { label: `Show names${showNames ? ' ✓' : ''}`, title: 'Shows each shape\'s name outside its top-left corner, printed while shown', run: () => setShowNames(!showNames) },
+            {
+                label: 'Show grid',
+                detail: el('span', undefined, showGrid === 'paper' ? 'Grid paper' : showGrid === 'longimeter' ? 'Longimeter' : ''),
+                side: [
+                    { label: `Off${showGrid === null ? ' ✓' : ''}`, run: () => setShowGrid(null) },
+                    { label: `Grid paper${showGrid === 'paper' ? ' ✓' : ''}`, title: 'Dots every square, dotted lines every 4, pale lines every 8, a deep line round the inner trim; printed while shown', run: () => setShowGrid('paper') },
+                    { label: `Longimeter${showGrid === 'longimeter' ? ' ✓' : ''}`, title: 'Steinhaus\'s longimeter: six sets of lines 30° apart; the lines a curve crosses are about its length in squares; printed while shown', run: () => setShowGrid('longimeter') }
+                ]
+            },
             { label: 'Ops mode', shortcut: 'Ctrl+E', title: 'Shapes are used and typed into, never moved, and choosing one blurs nothing', run: () => setUsing(true) },
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry] : []),
             'separator',
@@ -6447,6 +6518,11 @@ export const createCardCanvas = (
     const setShowNames = (on: boolean): void => {
         showNames = on;
         root.classList.toggle('shows-names', on);
+        saveSession();
+    };
+    const setShowGrid = (kind: GridKind | null): void => {
+        showGrid = kind;
+        draw();
         saveSession();
     };
     /**
@@ -7916,7 +7992,8 @@ export const createCardCanvas = (
         for (const [name, value] of [['x', '0'], ['y', '0'], ['width', String(whole.width)], ['height', String(whole.height)]] as const) holder.setAttribute(name, value);
         holder.append(copy);
         svg.append(holder);
-        printed = el('div', 'print-page');
+        // Names and the grid are printed while shown.
+        printed = el('div', showNames ? 'print-page shows-names' : 'print-page');
         printed.append(svg);
         document.body.append(printed);
     };
@@ -7929,7 +8006,7 @@ export const createCardCanvas = (
     // A state a clock or keys move is saved at its start, unless set to be saved as it is.
     function saveWorkbook(): SavedBook {
         const book = saveBook(sheets, active, Object.fromEntries(libraries), (card) => card.keepValue === true || !isLive(card));
-        return showNames || using ? { ...book, book: { ...book.book, ...(showNames ? { showNames: true } : {}), ...(using ? { using: true } : {}) } } : book;
+        return showNames || using || showGrid ? { ...book, book: { ...book.book, ...(showNames ? { showNames: true } : {}), ...(showGrid ? { showGrid } : {}), ...(using ? { using: true } : {}) } } : book;
     }
 
     /** Puts `saved` in place of the workbook, with nothing to undo; `then` once its languages have started and it shows. */
@@ -7943,6 +8020,8 @@ export const createCardCanvas = (
         const outer = saved !== null && typeof saved === 'object' ? saved as { showNames?: unknown; book?: { showNames?: unknown } } : {};
         showNames = (outer.book?.showNames ?? outer.showNames) === true;
         root.classList.toggle('shows-names', showNames);
+        const grid = (outer.book as { showGrid?: unknown } | undefined)?.showGrid;
+        showGrid = grid === 'paper' || grid === 'longimeter' ? grid : null;
         noteUsing((outer.book as { using?: unknown } | undefined)?.using === true);
         const book = readSavedBook(saved, makeId);
         startLanguages(book.sheets.map(languageOf), () => {

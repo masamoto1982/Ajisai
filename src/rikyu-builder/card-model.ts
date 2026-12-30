@@ -2258,6 +2258,8 @@ export interface SavedBook {
         readonly libraries?: Readonly<Record<string, string>>;
         /** Whether each shape's name is shown beside it (Show names); off without it. */
         readonly showNames?: boolean;
+        /** Which grid is shown under the shapes (Show grid): grid paper or Steinhaus's longimeter; none without it. */
+        readonly showGrid?: 'paper' | 'longimeter';
         /** Whether it opens in the ops mode, where shapes are used and not moved (U-03). */
         readonly using?: boolean;
         readonly children: readonly SavedCard[];
