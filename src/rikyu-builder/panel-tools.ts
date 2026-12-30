@@ -10,6 +10,7 @@
 import type { CanvasTools } from './workspace';
 import { ICONS, strokeIcon } from './icons';
 import { showPopupMenu, type MenuEntry } from './popup-menu';
+import { englishOf, tr } from './menu-text';
 
 type Item = Exclude<MenuEntry, 'separator'>;
 
@@ -101,19 +102,21 @@ const SECTIONS: readonly Section[] = [
             { match: /^Show grid$/u, label: 'Show grid', icon: ICONS.grid },
             { match: /^(Ops|Dev) mode$/u, label: 'Ops mode', icon: ICONS.ops, ownLabel: true }
         ],
-        also: /^Go to sheet$/u
+        also: /^(Go to sheet|Menu language)$/u
     }
 ];
 const OTHERS = 'Shape';
 
 /** An item's label without the tick that marks it on. */
 const bare = (label: string): string => label.replace(/ ✓$/u, '');
+/** An item's label as the slots match it: bare, in English whatever the menus' language. */
+const matched = (label: string): string => englishOf(bare(label));
 
 /** The items, each short side menu of commands laid out item by item. */
 export const spreadItems = (entries: readonly MenuEntry[]): Item[] => entries.flatMap((entry): Item[] => {
     if (entry === 'separator') return [];
     const { side } = entry;
-    if (SPREAD.test(entry.label) && Array.isArray(side)) {
+    if (SPREAD.test(matched(entry.label)) && Array.isArray(side)) {
         return (side as readonly MenuEntry[]).filter((each): each is Item => each !== 'separator').map((each) => (entry.disabled ? { ...each, disabled: true } : each));
     }
     return [entry];
@@ -135,15 +138,15 @@ export const laySections = (tools: CanvasTools): LaidSection[] => {
     const used = new Set<Item>();
     const keepSlots = tools.state === 'dev';
     const homeOf = (item: Item): string => {
-        const label = bare(item.label);
+        const label = matched(item.label);
         return SECTIONS.find((section) => section.slots.some((slot) => slot.match.test(label)) || section.also?.test(label))?.name ?? OTHERS;
     };
     const laid = SECTIONS.map((section): LaidSection => {
         const buttons: { label: string; item: Item | null; icon?: string }[] = [];
         for (const slot of section.slots) {
-            const item = items.find((each) => !used.has(each) && slot.match.test(bare(each.label)));
+            const item = items.find((each) => !used.has(each) && slot.match.test(matched(each.label)));
             if (item) used.add(item);
-            if (item || keepSlots) buttons.push({ label: item && slot.ownLabel ? bare(item.label) : slot.label, item: item ?? null, ...(slot.icon ? { icon: slot.icon } : {}) });
+            if (item || keepSlots) buttons.push({ label: item && slot.ownLabel ? bare(item.label) : tr(slot.label), item: item ?? null, ...(slot.icon ? { icon: slot.icon } : {}) });
         }
         for (const item of items) {
             if (used.has(item) || homeOf(item) !== section.name) continue;
@@ -162,10 +165,10 @@ export const paintTools = (board: HTMLElement, tools: CanvasTools): void => {
     const sections = laySections(tools).map((section) => {
         const part = document.createElement('section');
         part.className = 'tool-section';
-        part.setAttribute('aria-label', section.name);
+        part.setAttribute('aria-label', tr(section.name));
         const heading = document.createElement('h3');
         heading.className = 'tool-heading';
-        heading.textContent = section.name;
+        heading.textContent = tr(section.name);
         const grid = document.createElement('div');
         grid.className = 'tool-grid';
         for (const { label, item, icon } of section.items) {
@@ -206,7 +209,7 @@ export const paintTools = (board: HTMLElement, tools: CanvasTools): void => {
     if (tools.state === 'dev' && tools.chosen === null) {
         const hint = document.createElement('p');
         hint.className = 'tool-hint';
-        hint.textContent = 'Choose a shape on the Sheet to style and arrange it here.';
+        hint.textContent = tr('Choose a shape on the Sheet to style and arrange it here.');
         sections.splice(1, 0, hint);
     }
     board.replaceChildren(...sections);

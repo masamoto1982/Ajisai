@@ -77,7 +77,6 @@ import {
     shapeOutline,
     shapeRings,
     overlapPairs,
-    outlineName,
     styleCards,
     takesNames,
     TEXT_SIZE_NAMES,
@@ -190,6 +189,7 @@ import { holdVoice, playSound, playTone, soundingVoices } from './rule-sounds';
 import { connectionsOf, formulaParts, type Connections } from './kashin';
 import { clampNotch, fractionOf, notchAt, readPadRange, rangeStep, rangeValue, readRange, type PadRange, type Range } from './range-input';
 import { showPopupMenu, type MenuEntry, type SideMenu } from './popup-menu';
+import { getMenuLanguage, MENU_LANGUAGES, MENU_LANGUAGE_NAMES, setMenuLanguage, tr } from './menu-text';
 import { drawingPoint, paintDrawing, readDrawing, type Drawing } from './draw-items';
 import { parseDelimited, pasteInto, rowsInSight, setSquare, TABLE_ROW_PX, tableBox, tableColumnWidths, tableView, viewSquareText, widestRow, type TableGrid, type TableView } from './table-values';
 import { notTimeReason } from './time-values';
@@ -315,8 +315,12 @@ const PAD_DOT = 14;
 
 
 /** How Decimal places names a choice. */
+/** How Outline and New shape name an outline, by its count of corners: `4 corners`. */
+const cornersName = (corners: number): string => (corners === 1 ? tr('1 corner') : tr('{n} corners', { n: corners }));
+
+/** How Decimal places names a choice. */
 const placesName = (places: number | null): string =>
-    places === null ? 'Automatic' : places === 1 ? '1 place' : `${places} places`;
+    places === null ? tr('Automatic') : places === 1 ? tr('1 place') : tr('{n} places', { n: places });
 
 
 /**
@@ -2544,9 +2548,9 @@ export const createWorkspace = (
     const paletteChoices = (label: string, key: 'fill' | 'line' | 'textColor'): SideMenu => {
         const current = styledCard()?.style[key];
         const named = (color: string): string => {
-            if (color === 'none') return key === 'textColor' ? 'None' : key === 'fill' ? 'No fill' : 'No line';
+            if (color === 'none') return tr(key === 'textColor' ? 'None' : key === 'fill' ? 'No fill' : 'No line');
             const [hue, density] = color.split('-');
-            return density ? `${hue![0]!.toUpperCase()}${hue!.slice(1)} ${density}` : `${color[0]!.toUpperCase()}${color.slice(1)}`;
+            return density ? `${tr(`${hue![0]!.toUpperCase()}${hue!.slice(1)}`)} ${density}` : tr(`${color[0]!.toUpperCase()}${color.slice(1)}`);
         };
         // A first row of none (but for text), white and black, then a row per hue, pale to deep.
         const first = [...(key === 'textColor' ? [] : ['none']), 'white', 'black'];
@@ -2566,7 +2570,7 @@ export const createWorkspace = (
                 close();
                 restyle(key, input.value.toLowerCase());
             });
-            other.append(input, el('span', undefined, 'Other…'));
+            other.append(input, el('span', undefined, tr('Other…')));
             return other;
         });
     };
@@ -2592,6 +2596,11 @@ export const createWorkspace = (
     const LINE_STYLE_NAMES: Record<LineStyle, string> = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted', 'dash-dot': 'Dash-dot' };
     const ACROSS_NAMES: Record<AlignAcross, string> = { left: 'left', center: 'centre', right: 'right' };
     const DOWN_NAMES: Record<AlignDown, string> = { top: 'top', middle: 'middle', bottom: 'bottom' };
+    /** `text` with its first letter in lower case, unless `keep`: `Top left` → `top left` (no change in a language without case). */
+    const lowerFirst = (text: string, keep: boolean): string => (keep ? text : `${text.slice(0, 1).toLowerCase()}${text.slice(1)}`);
+    /** A place for the value, in the menu's language: `Top left`, `Centre`. */
+    const placeName = (across: AlignAcross, down: AlignDown): string =>
+        tr(down === 'middle' && across === 'center' ? 'Centre' : `${DOWN_NAMES[down][0]!.toUpperCase()}${DOWN_NAMES[down].slice(1)} ${ACROSS_NAMES[across]}`);
 
     /** Where the value is set within the shape: nine places, three across by three down. */
     const textPlaceChoices = (): SideMenu => {
@@ -2601,11 +2610,11 @@ export const createWorkspace = (
             for (const across of ['left', 'center', 'right'] as const) {
                 const spot = el('span', `canvas-place-spot align-${across} align-${down}`);
                 spot.append(el('span', 'canvas-place-dot'));
-                const title = down === 'middle' && across === 'center' ? 'Centre' : `${DOWN_NAMES[down][0]!.toUpperCase()}${DOWN_NAMES[down].slice(1)} ${ACROSS_NAMES[across]}`;
+                const title = placeName(across, down);
                 choices.push({ content: spot, title, chosen: align?.across === across && align.down === down, run: () => setTextAlign(across, down) });
             }
         }
-        return choiceDialog('Text position', 'is-places', choices);
+        return choiceDialog(tr('Text position'), 'is-places', choices);
     };
 
     /** A menu item's icon, drawn as the tools' are. */
@@ -2627,60 +2636,61 @@ export const createWorkspace = (
         const align = styledCard()?.align;
         const text = (value: string, className = ''): HTMLElement => el('span', className, value);
         return [
-            { label: 'Fill', icon: menuIcon(ICONS.fill), detail: chip(style.fill), side: paletteChoices('Fill colour', 'fill') },
-            { label: 'Line colour', icon: menuIcon(ICONS.line), detail: chip(style.line), side: paletteChoices('Line colour', 'line') },
+            { label: tr('Fill'), icon: menuIcon(ICONS.fill), detail: chip(style.fill), side: paletteChoices(tr('Fill colour'), 'fill') },
+            { label: tr('Line colour'), icon: menuIcon(ICONS.line), detail: chip(style.line), side: paletteChoices(tr('Line colour'), 'line') },
             {
-                label: 'Line width', icon: menuIcon(ICONS.lineWidth), detail: text(style.lineWidth === 0 ? 'None' : `${style.lineWidth} px`),
-                side: choiceDialog('Line width', 'is-list', LINE_WIDTHS.map((width) => {
+                label: tr('Line width'), icon: menuIcon(ICONS.lineWidth), detail: text(style.lineWidth === 0 ? tr('None') : `${style.lineWidth} px`),
+                side: choiceDialog(tr('Line width'), 'is-list', LINE_WIDTHS.map((width) => {
                     const row = el('span', 'canvas-choice-row');
-                    row.append(linePreview(width, 'solid', 48), el('span', undefined, width === 0 ? 'None' : `${width} px`));
-                    return { content: row, title: width === 0 ? 'No line' : `${width} px`, chosen: style.lineWidth === width, run: () => restyle('lineWidth', width) };
+                    row.append(linePreview(width, 'solid', 48), el('span', undefined, width === 0 ? tr('None') : `${width} px`));
+                    return { content: row, title: width === 0 ? tr('No line') : `${width} px`, chosen: style.lineWidth === width, run: () => restyle('lineWidth', width) };
                 }))
             },
             {
-                label: 'Line style', icon: menuIcon(ICONS.lineStyle), detail: linePreview(Math.max(1, style.lineWidth), style.lineStyle, 28),
-                side: choiceDialog('Line style', 'is-list', LINE_STYLES.map((dash) => {
+                label: tr('Line style'), icon: menuIcon(ICONS.lineStyle), detail: linePreview(Math.max(1, style.lineWidth), style.lineStyle, 28),
+                side: choiceDialog(tr('Line style'), 'is-list', LINE_STYLES.map((dash) => {
                     const row = el('span', 'canvas-choice-row');
-                    row.append(linePreview(Math.max(1, style.lineWidth), dash, 48), el('span', undefined, LINE_STYLE_NAMES[dash]));
-                    return { content: row, title: LINE_STYLE_NAMES[dash], chosen: style.lineStyle === dash, run: () => restyle('lineStyle', dash) };
+                    row.append(linePreview(Math.max(1, style.lineWidth), dash, 48), el('span', undefined, tr(LINE_STYLE_NAMES[dash])));
+                    return { content: row, title: tr(LINE_STYLE_NAMES[dash]), chosen: style.lineStyle === dash, run: () => restyle('lineStyle', dash) };
                 }))
             },
             'separator',
-            { label: 'Text colour', icon: menuIcon(ICONS.textColor), detail: chip(style.textColor), side: paletteChoices('Text colour', 'textColor') },
+            { label: tr('Text colour'), icon: menuIcon(ICONS.textColor), detail: chip(style.textColor), side: paletteChoices(tr('Text colour'), 'textColor') },
             {
-                label: 'Text size', icon: menuIcon(ICONS.textSize), detail: text(TEXT_SIZE_NAMES[style.textSize]),
-                side: choiceDialog('Text size', 'is-list', TEXT_SIZES.map((size) => {
+                label: tr('Text size'), icon: menuIcon(ICONS.textSize), detail: text(tr(TEXT_SIZE_NAMES[style.textSize])),
+                side: choiceDialog(tr('Text size'), 'is-list', TEXT_SIZES.map((size) => {
                     const row = el('span', 'canvas-choice-row');
                     const sample = el('span', 'canvas-size-sample', 'A');
                     sample.style.fontSize = `${Math.min(TEXT_SIZE_PX[size], 34)}px`;
-                    row.append(sample, el('span', undefined, `${TEXT_SIZE_NAMES[size]} · ${TEXT_SIZE_PX[size]} px`));
-                    return { content: row, title: TEXT_SIZE_NAMES[size], chosen: style.textSize === size, run: () => restyle('textSize', size) };
+                    row.append(sample, el('span', undefined, `${tr(TEXT_SIZE_NAMES[size])} · ${TEXT_SIZE_PX[size]} px`));
+                    return { content: row, title: tr(TEXT_SIZE_NAMES[size]), chosen: style.textSize === size, run: () => restyle('textSize', size) };
                 }))
             },
             {
-                label: 'Font', icon: text('Aa', `menu-font-icon font-${style.font}`), detail: text(FONT_NAMES[style.font]),
-                side: choiceDialog('Font', 'is-list', FONTS.map((font) => {
-                    const row = el('span', `canvas-choice-row font-${font}`, `${FONT_NAMES[font]} · 120 あじさい`);
-                    return { content: row, title: FONT_NAMES[font], chosen: style.font === font, run: () => restyle('font', font) };
+                label: tr('Font'), icon: text('Aa', `menu-font-icon font-${style.font}`), detail: text(tr(FONT_NAMES[style.font])),
+                side: choiceDialog(tr('Font'), 'is-list', FONTS.map((font) => {
+                    const row = el('span', `canvas-choice-row font-${font}`, `${tr(FONT_NAMES[font])} · 120 あじさい`);
+                    return { content: row, title: tr(FONT_NAMES[font]), chosen: style.font === font, run: () => restyle('font', font) };
                 }))
             },
             {
-                label: 'Decimal places', icon: text('.00', 'menu-font-icon'), detail: text(placesName(style.places)),
-                side: choiceDialog('Decimal places', 'is-list', [null, ...DECIMAL_PLACES].map((places) => {
+                label: tr('Decimal places'), icon: text('.00', 'menu-font-icon'), detail: text(placesName(style.places)),
+                side: choiceDialog(tr('Decimal places'), 'is-list', [null, ...DECIMAL_PLACES].map((places) => {
                     const row = el('span', 'canvas-choice-row', `${placesName(places)} · ${places === null ? '1/3 → ≈0.3333333333' : `1/3 → ${showFixed(1n, 3n, places)}`}`);
                     return { content: row, title: placesName(places), chosen: style.places === places, run: () => restyle('places', places) };
                 }))
             },
             {
-                label: 'Digit grouping', icon: text('#,#', 'menu-font-icon'), detail: text(style.grouping ? 'On' : 'Off'),
-                side: choiceDialog('Digit grouping', 'is-list', [false, true].map((grouping) => {
-                    const row = el('span', 'canvas-choice-row', `${grouping ? 'On' : 'Off'} · 1234567.5 → ${grouping ? groupDigits('1234567.5') : '1234567.5'}`);
-                    return { content: row, title: grouping ? 'On' : 'Off', chosen: style.grouping === grouping, run: () => restyle('grouping', grouping) };
+                label: tr('Digit grouping'), icon: text('#,#', 'menu-font-icon'), detail: text(tr(style.grouping ? 'On' : 'Off')),
+                side: choiceDialog(tr('Digit grouping'), 'is-list', [false, true].map((grouping) => {
+                    const row = el('span', 'canvas-choice-row', `${tr(grouping ? 'On' : 'Off')} · 1234567.5 → ${grouping ? groupDigits('1234567.5') : '1234567.5'}`);
+                    return { content: row, title: tr(grouping ? 'On' : 'Off'), chosen: style.grouping === grouping, run: () => restyle('grouping', grouping) };
                 }))
             },
             {
-                label: 'Text position', icon: menuIcon(ICONS[align?.across ?? 'center']),
-                detail: text(align ? (align.across === 'center' && align.down === 'middle' ? 'Centre' : `${DOWN_NAMES[align.down]} ${ACROSS_NAMES[align.across]}`) : ''),
+                label: tr('Text position'), icon: menuIcon(ICONS[align?.across ?? 'center']),
+                // The detail reads `top left` beside the item, its name in lower case as the item's own words go on.
+                detail: text(align ? lowerFirst(placeName(align.across, align.down), align.across === 'center' && align.down === 'middle') : ''),
                 side: textPlaceChoices()
             }
         ];
@@ -3392,7 +3402,7 @@ export const createWorkspace = (
                 used(card, cell);
             }
         }));
-        if (entries.length === 0) entries.push({ label: 'The List of options is empty', disabled: true });
+        if (entries.length === 0) entries.push({ label: tr('The List of options is empty'), disabled: true });
         showPopupMenu({ x: box.left, y: box.bottom + 2 }, card.name, entries, scroller);
     };
 
@@ -5547,50 +5557,50 @@ export const createWorkspace = (
     const drawingEntries = (): MenuEntry[] => {
         const cards = chosenCards();
         const entries: MenuEntry[] = [{
-            label: 'Turn',
+            label: tr('Turn'),
             side: [
-                { label: 'Turn right 90°', run: () => turn({ degrees: 90 }) },
-                { label: 'Turn left 90°', run: () => turn({ degrees: -90 }) },
-                { label: 'Turn 180°', run: () => turn({ degrees: 180 }) },
-                { label: 'By an angle…', side: angleDialog() },
+                { label: tr('Turn right 90°'), run: () => turn({ degrees: 90 }) },
+                { label: tr('Turn left 90°'), run: () => turn({ degrees: -90 }) },
+                { label: tr('Turn 180°'), run: () => turn({ degrees: 180 }) },
+                { label: tr('By an angle…'), side: angleDialog() },
                 'separator',
-                { label: 'Flip left to right', run: () => turn({ flip: 'horizontal' }) },
-                { label: 'Flip top to bottom', run: () => turn({ flip: 'vertical' }) }
+                { label: tr('Flip left to right'), run: () => turn({ flip: 'horizontal' }) },
+                { label: tr('Flip top to bottom'), run: () => turn({ flip: 'vertical' }) }
             ]
         }];
         const shapes = cards.filter((card) => !card.line);
         if (shapes.length >= 2) {
             entries.push({
-                label: 'Join shapes',
-                title: 'The shape furthest back takes the joined outline; the others are deleted',
-                side: JOINS.map((how): MenuEntry => ({ label: JOIN_NAMES[how], run: () => join(how) }))
+                label: tr('Join shapes'),
+                title: tr('The shape furthest back takes the joined outline; the others are deleted'),
+                side: JOINS.map((how): MenuEntry => ({ label: tr(JOIN_NAMES[how]), run: () => join(how) }))
             });
         }
         const lines = cards.filter((card) => card.line);
         if (lines.length > 0) {
             const own = new Set(lines.map((card) => card.line!.arrows));
             entries.push({
-                label: 'Arrowheads',
-                detail: el('span', undefined, own.size === 1 ? ARROW_NAMES[[...own][0]!] : ''),
-                side: ARROWS.map((arrows): MenuEntry => ({ label: own.size === 1 && own.has(arrows) ? `${ARROW_NAMES[arrows]} ✓` : ARROW_NAMES[arrows], run: () => setArrows(arrows) }))
+                label: tr('Arrowheads'),
+                detail: el('span', undefined, own.size === 1 ? tr(ARROW_NAMES[[...own][0]!]) : ''),
+                side: ARROWS.map((arrows): MenuEntry => ({ label: own.size === 1 && own.has(arrows) ? `${tr(ARROW_NAMES[arrows])} ✓` : tr(ARROW_NAMES[arrows]), run: () => setArrows(arrows) }))
             });
         }
         const into = containerFor(cards);
         if (into) {
             entries.push({
-                label: `Put into ${into.name}`,
-                title: `Puts the chosen shapes inside ${into.name}: they move with it, are seen only within it, and are written in its language`,
+                label: tr('Put into {name}', { name: into.name }),
+                title: tr('Puts the chosen shapes inside {name}: they move with it, are seen only within it, and are written in its language', { name: into.name }),
                 run: () => putInto(into)
             });
         }
         const inside = cards.filter((card) => !card.line && card.parent !== undefined);
         if (inside.length > 0) {
             const outer = new Set(inside.map((card) => parentOf(card, sheet().children)?.name));
-            entries.push({ label: outer.size === 1 ? `Take out of ${[...outer][0]}` : 'Take out', title: 'Moves the chosen shapes out of the shape they are inside, onto what that shape lies on', run: takeOut });
+            entries.push({ label: outer.size === 1 ? tr('Take out of {name}', { name: String([...outer][0]) }) : tr('Take out'), title: tr('Moves the chosen shapes out of the shape they are inside, onto what that shape lies on'), run: takeOut });
         }
         const grouped = cards.some((card) => outerGroup(card));
-        if (cards.length >= 2) entries.push({ label: 'Group', shortcut: 'Ctrl+G', run: () => group(true) });
-        if (grouped) entries.push({ label: 'Ungroup', shortcut: 'Ctrl+Shift+G', run: () => group(false) });
+        if (cards.length >= 2) entries.push({ label: tr('Group'), shortcut: 'Ctrl+G', run: () => group(true) });
+        if (grouped) entries.push({ label: tr('Ungroup'), shortcut: 'Ctrl+Shift+G', run: () => group(false) });
         return entries;
     };
 
@@ -6209,7 +6219,7 @@ export const createWorkspace = (
         }
         // Shapes and lines chosen together: the shape menu is the shapes'.
         narrowToShapes();
-        showPopupMenu(at, 'Shape', shapeMenuEntries(), scroller);
+        showPopupMenu(at, tr('Shape'), shapeMenuEntries(), scroller);
     };
     /** Of shapes and lines chosen together, keeps the shapes, as the shape menu works on them alone. */
     const narrowToShapes = (): void => {
@@ -6219,62 +6229,62 @@ export const createWorkspace = (
     const shapeMenuEntries = (): MenuEntry[] => {
         const count = chosenCards().filter((card) => !card.line).length;
         const entries: MenuEntry[] = [...styleEntries(), 'separator'];
-        if (count === 2) entries.push({ label: 'New line', icon: menuIcon(ICONS.drawLine), title: 'A line between the two shapes, that shows how they stand and follows them', run: joinChosen });
+        if (count === 2) entries.push({ label: tr('New line'), icon: menuIcon(ICONS.drawLine), title: tr('A line between the two shapes, that shows how they stand and follows them'), run: joinChosen });
         if (count >= 2) {
             entries.push({
-                label: 'Align shapes',
+                label: tr('Align shapes'),
                 side: [
-                    { label: 'Left edges', run: () => align('left') },
-                    { label: 'Centres', run: () => align('center') },
-                    { label: 'Right edges', run: () => align('right') },
+                    { label: tr('Left edges'), run: () => align('left') },
+                    { label: tr('Centres'), run: () => align('center') },
+                    { label: tr('Right edges'), run: () => align('right') },
                     'separator',
-                    { label: 'Top edges', run: () => align('top') },
-                    { label: 'Middles', run: () => align('middle') },
-                    { label: 'Bottom edges', run: () => align('bottom') }
+                    { label: tr('Top edges'), run: () => align('top') },
+                    { label: tr('Middles'), run: () => align('middle') },
+                    { label: tr('Bottom edges'), run: () => align('bottom') }
                 ]
             });
         }
         if (count >= 3) {
             entries.push({
-                label: 'Space evenly',
+                label: tr('Space evenly'),
                 side: [
-                    { label: 'Across', run: () => distribute('horizontal') },
-                    { label: 'Down', run: () => distribute('vertical') }
+                    { label: tr('Across'), run: () => distribute('horizontal') },
+                    { label: tr('Down'), run: () => distribute('vertical') }
                 ]
             });
         }
         // What the shapes are to the person using them: a value, or an input.
         const kinds = new Set(chosenCards().map(inputKind));
-        const kindMark = (kind: InputKind): string => (kinds.size === 1 && kinds.has(kind) ? `${INPUT_KIND_NAMES[kind]} ✓` : INPUT_KIND_NAMES[kind]);
+        const kindMark = (kind: InputKind): string => (kinds.size === 1 && kinds.has(kind) ? `${tr(INPUT_KIND_NAMES[kind])} ✓` : tr(INPUT_KIND_NAMES[kind]));
         const ruled = chosenCards().find((card) => !card.line)!;
         entries.push({
-            label: 'Conditional style',
+            label: tr('Conditional style'),
             ...(count === 1
                 ? { side: rulesDialog(ruled), detail: el('span', undefined, (ruled.rules ?? []).length > 0 ? String(ruled.rules!.length) : '') }
-                : { disabled: true, title: 'Choose one shape to give it a conditional style' })
+                : { disabled: true, title: tr('Choose one shape to give it a conditional style') })
         });
         entries.push({
-            label: 'Show when',
+            label: tr('Show when'),
             ...(count === 1
-                ? { side: showDialog(ruled), detail: el('span', undefined, ruled.showWhen ? 'Formula' : '') }
-                : { disabled: true, title: 'Choose one shape to decide when it is shown' })
+                ? { side: showDialog(ruled), detail: el('span', undefined, ruled.showWhen ? tr('Formula') : '') }
+                : { disabled: true, title: tr('Choose one shape to decide when it is shown') })
         });
         entries.push({
-            label: 'Effects',
+            label: tr('Effects'),
             ...(count === 1
                 ? { side: effectsDialog(ruled), detail: el('span', undefined, (ruled.effects ?? []).length > 0 ? String(ruled.effects!.length) : '') }
-                : { disabled: true, title: 'Choose one shape to give it effects' })
+                : { disabled: true, title: tr('Choose one shape to give it effects') })
         });
         if (count === 1 && ruled.cell?.kind === 'state') {
-            entries.push({ label: 'Next value', side: nextDialog(ruled), detail: el('span', undefined, ruled.next ? 'Formula' : '') });
-            entries.push({ label: 'Random seed', side: seedDialog(ruled), detail: el('span', undefined, String(ruled.seed ?? DEFAULT_SEED)) });
+            entries.push({ label: tr('Next value'), side: nextDialog(ruled), detail: el('span', undefined, ruled.next ? tr('Formula') : '') });
+            entries.push({ label: tr('Random seed'), side: seedDialog(ruled), detail: el('span', undefined, String(ruled.seed ?? DEFAULT_SEED)) });
             const setting = (label: string, on: boolean, set: (on: boolean) => void, choices: [string, string], title: string): MenuEntry => ({
-                label,
-                title,
-                detail: el('span', undefined, on ? choices[1] : choices[0]),
+                label: tr(label),
+                title: tr(title),
+                detail: el('span', undefined, tr(on ? choices[1] : choices[0])),
                 side: [
-                    { label: `${choices[0]}${on ? '' : ' ✓'}`, run: () => set(false) },
-                    { label: `${choices[1]}${on ? ' ✓' : ''}`, run: () => set(true) }
+                    { label: `${tr(choices[0])}${on ? '' : ' ✓'}`, run: () => set(false) },
+                    { label: `${tr(choices[1])}${on ? ' ✓' : ''}`, run: () => set(true) }
                 ]
             });
             entries.push(
@@ -6298,24 +6308,24 @@ export const createWorkspace = (
         if (count === 1 && ruled.cell?.kind === 'clock') {
             const running = runs.has(ruled.id);
             entries.push(
-                { label: running ? 'Stop clock' : 'Start clock', run: () => toggleClock(ruled) },
-                { label: 'Step one tick', disabled: running, title: running ? 'Stop the clock first' : 'Moves the clock on by one tick', run: () => stepClock(ruled) },
-                { label: 'Count from 0', run: () => resetClock(ruled) }
+                { label: tr(running ? 'Stop clock' : 'Start clock'), run: () => toggleClock(ruled) },
+                { label: tr('Step one tick'), disabled: running, title: tr(running ? 'Stop the clock first' : 'Moves the clock on by one tick'), run: () => stepClock(ruled) },
+                { label: tr('Count from 0'), run: () => resetClock(ruled) }
             );
         }
         // A formula made into a Word of the shared code, called in its place (W-04).
         if (count === 1 && ruled.cell?.kind === 'formula' && ruled.cell.text.trim() !== '' && guestOf(cardScope(ruled)).wordOf) {
-            entries.push({ label: 'Make a Word of this formula…', side: wordDialog(ruled) });
+            entries.push({ label: tr('Make a Word of this formula…'), side: wordDialog(ruled) });
         }
         entries.push({
-            label: 'Validation',
+            label: tr('Validation'),
             ...(count === 1
-                ? { side: checkDialog(ruled), detail: el('span', undefined, ruled.check && ruled.check.when.trim() !== '' ? (ruled.check.refuse ? 'Refuse' : 'Warn') : '') }
-                : { disabled: true, title: 'Choose one shape to give it a validation' })
+                ? { side: checkDialog(ruled), detail: el('span', undefined, ruled.check && ruled.check.when.trim() !== '' ? tr(ruled.check.refuse ? 'Refuse' : 'Warn') : '') }
+                : { disabled: true, title: tr('Choose one shape to give it a validation') })
         });
         entries.push({
-            label: 'Kind',
-            detail: el('span', undefined, kinds.size === 1 ? INPUT_KIND_NAMES[[...kinds][0]!] : ''),
+            label: tr('Kind'),
+            detail: el('span', undefined, kinds.size === 1 ? tr(INPUT_KIND_NAMES[[...kinds][0]!]) : ''),
             side: INPUT_KINDS.map((kind): MenuEntry => ({ label: kindMark(kind), run: () => makeKind(kind) }))
         });
         // The outline, as a drawing program's tools offer it: the shape's own
@@ -6325,54 +6335,54 @@ export const createWorkspace = (
         const fits = new Set(chosenCards().map((card) => card.image?.fit));
         const pictured = chosenCards().some((card) => card.image);
         entries.push({
-            label: 'Background image',
-            detail: el('span', undefined, pictured && fits.size === 1 && !fits.has(undefined) ? IMAGE_FIT_NAMES[[...fits][0]!] : ''),
+            label: tr('Background image'),
+            detail: el('span', undefined, pictured && fits.size === 1 && !fits.has(undefined) ? tr(IMAGE_FIT_NAMES[[...fits][0]!]) : ''),
             side: [
-                { label: 'Choose image…', run: () => chooseImage((image) => setImage(() => ({ ...image, fit: imageFit(chosenCards()) }))) },
+                { label: tr('Choose image…'), run: () => chooseImage((image) => setImage(() => ({ ...image, fit: imageFit(chosenCards()) }))) },
                 ...(pictured
                     ? [
                         'separator' as const,
                         ...IMAGE_FITS.map((fit): MenuEntry => ({
-                            label: fits.size === 1 && fits.has(fit) ? `${IMAGE_FIT_NAMES[fit]} ✓` : IMAGE_FIT_NAMES[fit],
+                            label: fits.size === 1 && fits.has(fit) ? `${tr(IMAGE_FIT_NAMES[fit])} ✓` : tr(IMAGE_FIT_NAMES[fit]),
                             run: () => setImage((card) => card.image && { ...card.image, fit })
                         })),
                         'separator' as const,
-                        { label: 'Remove image', run: () => setImage(() => undefined) }
+                        { label: tr('Remove image'), run: () => setImage(() => undefined) }
                     ]
                     : [])
             ]
         });
         entries.push({
-            label: 'Order',
+            label: tr('Order'),
             side: [
-                { label: 'Bring to front', shortcut: 'Ctrl+Shift+]', run: () => restack('front') },
-                { label: 'Bring forward', shortcut: 'Ctrl+]', run: () => restack('forward') },
-                { label: 'Send backward', shortcut: 'Ctrl+[', run: () => restack('backward') },
-                { label: 'Send to back', shortcut: 'Ctrl+Shift+[', run: () => restack('back') }
+                { label: tr('Bring to front'), shortcut: 'Ctrl+Shift+]', run: () => restack('front') },
+                { label: tr('Bring forward'), shortcut: 'Ctrl+]', run: () => restack('forward') },
+                { label: tr('Send backward'), shortcut: 'Ctrl+[', run: () => restack('backward') },
+                { label: tr('Send to back'), shortcut: 'Ctrl+Shift+[', run: () => restack('back') }
             ]
         });
         entries.push(...drawingEntries());
         entries.push(
             {
-                label: 'Outline',
-                detail: el('span', undefined, own.size === 1 ? outlineName([...own][0]!) : ''),
+                label: tr('Outline'),
+                detail: el('span', undefined, own.size === 1 ? cornersName([...own][0]!) : ''),
                 side: [
-                    ...CORNER_CHOICES.map((corners): MenuEntry => ({ label: mark(corners, outlineName(corners)), icon: outlineIcon(corners), run: () => reshape(corners) }))
+                    ...CORNER_CHOICES.map((corners): MenuEntry => ({ label: mark(corners, cornersName(corners)), icon: outlineIcon(corners), run: () => reshape(corners) }))
                 ]
             },
             roundingEntry(),
             'separator',
-            { label: 'Cut', shortcut: 'Ctrl+X', run: () => { cutCards(); } },
-            { label: 'Copy', shortcut: 'Ctrl+C', run: () => { copyCards(); } },
+            { label: tr('Cut'), shortcut: 'Ctrl+X', run: () => { cutCards(); } },
+            { label: tr('Copy'), shortcut: 'Ctrl+C', run: () => { copyCards(); } },
             // Every digit of the value, which the shape may show rounded (P-07, P-08).
-            ...(count === 1 && selection ? [{ label: 'Copy exact value', title: 'Copies the shape\'s value written exactly, every digit, as its language writes it', run: copyExactValue }] : []),
+            ...(count === 1 && selection ? [{ label: tr('Copy exact value'), title: tr('Copies the shape\'s value written exactly, every digit, as its language writes it'), run: copyExactValue }] : []),
             // Emptying a shape, which Backspace did before it deleted, as Delete does.
-            ...(count === 1 && selection ? [{ label: 'Clear contents', title: 'Empties the shape: its formula or text, a tick, a choice', run: clearSelected }] : []),
+            ...(count === 1 && selection ? [{ label: tr('Clear contents'), title: tr('Empties the shape: its formula or text, a tick, a choice'), run: clearSelected }] : []),
             // A shape turns over as a sheet does, to its back: its name, standing, language, Print and Delete.
-            ...(count === 1 && selection ? [{ label: 'Open', title: 'Fills the canvas with the shape, as a sheet: only the shapes inside it show, and what you make or paste goes into it', run: () => { const card = selectedCard(); if (card) openAt(card); } }] : []),
-            ...(count === 1 && selection ? [{ label: 'Turn over', title: 'Shows the shape\'s back, as a sheet\'s: its name, which way it stands, its language, Print and Delete', icon: menuIcon(ICONS.flip), run: () => { const card = selectedCard(); if (card) flip(true, card); } }] : []),
-            { label: count === 1 ? 'Duplicate shape' : `Duplicate ${count} shapes`, shortcut: 'Ctrl+D', run: duplicate },
-            { label: count === 1 ? 'Delete shape' : `Delete ${count} shapes`, shortcut: 'Del', run: () => deleteCard() }
+            ...(count === 1 && selection ? [{ label: tr('Open'), title: tr('Fills the canvas with the shape, as a sheet: only the shapes inside it show, and what you make or paste goes into it'), run: () => { const card = selectedCard(); if (card) openAt(card); } }] : []),
+            ...(count === 1 && selection ? [{ label: tr('Turn over'), title: tr('Shows the shape\'s back, as a sheet\'s: its name, which way it stands, its language, Print and Delete'), icon: menuIcon(ICONS.flip), run: () => { const card = selectedCard(); if (card) flip(true, card); } }] : []),
+            { label: count === 1 ? tr('Duplicate shape') : tr('Duplicate {n} shapes', { n: count }), shortcut: 'Ctrl+D', run: duplicate },
+            { label: count === 1 ? tr('Delete shape') : tr('Delete {n} shapes', { n: count }), shortcut: 'Del', run: () => deleteCard() }
         );
         return entries;
     };
@@ -6380,13 +6390,13 @@ export const createWorkspace = (
      * The menu of chosen lines: only how they are drawn, and deleting them,
      * as a line is no shape but how two shapes stand.
      */
-    const openLineMenu = (at: { x: number; y: number }): void => showPopupMenu(at, 'Line', lineMenuEntries(), scroller);
+    const openLineMenu = (at: { x: number; y: number }): void => showPopupMenu(at, tr('Line'), lineMenuEntries(), scroller);
     const lineMenuEntries = (): MenuEntry[] => {
         const count = chosenCards().length;
-        const lineStyle = new Set(['Line colour', 'Line width', 'Line style']);
+        const lineStyle = new Set([tr('Line colour'), tr('Line width'), tr('Line style')]);
         const entries: MenuEntry[] = styleEntries().filter((entry) => entry !== 'separator' && lineStyle.has(entry.label));
-        entries.push(...drawingEntries().filter((entry) => entry !== 'separator' && entry.label === 'Arrowheads'));
-        entries.push('separator', { label: count === 1 ? 'Delete line' : `Delete ${count} lines`, shortcut: 'Del', run: () => deleteCard() });
+        entries.push(...drawingEntries().filter((entry) => entry !== 'separator' && entry.label === tr('Arrowheads')));
+        entries.push('separator', { label: count === 1 ? tr('Delete line') : tr('Delete {n} lines', { n: count }), shortcut: 'Del', run: () => deleteCard() });
         return entries;
     };
 
@@ -6397,7 +6407,7 @@ export const createWorkspace = (
      */
     const openNewShapeMenu = (at: { x: number; y: number }): void => {
         const box = surface.getBoundingClientRect();
-        showPopupMenu(at, 'New shape', canvasMenuEntries({ x: (at.x - box.left) / zoom, y: (at.y - box.top) / zoom }), scroller);
+        showPopupMenu(at, tr('New shape'), canvasMenuEntries({ x: (at.x - box.left) / zoom, y: (at.y - box.top) / zoom }), scroller);
     };
     /** The empty canvas's menu items, a new shape made at `point` (on the canvas, unzoomed). */
     const canvasMenuEntries = (point: { x: number; y: number }): MenuEntry[] => {
@@ -6417,21 +6427,22 @@ export const createWorkspace = (
         return [
             ...(onPage ? newShapeEntries(make) : []),
             ...(onPage ? [
-                { label: 'New line', icon: menuIcon(ICONS.drawLine), title: 'Press one shape, then another: a line joins them', run: startDrawing },
+                { label: tr('New line'), icon: menuIcon(ICONS.drawLine), title: tr('Press one shape, then another: a line joins them'), run: startDrawing },
                 'separator' as const
             ] : []),
             ...(onPage && clipboard.length > 0 ? [
-                { label: 'Paste', shortcut: 'Ctrl+V', run: pasteCards },
+                { label: tr('Paste'), shortcut: 'Ctrl+V', run: pasteCards },
                 'separator' as const
             ] : []),
-            { label: `Turn ${(openShape() ?? sheet()).name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true, openShape()) },
-            { label: `Show names${showNames ? ' ✓' : ''}`, title: 'Shows each shape\'s name outside its top-left corner, printed while shown', run: () => setShowNames(!showNames) },
-            { label: `Show grid${showGrid ? ' ✓' : ''}`, title: 'Grid paper under the shapes: a dot where shapes snap, a dotted line every 4 squares, a pale line every 8; printed while shown', run: () => setShowGrid(!showGrid) },
-            { label: 'Ops mode', shortcut: 'Ctrl+E', title: 'Shapes are used and typed into, never moved, and choosing one blurs nothing', run: () => setUsing(true) },
-            ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry] : []),
+            { label: tr('Turn {name} over', { name: (openShape() ?? sheet()).name }), icon: menuIcon(ICONS.flip), run: () => flip(true, openShape()) },
+            { label: `${tr('Show names')}${showNames ? ' ✓' : ''}`, title: tr('Shows each shape\'s name outside its top-left corner, printed while shown'), run: () => setShowNames(!showNames) },
+            { label: `${tr('Show grid')}${showGrid ? ' ✓' : ''}`, title: tr('Grid paper under the shapes: a dot where shapes snap, a dotted line every 4 squares, a pale line every 8; printed while shown'), run: () => setShowGrid(!showGrid) },
+            { label: tr('Ops mode'), shortcut: 'Ctrl+E', title: tr('Shapes are used and typed into, never moved, and choosing one blurs nothing'), run: () => setUsing(true) },
+            ...(sheets.length > 1 ? [{ label: tr('Go to sheet'), side: sheetEntries() } as MenuEntry] : []),
+            menuLanguageEntry(),
             'separator',
-            { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
-            { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
+            { label: tr('Undo'), icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
+            { label: tr('Redo'), icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
         ];
     };
     /** Puts the canvas in the ops mode or the dev mode, as the workbook keeps it, saying so to the header. */
@@ -6457,14 +6468,32 @@ export const createWorkspace = (
         saveSession();
     }
     /** The ops mode's menu, on a shape or the empty canvas alike: going to a sheet, undo and redo, and back to the dev mode. */
-    const openUseMenu = (at: { x: number; y: number }): void => showPopupMenu(at, 'Ops', useMenuEntries(), scroller);
+    const openUseMenu = (at: { x: number; y: number }): void => showPopupMenu(at, tr('Ops'), useMenuEntries(), scroller);
     const useMenuEntries = (): MenuEntry[] => [
-        ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry, 'separator' as const] : []),
-        { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
-        { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() },
+        ...(sheets.length > 1 ? [{ label: tr('Go to sheet'), side: sheetEntries() } as MenuEntry, 'separator' as const] : []),
+        { label: tr('Undo'), icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
+        { label: tr('Redo'), icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() },
         'separator',
-        { label: 'Dev mode', shortcut: 'Ctrl+E', title: 'Shapes are drawn, moved and arranged again', run: () => setUsing(false) }
+        menuLanguageEntry(),
+        { label: tr('Dev mode'), shortcut: 'Ctrl+E', title: tr('Shapes are drawn, moved and arranged again'), run: () => setUsing(false) }
     ];
+    /**
+     * Which language the menus speak, English unless Japanese is chosen: a
+     * setting of the app, kept between visits, not of the workbook. Each
+     * choice is named in its own language, so it can be found from either.
+     */
+    function menuLanguageEntry(): MenuEntry {
+        return {
+            label: tr('Menu language'),
+            icon: menuIcon(ICONS.language),
+            detail: el('span', undefined, MENU_LANGUAGE_NAMES[getMenuLanguage()]),
+            side: MENU_LANGUAGES.map((language): MenuEntry => ({
+                label: `${MENU_LANGUAGE_NAMES[language]}${language === getMenuLanguage() ? ' ✓' : ''}`,
+                ...(language === getMenuLanguage() ? { current: true } : {}),
+                run: () => setMenuLanguage(language)
+            }))
+        };
+    }
     /** Whether every shape's name is shown beside it, a setting the workbook keeps. */
     let showNames = false;
     const setShowNames = (on: boolean): void => {
@@ -6483,20 +6512,20 @@ export const createWorkspace = (
      * and how round they are changed in the shape menu, other forms joined.
      */
     const newShapeEntries = (make: (corners: number) => void): MenuEntry[] => [
-        { label: 'New shape', side: NEW_SHAPE_CORNERS.map((corners): MenuEntry => ({ label: outlineName(corners), icon: outlineIcon(corners), run: () => make(corners) })) }
+        { label: tr('New shape'), side: NEW_SHAPE_CORNERS.map((corners): MenuEntry => ({ label: cornersName(corners), icon: outlineIcon(corners), run: () => make(corners) })) }
     ];
     /** The shape menu's Corners: how round the chosen shapes' corners are, sharp or one of three radii, the same on any outline. */
     const roundingEntry = (): MenuEntry => {
         const roundable = chosenCards().filter(canRound);
         const radii = new Set(roundable.map((card) => card.rounded ?? 0));
         const one = radii.size === 1 ? [...radii][0]! : null;
-        if (roundable.length === 0) return { label: 'Corners', disabled: true, title: 'An ellipse has no corners to round' };
+        if (roundable.length === 0) return { label: tr('Corners'), disabled: true, title: tr('An ellipse has no corners to round') };
         return {
-            label: 'Corners',
-            detail: el('span', undefined, one === null ? '' : ROUNDING_NAMES[ROUNDINGS.indexOf(one)]!),
+            label: tr('Corners'),
+            detail: el('span', undefined, one === null ? '' : tr(ROUNDING_NAMES[ROUNDINGS.indexOf(one)]!)),
             side: ROUNDINGS.map((radius, i): MenuEntry => ({
-                label: one === radius ? `${ROUNDING_NAMES[i]!} ✓` : ROUNDING_NAMES[i]!,
-                title: radius === 0 ? 'Every corner sharp' : `Every corner rounded by ${radius * SQUARE} pixels, the same on any outline`,
+                label: one === radius ? `${tr(ROUNDING_NAMES[i]!)} ✓` : tr(ROUNDING_NAMES[i]!),
+                title: radius === 0 ? tr('Every corner sharp') : tr('Every corner rounded by {n} pixels, the same on any outline', { n: radius * SQUARE }),
                 run: () => roundCorners(radius)
             }))
         };
@@ -6843,7 +6872,7 @@ export const createWorkspace = (
         return {
             label: `${index + 1}  ${each.name}${ticking ? '  ⏱' : ''}`,
             detail: el('span', 'canvas-sheet-entry-shapes', index === active ? '✓' : `${each.children.length}`),
-            title: `${each.children.length} ${each.children.length === 1 ? 'shape' : 'shapes'}${ticking ? '; a clock runs on it' : ''}`,
+            title: `${each.children.length === 1 ? tr('1 shape') : tr('{n} shapes', { n: each.children.length })}${ticking ? tr('; a clock runs on it') : ''}`,
             run: () => showSheetAt(index)
         };
     });
@@ -6854,10 +6883,10 @@ export const createWorkspace = (
             title,
             run: () => fitTo(kind)
         });
-        showPopupMenu({ x: box.left, y: box.bottom + 2 }, 'Zoom', [
-            entry('Whole page', 'The whole page in sight, drawn smaller where the canvas is smaller', 'whole'),
-            entry('Fit width', 'The page as wide as the canvas, its letters larger on a large screen; the canvas scrolls down', 'width'),
-            entry('Actual size', 'The page at its own size, 100%', 'actual')
+        showPopupMenu({ x: box.left, y: box.bottom + 2 }, tr('Zoom'), [
+            entry(tr('Whole page'), tr('The whole page in sight, drawn smaller where the canvas is smaller'), 'whole'),
+            entry(tr('Fit width'), tr('The page as wide as the canvas, its letters larger on a large screen; the canvas scrolls down'), 'width'),
+            entry(tr('Actual size'), tr('The page at its own size, 100%'), 'actual')
         ]);
     });
     sheetPlace.addEventListener('click', () => {
@@ -6866,25 +6895,25 @@ export const createWorkspace = (
         if (at) {
             // Back up to any shape the open one lies in, or to its sheet.
             const up = [...ancestorsOf(at, sheet().children)];
-            showPopupMenu({ x: box.left, y: box.top }, 'Open', [
+            showPopupMenu({ x: box.left, y: box.top }, tr('Open'), [
                 ...up.map((each): MenuEntry => ({ label: each.name, run: () => openAt(each) })),
-                { label: sheet().name, title: 'The whole sheet', run: () => openAt(null) }
+                { label: sheet().name, title: tr('The whole sheet'), run: () => openAt(null) }
             ]);
             return;
         }
         // Each sheet a clock runs on can have its clocks stopped from here, without going to it (B-5).
         const stops = sheets.filter((each) => runningClocks(each).length > 0).map((each): MenuEntry => ({
-            label: `Stop clocks on ${each.name}`,
-            title: `Stops ${runningClocks(each).map((clock) => clock.name).join(', ')}`,
+            label: tr('Stop clocks on {name}', { name: each.name }),
+            title: tr('Stops {names}', { names: runningClocks(each).map((clock) => clock.name).join(', ') }),
             run: () => {
                 for (const clock of runningClocks(each)) stopClock(clock);
             }
         }));
-        showPopupMenu({ x: box.left, y: box.top }, 'Sheets', [
+        showPopupMenu({ x: box.left, y: box.top }, tr('Sheets'), [
             ...sheetEntries(),
             ...(stops.length > 0 ? ['separator' as const, ...stops] : []),
             'separator',
-            { label: 'Add sheet', icon: menuIcon(ICONS.add), run: () => addSheet() }
+            { label: tr('Add sheet'), icon: menuIcon(ICONS.add), run: () => addSheet() }
         ]);
     });
 
@@ -7875,7 +7904,7 @@ export const createWorkspace = (
      */
     const tools = (): CanvasTools => {
         if (flipped) {
-            return { state: 'back', canvas: [{ label: 'Turn back over', icon: menuIcon(ICONS.flip), run: () => flip(false) }], chosen: null };
+            return { state: 'back', canvas: [{ label: tr('Turn back over'), icon: menuIcon(ICONS.flip), run: () => flip(false) }], chosen: null };
         }
         if (using) return { state: 'ops', canvas: useMenuEntries(), chosen: null };
         const view = scroller.getBoundingClientRect();

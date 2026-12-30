@@ -4,6 +4,8 @@
 // its items. An item may open a side menu, or a dialog of choices, beside it,
 // as a drawing program's right-click menu opens its submenus.
 
+import { getMenuLanguage, tr } from './menu-text';
+
 /** What an item opens beside it: a list of further items, or a dialog its owner builds. */
 export type SideMenu = readonly MenuEntry[] | ((close: () => void) => HTMLElement);
 
@@ -193,6 +195,8 @@ export const showPopupMenu = (
         list.className = 'menu-bar-list';
         list.setAttribute('role', 'menu');
         list.setAttribute('aria-label', name);
+        // Japanese menus are marked so, for the glyphs and for assistive technology.
+        list.lang = getMenuLanguage();
         const level: MenuLevel = { list, side: null };
         // A side menu stands beside its item; once the list scrolls, the item moves away.
         list.addEventListener('scroll', () => closeSide(level), { passive: true });
@@ -274,7 +278,7 @@ export const showPopupMenu = (
         return level;
     };
 
-    const root = buildList(entries, label || ROOT_LABEL, () => {
+    const root = buildList(entries, label || tr(ROOT_LABEL), () => {
         close();
         home?.focus({ preventScroll: true });
     }, false);
