@@ -3376,9 +3376,20 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         stroke-width: 0.8;
     }
 
-    & .grid-longimeter {
-        stroke: oklch(0.82 0.04 250);
-        stroke-width: 0.5;
+    & .grid-axis {
+        stroke: oklch(0.88 0 0);
+        stroke-width: 0.6;
+    }
+
+    & .grid-axis-tenth {
+        stroke: oklch(0.72 0 0);
+        stroke-width: 0.8;
+    }
+
+    & .grid-slant {
+        stroke: oklch(0.78 0 0);
+        stroke-width: 0.6;
+        stroke-dasharray: 1 3;
     }
 
     & .grid-deep {

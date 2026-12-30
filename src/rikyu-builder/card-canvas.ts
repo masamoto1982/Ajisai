@@ -2316,7 +2316,9 @@ export const createCardCanvas = (
                 for (let k = -Math.ceil(reach / 2 / gap); k <= Math.ceil(reach / 2 / gap); k++) {
                     // A line across the page, k gaps from its middle, square to (ux, uy).
                     const [px, py] = [cx + k * gap * ux, cy + k * gap * uy];
-                    line(px - uy * reach, py + ux * reach, px + uy * reach, py - ux * reach, 'grid-longimeter');
+                    // Across and down solid, every tenth line from the middle deeper; the slanting sets dotted, so the page stays quiet.
+                    const kind = step % 3 !== 0 ? 'grid-slant' : k % 10 === 0 ? 'grid-axis-tenth' : 'grid-axis';
+                    line(px - uy * reach, py + ux * reach, px + uy * reach, py - ux * reach, kind);
                 }
             }
             parts.push(`<rect class="grid-deep" x="${INNER_TRIM}" y="${INNER_TRIM}" width="${width - 2 * INNER_TRIM}" height="${height - 2 * INNER_TRIM}"/>`);
