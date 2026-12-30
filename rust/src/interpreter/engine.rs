@@ -106,7 +106,7 @@ pub(crate) fn compile(tokens: &[Token], interp: &Interpreter) -> Code {
 /// given a slot of the frame the code runs in when its first `BIND` is
 /// compiled. Code runs straight through, so a name written before its first
 /// `BIND` is not the code's own yet and is looked up as any other name.
-fn next_op(
+pub(super) fn next_op(
     tokens: &[Token],
     i: &mut usize,
     limits: &super::RuntimeLimits,
@@ -197,7 +197,7 @@ fn word_op(word: &'static GeneratedWord) -> Op {
     }
 }
 
-fn is_word(token: Option<&Token>, id: WordId) -> bool {
+pub(super) fn is_word(token: Option<&Token>, id: WordId) -> bool {
     matches!(token, Some(Token::Symbol(s)) if core_word_spelled(s.as_bytes()).is_some_and(|w| w.id == id))
 }
 
@@ -344,6 +344,10 @@ impl Interpreter {
         let mut i = 0;
         while i < tokens.len() {
             let start = i;
+            if let Some(end) = self.program_chain_at(tokens, i, &slots) {
+                i = end;
+                continue;
+            }
             let first = firsts.get(i).copied().unwrap_or(u32::MAX);
             let outcome = if first == u32::MAX {
                 let bound = slots.len();

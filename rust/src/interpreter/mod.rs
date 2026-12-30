@@ -55,6 +55,8 @@ pub mod higher_order_fold;
 #[cfg(test)]
 mod higher_order_tests;
 pub mod host;
+#[cfg(test)]
+mod pipeline_walk_tests;
 mod quickened;
 #[cfg(test)]
 mod quickened_tests;

@@ -41,6 +41,9 @@ use accumulate::column_value;
 pub(crate) use accumulate::run_chain;
 use accumulate::Accumulator;
 
+mod pipeline;
+pub(crate) use pipeline::{run_pipeline, Stage, Terminal};
+
 /// How many elements a chunk holds.
 const CHUNK: usize = 256;
 

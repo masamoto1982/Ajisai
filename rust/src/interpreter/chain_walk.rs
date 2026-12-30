@@ -1,60 +1,89 @@
-//! A User Word's `MAP` feeding a `FOLD` or `SCAN`, run as one walk
-//! (LANG.AUTHORITY.FREEDOM).
+//! A run of `MAP`s and `FILTER`s, and the `FOLD` or `SCAN` it may feed, run
+//! as one walk (LANG.AUTHORITY.FREEDOM).
 //!
-//! In the body of a User Word, the five ops of
-//! `[ f ] MAP seed [ g ] FOLD` (or `SCAN`) are compiled to one [`Chain`].
-//! When both blocks are in the fused subset and the column tier takes both
-//! walks, the chain runs them together a chunk at a time, so the mapped
-//! Vector is never built; it charges the two Words' steps and exactly what
-//! the two walks would. Whenever either walk alone would decline — a value
-//! past 64 bits part way, a block outside the subset, a limit — nothing has
-//! been touched, and the five ops run as written. So which route ran is
-//! unobservable: the chain answers the same values and meters as the five
-//! ops written.
+//! In compiled code — a program, a User Word's body, a block — the ops of
+//! `[ f ] MAP [ p ] FILTER … seed [ g ] FOLD` (any run of `MAP`s and
+//! `FILTER`s, then optionally a seed and a `FOLD` or `SCAN`) are compiled to
+//! one [`Chain`] when there are two Words or more. The seed is a literal or a
+//! name the code has bound. When every block is in the fused subset and the
+//! column tier takes every walk, the chain runs them together a chunk at a
+//! time, so no Vector between two of the Words is built; it charges the
+//! Words' steps and exactly what their walks would. Whenever any walk alone
+//! would decline — a value past 64 bits part way, a block outside the subset,
+//! a limit — nothing has been touched, and the ops run as written. So which
+//! route ran is unobservable: the chain answers the same values and meters as
+//! the ops written.
 
-use super::engine::Op;
-use super::fused_block::Plain;
+use super::engine::{is_word, next_op, Op};
+use super::fused_block::{FusedWalk, Plain};
+use super::fused_block_columns::{run_chain, run_pipeline, Stage, Terminal};
 use super::higher_order::extract_executable_code;
 use super::Interpreter;
 use crate::kernel::generated::WordId;
+use crate::types::{Name, Token};
 
 #[derive(Debug, Clone)]
 pub(crate) struct Chain {
-    /// `[ f ]`, `MAP`, the seed, `[ g ]`, and `FOLD` or `SCAN`, as compiled.
-    pub(crate) ops: [Op; 5],
-    scan: bool,
+    /// The ops as written: a block and its Word per stage, then the seed, a
+    /// block and `FOLD` or `SCAN` when the chain ends in one.
+    pub(crate) ops: Vec<Op>,
+    /// `MAP` or `FILTER`, per stage.
+    stages: Vec<FusedWalk>,
+    /// Whether the chain ends in `FOLD` (`Some(false)`) or `SCAN`.
+    end: Option<bool>,
 }
 
-/// Whether `ops` starts with a chain, and if so whether it ends in `SCAN`.
-fn chain_at(ops: &[Option<Op>]) -> Option<bool> {
+/// The shape of the chain `ops` starts with: its stages and its end, and how
+/// many ops it spans.
+fn chain_at(ops: &[Option<Op>]) -> Option<(Vec<FusedWalk>, Option<bool>, usize)> {
     let word = |k: usize| match ops.get(k) {
         Some(Some(Op::Word(word))) => Some(word.id),
         _ => None,
     };
     let bracket = |k: usize| matches!(ops.get(k), Some(Some(Op::Bracket { .. })));
-    let push = matches!(ops.get(2), Some(Some(Op::Push(_))));
-    if !(bracket(0) && word(1) == Some(WordId::Map) && push && bracket(3)) {
+    let mut stages = Vec::new();
+    let mut at = 0;
+    while bracket(at) {
+        match word(at + 1) {
+            Some(WordId::Map) => stages.push(FusedWalk::Map),
+            Some(WordId::Filter) => stages.push(FusedWalk::Filter),
+            _ => break,
+        }
+        at += 2;
+    }
+    if stages.is_empty() {
         return None;
     }
-    match word(4)? {
-        WordId::Fold => Some(false),
-        WordId::Scan => Some(true),
-        _ => None,
+    let seed = matches!(ops.get(at), Some(Some(Op::Push(_) | Op::Load { .. })));
+    let end = if seed && bracket(at + 1) {
+        match word(at + 2) {
+            Some(WordId::Fold) => Some(false),
+            Some(WordId::Scan) => Some(true),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    if end.is_some() {
+        at += 3;
     }
+    (stages.len() + usize::from(end.is_some()) >= 2).then_some((stages, end, at))
 }
 
-/// A User Word body's ops with each chain folded into one op.
+/// Compiled ops with each chain folded into one op.
 pub(crate) fn chain_walks(ops: Vec<Op>) -> Vec<Op> {
     let mut slots: Vec<Option<Op>> = ops.into_iter().map(Some).collect();
     let mut out = Vec::with_capacity(slots.len());
     let mut i = 0;
     while i < slots.len() {
         match chain_at(&slots[i..]) {
-            Some(scan) => {
-                let mut take = |k: usize| slots[i + k].take().expect("matched above");
-                let ops = [take(0), take(1), take(2), take(3), take(4)];
-                out.push(Op::Chain(Box::new(Chain { ops, scan })));
-                i += 5;
+            Some((stages, end, len)) => {
+                let ops = slots[i..i + len]
+                    .iter_mut()
+                    .map(|op| op.take().expect("matched above"))
+                    .collect();
+                out.push(Op::Chain(Box::new(Chain { ops, stages, end })));
+                i += len;
             }
             None => {
                 out.push(slots[i].take().expect("each op is taken once"));
@@ -65,60 +94,179 @@ pub(crate) fn chain_walks(ops: Vec<Op>) -> Vec<Op> {
     out
 }
 
+/// Where the `[ ... ]` literal opening at `tokens[at]` ends, without
+/// building it.
+fn bracket_end(tokens: &[Token], at: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    for (k, token) in tokens.iter().enumerate().skip(at) {
+        match token {
+            Token::VectorStart => depth += 1,
+            Token::VectorEnd => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(k + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 impl Interpreter {
-    /// Run `chain` as one walk, as the five ops would leave the stack and
-    /// meters, or answer `false` with nothing touched.
+    /// A program is compiled and run an op at a time, so a chain in it is
+    /// found here: when the tokens at `at` open one, it runs as one walk and
+    /// this answers where its tokens end. When there is none, or the walk
+    /// declines, nothing has run and the ops run one by one as written, each
+    /// reported at its own token.
+    pub(crate) fn program_chain_at(
+        &mut self,
+        tokens: &[Token],
+        at: usize,
+        slots: &[Name],
+    ) -> Option<usize> {
+        let is_stage = |k: usize| {
+            is_word(tokens.get(k), WordId::Map) || is_word(tokens.get(k), WordId::Filter)
+        };
+        if !matches!(tokens.get(at), Some(Token::VectorStart))
+            || !is_stage(bracket_end(tokens, at)?)
+        {
+            return None;
+        }
+        let mut scratch = slots.to_vec();
+        let limits = self.runtime_limits;
+        let mut next = |k: &mut usize| next_op(tokens, k, &limits, &mut scratch);
+        let mut ops = Vec::new();
+        let mut i = at;
+        while matches!(tokens.get(i), Some(Token::VectorStart)) && is_stage(bracket_end(tokens, i)?)
+        {
+            ops.push(next(&mut i));
+            ops.push(next(&mut i));
+        }
+        let save = i;
+        if i < tokens.len() {
+            let seed = next(&mut i);
+            let folds = matches!(seed, Op::Push(_) | Op::Load { .. })
+                && matches!(tokens.get(i), Some(Token::VectorStart))
+                && bracket_end(tokens, i).is_some_and(|e| {
+                    is_word(tokens.get(e), WordId::Fold) || is_word(tokens.get(e), WordId::Scan)
+                });
+            if folds {
+                ops.push(seed);
+                ops.push(next(&mut i));
+                ops.push(next(&mut i));
+            } else {
+                i = save;
+            }
+        }
+        let slots: Vec<Option<Op>> = ops.into_iter().map(Some).collect();
+        let (stages, end, len) = chain_at(&slots)?;
+        if len != slots.len() {
+            return None;
+        }
+        let ops = slots.into_iter().flatten().collect();
+        self.chain_in_place(&Chain { ops, stages, end })
+            .then_some(i)
+    }
+
+    /// Run `chain` as one walk, as its ops would leave the stack and meters,
+    /// or answer `false` with nothing touched.
     pub(crate) fn chain_in_place(&mut self, chain: &Chain) -> bool {
         if !self.scalar_fastpath_enabled || !self.fused_block_enabled {
             return false;
         }
-        let (
+        let bracket = |op: &Op| match op {
             Op::Bracket {
-                value: map_block,
-                names_words: map_names,
-                ..
-            },
-            Op::Push(seed),
-            Op::Bracket {
-                value: fold_block,
-                names_words: fold_names,
-                ..
-            },
-        ) = (&chain.ops[0], &chain.ops[2], &chain.ops[3])
-        else {
-            return false;
+                value, names_words, ..
+            } => Some((value.clone(), *names_words)),
+            _ => None,
         };
-        let Some(seed) = Plain::of(seed) else {
-            return false;
-        };
-        let (Ok(map_code), Ok(fold_code)) = (
-            extract_executable_code(self, map_block),
-            extract_executable_code(self, fold_block),
-        ) else {
-            return false;
-        };
-        let (Some(map), Some(fold)) = (map_code.fused(self, 1), fold_code.fused(self, 2)) else {
-            return false;
-        };
-        if map.has_lanes() || fold.has_lanes() {
-            return false;
+        let mut written = Vec::with_capacity(chain.stages.len() + 1);
+        let mut codes = Vec::with_capacity(chain.stages.len() + 1);
+        for k in 0..chain.stages.len() {
+            let Some((block, names)) = bracket(&chain.ops[2 * k]) else {
+                return false;
+            };
+            let Ok(code) = extract_executable_code(self, &block) else {
+                return false;
+            };
+            written.push((block, names));
+            codes.push(code);
         }
+        let mut fold = None;
+        if chain.end.is_some() {
+            let at = 2 * chain.stages.len();
+            let seed = match &chain.ops[at] {
+                Op::Push(value) => value.clone(),
+                Op::Load { slot, .. } => match self.local(*slot) {
+                    Some(value) => value.clone(),
+                    None => return false,
+                },
+                _ => return false,
+            };
+            let Some((block, names)) = bracket(&chain.ops[at + 1]) else {
+                return false;
+            };
+            let Ok(code) = extract_executable_code(self, &block) else {
+                return false;
+            };
+            written.push((block, names));
+            fold = Some((seed, code));
+        }
+        let mut blocks = Vec::with_capacity(codes.len());
+        for code in &codes {
+            match code.fused(self, 1) {
+                Some(block) => blocks.push(block),
+                None => return false,
+            }
+        }
+        let folded = match &fold {
+            Some((seed, code)) => match code.fused(self, 2) {
+                Some(block) => Some((seed, block)),
+                None => return false,
+            },
+            None => None,
+        };
         let Some(target) = self.stack.last() else {
             return false;
         };
-        let Some((value, charges)) =
-            super::fused_block_columns::run_chain(&map, &fold, self, target, &seed, chain.scan)
-        else {
+        let ran = match (&chain.stages[..], &folded) {
+            // One `MAP` into a fold: the walk a generated function may run.
+            ([FusedWalk::Map], Some((seed, fold))) => {
+                let Some(seed) = Plain::of(seed) else {
+                    return false;
+                };
+                if blocks[0].has_lanes() || fold.has_lanes() {
+                    return false;
+                }
+                let scan = chain.end == Some(true);
+                run_chain(&blocks[0], fold, self, target, &seed, scan)
+            }
+            _ => {
+                let stages: Vec<Stage> = blocks
+                    .iter()
+                    .zip(&chain.stages)
+                    .map(|(block, &walk)| Stage { block, walk })
+                    .collect();
+                let terminal = folded.as_ref().map(|(seed, block)| Terminal {
+                    block,
+                    seed,
+                    scan: chain.end == Some(true),
+                });
+                run_pipeline(&stages, terminal.as_ref(), self, target)
+            }
+        };
+        let Some((value, charges)) = ran else {
             return false;
         };
-        // The two Words, then their walks.
-        self.execution_step_count += charges.steps + 2;
+        // The Words, then their walks.
+        self.execution_step_count += charges.steps + written.len();
         self.numeric_work_used += charges.work;
         self.stack.pop();
         self.stack.push(value);
-        for (block, names) in [(map_block, map_names), (fold_block, fold_names)] {
-            if *names {
-                self.code_literals.push(block.clone());
+        for (block, names) in written {
+            if names {
+                self.code_literals.push(block);
             }
         }
         self.pending_def_body_tokens = None;
