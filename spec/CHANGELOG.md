@@ -17,6 +17,7 @@ specification to each other (scripts/lib/spec-version.mjs states the rule).
 
 ## 1.0.0-beta.39
 
+- **editorial** Presentation Profile — The Dictionary surface's Core Words and User Words are its two dictionary lists (were dictionary sheets), so the word sheet stays Rikyu Builder's alone. No program's answer changes. (2026-12-30)
 - **breaking** Presentation Profile — Guest language: a name a formula binds with `BIND` written right there (`'N' BIND`, `[ 'K' 'V' ] BIND`) is the formula's own wherever it is written, so `read` no longer reports it as a reference and `evaluate` puts no value there. Beside a shape named `exact` holding 925, `5 'exact' BIND exact exact ADD` was `1850` and is `10`; adding a shape can no longer change what a formula already means. `read` also answers the names a formula binds (`bound`). (2026-12-24)
 
 ## 1.0.0-beta.38

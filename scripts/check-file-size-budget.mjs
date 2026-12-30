@@ -1,7 +1,10 @@
 #!/usr/bin/env node
-// File-size budget guard for the Rust source surface (SPECIFICATION the file-size budget in docs/dev/specification-implementation-rules.md).
+// File-size budget guard (the file-size budget in docs/dev/specification-implementation-rules.md)
+// for the hand-written source surfaces: Ajisai's Rust (rust/src, *.rs) and
+// Rikyu Builder's TypeScript (src/rikyu-builder, *.ts), which inherits the
+// same discipline so that every module stays small enough to be read whole.
 //
-// docs/dev/specification-implementation-rules.md keeps new and substantially-rewritten Rust files at or under 500 lines.
+// docs/dev/specification-implementation-rules.md keeps new and substantially-rewritten files at or under 500 lines.
 // A large legacy surface predates that discipline, so a hard 500-line wall would
 // fail on day one and get muted rather than obeyed. Instead this guard encodes
 // the the file-size budget in docs/dev/specification-implementation-rules.md policy mechanically:
@@ -20,7 +23,11 @@ import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { resolve, relative, sep } from 'node:path';
 import { repoRoot, walk } from './lib/common.mjs';
 
-const rustSrcDir = resolve(repoRoot, 'rust/src');
+// Each surface is walked for its own extension; one baseline records them all.
+const SURFACES = [
+  { dir: resolve(repoRoot, 'rust/src'), extensions: ['.rs'] },
+  { dir: resolve(repoRoot, 'src/rikyu-builder'), extensions: ['.ts'] },
+];
 const baselinePath = resolve(repoRoot, 'docs/quality/file-size-baseline.json');
 
 const LIMIT = 500;
@@ -29,7 +36,7 @@ const LIMIT = 500;
 const GROWTH_ALLOWANCE = 0.1;
 
 const BASELINE_COMMENT = [
-  'Baseline of Rust source files that exceed the SPECIFICATION the file-size budget in docs/dev/specification-implementation-rules.md 500-line',
+  'Baseline of source files (rust/src *.rs, src/rikyu-builder *.ts) that exceed the SPECIFICATION the file-size budget in docs/dev/specification-implementation-rules.md 500-line',
   'budget. Recorded so the mandatory rule can be enforced going forward without',
   'a mass file split: files listed here are grandfathered at their recorded line',
   'count and must not grow by 10% or more; files not listed here must stay at or',
@@ -51,7 +58,7 @@ function countLines(content) {
 }
 
 // A file is exempt when its first line carries the `// @generated` marker.
-// The the file-size budget in docs/dev/specification-implementation-rules.md budget exists to keep *hand-written and hand-maintained* Rust
+// The the file-size budget in docs/dev/specification-implementation-rules.md budget exists to keep *hand-written and hand-maintained* source
 // reviewable; a generated file is a mechanical projection of a source that is
 // itself reviewed and drift-checked (e.g. spec/words.json), so its line count
 // is not a maintainability signal and cannot be reduced by hand-splitting.
@@ -67,7 +74,9 @@ function toRepoPosix(absPath) {
 }
 
 function measure() {
-  const files = walk(rustSrcDir, ['.rs']).filter((file) => !isGenerated(file)).sort();
+  const files = SURFACES.flatMap(({ dir, extensions }) => walk(dir, extensions))
+    .filter((file) => !isGenerated(file))
+    .sort();
   const sizes = new Map();
   for (const file of files) {
     const lines = countLines(readFileSync(file, 'utf8'));
@@ -147,7 +156,7 @@ function check() {
   }
 
   console.log(
-    `[file-size-budget] ${sizes.size} Rust source file(s) checked; ${Object.keys(baseline).length} baselined, 0 violations`,
+    `[file-size-budget] ${sizes.size} source file(s) checked; ${Object.keys(baseline).length} baselined, 0 violations`,
   );
 }
 

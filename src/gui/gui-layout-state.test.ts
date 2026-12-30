@@ -6,8 +6,8 @@ import {
     vi
 } from 'vitest';
 import {
-    applyExecutionAreaState,
-    type ApplyAreaStateDeps,
+    applyExecutionSurfaceState,
+    type ApplySurfaceStateDeps,
     type LayoutState,
     createLayoutState,
     updateDesktopModes,
@@ -23,25 +23,25 @@ import {
 
 const makeElement = () => ({ hidden: false }) as HTMLElement;
 
-const makeDeps = (mobileMode: boolean, state: LayoutState): ApplyAreaStateDeps => ({
+const makeDeps = (mobileMode: boolean, state: LayoutState): ApplySurfaceStateDeps => ({
     elements: {
-        inputArea: makeElement(),
-        outputArea: makeElement(),
-        stackArea: makeElement(),
-        dictionaryArea: makeElement(),
+        inputSurface: makeElement(),
+        outputSurface: makeElement(),
+        stackSurface: makeElement(),
+        dictionarySurface: makeElement(),
         leftPanelSelect: { value: '' } as HTMLSelectElement,
         rightPanelSelect: { value: '' } as HTMLSelectElement,
         mobilePanelSelect: { value: '' } as HTMLSelectElement,
-    } as unknown as ApplyAreaStateDeps['elements'],
+    } as unknown as ApplySurfaceStateDeps['elements'],
     state,
     mobile: {
         isMobile: () => mobileMode,
         updateView: vi.fn((mode: ViewMode) => { state.currentMode = mode; }),
     },
-    showDictionarySheet: vi.fn(),
+    showDictionaryList: vi.fn(),
 });
 
-describe('applyExecutionAreaState', () => {
+describe('applyExecutionSurfaceState', () => {
     beforeEach(() => {
         vi.stubGlobal('document', { body: { dataset: {} } });
     });
@@ -54,7 +54,7 @@ describe('applyExecutionAreaState', () => {
         };
         const deps = makeDeps(false, state);
 
-        applyExecutionAreaState(deps, {
+        applyExecutionSurfaceState(deps, {
             outputChanged: false,
             stackChanged: true,
             dictionaryChanged: false,
@@ -62,8 +62,8 @@ describe('applyExecutionAreaState', () => {
 
         expect(state.currentLeftMode).toBe('input');
         expect(state.currentRightMode).toBe('stack');
-        expect(deps.elements.stackArea.hidden).toBe(false);
-        expect(deps.elements.dictionaryArea.hidden).toBe(true);
+        expect(deps.elements.stackSurface.hidden).toBe(false);
+        expect(deps.elements.dictionarySurface.hidden).toBe(true);
         expect(deps.elements.rightPanelSelect.value).toBe('stack');
     });
 
@@ -75,7 +75,7 @@ describe('applyExecutionAreaState', () => {
         };
         const deps = makeDeps(false, state);
 
-        applyExecutionAreaState(deps, {
+        applyExecutionSurfaceState(deps, {
             outputChanged: false,
             stackChanged: false,
             dictionaryChanged: false,
@@ -93,7 +93,7 @@ describe('applyExecutionAreaState', () => {
         };
         const deps = makeDeps(false, state);
 
-        applyExecutionAreaState(deps, {
+        applyExecutionSurfaceState(deps, {
             outputChanged: true,
             stackChanged: false,
             dictionaryChanged: false,
@@ -101,8 +101,8 @@ describe('applyExecutionAreaState', () => {
 
         expect(state.currentLeftMode).toBe('output');
         expect(state.currentRightMode).toBe('stack');
-        expect(deps.elements.outputArea.hidden).toBe(false);
-        expect(deps.elements.inputArea.hidden).toBe(true);
+        expect(deps.elements.outputSurface.hidden).toBe(false);
+        expect(deps.elements.inputSurface.hidden).toBe(true);
     });
 
     it('shows Output on the left and Stack on the right when both surfaces change', () => {
@@ -113,7 +113,7 @@ describe('applyExecutionAreaState', () => {
         };
         const deps = makeDeps(false, state);
 
-        applyExecutionAreaState(deps, {
+        applyExecutionSurfaceState(deps, {
             outputChanged: true,
             stackChanged: true,
             dictionaryChanged: false,
@@ -131,14 +131,14 @@ describe('applyExecutionAreaState', () => {
         };
         const deps = makeDeps(false, state);
 
-        applyExecutionAreaState(deps, {
+        applyExecutionSurfaceState(deps, {
             outputChanged: false,
             stackChanged: false,
             dictionaryChanged: true,
         });
 
         expect(state.currentRightMode).toBe('dictionary');
-        expect(deps.showDictionarySheet).toHaveBeenCalledWith('user');
+        expect(deps.showDictionaryList).toHaveBeenCalledWith('user');
     });
 
     it('lets Dictionary outrank Stack for the desktop right pane when both change', () => {
@@ -149,14 +149,14 @@ describe('applyExecutionAreaState', () => {
         };
         const deps = makeDeps(false, state);
 
-        applyExecutionAreaState(deps, {
+        applyExecutionSurfaceState(deps, {
             outputChanged: false,
             stackChanged: true,
             dictionaryChanged: true,
         });
 
         expect(state.currentRightMode).toBe('dictionary');
-        expect(deps.showDictionarySheet).toHaveBeenCalledWith('user');
+        expect(deps.showDictionaryList).toHaveBeenCalledWith('user');
     });
 
     it('reveals the changed Words sheet on mobile when the dictionary changes', () => {
@@ -167,14 +167,14 @@ describe('applyExecutionAreaState', () => {
         };
         const deps = makeDeps(true, state);
 
-        applyExecutionAreaState(deps, {
+        applyExecutionSurfaceState(deps, {
             outputChanged: false,
             stackChanged: false,
             dictionaryChanged: true,
         });
 
         expect(state.currentMode).toBe('dictionary');
-        expect(deps.showDictionarySheet).toHaveBeenCalledWith('user');
+        expect(deps.showDictionaryList).toHaveBeenCalledWith('user');
         expect(deps.elements.mobilePanelSelect.value).toBe('dictionary');
     });
 
@@ -186,7 +186,7 @@ describe('applyExecutionAreaState', () => {
         };
         const deps = makeDeps(true, state);
 
-        applyExecutionAreaState(deps, {
+        applyExecutionSurfaceState(deps, {
             outputChanged: true,
             stackChanged: true,
             dictionaryChanged: true,

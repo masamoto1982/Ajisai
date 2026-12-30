@@ -268,7 +268,7 @@ export const createEditor = (
     let selectedSuggestionIndex = 0;
     let lastKnownSelection = lookupSelectionRange(element);
 
-    const textareaContainer = element.closest('.input-area');
+    const textareaContainer = element.closest('.input-surface');
     const suggestionPanel = document.createElement('div');
     suggestionPanel.className = 'editor-suggestions';
     suggestionPanel.setAttribute('role', 'listbox');

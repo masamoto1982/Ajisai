@@ -11,7 +11,7 @@
     <title>Rikyu Builder</title>
     <link rel="stylesheet" href="/src/styles/playground.css">
 </head>
-<body data-active-area="input" data-page="sheet">
+<body data-active-surface="input" data-page="sheet">
     <!-- First-visit walkthrough: the logo, then a curated two lines of
          technical detail — which build, and which resource profile — kept
          short enough to read at a glance on a phone. The full detail lives in
@@ -104,14 +104,14 @@
             </div>
         </header>
 
-        <main class="main-layout">
-            <!-- Desktop reaches its surfaces through the two in-panel selectors,
+        <main class="app-layout">
+            <!-- Desktop reaches its surfaces through the two in-column selectors,
                  mobile through this single one; CSS shows the right set for the
                  viewport. The word search belongs to the Dictionary area itself,
                  so there is one of it whichever selector brought the area up. -->
-            <div class="area-selector area-selector-mobile">
-                <label for="mobile-panel-select" class="visually-hidden">Select panel</label>
-                <select id="mobile-panel-select">
+            <div class="surface-selector surface-selector-mobile">
+                <label for="surface-select" class="visually-hidden">Select surface</label>
+                <select id="surface-select">
                     <option value="input">Input</option>
                     <option value="output">Output</option>
                     <option value="stack">Stack</option>
@@ -119,20 +119,20 @@
                 </select>
             </div>
 
-            <div id="editor-panel">
-                <div class="area-selector area-selector-left">
-                    <label for="left-panel-select" class="visually-hidden">Select left panel</label>
-                    <select id="left-panel-select">
+            <div id="left-column">
+                <div class="surface-selector surface-selector-left">
+                    <label for="left-surface-select" class="visually-hidden">Select left surface</label>
+                    <select id="left-surface-select">
                         <option value="input">Input</option>
                         <option value="output">Output</option>
                     </select>
                 </div>
-                <section id="output-panel" class="output-area" aria-label="Output" tabindex="0" hidden>
+                <section id="output-surface" class="output-surface" aria-label="Output" tabindex="0" hidden>
                     <h2 class="visually-hidden">Output</h2>
-                    <div id="output-display" class="display-area" aria-live="polite" aria-atomic="false"></div>
+                    <div id="output-display" class="output-text" aria-live="polite" aria-atomic="false"></div>
                     <button id="copy-output-btn" class="btn" type="button" aria-label="Copy output to clipboard">Copy</button>
                 </section>
-                <section id="input-panel" class="input-area" aria-label="Input" tabindex="0">
+                <section id="input-surface" class="input-surface" aria-label="Input" tabindex="0">
                     <h2 class="visually-hidden">Input</h2>
                     <textarea id="code-input" aria-label="Ajisai code input" placeholder="Enter code here" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
                     <!-- The empty editor's cheat sheet with keys drawn as keycaps;
@@ -151,15 +151,15 @@
                 </section>
             </div>
 
-            <div id="state-panel">
-                <div class="area-selector area-selector-right">
-                    <label for="right-panel-select" class="visually-hidden">Select right panel</label>
-                    <select id="right-panel-select">
+            <div id="right-column">
+                <div class="surface-selector surface-selector-right">
+                    <label for="right-surface-select" class="visually-hidden">Select right surface</label>
+                    <select id="right-surface-select">
                         <option value="stack">Stack</option>
                         <option value="dictionary">Dictionary</option>
                     </select>
                 </div>
-                <section id="stack-panel" class="stack-area" aria-label="Stack" tabindex="0">
+                <section id="stack-surface" class="stack-surface" aria-label="Stack" tabindex="0">
                     <h2 class="visually-hidden">Stack</h2>
                     <div id="stack-display" class="state-display" aria-live="polite" aria-atomic="false"></div>
                     <!-- Clears the values and leaves the dictionary — what separates
@@ -167,11 +167,11 @@
                     <button id="stack-clear-btn" type="button" class="inline-clear-btn" aria-label="Clear stack" title="Clear stack (Ctrl+Alt+S)">&times;</button>
                 </section>
 
-                <section id="dictionary-panel" class="dictionary-area" aria-label="Dictionary" tabindex="0" hidden>
+                <section id="dictionary-surface" class="dictionary-surface" aria-label="Dictionary" tabindex="0" hidden>
                     <h2 class="visually-hidden">Dictionary</h2>
                     <div class="dictionary-toolbar">
-                        <label for="dictionary-sheet-select" class="visually-hidden">Select dictionary</label>
-                        <select id="dictionary-sheet-select">
+                        <label for="dictionary-list-select" class="visually-hidden">Select dictionary</label>
+                        <select id="dictionary-list-select">
                             <option value="core">Core Words</option>
                             <option value="user">User Words</option>
                         </select>
@@ -180,18 +180,19 @@
                             <button id="dictionary-search-clear-btn" type="button" class="inline-clear-btn vocabulary-search-clear-btn" aria-label="Clear search">&times;</button>
                         </div>
                     </div>
-                    <div id="dictionary-sheet-core" class="dictionary-sheet">
+                    <div id="dictionary-list-core" class="dictionary-list">
                         <div id="core-words-display" class="words-display"></div>
                     </div>
-                    <div id="dictionary-sheet-user" class="dictionary-sheet" hidden>
+                    <div id="dictionary-list-user" class="dictionary-list" hidden>
                         <div id="user-words-display" class="words-display"></div>
                     </div>
                 </section>
             </div>
-            <section id="sheet-page" class="sheet-page" aria-label="Sheet">
-                <h2 class="visually-hidden">Sheet</h2>
-                <div id="sheet-canvas" class="sheet-canvas"></div>
-            </section>
+            <!-- Rikyu Builder's page: no section of its own. The project shown is
+                 an <article>, its sheet a <section> (workspace.ts). -->
+            <div id="sheet-page" class="sheet-page">
+                <div id="workspace" class="workspace"></div>
+            </div>
         </main>
         <footer>
             <span>&copy; <span id="footer-year"></span> <a href="https://github.com/masamoto1982/Ajisai" target="_blank" rel="noopener noreferrer">masamoto yamashiro</a></span>
