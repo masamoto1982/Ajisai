@@ -26,7 +26,7 @@ import { tableView, type TableGrid } from './table-values';
  * value is TRUE or FALSE, or a dropdown, whose value is the element of a
  * List (its options, a formula) last chosen.
  */
-export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob' | 'pad' | 'table';
+export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' | 'board' | 'state' | 'button' | 'clock' | 'keys' | 'slider' | 'knob' | 'pad' | 'table' | 'serial';
 
 /**
  * What a shape is to the person using it: a value typed in; an input set
@@ -35,11 +35,11 @@ export type CellKind = 'formula' | 'text' | 'string' | 'checkbox' | 'dropdown' |
  * is the square last clicked); or a state, a value that is kept and moves
  * on to its next value each time an input its Next formula reads is used.
  */
-export type InputKind = 'value' | 'text' | 'checkbox' | 'dropdown' | 'button' | 'slider' | 'knob' | 'pad' | 'board' | 'checkered' | 'drawing' | 'table' | 'state' | 'clock' | 'keys';
-export const INPUT_KINDS: readonly InputKind[] = ['value', 'text', 'checkbox', 'dropdown', 'button', 'slider', 'knob', 'pad', 'board', 'checkered', 'drawing', 'table', 'state', 'clock', 'keys'];
+export type InputKind = 'value' | 'text' | 'checkbox' | 'dropdown' | 'button' | 'slider' | 'knob' | 'pad' | 'board' | 'checkered' | 'drawing' | 'table' | 'state' | 'clock' | 'keys' | 'serial';
+export const INPUT_KINDS: readonly InputKind[] = ['value', 'text', 'checkbox', 'dropdown', 'button', 'slider', 'knob', 'pad', 'board', 'checkered', 'drawing', 'table', 'state', 'clock', 'keys', 'serial'];
 export const INPUT_KIND_NAMES: Readonly<Record<InputKind, string>> = {
     value: 'Value', text: 'Text', checkbox: 'Checkbox', dropdown: 'Dropdown', button: 'Button', slider: 'Slider', knob: 'Knob', pad: 'XY pad', board: 'Board', checkered: 'Checkered board', drawing: 'Drawing', table: 'Table',
-    state: 'State', clock: 'Clock', keys: 'Keys'
+    state: 'State', clock: 'Clock', keys: 'Keys', serial: 'Serial port'
 };
 
 /** Whether `kind` is a slider or a knob: a number within a range, set by a drag. */
@@ -200,6 +200,20 @@ export interface CardCell {
     readonly keysHeld?: readonly string[];
     /** A keys shape's: the keys pressed in the use that moves the states reading it now (one at most); none between. */
     readonly keysPressed?: readonly string[];
+    /** A serial port shape's: whether a port is open for it now; never saved. */
+    readonly serialOpen?: boolean;
+    /** A serial port shape's: the last line the port sent, without its line end; none before the first. Never saved. */
+    readonly serialLine?: string;
+    /** A serial port shape's: how many lines the port has sent since it was opened. Never saved. */
+    readonly serialCount?: number;
+    /** A serial port shape's: the USB ids of the port it was last open on, to open it again unasked once the browser allows it. */
+    readonly serialPort?: SerialPortIds;
+}
+
+/** The USB vendor and product ids a serial port tells, as far as it tells them. */
+export interface SerialPortIds {
+    readonly vendor?: number;
+    readonly product?: number;
 }
 
 /** The seed a state's random numbers start from when it is given none. */
@@ -327,6 +341,8 @@ export const NEXT_EXTRA = 'next';
 export const RATE_EXTRA = 'rate';
 /** What a keys shape's formula, the keys it takes, is worked out for. */
 export const ACCEPT_EXTRA = 'accept';
+/** What a serial port shape's formula, how fast it talks, is worked out for. */
+export const BAUD_EXTRA = 'baud';
 /** The name a slider's or a knob's range is worked out under, beside its value. */
 export const RANGE_EXTRA = 'range';
 
@@ -496,7 +512,35 @@ export const OLD_SQUARE = 28;
 export const MAX_COLUMNS = 26 * 27;
 export const MAX_ROWS = 9999;
 /** A new card's shape: 32 by 96 pixels, as a spreadsheet's cell is wider than it is high. */
-export const DEFAULT_CARD = { rows: 4, columns: 12, corners: 4 } as const;
+/**
+ * A new rectangle is in the silver ratio, 1 : √2, as nearly as the grid
+ * allows: 64 pixels high and 88 wide, two steps of the series 8·√2ⁿ that
+ * `silverSide` gives (8 and 11 squares).
+ */
+export const DEFAULT_CARD = { rows: 8, columns: 11, corners: 4 } as const;
+/** A new shape of any other outline is 96 pixels each way. */
+const ROUND_SIDE = 12;
+/**
+ * The silver series on the grid: the side, in squares, of 8·√2ⁿ pixels,
+ * rounded to a whole square (1, 1, 2, 3, 4, 6, 8, 11, 16, 23, 32, 45…);
+ * the steps a shape is stretched by with Shift held.
+ */
+export const silverSide = (n: number): number => Math.max(1, Math.round(Math.SQRT2 ** n));
+/**
+ * The size in the silver ratio nearest `columns` by `rows` squares: a
+ * square of `silverSide(n)`, where the two sides are within 2^¼ (between
+ * 1 and √2) of each other, else a rectangle whose shorter side is
+ * `silverSide(m - 1)` and longer `silverSide(m)`, lying the way the asked
+ * size lies; `step` steps up the series as many times, for a size too small.
+ */
+export const silverSize = (columns: number, rows: number, step = 0): { rows: number; columns: number } => {
+    const long = Math.max(columns, rows, 1);
+    const short = Math.max(Math.min(columns, rows), 1);
+    const m = Math.max(1, Math.round(2 * Math.log2(long))) + step;
+    if (long / short < 2 ** 0.25) return { rows: silverSide(m), columns: silverSide(m) };
+    const [shorter, longer] = [silverSide(Math.max(1, m) - 1), silverSide(Math.max(2, m))];
+    return columns >= rows ? { rows: shorter, columns: longer } : { rows: longer, columns: shorter };
+};
 
 /**
  * The outlines a card may take, each named by its count of corners alone, 1
@@ -801,6 +845,8 @@ export type LineStyle = (typeof LINE_STYLES)[number];
 export const TEXT_SIZES = [1, 2, 3, 4] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 export const TEXT_SIZE_PX: Readonly<Record<TextSize, number>> = { 1: 12, 2: 17, 3: 24, 4: 68 };
+/** A line of each text size, on the grid: the fewest whole squares at least 1.2 of its size. */
+export const TEXT_LINE_PX: Readonly<Record<TextSize, number>> = { 1: 16, 2: 24, 3: 32, 4: 88 };
 export const TEXT_SIZE_NAMES: Readonly<Record<TextSize, string>> = { 1: 'Small', 2: 'Large', 3: 'Emphasis', 4: 'Extra large' };
 
 /** The four fonts: monospaced (figures line up), sans-serif, serif and rounded. */
@@ -898,7 +944,7 @@ export const inputKind = (card: Card): InputKind => {
     if (kind === 'board') return card.cell?.drawing ? 'drawing' : card.cell?.checkered ? 'checkered' : 'board';
     // A Text shape holds characters alone, whatever is typed (a postcode, an account).
     if (kind === 'string') return 'text';
-    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' || kind === 'clock' || kind === 'keys' || kind === 'pad' || kind === 'table' || isRangeKind(kind) ? kind : 'value';
+    return kind === 'checkbox' || kind === 'dropdown' || kind === 'state' || kind === 'button' || kind === 'clock' || kind === 'keys' || kind === 'pad' || kind === 'table' || kind === 'serial' || isRangeKind(kind) ? kind : 'value';
 };
 
 /**
@@ -1021,6 +1067,8 @@ export const setInputKind = (
         // A clock's formula is how many times a second it ticks; a keys shape's, the keys it takes.
         else if (kind === 'clock') card.cell = { kind, text: formula ?? '', ticks: 0 };
         else if (kind === 'keys') card.cell = { kind, text: '', keysHeld: [], keysPressed: [] };
+        // A serial port's formula is how fast it talks, in bits a second; it is closed until connected.
+        else if (kind === 'serial') card.cell = { kind, text: '' };
         else card.cell = text.trim() !== '' ? { kind: 'formula', text } : null;
     }
     return changed;
@@ -1197,7 +1245,7 @@ const rewriteFormulas = (sheets: readonly Sheet[], rules: NameRules, rewrite: Re
                 card.effects = card.effects.map((effect) => ({ ...effect, when: renamed(effect.when) }));
             }
             const cell = card.cell;
-            if (cell && (hasFormula(card) || cell.kind === 'dropdown' || cell.kind === 'clock' || cell.kind === 'keys' || cell.kind === 'pad' || isRangeKind(cell.kind))) {
+            if (cell && (hasFormula(card) || cell.kind === 'dropdown' || cell.kind === 'clock' || cell.kind === 'keys' || cell.kind === 'serial' || cell.kind === 'pad' || isRangeKind(cell.kind))) {
                 const text = renamed(cell.text);
                 if (text !== cell.text) card.cell = { ...cell, text };
             }
@@ -1323,7 +1371,8 @@ export const rectHolds = (outer: Rect, inner: Rect): boolean =>
     && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
 
 /** The nearest point of the canvas grid, whose squares are a card's squares. */
-export const snapToGrid = (at: number): number => Math.max(0, Math.round(at / SQUARE) * SQUARE);
+/** The nearest point of the grid to `at`, the grid's lines `offset` from the page's edge and a square apart. */
+export const snapToGrid = (at: number, offset = 0): number => Math.max(offset, offset + Math.round((at - offset) / SQUARE) * SQUARE);
 
 /**
  * Where a card dragged to `moving` comes to rest: on the nearest point of the
@@ -1331,7 +1380,8 @@ export const snapToGrid = (at: number): number => Math.max(0, Math.round(at / SQ
  * side by side join edge to edge. A card may come to rest over others; the
  * canvas shows where it does (see `overlapPairs`).
  */
-export const snapRect = (moving: Rect): { x: number; y: number } => ({ x: snapToGrid(moving.x), y: snapToGrid(moving.y) });
+export const snapRect = (moving: Rect, offset: { readonly x: number; readonly y: number } = { x: 0, y: 0 }): { x: number; y: number } =>
+    ({ x: snapToGrid(moving.x, offset.x), y: snapToGrid(moving.y, offset.y) });
 
 // ── Arranging cards, as a drawing program arranges shapes ──────────────────
 
@@ -1354,9 +1404,9 @@ export const alignCards = (cards: readonly Card[], how: Alignment): boolean => {
     cards.forEach((card, index) => {
         const r = rects[index]!;
         const x = how === 'left' ? left : how === 'right' ? right - r.width
-            : how === 'center' ? snapToGrid((left + right - r.width) / 2) : card.x;
+            : how === 'center' ? left + Math.round((right - left - r.width) / 2 / SQUARE) * SQUARE : card.x;
         const y = how === 'top' ? top : how === 'bottom' ? bottom - r.height
-            : how === 'middle' ? snapToGrid((top + bottom - r.height) / 2) : card.y;
+            : how === 'middle' ? top + Math.round((bottom - top - r.height) / 2 / SQUARE) * SQUARE : card.y;
         if (x !== card.x || y !== card.y) moved = true;
         card.x = x;
         card.y = y;
@@ -1383,7 +1433,8 @@ export const distributeCards = (cards: readonly Card[], axis: 'horizontal' | 've
     let moved = false;
     let at = first[key] + size(first) + gap;
     for (const card of order.slice(1, -1)) {
-        const place = snapToGrid(at);
+        // On the grid the first stands on, whatever its lines' offset.
+        const place = first[key] + Math.round((at - first[key]) / SQUARE) * SQUARE;
         if (place !== card[key]) moved = true;
         card[key] = place;
         at += size(card) + gap;
@@ -1400,12 +1451,14 @@ export const distributeCards = (cards: readonly Card[], axis: 'horizontal' | 've
  */
 export const arrangeOnPage = (
     cards: readonly Card[],
-    arrange: () => boolean,
+    arrange: () => boolean | null,
     page?: Rect
 ): 'moved' | 'unchanged' | 'outside' => {
     const before = cards.map((card) => ({ x: card.x, y: card.y }));
-    if (!arrange()) return 'unchanged';
-    const outcome = page && !cards.every((card) => rectHolds(page, cardRect(card))) ? 'outside' : 'moved';
+    // An arrangement that says null moved shapes somewhere they may not stand.
+    const done = arrange();
+    if (done === false) return 'unchanged';
+    const outcome = done === null || (page && !cards.every((card) => rectHolds(page, cardRect(card)))) ? 'outside' : 'moved';
     if (outcome !== 'moved') cards.forEach((card, index) => Object.assign(card, before[index]));
     return outcome;
 };
@@ -1458,17 +1511,18 @@ export const newCardAt = (
     named: readonly Card[] = cards,
     reserved: readonly string[] = [],
     random: () => number = Math.random,
-    refused: (name: string) => boolean = () => false
+    refused: (name: string) => boolean = () => false,
+    grid: { readonly x: number; readonly y: number } = { x: 0, y: 0 }
 ): Card | null => {
     if (!isCorners(corners)) return null;
-    const rows = corners === 4 ? DEFAULT_CARD.rows : DEFAULT_CARD.columns;
+    const rows = corners === 4 ? DEFAULT_CARD.rows : ROUND_SIDE;
     // A lens is made in its own proportions, about 1 : √3, so its two corners show sharp.
-    const columns = corners === LENS ? 7 : DEFAULT_CARD.columns;
+    const columns = corners === LENS ? 7 : corners === 4 ? DEFAULT_CARD.columns : ROUND_SIDE;
     const card: Card = {
         id,
         name: freshShapeName(named, reserved, random, refused),
-        x: snapToGrid(at.x),
-        y: snapToGrid(at.y),
+        x: snapToGrid(at.x, grid.x),
+        y: snapToGrid(at.y, grid.y),
         rows,
         columns,
         corners,
@@ -1538,6 +1592,8 @@ const savedCell = (cell: CardCell | null, keep: boolean): CardCell | null => {
     if (!cell) return null;
     if (cell.kind === 'clock') return { kind: 'clock', text: cell.text };
     if (cell.kind === 'keys') return { kind: 'keys', text: cell.text };
+    // A serial port's connection and the lines it sent are the moment's; the port it was open on is kept, to open it again.
+    if (cell.kind === 'serial') return { kind: 'serial', text: cell.text, ...(cell.serialPort ? { serialPort: cell.serialPort } : {}) };
     if (cell.kind === 'pad') return { kind: 'pad', text: cell.text, notch: cell.notch ?? 0, notchY: cell.notchY ?? 0 };
     if (cell.kind === 'state' && !keep) return { kind: 'state', text: cell.text };
     // A state holds its value as the guest gave it, kept there by number; saved, it is the plain value.
@@ -1633,7 +1689,7 @@ const textOf = (cell: unknown): string | undefined => {
 const kindOf = (cell: unknown): CellKind | undefined => {
     const kind = cell !== null && typeof cell === 'object' ? (cell as Record<string, unknown>).kind : undefined;
     return kind === 'formula' || kind === 'text' || kind === 'string' || kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'state' || kind === 'button' ||
-        kind === 'clock' || kind === 'keys' || kind === 'slider' || kind === 'knob' || kind === 'pad' || kind === 'table' ? kind : undefined;
+        kind === 'clock' || kind === 'keys' || kind === 'slider' || kind === 'knob' || kind === 'pad' || kind === 'table' || kind === 'serial' ? kind : undefined;
 };
 
 /** A saved value read back as untrusted: the value if it is well formed, else null. */
@@ -1718,6 +1774,10 @@ const readSavedCell = (cell: unknown): CardCell | null => {
     }
     if (kind === 'clock') return { kind, text: text ?? '', ticks: 0 };
     if (kind === 'keys') return { kind, text: text ?? '', keysHeld: [], keysPressed: [] };
+    if (kind === 'serial') {
+        const port = readPortIds((cell as Record<string, unknown>).serialPort);
+        return { kind, text: text ?? '', ...(port ? { serialPort: port } : {}) };
+    }
     // A Text shape stays one even while empty.
     if (kind === 'string') return { kind, text: text ?? '' };
     return text !== undefined && text.trim() !== '' ? { kind: kind ?? 'formula', text } : null;
@@ -1763,8 +1823,10 @@ export const readSavedCards = (
             name = isCardName(mended) && nameFree(mended) ? mended : freshCardName([...cards, ...taken], isCardName(`${mended}_`) ? `${mended}_` : 'shape');
             renamed.set(written, name);
         }
-        const x = pitch === SQUARE ? snapToGrid(finite(saved.x, 0)) : Math.max(0, finite(saved.x, 0));
-        const y = pitch === SQUARE ? snapToGrid(finite(saved.y, 0)) : Math.max(0, finite(saved.y, 0));
+        // Kept to the half square, so a grid whose lines lie half a square in from the page's edge keeps its places.
+        const half = SQUARE / 2;
+        const x = pitch === SQUARE ? Math.max(0, Math.round(finite(saved.x, 0) / half) * half) : Math.max(0, finite(saved.x, 0));
+        const y = pitch === SQUARE ? Math.max(0, Math.round(finite(saved.y, 0) / half) * half) : Math.max(0, finite(saved.y, 0));
         // A book saved before outlines were counted from one kept the ellipse as 0 corners.
         const corners = saved.corners === 0 ? ELLIPSE : isCorners(saved.corners) ? saved.corners : DEFAULT_CARD.corners;
         const align = isAlign(saved.align) ? { across: saved.align.across, down: saved.align.down } : DEFAULT_ALIGN;
@@ -1875,11 +1937,6 @@ export interface Sheet extends Card {
 
 // ── The page ────────────────────────────────────────────────────────────────
 
-/**
- * A sheet's Canvas is a page in the silver ratio, 1 : √2, the ratio of every
- * A and B paper size, so it prints whole on any of them: 140 squares by 99
- * (140/99 is √2 to within 0.004%), standing wide or high.
- */
 /**
  * Copies of `chosen` (some of `cards`, the cards of one sheet, or shapes
  * copied earlier from any sheet, for Paste), as a drawing program's
@@ -2055,8 +2112,16 @@ export const pointCopiesAtCopies = (
 };
 
 export type Orientation = 'landscape' | 'portrait';
-export const PAGE_LONG = 140;
-export const PAGE_SHORT = 99;
+/**
+ * A sheet's Canvas is a page in the silver ratio, 1 : √2, the ratio of every
+ * A and B paper size, so it prints whole on any of them, standing wide or
+ * high: 138 squares by 98 (√2 to within 0.43%), the nearest size that a
+ * whole number of blocks of 8 squares fills with one square to spare at
+ * every edge (17 by 12 blocks), so its inner trim is a square all round,
+ * as every area's is, and its grid has no odd strip.
+ */
+export const PAGE_LONG = 138;
+export const PAGE_SHORT = 98;
 
 /** A sheet's page, in pixels, its top-left at the canvas's. */
 export const pageRect = (orientation: Orientation): Rect => {
@@ -2064,9 +2129,55 @@ export const pageRect = (orientation: Orientation): Rect => {
     return { x: 0, y: 0, width: across * SQUARE, height: down * SQUARE };
 };
 
-/** Whether every one of `cards` lies within a page standing as `orientation`. */
+/**
+ * Every area's inner trim (内トンボ): the room it leaves at its edge, where
+ * nothing it holds stands: 8 pixels (one square) all round, for the page,
+ * a shape's value and a shape holding shapes alike, as for the app's
+ * header, footer and formula bar (`--inner-trim`). The page is the paper
+ * itself, printed whole, this room and all.
+ */
+export const INNER_TRIM = SQUARE;
+
+/**
+ * An area's inner trim (内トンボ, as print marks the live area inside a
+ * sheet's edge): `rect` less the room at its edge, inside which whatever
+ * the area holds stands. Every area has one: a page and a shape holding
+ * shapes keep `INNER_TRIM` all round, on the grid.
+ */
+export const innerTrim = (rect: Rect): Rect => ({
+    x: rect.x + INNER_TRIM,
+    y: rect.y + INNER_TRIM,
+    width: Math.max(0, rect.width - 2 * INNER_TRIM),
+    height: Math.max(0, rect.height - 2 * INNER_TRIM)
+});
+
+/**
+ * A page's inner trim: what the page has over a whole number of blocks of
+ * 8 squares, shared out evenly at its edges, so no odd strip is left at
+ * any edge; on a page of 138 by 98 squares, one square all round.
+ */
+export const pageTrim = (orientation: Orientation): { x: number; y: number } => {
+    const page = pageRect(orientation);
+    const major = 8 * SQUARE;
+    return { x: (page.width % major) / 2, y: (page.height % major) / 2 };
+};
+
+/** Where a page's grid lines lie: off the page's edge by its trim, a square apart (the trim less whole squares). */
+export const gridOffset = (orientation: Orientation): { x: number; y: number } => {
+    const trim = pageTrim(orientation);
+    return { x: trim.x % SQUARE, y: trim.y % SQUARE };
+};
+
+/** Where a sheet's shapes may stand: its page less its inner trim. */
+export const placeRect = (orientation: Orientation): Rect => {
+    const page = pageRect(orientation);
+    const trim = pageTrim(orientation);
+    return { x: trim.x, y: trim.y, width: page.width - 2 * trim.x, height: page.height - 2 * trim.y };
+};
+
+/** Whether every one of `cards` stands within the room a page standing as `orientation` leaves for shapes. */
 export const cardsFitPage = (cards: readonly Card[], orientation: Orientation): boolean =>
-    cards.every((card) => rectHolds(pageRect(orientation), cardRect(card)));
+    cards.every((card) => rectHolds(placeRect(orientation), cardRect(card)));
 
 export const isOrientation = (value: unknown): value is Orientation => value === 'landscape' || value === 'portrait';
 
@@ -2179,6 +2290,8 @@ export interface SavedBook {
         readonly libraries?: Readonly<Record<string, string>>;
         /** Whether each shape's name is shown beside it (Show names); off without it. */
         readonly showNames?: boolean;
+        /** Whether the grid is shown under the shapes (Show grid); off without it. */
+        readonly showGrid?: boolean;
         /** Whether it opens in the ops mode, where shapes are used and not moved (U-03). */
         readonly using?: boolean;
         readonly children: readonly SavedCard[];
@@ -2256,7 +2369,9 @@ export const savedLibraries = (value: unknown, fallback: string): Record<string,
 /** A saved sheet's way to stand, or, saved without one, the one that holds its cards (wide if both or neither do). */
 const standing = (saved: unknown, cards: readonly Card[]): Orientation => {
     if (isOrientation(saved)) return saved;
-    return !cardsFitPage(cards, 'landscape') && cardsFitPage(cards, 'portrait') ? 'portrait' : 'landscape';
+    // Read by the paper's own edge: a sheet saved before the room at the page's edge may have shapes in it.
+    const onPaper = (orientation: Orientation): boolean => cards.every((card) => rectHolds(pageRect(orientation), cardRect(card)));
+    return !onPaper('landscape') && onPaper('portrait') ? 'portrait' : 'landscape';
 };
 
 /**
@@ -2407,6 +2522,7 @@ export const engineShapes = (sheets: readonly Sheet[]): EngineShape[] =>
         if (card.cell?.kind === 'state' && card.next && card.next.trim() !== '') extras.push([NEXT_EXTRA, card.next]);
         if (card.cell?.kind === 'clock' && card.cell.text.trim() !== '') extras.push([RATE_EXTRA, card.cell.text]);
         if (card.cell?.kind === 'keys' && card.cell.text.trim() !== '') extras.push([ACCEPT_EXTRA, card.cell.text]);
+        if (card.cell?.kind === 'serial' && card.cell.text.trim() !== '') extras.push([BAUD_EXTRA, card.cell.text]);
         // A slider's or a knob's range, drawn with it (its value is worked out from the same formula).
         if ((isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') && card.cell!.text.trim() !== '') extras.push([RANGE_EXTRA, card.cell!.text]);
         (card.rules ?? []).forEach((rule, index) => {
@@ -2436,7 +2552,7 @@ export const dropdownOptions = (result: { readonly value?: GuestValue; readonly 
 /** Whether `card` is an input whose use moves on the states reading it: a person's, or a clock's tick, or a key. */
 export const movesStates = (card: Card): boolean => {
     const kind = card.cell?.kind;
-    return kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'button' || kind === 'clock' || kind === 'keys' || kind === 'pad' || isRangeKind(kind);
+    return kind === 'checkbox' || kind === 'dropdown' || kind === 'board' || kind === 'button' || kind === 'clock' || kind === 'keys' || kind === 'serial' || kind === 'pad' || isRangeKind(kind);
 };
 
 /** Whether the names `names`, read in a formula on `reader`, refer to `card`, standing on `home`: by its name alone from its own sheet, or through its sheet from any. */
@@ -2564,6 +2680,32 @@ export const acceptedKeys = (text: string, result: Result): { keys: readonly str
     const value = result.value;
     if (value?.t !== 'list' || value.items.some((item) => item.t !== 'str')) return { problem: 'Its formula must give a List of key names (Strings such as "ArrowLeft" or "KeyA")' };
     return { keys: value.items.map((item) => (item as { v: string }).v).filter((code) => code !== 'Escape') };
+};
+
+/** How fast a serial port talks when its formula says nothing, in bits a second (Arduino's usual). */
+export const DEFAULT_BAUD = 9600;
+
+/**
+ * How fast a serial port shape's port talks, from the result of its formula
+ * (`DEFAULT_BAUD` when it has none): a whole number of bits a second, or why
+ * it cannot say.
+ */
+export const serialBaud = (text: string, result: Result): { baud: number } | { problem: string } => {
+    if (text.trim() === '') return { baud: DEFAULT_BAUD };
+    if (!result) return { problem: 'Its formula is not worked out yet' };
+    if (result.error !== undefined) return { problem: `Its formula has an error: ${result.error}` };
+    const baud = result.value ? sizeOf(result.value) : null;
+    if (baud === null || !Number.isInteger(baud) || baud <= 0 || baud > 16_000_000) return { problem: 'Its formula must give how fast the port talks, a whole number of bits a second such as 9600 or 115200' };
+    return { baud };
+};
+
+/** Saved USB ids read back as untrusted: whole numbers 0 to 65535 alone. */
+const readPortIds = (saved: unknown): SerialPortIds | null => {
+    if (saved === null || typeof saved !== 'object') return null;
+    const id = (value: unknown): number | undefined => (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffff ? value : undefined);
+    const vendor = id((saved as Record<string, unknown>).vendor);
+    const product = id((saved as Record<string, unknown>).product);
+    return vendor === undefined && product === undefined ? null : { ...(vendor !== undefined ? { vendor } : {}), ...(product !== undefined ? { product } : {}) };
 };
 
 // ── Boards ──────────────────────────────────────────────────────────────────

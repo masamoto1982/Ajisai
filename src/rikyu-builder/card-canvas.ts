@@ -11,6 +11,7 @@
 import { isGuestError, type GuestCatalog, type GuestExamples, type GuestLanguage, type GuestValue, type Notation } from './guest-language';
 import { offerSuggestions, type NameContext } from './suggestions';
 import { isPlainText, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
+import { browserSerial, serialPorts } from './serial-ports';
 import {
     driveShapes,
     drivenCard,
@@ -43,6 +44,11 @@ import {
     cardRect,
     cardsFitPage,
     pageRect,
+    placeRect,
+    pageTrim,
+    gridOffset,
+    innerTrim,
+    INNER_TRIM,
     type Orientation,
     cssColor,
     DEFAULT_ALIGN,
@@ -69,7 +75,7 @@ import {
     styleCards,
     takesNames,
     TEXT_SIZE_NAMES,
-    TEXT_SIZE_PX,
+    TEXT_SIZE_PX, TEXT_LINE_PX,
     TEXT_SIZES,
     type CardStyle,
     type LineStyle,
@@ -113,6 +119,7 @@ import {
     type ImageFit,
     TRIGGER,
     DEFAULT_CARD,
+    silverSize,
     PICTURE_EXTRA,
     NEXT_EXTRA,
     SHOW_EXTRA,
@@ -125,6 +132,9 @@ import {
     namesReach,
     RATE_EXTRA,
     ACCEPT_EXTRA,
+    BAUD_EXTRA,
+    serialBaud,
+    DEFAULT_BAUD,
     RANGE_EXTRA,
     isRangeKind,
     acceptedKeys,
@@ -456,6 +466,48 @@ export const createCardCanvas = (
     let selection: Selection | null = null;
     /** Whether the shapes are used rather than edited (U-03): see `CardCanvas.using`. */
     let using = false;
+    /** The bytes last written to each serial port shape's port by its Send, as JSON: written again only when they change. */
+    const lastSent = new Map<string, string>();
+    /** The serial port shapes whose remembered port was looked for already, unasked. */
+    const sought = new Set<string>();
+    function serialCard(id: string): Card | undefined {
+        const card = anyCard(id);
+        return card?.cell?.kind === 'serial' ? card : undefined;
+    }
+    const ports = serialPorts(browserSerial(), {
+        line: (id, line) => void moveBy(id, (card) => {
+            const cell = card.cell;
+            if (cell?.kind !== 'serial' || cell.serialOpen !== true) return false;
+            card.cell = { ...cell, serialLine: line, serialCount: (cell.serialCount ?? 0) + 1 };
+            return true;
+        }),
+        opened: (id, ids) => {
+            lastSent.delete(id);
+            const known = JSON.stringify(serialCard(id)?.cell?.serialPort ?? null);
+            void moveBy(id, (card) => {
+                const cell = card.cell;
+                if (cell?.kind !== 'serial') return false;
+                const { serialLine: _line, ...rest } = cell;
+                card.cell = { ...rest, serialOpen: true, serialCount: 0, ...(ids.vendor !== undefined || ids.product !== undefined ? { serialPort: ids } : {}) };
+                return true;
+            }).then(() => {
+                // The port it was open on is kept with the workbook, to open it again unasked.
+                if (JSON.stringify(serialCard(id)?.cell?.serialPort ?? null) !== known) saveSoon();
+            });
+        },
+        closed: (id, reason) => {
+            lastSent.delete(id);
+            const card = serialCard(id);
+            if (card && reason !== null) say(`${card.name} closed: ${reason}.`);
+            void moveBy(id, (each) => {
+                const cell = each.cell;
+                if (cell?.kind !== 'serial' || cell.serialOpen !== true) return false;
+                const { serialOpen: _open, serialLine: _line, serialCount: _count, ...rest } = cell;
+                each.cell = rest;
+                return true;
+            });
+        }
+    });
     // The cards chosen whole, as shapes are in a drawing program: by a box
     // dragged around them, Ctrl+click or Shift+click. While any are, no card is selected alone.
     let picked = new Set<string>();
@@ -825,6 +877,7 @@ export const createCardCanvas = (
         if (kind === 'board') return own?.get(PICTURE_EXTRA)?.error !== undefined;
         if (kind === 'clock') return 'problem' in clockRate(card.cell!.text, own?.get(RATE_EXTRA));
         if (kind === 'keys') return 'problem' in acceptedKeys(card.cell!.text, own?.get(ACCEPT_EXTRA));
+        if (kind === 'serial') return 'problem' in serialBaud(card.cell!.text, own?.get(BAUD_EXTRA));
         if ([...(own?.values() ?? [])].some((result) => result.error !== undefined)) return true;
         return results.get(card.id)?.error !== undefined;
     };
@@ -1029,6 +1082,7 @@ export const createCardCanvas = (
         }
         driveClocks();
         driveVoices();
+        driveSerial();
     };
     /**
      * Sounds each shape whose Sound on is driven TRUE, as its sound parts
@@ -1301,6 +1355,32 @@ export const createCardCanvas = (
         shown.replaceChildren(held.length > 0 ? el('span', 'card-keys is-held', held.map(short).join(' ')) : el('span', 'card-keys card-keys-caret'));
         cell.title = 'keys' in taken ? `Takes ${taken.keys.join(', ') || 'no keys'} while it listens` : taken.problem;
         cell.classList.toggle('is-error', 'problem' in taken);
+    };
+
+    /**
+     * Draws a serial port shape in `shown`: closed, Connect; open, a lit
+     * dot and the last line its port sent. A click anywhere on it connects
+     * or closes it, as a clock's starts or stops it.
+     */
+    const paintSerial = (card: Card, cell: HTMLElement, shown: HTMLElement): void => {
+        cell.classList.remove('is-number', 'is-over-zero');
+        const serial = card.cell!;
+        const baud = serialBaud(serial.text, extraValues.get(card.id)?.get(BAUD_EXTRA));
+        const open = serial.serialOpen === true;
+        cell.classList.toggle('is-open', open);
+        cell.classList.toggle('is-error', 'problem' in baud);
+        const toggle = el('span', 'card-serial-toggle', open ? '●' : ports.supported ? 'Connect' : 'No serial');
+        shown.replaceChildren(toggle, ...(open ? [el('span', 'card-serial-line', serial.serialLine ?? '')] : []));
+        if ('problem' in baud) {
+            cell.title = baud.problem;
+            return;
+        }
+        const count = serial.serialCount ?? 0;
+        cell.title = !ports.supported
+            ? 'This browser has no serial ports (Chrome, Edge and Firefox have them; Safari does not)'
+            : open
+                ? `Open at ${baud.baud} bits a second; ${count} ${count === 1 ? 'line' : 'lines'} received. Click it to close it`
+                : `Closed. In the ops mode, Connect opens a port at ${baud.baud} bits a second`;
     };
 
     /**
@@ -1695,6 +1775,10 @@ export const createCardCanvas = (
             if (drawMark) drawMark.title = pictureProblems.join('\n');
             cell.classList.toggle('is-table', card.cell?.kind === 'table' && (card.cell.text.trim() === '' || (result?.value !== undefined && tableViewOf(result.value) !== null)));
             cell.classList.toggle('is-keys', card.cell?.kind === 'keys');
+            cell.classList.toggle('is-serial', card.cell?.kind === 'serial');
+            // A shape taller than wide keeps its edge room the other way round: 8 pixels across, 16 down.
+            cell.classList.toggle('is-tall', card.rows > card.columns);
+            if (card.cell?.kind !== 'serial') cell.classList.remove('is-open');
             cell.classList.toggle('is-clock', card.cell?.kind === 'clock');
             cell.classList.toggle('is-range', (isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') && result?.error === undefined);
             if (card.cell?.kind !== 'clock') cell.classList.remove('is-running');
@@ -1713,6 +1797,8 @@ export const createCardCanvas = (
                 paintClock(card, cell, shown, card.cell.ticks ?? 0);
             } else if (card.cell?.kind === 'keys') {
                 paintKeys(card, cell, shown, card.cell.keysHeld ?? []);
+            } else if (card.cell?.kind === 'serial') {
+                paintSerial(card, cell, shown);
             } else if (card.cell?.kind === 'table' && card.cell.text.trim() === '') {
                 paintTable(card, cell, shown, null);
             } else if (card.cell?.kind === 'table' && result?.value !== undefined && tableViewOf(result.value)) {
@@ -1743,6 +1829,15 @@ export const createCardCanvas = (
     // ── Drawing ──────────────────────────────────────────────────────────────
     /** The shown sheet's page: the Canvas, in the silver ratio, standing as the sheet does. */
     const page = (): Rect => pageRect(orientationOf(sheet()));
+    /** Where the shown sheet's shapes may stand: its page less the room at its edge. */
+    const area = (): Rect => placeRect(orientationOf(sheet()));
+    /** Where the shown page's grid lines lie off its edge. */
+    const gridAt = (): { x: number; y: number } => gridOffset(orientationOf(sheet()));
+    /** Where `card` may stand: the inner trim of the shape it is inside, or of the page. */
+    const roomOf = (card: Card): Rect => {
+        const above = parentOf(card, sheet().children);
+        return above ? innerTrim(cardRect(above)) : area();
+    };
     /**
      * How tall the desk shows: on a phone the desk is as tall as its page and
      * scrolls with the project list under it, so it is what shows of the two.
@@ -1954,6 +2049,7 @@ export const createCardCanvas = (
         paintImage(cell, card.image);
         cell.style.setProperty('--card-ink', cssColor(style.textColor));
         cell.style.fontSize = `${TEXT_SIZE_PX[style.textSize]}px`;
+        cell.style.setProperty('--text-line', `${TEXT_LINE_PX[style.textSize]}px`);
         // The value is set in the room its outline holds, by the card's alignment.
         const place = placeOfText(card);
         const text = el('div', `card-text align-${card.align.across} align-${card.align.down}`);
@@ -2117,6 +2213,7 @@ export const createCardCanvas = (
         cell.dataset.card = card.id;
         cell.style.setProperty('--card-ink', cssColor(card.style.textColor));
         cell.style.fontSize = `${TEXT_SIZE_PX[card.style.textSize]}px`;
+        cell.style.setProperty('--text-line', `${TEXT_LINE_PX[card.style.textSize]}px`);
         const text = el('div', `card-text align-${card.align.across} align-${card.align.down}`);
         Object.assign(text.style, { left: '0', top: '0', width: '100%', height: '100%' });
         text.append(el('span', 'card-cell-value'));
@@ -2174,6 +2271,44 @@ export const createCardCanvas = (
      * apart from them (`is-stacked`), so its paper hides what is behind it
      * and its shadow falls on them.
      */
+    /**
+     * The grid shown under the shapes while Show grid is on, a setting the
+     * workbook keeps and the page prints. Grid paper, not plain squares: a
+     * dot where each square's lines cross (8 pixels, where shapes snap), a
+     * dotted line every 4 squares (32) and a pale line every 8 (64). The
+     * inner trim is not drawn.
+     */
+    let showGrid = false;
+    const gridLayer = document.createElementNS(SVG, 'svg');
+    gridLayer.setAttribute('class', 'canvas-grid');
+    gridLayer.setAttribute('aria-hidden', 'true');
+    let gridDrawn = '';
+    const paintGrid = (): void => {
+        const { width, height } = page();
+        const key = `${width}x${height}`;
+        if (key === gridDrawn) return;
+        gridDrawn = key;
+        gridLayer.setAttribute('width', String(width));
+        gridLayer.setAttribute('height', String(height));
+        gridLayer.setAttribute('viewBox', `0 0 ${width} ${height}`);
+        const parts: string[] = [];
+        const line = (x1: number, y1: number, x2: number, y2: number, kind: string): void => {
+            parts.push(`<line class="${kind}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+        };
+        // Laid out from the inner trim, inside it, so whole blocks of 8 squares fill it and nothing is drawn at the edge.
+        const trim = pageTrim(orientationOf(sheet()));
+        const [left, top, right, bottom] = [trim.x, trim.y, width - trim.x, height - trim.y];
+        const dots: string[] = [];
+        for (let y = top + SQUARE; y < bottom; y += SQUARE) {
+            for (let x = left + SQUARE; x < right; x += SQUARE) {
+                if ((x - left) % (4 * SQUARE) !== 0 && (y - top) % (4 * SQUARE) !== 0) dots.push(`M${x} ${y}h0`);
+            }
+        }
+        parts.push(`<path class="grid-dot" d="${dots.join('')}"/>`);
+        for (let x = left + 4 * SQUARE; x < right; x += 4 * SQUARE) line(x, top, x, bottom, (x - left) % (8 * SQUARE) === 0 ? 'grid-pale' : 'grid-dotted');
+        for (let y = top + 4 * SQUARE; y < bottom; y += 4 * SQUARE) line(left, y, right, y, (y - top) % (8 * SQUARE) === 0 ? 'grid-pale' : 'grid-dotted');
+        gridLayer.innerHTML = parts.join('');
+    };
     const overlaps = document.createElementNS(SVG, 'svg');
     overlaps.setAttribute('class', 'canvas-overlaps');
     overlaps.setAttribute('aria-hidden', 'true');
@@ -2334,6 +2469,10 @@ export const createCardCanvas = (
             elements.unshift(openedFrame);
         } else {
             elements.unshift(pageTag);
+        }
+        if (showGrid && !at) {
+            paintGrid();
+            elements.unshift(gridLayer);
         }
         // Only what changed is taken out or put in: anything else on the
         // surface goes, and each shape stands in the sheet's order, the
@@ -2768,7 +2907,7 @@ export const createCardCanvas = (
         formula.disabled = false;
         formulaBar.dataset.kind = kind;
         fx.textContent = kind === 'dropdown' ? '▾' : kind === 'board' || kind === 'checkered' ? '▦' : kind === 'drawing' ? '✎' : kind === 'table' ? '▤' : kind === 'checkbox' || kind === 'button' || kind === 'text' ? 'Aa'
-            : kind === 'clock' ? '⏱' : kind === 'keys' ? '⌨' : kind === 'slider' || kind === 'knob' ? '↔' : kind === 'pad' ? '✛' : 'fx';
+            : kind === 'clock' ? '⏱' : kind === 'keys' ? '⌨' : kind === 'serial' ? '⇄' : kind === 'slider' || kind === 'knob' ? '↔' : kind === 'pad' ? '✛' : 'fx';
         const list = (...items: string[]): string => notation().list(items);
         formula.placeholder = kind === 'dropdown'
             ? `The options, as a List: ${list(notation().quote('tea'), notation().quote('coffee'))}, or a shape holding one`
@@ -2795,6 +2934,8 @@ export const createCardCanvas = (
                     ? `The range, both ways: ${list('0', '1', '0.01')}, or across and up: ${list(list('20', '8000', '10'), list('0', '1', '0.01'))} (0 to 100 by 1 when empty)`
                 : kind === 'keys'
                     ? `The keys it takes, as a List: ${list(notation().quote('ArrowLeft'), notation().quote('KeyZ'))} (the arrows and Space when empty)`
+                : kind === 'serial'
+                    ? `How fast its port talks, in bits a second: 115200 (${DEFAULT_BAUD} when empty)`
                     : FORMULA_PLACEHOLDER;
         if (document.activeElement !== formula) {
             formula.value = card.cell?.text ?? '';
@@ -3002,7 +3143,7 @@ export const createCardCanvas = (
         if (card.cell?.kind === 'state') stuck.delete(card.id);
         // A checkbox's or a button's text is its label, words not worked out.
         if (card.cell?.kind === 'checkbox' || card.cell?.kind === 'button' || card.cell?.kind === 'dropdown' || card.cell?.kind === 'board' ||
-            card.cell?.kind === 'clock' || card.cell?.kind === 'keys' || isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') {
+            card.cell?.kind === 'clock' || card.cell?.kind === 'keys' || card.cell?.kind === 'serial' || isRangeKind(card.cell?.kind) || card.cell?.kind === 'pad') {
             card.cell = { ...card.cell!, text };
             unpainted.add(card.id);
             changed();
@@ -3096,7 +3237,7 @@ export const createCardCanvas = (
      */
     const placeCopies = (originals: readonly Card[], done: string, from = sheet().name, written = languageOf(sheet())): void => {
         editor?.blur();
-        const copies = duplicateCards(sheet().children, originals, makeId, page(), sheet().children, sheetNames(sheets), (name) => rules.reserved(name, sheet()),
+        const copies = duplicateCards(sheet().children, originals, makeId, area(), sheet().children, sheetNames(sheets), (name) => rules.reserved(name, sheet()),
             { rules, from, dest: sheet() });
         if (!copies || copies.length === 0) {
             say(`There is no room on the page for ${originals.length === 1 ? 'a copy' : 'the copies'}.`);
@@ -3594,6 +3735,68 @@ export const createCardCanvas = (
         if (waiting <= 1) recompute();
     });
 
+    // ── Serial ports ─────────────────────────────────────────────────────────
+    /** How fast `card`'s port is to talk, or why it cannot say. */
+    function baudOf(card: Card): { baud: number } | { problem: string } {
+        return serialBaud(card.cell?.text ?? '', extraValues.get(card.id)?.get(BAUD_EXTRA));
+    }
+    /**
+     * Connects the serial port shape `card`, asking the person which port,
+     * or closes it when open; only in the ops mode, where the workbook is
+     * used.
+     */
+    async function connectSerial(card: Card): Promise<void> {
+        if (ports.isOpen(card.id)) {
+            await ports.close(card.id);
+            return;
+        }
+        if (!ports.supported) {
+            say('This browser has no serial ports: Chrome, Edge and Firefox have them; Safari does not.');
+            return;
+        }
+        if (!using) {
+            say(`${card.name} is connected in the ops mode (Ctrl+E): the dev mode draws and arranges shapes.`);
+            return;
+        }
+        const baud = baudOf(card);
+        if ('problem' in baud) {
+            say(`${card.name} cannot connect: ${baud.problem}.`);
+            return;
+        }
+        const outcome = await ports.open(card.id, baud.baud, true);
+        if (!outcome.opened && outcome.reason !== null) say(`${card.name} cannot connect: ${outcome.reason}.`);
+    }
+    /**
+     * Writes each serial port's Send, where its bytes changed; closes the
+     * port of a shape no longer a serial port; and opens, unasked, each
+     * port a serial port shape was last open on, once, where the browser
+     * still allows it.
+     */
+    function driveSerial(): void {
+        for (const id of ports.openIds()) {
+            if (!serialCard(id)) {
+                lastSent.delete(id);
+                void ports.close(id);
+            }
+        }
+        for (const [id, drive] of driven.drives) {
+            if (drive.send === undefined || !ports.isOpen(id)) continue;
+            const key = JSON.stringify(drive.send);
+            if (lastSent.get(id) === key) continue;
+            lastSent.set(id, key);
+            ports.send(id, drive.send);
+        }
+        if (!ports.supported) return;
+        for (const each of sheets) for (const card of each.children) {
+            const ids = card.cell?.kind === 'serial' ? card.cell.serialPort : undefined;
+            if (!ids || sought.has(card.id) || ports.isOpen(card.id)) continue;
+            const baud = baudOf(card);
+            if ('problem' in baud) continue;
+            sought.add(card.id);
+            void ports.open(card.id, baud.baud, false, ids);
+        }
+    }
+
     // ── Clocks ───────────────────────────────────────────────────────────────
     /** A running clock: since when it runs at `rate` ticks a second, and how many ticks it has been given or dropped since. */
     interface Run {
@@ -3812,6 +4015,7 @@ export const createCardCanvas = (
         else if (card.cell?.kind === 'dropdown') openDropdown(card);
         else if (card.cell?.kind === 'button') press(card);
         else if (card.cell?.kind === 'clock') toggleClock(card);
+        else if (card.cell?.kind === 'serial') void connectSerial(card);
         else if (card.cell?.kind === 'keys') {
             select(null);
             scroller.focus({ preventScroll: true });
@@ -3849,10 +4053,10 @@ export const createCardCanvas = (
             if (initial !== undefined && initial !== ' ') formula.value = initial;
             return;
         }
-        // A clock's and a keys shape's formula is written in the formula bar; Enter or Space starts or stops a clock.
-        if (card.cell?.kind === 'clock' || card.cell?.kind === 'keys') {
+        // A clock's, a keys shape's and a serial port's formula is written in the formula bar; Enter or Space starts or stops a clock, or connects a port.
+        if (card.cell?.kind === 'clock' || card.cell?.kind === 'keys' || card.cell?.kind === 'serial') {
             if (initial === undefined || initial === ' ') {
-                if (card.cell.kind === 'clock') useInput(card);
+                if (card.cell.kind !== 'keys') useInput(card);
                 else formula.focus();
                 return;
             }
@@ -4003,18 +4207,20 @@ export const createCardCanvas = (
             if (chosenCards().length > 0) say(LINE_STAYS);
             return;
         }
-        const outcome = arrangeOnPage(sheet().children, () => {
+        // Each stays within the inner trim of what it lies in, unless it lay past it already.
+        const within = cards.map((card) => rectHolds(roomOf(card), cardRect(card)));
+        const outcome = arrangeOnPage(cards, () => {
             let moved = false;
             for (const card of cards) {
-                const x = snapToGrid(card.x + columns * SQUARE);
-                const y = snapToGrid(card.y + rows * SQUARE);
+                const x = snapToGrid(card.x + columns * SQUARE, gridAt().x);
+                const y = snapToGrid(card.y + rows * SQUARE, gridAt().y);
                 if (x !== card.x || y !== card.y) moved = true;
                 card.x = x;
                 card.y = y;
             }
-            return moved;
-        }, page());
-        if (outcome === 'outside') say('Shapes stay on the page: that would take one past its edge.');
+            return moved && cards.every((card, i) => !within[i] || rectHolds(roomOf(card), cardRect(card))) ? true : moved ? null : false;
+        });
+        if (outcome === 'outside') say('Shapes stay within the room at the edge of what they lie in: that would take one into it.');
         if (outcome !== 'moved') return;
         say('');
         draw();
@@ -4554,9 +4760,9 @@ export const createCardCanvas = (
         // A click on a drawing makes the point clicked its value, in the drawing's own units.
         const drawn = (event.target as HTMLElement).closest<HTMLCanvasElement>('.card-drawing');
         const drawnAt = drawn ? drawingPointAt(card, drawn, event) : null;
-        // A button, a clock and a dropdown are each their whole shape: a click anywhere on it uses it, as a drag still moves it.
-        const control = (event.target as HTMLElement).closest('.card-check, .card-button, .card-clock-toggle') !== null || square !== null ||
-            drawnAt !== null || card.cell?.kind === 'dropdown' || card.cell?.kind === 'button' || card.cell?.kind === 'clock';
+        // A button, a clock, a serial port and a dropdown are each their whole shape: a click anywhere on it uses it, as a drag still moves it.
+        const control = (event.target as HTMLElement).closest('.card-check, .card-button, .card-clock-toggle, .card-serial-toggle') !== null || square !== null ||
+            drawnAt !== null || card.cell?.kind === 'dropdown' || card.cell?.kind === 'button' || card.cell?.kind === 'clock' || card.cell?.kind === 'serial';
         if (selection?.cardId !== card.id) select({ cardId: card.id });
         // A card is taken anywhere, as a shape is in a drawing program: a
         // press selects it, and moving on from it moves it.
@@ -4586,17 +4792,85 @@ export const createCardCanvas = (
      * every chosen card's same edges move by the same amount, as a drawing
      * program resizes a selection. A shape may grow over another.
      */
+    /**
+     * Whether the shape `card`, drawn as `element`, keeps what it holds
+     * readable at `width` by `height` pixels, with the room the design
+     * language leaves at an area's edge (`edgeRoom`) round it: a value or a label on one line, or on as many lines as it then
+     * wraps onto, never cut (a number down to three digits, as a number
+     * gives up digits to fit); a slider's value and a groove a thumb can
+     * travel; a knob's dial and an XY pad's field large enough to take a
+     * finger. A board, a drawing, a table and an empty shape always do.
+     */
+    const SLIDER_GROOVE = 24;
+    const SLIDER_THUMB = 14;
+    /** The least a knob's dial or an XY pad's field may be, each way. */
+    const LEAST_DIAL = 40;
+    /** The room `card`'s value leaves at its edges, its inner trim, as the canvas's style gives it: 8 pixels all round. */
+    const edgeRoom = (_card: Card, _width: number, _height: number): { x: number; y: number } => ({ x: INNER_TRIM, y: INNER_TRIM });
+    /** What each shape being stretched holds, laid out on one line: its width, a line's height, its font size and whether it never wraps. */
+    const measures = new Map<string, { whole: number; line: number; em: number; nowrap: boolean }>();
+    const roomForContent = (card: Card, element: HTMLElement, width: number, height: number): boolean => {
+        const kind = card.cell?.kind;
+        if (!card.cell || kind === 'board' || kind === 'table' || card.line) return true;
+        const text = element.querySelector<HTMLElement>('.card-text');
+        const value = text?.querySelector<HTMLElement>('.card-cell-value');
+        if (!text || !value) return true;
+        // The room an outline holds grows and shrinks with its box: a rectangle's is the whole box.
+        // Both are read as the shape is drawn now, which a drag has already stretched.
+        const { x: edgeX, y: edgeY } = edgeRoom(card, width, height);
+        const roomX = width * (text.offsetWidth / Math.max(element.offsetWidth, 1)) - 2 * edgeX;
+        const roomY = height * (text.offsetHeight / Math.max(element.offsetHeight, 1)) - 2 * edgeY;
+        if (kind === 'knob' || kind === 'pad') return roomX >= LEAST_DIAL && roomY >= LEAST_DIAL;
+        if (kind === 'slider') {
+            const control = value.querySelector<HTMLElement>('.card-range');
+            const written = control?.querySelector<HTMLElement>('.card-range-value');
+            if (!control || !written) return true;
+            const style = getComputedStyle(control);
+            const gap = parseFloat(style.columnGap) || 0;
+            const valueWidth = Math.max(written.scrollWidth, parseFloat(getComputedStyle(written).minWidth) || 0);
+            const line = written.offsetHeight || parseFloat(style.fontSize) * 1.25;
+            return width >= height
+                ? roomX >= valueWidth + gap + SLIDER_THUMB + SLIDER_GROOVE && roomY >= SLIDER_THUMB
+                : roomX >= Math.max(valueWidth, SLIDER_THUMB) && roomY >= line + gap + SLIDER_THUMB + SLIDER_GROOVE;
+        }
+        if ((value.textContent ?? '').trim() === '' && value.childElementCount === 0) return true;
+        // What it holds, laid out on one line, unseen: measured once a drag.
+        let measured = measures.get(card.id);
+        if (!measured) {
+            const probe = value.cloneNode(true) as HTMLElement;
+            Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'nowrap', width: 'max-content', maxWidth: 'none', maxHeight: 'none' });
+            text.append(probe);
+            const style = getComputedStyle(value);
+            const em = parseFloat(style.fontSize) || 12;
+            // A line is read by its capitals' height: the room over and under them may run into the edge room.
+            measured = { whole: probe.offsetWidth, line: Math.max(probe.offsetHeight, em * 1.25), em, nowrap: style.whiteSpace.startsWith('nowrap') || element.querySelector('.card-cell.is-number') !== null };
+            probe.remove();
+            measures.set(card.id, measured);
+        }
+        const { whole, line, em, nowrap } = measured;
+        if (nowrap) {
+            // A number gives up digits down to three, with its mark: about four characters.
+            const least = element.querySelector('.card-cell.is-number') ? Math.min(whole, 2.6 * em) : whole;
+            return roomX >= least && roomY >= 0.75 * em;
+        }
+        // Words wrap onto as many lines as the width leaves; each line is a line's height.
+        if (roomX < Math.min(whole, 2 * em)) return false;
+        return roomY >= (Math.ceil(whole / Math.max(roomX, 1)) - 1) * line + 0.75 * em;
+    };
     const startResize = (event: PointerEvent, card: Card, at: Handle): void => {
         if (using) return;
+        /** A shape refused to be made too small to read, said once the drag ends. */
+        let cramped: string | null = null;
+        measures.clear();
         const cards = picked.has(card.id) && picked.size > 1 ? chosenCards() : [card];
         const shapes = cards.flatMap((each) => {
             const element = surface.querySelector<HTMLElement>(`.card[data-card="${each.id}"]`);
-            return element ? [{ card: each, element, before: cardRect(each), shaped: cardRect(each) }] : [];
+            return element ? [{ card: each, element, before: cardRect(each), shaped: cardRect(each), bound: roomOf(each), inside: all.filter((child) => child.parent === each.id && !child.line) }] : [];
         });
         if (shapes.length === 0) return;
         const from = surfacePoint(event);
-        // A shape is not stretched past the page's edge.
-        const bound = page();
+        // A shape is not stretched past the inner trim of what it lies in.
+        const all = sheet().children;
         for (const shape of shapes) shape.element.classList.add('is-resizing');
         follow(event, (move) => {
             const to = surfacePoint(move);
@@ -4604,15 +4878,55 @@ export const createCardCanvas = (
             const dx = Math.round((to.x - from.x) / SQUARE) * SQUARE;
             const dy = Math.round((to.y - from.y) / SQUARE) * SQUARE;
             for (const shape of shapes) {
-                const { before } = shape;
+                const { before, bound } = shape;
+                // Nor so small that a shape inside it falls out of its inner trim.
+                const holdsInside = (box: Rect): boolean => shape.inside.every((child) => rectHolds(innerTrim(box), cardRect(child)));
                 let left = before.x;
                 let top = before.y;
                 let right = before.x + before.width;
                 let bottom = before.y + before.height;
-                if (at.includes('w')) left = Math.min(Math.max(0, before.x + dx), right - SQUARE);
-                if (at.includes('e')) right = Math.max(Math.min(right + dx, Math.max(bound.width, right)), left + SQUARE);
-                if (at.includes('n')) top = Math.min(Math.max(0, before.y + dy), bottom - SQUARE);
-                if (at.includes('s')) bottom = Math.max(Math.min(bottom + dy, Math.max(bound.height, bottom)), top + SQUARE);
+                const [farX, farY] = [bound.x + bound.width, bound.y + bound.height];
+                if (at.includes('w')) left = Math.min(Math.max(Math.min(bound.x, left), before.x + dx), right - SQUARE);
+                if (at.includes('e')) right = Math.max(Math.min(right + dx, Math.max(farX, right)), left + SQUARE);
+                if (at.includes('n')) top = Math.min(Math.max(Math.min(bound.y, top), before.y + dy), bottom - SQUARE);
+                if (at.includes('s')) bottom = Math.max(Math.min(bottom + dy, Math.max(farY, bottom)), top + SQUARE);
+                if (move.shiftKey) {
+                    // With Shift held a shape is stretched in steps of the silver ratio: a square or a 1 : √2 rectangle, its sides from 8·√2ⁿ, the step nearest the pointer, the corner or edge across from the handle staying put; a step too small to read what it holds gives way to the next one up, and one past the page's edge to the next one down.
+                    const fitted = (size: { rows: number; columns: number }) => {
+                        const width = size.columns * SQUARE;
+                        const height = size.rows * SQUARE;
+                        const x = at.includes('w') ? before.x + before.width - width : before.x;
+                        const y = at.includes('n') ? before.y + before.height - height : before.y;
+                        return { x, y, width, height };
+                    };
+                    const onPage = (box: { x: number; y: number; width: number; height: number }) =>
+                        box.x >= Math.min(bound.x, before.x) && box.y >= Math.min(bound.y, before.y) &&
+                        box.x + box.width <= Math.max(bound.x + bound.width, before.x + before.width) && box.y + box.height <= Math.max(bound.y + bound.height, before.y + before.height);
+                    let step = 0;
+                    let box = fitted(silverSize((right - left) / SQUARE, (bottom - top) / SQUARE));
+                    while (step < 24 && !(roomForContent(shape.card, shape.element, box.width, box.height) && holdsInside(box))) {
+                        cramped = shape.card.name;
+                        box = fitted(silverSize((right - left) / SQUARE, (bottom - top) / SQUARE, ++step));
+                    }
+                    while (!onPage(box) && step > -24) {
+                        const smaller = fitted(silverSize((right - left) / SQUARE, (bottom - top) / SQUARE, --step));
+                        if (smaller.width === box.width && smaller.height === box.height) break;
+                        box = smaller;
+                    }
+                    shape.shaped = onPage(box) ? box : before;
+                    continue;
+                }
+                // No shape is made too small to read what it holds: each edge dragged stops a square at a time short of where it was asked, at the least size that holds it.
+                // One already too small is not made smaller still, but may be stretched.
+                const toward = (from: number, to: number): number => (from < to ? Math.min(from + SQUARE, to) : Math.max(from - SQUARE, to));
+                while ((right - left < before.width || bottom - top < before.height) &&
+                    !(roomForContent(shape.card, shape.element, right - left, bottom - top) && holdsInside({ x: left, y: top, width: right - left, height: bottom - top }))) {
+                    cramped = shape.card.name;
+                    left = toward(left, before.x);
+                    top = toward(top, before.y);
+                    right = toward(right, before.x + before.width);
+                    bottom = toward(bottom, before.y + before.height);
+                }
                 shape.shaped = { x: left, y: top, width: right - left, height: bottom - top };
             }
             for (const shape of shapes) placeElement(shape.element, shape.shaped);
@@ -4620,6 +4934,7 @@ export const createCardCanvas = (
                 [each.id, { ...each, x: shaped.x, y: shaped.y, rows: shaped.height / SQUARE, columns: shaped.width / SQUARE }])));
         }, () => {
             for (const shape of shapes) shape.element.classList.remove('is-resizing');
+            if (cramped !== null) say(`${cramped} stays large enough to read what it holds, with the room at its edges`);
             const same = (a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean =>
                 a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
             if (shapes.every((shape) => same(shape.shaped, shape.before))) return;
@@ -4860,21 +5175,25 @@ export const createCardCanvas = (
         const origins = cards.map((card) => ({ x: card.x, y: card.y }));
         const elements = cards.map((card) => surface.querySelector<HTMLElement>(`.card[data-card="${card.id}"]`));
         for (const element of elements) element?.classList.add('is-moving');
-        // No card goes past the canvas's top or left edge.
-        const least = { x: Math.min(...origins.map((o) => o.x)), y: Math.min(...origins.map((o) => o.y)) };
-        // Nor past the page's right or bottom edge.
-        const { width: pageWidth, height: pageHeight } = page();
-        const most = {
-            x: Math.max(...cards.map((card) => card.x + card.columns * SQUARE)),
-            y: Math.max(...cards.map((card) => card.y + card.rows * SQUARE))
-        };
+        // No card goes past the inner trim of what it lies in, the page or the shape it is inside (one past it already may stay, or come back in).
+        const outermost = cards.filter((card) => !ancestorsOf(card, sheet().children).some((above) => cards.includes(above)));
+        const range = outermost.reduce((both, card) => {
+            const room = roomOf(card);
+            const box = cardRect(card);
+            const low = { x: room.x - box.x, y: room.y - box.y };
+            const high = { x: room.x + room.width - box.x - box.width, y: room.y + room.height - box.y - box.height };
+            return {
+                low: { x: Math.max(both.low.x, Math.min(low.x, 0)), y: Math.max(both.low.y, Math.min(low.y, 0)) },
+                high: { x: Math.min(both.high.x, Math.max(high.x, 0)), y: Math.min(both.high.y, Math.max(high.y, 0)) }
+            };
+        }, { low: { x: -Infinity, y: -Infinity }, high: { x: Infinity, y: Infinity } });
         let shift = { x: 0, y: 0 };
         return (move: PointerEvent | null): void => {
             if (move) {
-                const at = snapRect({ ...cardRect(lead), x: lead.x + (move.clientX - startX) / zoom, y: lead.y + (move.clientY - startY) / zoom });
+                const at = snapRect({ ...cardRect(lead), x: lead.x + (move.clientX - startX) / zoom, y: lead.y + (move.clientY - startY) / zoom }, gridAt());
                 shift = {
-                    x: Math.max(-least.x, Math.min(at.x - lead.x, pageWidth - most.x)),
-                    y: Math.max(-least.y, Math.min(at.y - lead.y, pageHeight - most.y))
+                    x: Math.max(range.low.x, Math.min(at.x - lead.x, range.high.x)),
+                    y: Math.max(range.low.y, Math.min(at.y - lead.y, range.high.y))
                 };
                 elements.forEach((element, index) => {
                     if (!element) return;
@@ -4964,7 +5283,8 @@ export const createCardCanvas = (
     const containerFor = (cards: readonly Card[]): Card | null => {
         const shapes = cards.filter((card) => !card.line);
         const all = sheet().children;
-        const holds = (outer: Card, inner: Card): boolean => outer !== inner && rectHolds(cardRect(outer), cardRect(inner));
+        // A shape holds another within its inner trim, as the page does.
+        const holds = (outer: Card, inner: Card): boolean => outer !== inner && rectHolds(innerTrim(cardRect(outer)), cardRect(inner));
         const fits = (into: Card, those: readonly Card[]): boolean =>
             those.length > 0 && those.every((card) => holds(into, card) && card.parent !== into.id && !ancestorsOf(into, all).includes(card));
         if (shapes.length >= 2) {
@@ -5031,7 +5351,7 @@ export const createCardCanvas = (
         if (cards.length === 0) return;
         const before = cards.map((card) => ({ x: card.x, y: card.y, rows: card.rows, columns: card.columns, path: card.path, line: card.line }));
         if (!turnCards(cards, how)) return;
-        if (!cards.every((card) => rectHolds(page(), cardRect(card)))) {
+        if (!cards.every((card) => rectHolds(roomOf(card), cardRect(card)))) {
             cards.forEach((card, index) => {
                 const was = before[index]!;
                 Object.assign(card, { x: was.x, y: was.y, rows: was.rows, columns: was.columns });
@@ -5913,6 +6233,7 @@ export const createCardCanvas = (
         if (kind === 'slider' || kind === 'knob') say(`Write the range in the formula bar, as a List of the least value, the greatest and the step (0 to 100 by 1 when empty); ${kind === 'knob' ? 'drag it up or down to turn it' : 'drag it to set it'}`);
         if (kind === 'pad') say('Write the range in the formula bar, one for both ways or a List of two, across and up (0 to 100 by 1 when empty). Its value is {x, y, held}, held TRUE while it is pressed');
         if (kind === 'keys') say('Write the keys it takes in the formula bar, as a List of key names (the arrows and Space when empty)');
+        if (kind === 'serial') say(`Write how fast its port talks in the formula bar (${DEFAULT_BAUD} bits a second when empty); in the ops mode, Connect opens a port. Its value is {line, count}, the last line the port sent and how many, NIL while closed; an effect's Send writes to it`);
         draw();
         changed();
     };
@@ -6106,10 +6427,10 @@ export const createCardCanvas = (
         const box = surface.getBoundingClientRect();
         const point = { x: (at.x - box.left) / zoom, y: (at.y - box.top) / zoom };
         const make = (corners: number): void => {
-            const card = newCardAt(sheet().children, makeId(), point, corners, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
+            const card = newCardAt(sheet().children, makeId(), point, corners, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()), gridAt());
             if (!card) return;
             const into = openShape();
-            if (!rectHolds(into ? cardRect(into) : page(), cardRect(card))) {
+            if (!rectHolds(into ? innerTrim(cardRect(into)) : area(), cardRect(card))) {
                 say(into ? `There is no room for a new shape there: it would run past ${into.name}'s edge.` : 'There is no room for a new shape there: it would run past the page\'s edge.');
                 return;
             }
@@ -6117,7 +6438,7 @@ export const createCardCanvas = (
             placeNew(card);
         };
         // Beside the page, on the desk, no shape can be made: only undo and redo.
-        const onPage = rectHolds(page(), { ...point, width: 0, height: 0 });
+        const onPage = rectHolds(area(), { ...point, width: 0, height: 0 });
         showPopupMenu(at, 'New shape', [
             ...(onPage ? newShapeEntries(make) : []),
             ...(onPage ? [
@@ -6129,7 +6450,8 @@ export const createCardCanvas = (
                 'separator' as const
             ] : []),
             { label: `Turn ${(openShape() ?? sheet()).name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true, openShape()) },
-            { label: `Show names${showNames ? ' ✓' : ''}`, title: 'Shows each shape\'s name outside its top-left corner, on screen only', run: () => setShowNames(!showNames) },
+            { label: `Show names${showNames ? ' ✓' : ''}`, title: 'Shows each shape\'s name outside its top-left corner, printed while shown', run: () => setShowNames(!showNames) },
+            { label: `Show grid${showGrid ? ' ✓' : ''}`, title: 'Grid paper under the shapes: a dot where shapes snap, a dotted line every 4 squares, a pale line every 8; printed while shown', run: () => setShowGrid(!showGrid) },
             { label: 'Ops mode', shortcut: 'Ctrl+E', title: 'Shapes are used and typed into, never moved, and choosing one blurs nothing', run: () => setUsing(true) },
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry] : []),
             'separator',
@@ -6174,6 +6496,11 @@ export const createCardCanvas = (
     const setShowNames = (on: boolean): void => {
         showNames = on;
         root.classList.toggle('shows-names', on);
+        saveSession();
+    };
+    const setShowGrid = (on: boolean): void => {
+        showGrid = on;
+        draw();
         saveSession();
     };
     /**
@@ -6296,6 +6623,17 @@ export const createCardCanvas = (
             const counted = ticks[`${each.name.toUpperCase()}.${card.name.toUpperCase()}`];
             if (cell.kind === 'clock') card.cell = { ...cell, ticks: !live && typeof counted === 'number' ? counted : before.cell.ticks ?? 0 };
             else if (cell.kind === 'keys') card.cell = { ...cell, keysHeld: before.cell.keysHeld ?? [], keysPressed: [] };
+            else if (cell.kind === 'serial') {
+                // A port open stays open across a step undone, what it sent with it: the hardware is not undone.
+                const { serialOpen, serialLine, serialCount } = before.cell;
+                card.cell = { ...cell, ...(serialOpen ? { serialOpen, serialCount: serialCount ?? 0, ...(serialLine !== undefined ? { serialLine } : {}) } : {}) };
+                ports.rekey(before.id, card.id);
+                const sent = lastSent.get(before.id);
+                if (sent !== undefined && before.id !== card.id) {
+                    lastSent.delete(before.id);
+                    lastSent.set(card.id, sent);
+                }
+            }
             else if (cell.kind === 'state' && live && !card.undoAll && cell.text === before.cell.text && isLive(card)) {
                 const { held, seed } = before.cell;
                 card.cell = { kind: 'state', text: cell.text, ...(held !== undefined ? { held, ...(seed !== undefined ? { seed } : {}) } : {}) };
@@ -6323,7 +6661,7 @@ export const createCardCanvas = (
         if (card.cell?.kind !== 'state' || !next || seen.has(card.id)) return false;
         seen.add(card.id);
         const reader = sheetOf(card);
-        const live = (input: Card): boolean => input.cell?.kind === 'clock' || input.cell?.kind === 'keys';
+        const live = (input: Card): boolean => input.cell?.kind === 'clock' || input.cell?.kind === 'keys' || input.cell?.kind === 'serial';
         if (!byChange(card)) {
             return sheets.some((each) => each.children.some((input) => live(input) &&
                 ((!(card.still ?? []).includes(input.id) && namesReach(namesOf(next, cardScope(card)) ?? [], input, each, reader)) || (each === reader && readsTrigger(next, reader, cardScope(card))))));
@@ -6626,7 +6964,7 @@ export const createCardCanvas = (
      */
     const turnShape = (card: Card, orientation: Orientation): void => {
         if (orientationOf(card) === orientation || card.rows === card.columns) return;
-        if (!rectHolds(page(), { x: card.x, y: card.y, width: card.rows * SQUARE, height: card.columns * SQUARE })) {
+        if (!rectHolds(roomOf(card), { x: card.x, y: card.y, width: card.rows * SQUARE, height: card.columns * SQUARE })) {
             say(`${card.name} cannot stand ${orientation === 'portrait' ? 'upright' : 'wide'} here: it would lie past the page's edge. Move it first.`);
             return;
         }
@@ -7420,10 +7758,10 @@ export const createCardCanvas = (
         const width = widestRow(grid);
         const widths = tableColumnWidths(grid.length, width, (r, c) => grid[r]?.[c] ?? '');
         const wanted = tableBox(widths, grid.length, SQUARE);
-        const area = page();
+        const room = roomOf(card);
         return {
-            across: Math.min(wanted.across, Math.floor((area.x + area.width - card.x) / SQUARE)),
-            down: Math.min(wanted.down, Math.floor((area.y + area.height - card.y) / SQUARE))
+            across: Math.min(wanted.across, Math.floor((room.x + room.width - card.x) / SQUARE)),
+            down: Math.min(wanted.down, Math.floor((room.y + room.height - card.y) / SQUARE))
         };
     };
     /**
@@ -7432,7 +7770,7 @@ export const createCardCanvas = (
      * as far as the page allows.
      */
     const placeTable = (rows: string[][], point: { x: number; y: number }, filename: string): void => {
-        const card = newCardAt([], makeId(), point, 4, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
+        const card = newCardAt([], makeId(), point, 4, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()), gridAt());
         if (!card) return;
         const { across, down } = tableFit(card, rows);
         if (across < 1 || down < 1) {
@@ -7451,11 +7789,11 @@ export const createCardCanvas = (
      * proportions, unless it would run past the page.
      */
     const placeImage = (image: Omit<CardImage, 'fit'>, point: { x: number; y: number } | null): void => {
-        const card = newCardAt([], makeId(), point ?? { x: SQUARE * 2, y: SQUARE * 2 }, 4, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
+        const card = newCardAt([], makeId(), point ?? { x: SQUARE * 2, y: SQUARE * 2 }, 4, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()), gridAt());
         if (!card) return;
         Object.assign(card, imageCardSize(image.width, image.height));
         card.image = { ...image, fit: 'stretch' };
-        if (!rectHolds(page(), cardRect(card))) {
+        if (!rectHolds(area(), cardRect(card))) {
             say('There is no room for the image there: it would run past the page\'s edge.');
             return;
         }
@@ -7632,7 +7970,8 @@ export const createCardCanvas = (
         for (const [name, value] of [['x', '0'], ['y', '0'], ['width', String(whole.width)], ['height', String(whole.height)]] as const) holder.setAttribute(name, value);
         holder.append(copy);
         svg.append(holder);
-        printed = el('div', 'print-page');
+        // Names and the grid are printed while shown.
+        printed = el('div', showNames ? 'print-page shows-names' : 'print-page');
         printed.append(svg);
         document.body.append(printed);
     };
@@ -7645,7 +7984,7 @@ export const createCardCanvas = (
     // A state a clock or keys move is saved at its start, unless set to be saved as it is.
     function saveWorkbook(): SavedBook {
         const book = saveBook(sheets, active, Object.fromEntries(libraries), (card) => card.keepValue === true || !isLive(card));
-        return showNames || using ? { ...book, book: { ...book.book, ...(showNames ? { showNames: true } : {}), ...(using ? { using: true } : {}) } } : book;
+        return showNames || using || showGrid ? { ...book, book: { ...book.book, ...(showNames ? { showNames: true } : {}), ...(showGrid ? { showGrid: true } : {}), ...(using ? { using: true } : {}) } } : book;
     }
 
     /** Puts `saved` in place of the workbook, with nothing to undo; `then` once its languages have started and it shows. */
@@ -7659,6 +7998,8 @@ export const createCardCanvas = (
         const outer = saved !== null && typeof saved === 'object' ? saved as { showNames?: unknown; book?: { showNames?: unknown } } : {};
         showNames = (outer.book?.showNames ?? outer.showNames) === true;
         root.classList.toggle('shows-names', showNames);
+        const grid = (outer.book as { showGrid?: unknown } | undefined)?.showGrid;
+        showGrid = grid === true;
         noteUsing((outer.book as { using?: unknown } | undefined)?.using === true);
         const book = readSavedBook(saved, makeId);
         startLanguages(book.sheets.map(languageOf), () => {

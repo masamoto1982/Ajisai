@@ -80,6 +80,14 @@ import {
     clockRate,
     dueTicks,
     DEFAULT_KEYS,
+    DEFAULT_BAUD,
+    silverSide,
+    placeRect,
+    pageTrim,
+    gridOffset,
+    snapToGrid,
+    silverSize,
+    serialBaud,
     DEFAULT_RATE,
     activeRule,
     ruleExtra,
@@ -163,11 +171,11 @@ describe('a card is one cell', () => {
         expect([card.rows, card.columns]).toEqual([1, 2]);
     });
 
-    it('starts one cell 32 pixels high and 96 wide, on a grid of 8 pixels', () => {
+    it('starts one cell 64 pixels high and 88 wide (1 : √2 on the grid), on a grid of 8 pixels', () => {
         const card = newCard([], makeId());
         expect(SQUARE).toBe(8);
         expect([card.rows * SQUARE, card.columns * SQUARE, card.corners, card.align, card.cell])
-            .toEqual([32, 96, 4, { across: 'center', down: 'middle' }, null]);
+            .toEqual([64, 88, 4, { across: 'center', down: 'middle' }, null]);
     });
 
     it('takes an outline of 1 to 12 corners, one an ellipse and two a lens, filling its box', () => {
@@ -627,7 +635,7 @@ describe('sheets', () => {
         const [one, two] = saved.book.children;
         // A sheet is saved as any shape is, with nothing of its own but its children.
         expect(Object.keys(one!).sort()).toEqual(['align', 'cell', 'children', 'columns', 'corners', 'name', 'rows', 'style', 'x', 'y']);
-        expect([one!.columns, one!.rows]).toEqual([140, 99]);
+        expect([one!.columns, one!.rows]).toEqual([138, 98]);
         expect(two!.language).toBe('Lua');
         expect(two!.children![0]!.effects).toEqual([{ target: `${first.name}.${first.children[0]!.name}`, item: 'fill', when: 'x' }]);
         const read = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId);
@@ -641,7 +649,7 @@ describe('sheets', () => {
     it('reads a workbook saved before sheets were shapes into the tree', () => {
         const old = { grid: 8, libraries: { Lua: 'x = 1' }, showNames: true, sheets: [{ name: 'A', orientation: 'portrait', language: 'Lua', cards: [{ name: 'p', x: 0, y: 0, cell: { kind: 'formula', text: '1' } }] }], active: 0 };
         const read = readSavedBook(old, makeId);
-        expect([read.sheets[0]!.columns, read.sheets[0]!.rows, read.sheets[0]!.language]).toEqual([99, 140, 'Lua']);
+        expect([read.sheets[0]!.columns, read.sheets[0]!.rows, read.sheets[0]!.language]).toEqual([98, 138, 'Lua']);
         const today = saveBook(read.sheets, read.active, savedLibraries(old, 'Ajisai'));
         expect(today.book.libraries).toEqual({ Lua: 'x = 1' });
         expect(today.book.children[0]!.children!.map((card) => card.name)).toEqual(['p']);
@@ -796,10 +804,24 @@ describe('a shape\'s style', () => {
     });
 });
 
+describe('the silver ratio on the grid', () => {
+    it('gives the sides 8·√2ⁿ pixels in whole squares', () => {
+        expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(silverSide)).toEqual([1, 1, 2, 3, 4, 6, 8, 11, 16, 23, 32]);
+    });
+
+    it('takes a size to the nearest square or 1 : √2 rectangle, lying the way it lies', () => {
+        expect(silverSize(11, 8)).toEqual({ rows: 8, columns: 11 });
+        expect(silverSize(8, 12)).toEqual({ rows: 11, columns: 8 });
+        expect(silverSize(10, 11)).toEqual({ rows: 11, columns: 11 });
+        expect(silverSize(30, 5)).toEqual({ rows: 23, columns: 32 });
+        expect(silverSize(11, 8, 1)).toEqual({ rows: 11, columns: 16 });
+    });
+});
+
 describe('a new shape made where it is wanted', () => {
-    it('rests on the grid where it was asked for, a rectangle 32 by 96 pixels and any other outline round', () => {
+    it('rests on the grid where it was asked for, a rectangle 64 by 88 pixels and any other outline round', () => {
         const rect = newCardAt([], makeId(), { x: 61, y: 30 }, 4, [], [], draws('qvkox'))!;
-        expect([rect.x, rect.y, rect.columns, rect.rows, rect.corners]).toEqual([64, 32, 12, 4, 4]);
+        expect([rect.x, rect.y, rect.columns, rect.rows, rect.corners]).toEqual([64, 32, 11, 8, 4]);
         const circle = newCardAt([rect], makeId(), { x: 200, y: 0 }, 1, [rect], [], draws('qvkox', 'bimol'))!;
         expect([rect.name, circle.columns, circle.rows, circle.corners, circle.name]).toEqual(['qvkox', 12, 12, 1, 'bimol']);
         const lens = newCardAt([rect, circle], makeId(), { x: 400, y: 0 }, 2)!;
@@ -815,12 +837,13 @@ describe('a new shape made where it is wanted', () => {
 });
 
 describe('a sheet\'s page', () => {
-    it('is in the silver ratio, 140 squares by 99, standing wide or high', () => {
+    it('is in the silver ratio, 138 squares by 98, standing wide or high, whole blocks of 8 squares with one to spare at each edge', () => {
         const wide = pageRect('landscape');
         const high = pageRect('portrait');
-        expect([wide.width, wide.height]).toEqual([140 * SQUARE, 99 * SQUARE]);
-        expect([high.width, high.height]).toEqual([99 * SQUARE, 140 * SQUARE]);
-        expect(Math.abs(wide.width / wide.height - Math.SQRT2)).toBeLessThan(0.0001);
+        expect([wide.width, wide.height]).toEqual([138 * SQUARE, 98 * SQUARE]);
+        expect([high.width, high.height]).toEqual([98 * SQUARE, 138 * SQUARE]);
+        expect(Math.abs(wide.width / wide.height / Math.SQRT2 - 1)).toBeLessThan(0.005);
+        expect([(138 - 2) % 8, (98 - 2) % 8]).toEqual([0, 0]);
     });
 
     it('is saved with its sheet; a sheet saved without one stands as its shapes allow', () => {
@@ -828,7 +851,7 @@ describe('a sheet\'s page', () => {
         expect(orientationOf(book.sheets[0]!)).toBe('portrait');
         // Today a sheet is saved as any shape is: a page standing high is higher than it is wide.
         const saved = saveBook(book.sheets, 0).book.children[0]!;
-        expect([saved.columns, saved.rows]).toEqual([99, 140]);
+        expect([saved.columns, saved.rows]).toEqual([98, 138]);
         expect(orientationOf(readSavedBook(saveBook(book.sheets, 0), makeId).sheets[0]!)).toBe('portrait');
         // A shape low down fits only a page standing high.
         const tall = readSavedBook({ sheets: [{ name: 'B', cards: [{ name: 'low', x: 0, y: 120 * SQUARE }] }], grid: SQUARE }, makeId);
@@ -839,11 +862,19 @@ describe('a sheet\'s page', () => {
 
     it('holds a shape only wholly within it, and keeps an arrangement only if every shape stays on it', () => {
         const card = newCard([], makeId());
-        card.x = 128 * SQUARE;
+        card.x = 126 * SQUARE;
         expect(cardsFitPage([card], 'landscape')).toBe(true);
         expect(cardsFitPage([card], 'portrait')).toBe(false);
-        expect(arrangeOnPage([card], () => { card.x += SQUARE; return true; }, pageRect('landscape'))).toBe('outside');
-        expect(card.x).toBe(128 * SQUARE);
+        expect(arrangeOnPage([card], () => { card.x += SQUARE; return true; }, placeRect('landscape'))).toBe('outside');
+        expect(card.x).toBe(126 * SQUARE);
+        // Nor in the page's inner trim: what is over whole blocks of 8 squares, shared out at its edges.
+        card.x = 0;
+        expect(cardsFitPage([card], 'landscape')).toBe(false);
+        expect(placeRect('landscape')).toEqual({ x: 8, y: 8, width: 1088, height: 768 });
+        expect(placeRect('portrait')).toEqual({ x: 8, y: 8, width: 768, height: 1088 });
+        expect([pageTrim('landscape'), gridOffset('landscape'), gridOffset('portrait')]).toEqual([{ x: 8, y: 8 }, { x: 0, y: 0 }, { x: 0, y: 0 }]);
+        // A grid off the edge by half a square snaps to its own lines.
+        expect([snapToGrid(13, 4), snapToGrid(9, 4), snapToGrid(0, 4), snapToGrid(13)]).toEqual([12, 12, 4, 16]);
     });
 });
 
@@ -1000,20 +1031,20 @@ describe('duplicating shapes', () => {
     });
 
     it('answers null only when the copies cannot move on the page', () => {
-        const big = at(0, 0, 99, 140);
+        const big = at(0, 0, 98, 138);
         expect(duplicateCards([big], [big], makeId, page)).toBeNull();
     });
 
     it('lays the copies over what is there, a square off, when the page has no free place', () => {
-        const most = at(0, 0, 99, 139);
+        const most = at(0, 0, 98, 137);
         const [copy] = duplicateCards([most], [most], makeId, page)!;
         expect({ x: copy!.x, y: copy!.y }).toEqual({ x: SQUARE, y: 0 });
     });
 
     it('touches a shape only when no roomier place is left', () => {
-        const half = at(0, 0, 99, 70);
+        const half = at(0, 0, 98, 69);
         const [copy] = duplicateCards([half], [half], makeId, page)!;
-        expect({ x: copy!.x, y: copy!.y }).toEqual({ x: 70 * SQUARE, y: 0 });
+        expect({ x: copy!.x, y: copy!.y }).toEqual({ x: 69 * SQUARE, y: 0 });
     });
 });
 
@@ -1427,6 +1458,32 @@ describe('clocks and keys', () => {
         const back = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId).sheets[0]!.children;
         expect(back.map((card) => card.cell)).toEqual([{ kind: 'clock', text: '30', ticks: 0 }, { kind: 'keys', text: '', keysHeld: [], keysPressed: [] }]);
         expect(engineShapes(oneSheet(clock)).find((shape) => shape.id === clock.id)?.extras).toEqual([['rate', '30']]);
+    });
+
+    it('makes serial port shapes, saving how fast they talk and the port they were open on, never the connection', () => {
+        const port = blank();
+        setInputKind([port], 'serial', () => undefined, () => '');
+        expect(port.cell).toEqual({ kind: 'serial', text: '' });
+        port.cell = { kind: 'serial', text: '115200', serialOpen: true, serialLine: 'T=21', serialCount: 4, serialPort: { vendor: 0x2341, product: 0x43 } };
+        const saved = saveBook(oneSheet(port), 0);
+        expect(saved.book.children[0]!.children![0]!.cell).toEqual({ kind: 'serial', text: '115200', serialPort: { vendor: 0x2341, product: 0x43 } });
+        const back = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId).sheets[0]!.children[0]!;
+        expect(back.cell).toEqual({ kind: 'serial', text: '115200', serialPort: { vendor: 0x2341, product: 0x43 } });
+        expect(inputKind(back)).toBe('serial');
+        expect(movesStates(back)).toBe(true);
+        expect(engineShapes(oneSheet(port)).find((shape) => shape.id === port.id)?.extras).toEqual([['baud', '115200']]);
+        // USB ids out of range are not kept.
+        const odd = readSavedBook({ ...saved, book: { ...saved.book, children: [{ ...saved.book.children[0]!, children: [{ ...saved.book.children[0]!.children![0]!, cell: { kind: 'serial', text: '', serialPort: { vendor: -1, product: 'x' } } }] }] } }, makeId);
+        expect(odd.sheets[0]!.children[0]!.cell).toEqual({ kind: 'serial', text: '' });
+    });
+
+    it('reads how fast a serial port talks', () => {
+        expect(serialBaud('', undefined)).toEqual({ baud: DEFAULT_BAUD });
+        expect(serialBaud('x', { value: num(115200) })).toEqual({ baud: 115200 });
+        expect(serialBaud('x', { value: num(0) })).toHaveProperty('problem');
+        expect(serialBaud('x', { value: { t: 'num', n: '1', d: '2' } })).toHaveProperty('problem');
+        expect(serialBaud('x', { value: str('fast') })).toHaveProperty('problem');
+        expect(serialBaud('x', { error: 'Unknown word' })).toEqual({ problem: 'Its formula has an error: Unknown word' });
     });
 
     it('saves a state\'s seed and settings, and its value only where kept', () => {

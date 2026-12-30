@@ -1,7 +1,8 @@
 /**
  * Effects: one shape, by a formula, drives a part of another shape (its
  * place, size, outline, fill, line, text, whether it shows, whether it is
- * in front) or what it does (a clock's running, a state's start over).
+ * in front) or what it does (a clock's running, a state's start over,
+ * what a serial port sends).
  *
  * The formula's value is the signal. NIL drives nothing: the part is left
  * to the shape's own setting, as a pin no one drives is left floating (Z).
@@ -44,7 +45,8 @@ export const EFFECT_ITEMS = [
     'position', 'size', 'outline', 'fill', 'image', 'line', 'lineWidth',
     'textColor', 'textSize', 'bold', 'font', 'textPosition',
     'shown', 'opacity', 'front', 'running', 'startOver',
-    'play', 'soundOn', 'sound', 'pitch', 'volume', 'length', 'timbre', 'decay', 'attack', 'release', 'filter', 'resonance'
+    'play', 'soundOn', 'sound', 'pitch', 'volume', 'length', 'timbre', 'decay', 'attack', 'release', 'filter', 'resonance',
+    'send'
 ] as const;
 export type EffectItem = (typeof EFFECT_ITEMS)[number];
 
@@ -55,7 +57,7 @@ export const EFFECT_ITEM_NAMES: Readonly<Record<EffectItem, string>> = {
     bold: 'Bold text', font: 'Font', textPosition: 'Text position', shown: 'Shown', opacity: 'Opacity',
     front: 'In front', running: 'Clock running', startOver: 'Start over',
     play: 'Play sound', soundOn: 'Sound on', sound: 'Sound', pitch: 'Pitch', volume: 'Volume', length: 'Sound length', timbre: 'Timbre', decay: 'Decay',
-    attack: 'Attack', release: 'Release', filter: 'Filter', resonance: 'Resonance'
+    attack: 'Attack', release: 'Release', filter: 'Filter', resonance: 'Resonance', send: 'Send'
 };
 /**
  * What each part takes, as a noun phrase that reads after "takes" and
@@ -91,7 +93,8 @@ export const EFFECT_ITEM_HINTS: Readonly<Record<EffectItem, string>> = {
     attack: 'seconds a sound takes to rise, up to 10',
     release: 'seconds a held sound takes to fade once let go, up to 10',
     filter: 'hertz above which the sound is cut, 20 to 20000',
-    resonance: '0 (none) to 30: how much the filter rings at its hertz'
+    resonance: '0 (none) to 30: how much the filter rings at its hertz',
+    send: 'a String or a number (sent as a line), or a List of whole numbers 0 to 255 (sent as those bytes), for a serial port: sent each time it changes'
 };
 
 /** An example formula for each part, its Strings written by `quote`, the language's way. */
@@ -119,6 +122,7 @@ export const effectExample = (item: EffectItem, notation: Notation): string => {
         case 'release': return '0.3';
         case 'filter': return '2000';
         case 'resonance': return '5';
+        case 'send': return quote('on');
         default: return notation.true;
     }
 };
@@ -173,6 +177,8 @@ export interface Drive {
     readonly release?: number;
     readonly filter?: number;
     readonly resonance?: number;
+    /** The bytes a serial port is to send, as long as they stay the same: sent once each time they change. */
+    readonly send?: readonly number[];
 }
 
 // ── Reading a signal ────────────────────────────────────────────────────────
@@ -351,6 +357,10 @@ export const readDrive = (item: EffectItem, value: GuestValue): Drive | { proble
             const n = numberOf(value);
             return n === null || n < 0 || n > 30 ? wrong : { resonance: n };
         }
+        case 'send': {
+            const bytes = bytesOf(value);
+            return bytes === null ? wrong : { send: bytes };
+        }
         case 'startOver':
         case 'play': {
             // A truth, or a count that grows (a button's presses, a clock's ticks): each rise fires.
@@ -367,6 +377,30 @@ export const readDrive = (item: EffectItem, value: GuestValue): Drive | { proble
             return truth === null ? wrong : { [item]: truth };
         }
     }
+};
+
+/** The most bytes one Send sends at once. */
+export const MAX_SEND = 4096;
+
+/**
+ * The bytes `value` sends down a serial port, or null for a value it cannot
+ * send: a String as its UTF-8 and a line end; a number written exactly, as
+ * the value display writes it (an integer as itself, a fraction as `n/d`),
+ * and a line end, so a microcontroller reads it as a line of text; a List
+ * of whole numbers 0 to 255 as those bytes, nothing added.
+ */
+export const bytesOf = (value: GuestValue): number[] | null => {
+    const line = (text: string): number[] => [...new TextEncoder().encode(`${text}\n`)];
+    let bytes: number[] | null = null;
+    if (value.t === 'str') bytes = line(value.v);
+    else if (value.t === 'num') bytes = line(value.d === '1' ? value.n : `${value.n}/${value.d}`);
+    else if (value.t === 'float' && Number.isFinite(value.v)) bytes = line(String(value.v));
+    else if (value.t === 'real') bytes = line(`${value.sign === '-' ? '-' : ''}${value.digits}${value.exponent === null ? '' : `e${value.exponent}`}`);
+    else if (value.t === 'list') {
+        const each = value.items.map((item) => (item.t === 'num' && item.d === '1' ? Number(item.n) : numberOf(item)));
+        bytes = each.every((n) => n !== null && Number.isInteger(n) && n >= 0 && n <= 255) ? (each as number[]) : null;
+    }
+    return bytes !== null && bytes.length <= MAX_SEND ? bytes : null;
 };
 
 // ── Working out what drives what ────────────────────────────────────────────
@@ -407,6 +441,10 @@ export const driveShapes = (cards: readonly Card[], worked: Worked): Driven => {
             }
             if (effect.item === 'running' && target.cell?.kind !== 'clock') {
                 problem(card, `Effect ${index + 1}: ${target.name} is not a clock`);
+                return;
+            }
+            if (effect.item === 'send' && target.cell?.kind !== 'serial') {
+                problem(card, `Effect ${index + 1}: ${target.name} is not a serial port`);
                 return;
             }
             if (effect.item === 'startOver' && target.cell?.kind !== 'state') {
