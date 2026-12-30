@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LineSplitter, MAX_LINE, sameIds, serialPorts, type PortLike, type SerialHost } from './serial-ports';
+import { asSentence, LineSplitter, MAX_LINE, sameIds, serialPorts, type PortLike, type SerialHost } from './serial-ports';
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -46,6 +46,13 @@ describe('splitting what a port sends into lines', () => {
         expect(sameIds(fakePort().port, { vendor: 0x2341, product: 0x43 })).toBe(true);
         expect(sameIds(fakePort().port, { vendor: 0x2341, product: 0x44 })).toBe(false);
         expect(sameIds(fakePort({}).port, {})).toBe(false);
+    });
+});
+
+describe('a reason as a sentence (K-06)', () => {
+    it('ends in one full stop, whether or not the browser ended it with one', () => {
+        expect(asSentence('The port failed: The device has been lost.')).toBe('The port failed: The device has been lost.');
+        expect(asSentence('no port was chosen')).toBe('no port was chosen.');
     });
 });
 

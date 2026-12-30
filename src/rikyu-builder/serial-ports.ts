@@ -15,6 +15,9 @@
 
 import type { SerialPortIds } from './card-model';
 
+/** A reason the browser or this module gives, ending in one full stop whether or not it ended in one (K-06). */
+export const asSentence = (reason: string): string => `${reason.replace(/\.$/u, '')}.`;
+
 /** The part of a Web Serial port this module uses. */
 export interface PortLike {
     open(options: { baudRate: number }): Promise<void>;

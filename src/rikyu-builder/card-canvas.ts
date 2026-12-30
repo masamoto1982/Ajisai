@@ -11,7 +11,7 @@
 import { isGuestError, type GuestCatalog, type GuestExamples, type GuestLanguage, type GuestValue, type Notation } from './guest-language';
 import { offerSuggestions, type NameContext } from './suggestions';
 import { isPlainText, SheetEngine, type EngineShape, type ShapeResult } from './sheet-engine';
-import { browserSerial, serialPorts } from './serial-ports';
+import { asSentence, browserSerial, serialPorts } from './serial-ports';
 import {
     driveShapes,
     drivenCard,
@@ -483,6 +483,8 @@ export const createCardCanvas = (
         }),
         opened: (id, ids) => {
             lastSent.delete(id);
+            // A port the person chose and opened counts as looked for: once they close it, it is not opened again unasked (K-05).
+            sought.add(id);
             const known = JSON.stringify(serialCard(id)?.cell?.serialPort ?? null);
             void moveBy(id, (card) => {
                 const cell = card.cell;
@@ -498,7 +500,7 @@ export const createCardCanvas = (
         closed: (id, reason) => {
             lastSent.delete(id);
             const card = serialCard(id);
-            if (card && reason !== null) say(`${card.name} closed: ${reason}.`);
+            if (card && reason !== null) say(`${card.name} closed: ${asSentence(reason)}`);
             void moveBy(id, (each) => {
                 const cell = each.cell;
                 if (cell?.kind !== 'serial' || cell.serialOpen !== true) return false;
@@ -3760,11 +3762,11 @@ export const createCardCanvas = (
         }
         const baud = baudOf(card);
         if ('problem' in baud) {
-            say(`${card.name} cannot connect: ${baud.problem}.`);
+            say(`${card.name} cannot connect: ${asSentence(baud.problem)}`);
             return;
         }
         const outcome = await ports.open(card.id, baud.baud, true);
-        if (!outcome.opened && outcome.reason !== null) say(`${card.name} cannot connect: ${outcome.reason}.`);
+        if (!outcome.opened && outcome.reason !== null) say(`${card.name} cannot connect: ${asSentence(outcome.reason)}`);
     }
     /**
      * Writes each serial port's Send, where its bytes changed; closes the
@@ -6628,6 +6630,10 @@ export const createCardCanvas = (
                 const { serialOpen, serialLine, serialCount } = before.cell;
                 card.cell = { ...cell, ...(serialOpen ? { serialOpen, serialCount: serialCount ?? 0, ...(serialLine !== undefined ? { serialLine } : {}) } : {}) };
                 ports.rekey(before.id, card.id);
+                if (sought.has(before.id) && before.id !== card.id) {
+                    sought.delete(before.id);
+                    sought.add(card.id);
+                }
                 const sent = lastSent.get(before.id);
                 if (sent !== undefined && before.id !== card.id) {
                     lastSent.delete(before.id);
