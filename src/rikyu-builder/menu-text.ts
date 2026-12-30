@@ -41,9 +41,22 @@ export const setMenuLanguage = (next: MenuLanguage): void => {
  * colour, and Fill, how an image fits), looked up as `context|english`.
  */
 export const tr = (english: string, values?: Readonly<Record<string, string | number>>, context?: string): string => {
-    const words = language === 'ja' ? (context !== undefined ? JA[`${context}|${english}`] : undefined) ?? JA[english] ?? english : english;
-    return values ? words.replace(/\{(\w+)\}/gu, (whole, key: string) => (key in values ? String(values[key]) : whole)) : words;
+    const fill = (text: string): string => (values ? text.replace(/\{(\w+)\}/gu, (whole, key: string) => (key in values ? String(values[key]) : whole)) : text);
+    if (language === 'en') return fill(english);
+    const shown = fill((context !== undefined ? JA[`${context}|${english}`] : undefined) ?? JA[english] ?? english);
+    spoken.set(shown, fill(english));
+    return shown;
 };
+
+/** The English of each label `tr` has given in another language, so what reads the menus' items by their words reads them in any language. */
+const spoken = new Map<string, string>();
+
+/**
+ * The English words a label `tr` gave stands for (`3 個のシェイプを削除` →
+ * `Delete 3 shapes`), or the label itself: for code that tells the menus'
+ * items apart by their words, as the panel's tools do.
+ */
+export const englishOf = (label: string): string => spoken.get(label) ?? label;
 
 /** Whether the Japanese menus have words for `english` (in `context`): for the tests. */
 export const hasJapanese = (english: string, context?: string): boolean =>
@@ -157,6 +170,8 @@ const JA: Readonly<Record<string, string>> = {
     Outline: '外形',
     '1 corner': '角 1 個',
     '{n} corners': '角 {n} 個',
+    '3 corners': '角 3 個',
+    '4 corners': '角 4 個',
     Corners: '角の丸み',
     Sharp: '丸めない',
     'An ellipse has no corners to round': '楕円には丸める角がありません',
@@ -228,7 +243,7 @@ const JA: Readonly<Record<string, string>> = {
     'Copies the shape\'s value written exactly, every digit, as its language writes it': 'シェイプの値を、その言語の書き方で、すべての桁まで厳密にコピーします',
     'Clear contents': '中身を消去',
     'Empties the shape: its formula or text, a tick, a choice': 'シェイプを空にします（式や文字、チェック、選択）',
-    'Fills the desk with the shape, as a sheet: only the shapes inside it show, and what you make or paste goes into it': 'シェイプをシートのようにキャンバスいっぱいに開きます。中のシェイプだけが見え、作ったものや貼り付けたものはその中に入ります',
+    'Fills the canvas with the shape, as a sheet: only the shapes inside it show, and what you make or paste goes into it': 'シェイプをシートのようにキャンバスいっぱいに開きます。中のシェイプだけが見え、作ったものや貼り付けたものはその中に入ります',
     'Turn over': '裏返す',
     'Shows the shape\'s back, as a sheet\'s: its name, which way it stands, its language, Print and Delete': 'シートと同じように、シェイプの裏面（名前、向き、言語、印刷、削除）を表示します',
     'Duplicate shape': 'シェイプを複製',
@@ -260,13 +275,27 @@ const JA: Readonly<Record<string, string>> = {
     '{n} shapes': 'シェイプ {n} 個',
     '; a clock runs on it': '、クロックが動いています',
     'Whole page': 'ページ全体',
-    'The whole page in sight, drawn smaller where the desk is smaller': 'ページ全体が見えるようにします。キャンバスが小さければ小さく描きます',
+    'The whole page in sight, drawn smaller where the canvas is smaller': 'ページ全体が見えるようにします。キャンバスが小さければ小さく描きます',
     'Fit width': '幅に合わせる',
-    'The page as wide as the desk, its letters larger on a large screen; the desk scrolls down': 'ページをキャンバスの幅に合わせます。大きな画面では文字も大きくなり、キャンバスは縦にスクロールします',
+    'The page as wide as the canvas, its letters larger on a large screen; the canvas scrolls down': 'ページをキャンバスの幅に合わせます。大きな画面では文字も大きくなり、キャンバスは縦にスクロールします',
     'Actual size': '実寸',
     'The page at its own size, 100%': 'ページを実際の大きさ（100%）で表示します',
     'The whole sheet': 'シート全体',
     'Stop clocks on {name}': '{name} のクロックを止める',
     'Stops {names}': '{names} を止めます',
-    'Add sheet': 'シートを追加'
+    'Add sheet': 'シートを追加',
+    'Turn back over': '表に戻す',
+
+    // The panel's tools, which lay the menus' items out as buttons.
+    Edit: '編集',
+    Make: '作成',
+    Arrange: '配置',
+    Style: 'スタイル',
+    Sheet: 'シート',
+    Duplicate: '複製',
+    Delete: '削除',
+    'Space across': '左右に等間隔',
+    'Space down': '上下に等間隔',
+    'Turn sheet over': 'シートを裏返す',
+    'Choose a shape on the Sheet to style and arrange it here.': 'シートでシェイプを選ぶと、ここでスタイルや配置を変えられます。'
 };

@@ -813,7 +813,7 @@ export const DENSITIES = [1, 2, 3, 4] as const;
 
 /**
  * A colour: one of the palette's (`blue-2`), white, black, none (no paint:
- * the desk shows through a fill, and no line is drawn), or, as a way out of
+ * the canvas shows through a fill, and no line is drawn), or, as a way out of
  * the palette, any `#rrggbb`.
  */
 export type CardColor = string;
@@ -1932,7 +1932,7 @@ const regrid = (card: Card, pitch: number): void => {
  */
 /**
  * A sheet: a shape with children, one of the workbook's outermost shape's
- * children, shown one at a time on the desk. Its rows and columns are its
+ * children, shown one at a time on the canvas. Its rows and columns are its
  * page's, and which way the page stands is which of them is the longer.
  */
 export interface Sheet extends Card {
@@ -2283,7 +2283,7 @@ export const BOOK_FORMAT = 2;
  * is the outermost shape, `book`, and keeps what belongs to all of it; its
  * children are the sheets, in the order they are turned through, each saved
  * as any shape is, with its own children inside it. `shown` names the path
- * to the shape on the desk.
+ * to the shape on the canvas.
  */
 export interface SavedBook {
     readonly format: typeof BOOK_FORMAT;

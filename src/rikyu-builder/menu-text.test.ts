@@ -2,12 +2,18 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FONT_NAMES, HUES, IMAGE_FIT_NAMES, INPUT_KIND_NAMES, ROUNDING_NAMES, TEXT_SIZE_NAMES } from './card-model';
 import { ARROW_NAMES, JOIN_NAMES } from './drawing';
-import { getMenuLanguage, hasJapanese, setMenuLanguage, tr } from './menu-text';
+import { englishOf, getMenuLanguage, hasJapanese, setMenuLanguage, tr } from './menu-text';
 
 /** Every English key written as `tr('…'` in a source file. */
 const writtenKeys = (path: string): string[] => {
     const source = readFileSync(new URL(path, import.meta.url), 'utf8');
     return [...source.matchAll(/\btr\('((?:[^'\\]|\\.)*)'/gu)].map((match) => match[1]!.replace(/\\'/gu, '\''));
+};
+
+/** The panel's tools' own words: each section's name and each slot's label. */
+const toolKeys = (): string[] => {
+    const source = readFileSync(new URL('./panel-tools.ts', import.meta.url), 'utf8');
+    return [...source.matchAll(/\b(?:name|label): '((?:[^'\\]|\\.)*)'/gu)].map((match) => match[1]!);
 };
 
 /** Keys the menus reach through a table or a choice, not written as `tr('…'`. */
@@ -39,13 +45,19 @@ describe('menu language', () => {
         expect(tr('Fill', undefined, 'image fit')).not.toBe('Fill');
     });
 
+    it('reads a Japanese label back as its English, for the panel\'s tools', () => {
+        setMenuLanguage('ja');
+        expect(englishOf(tr('Delete {n} shapes', { n: 2 }))).toBe('Delete 2 shapes');
+        expect(englishOf('qvkox')).toBe('qvkox');
+    });
+
     it('keeps an English word without Japanese as it is', () => {
         setMenuLanguage('ja');
         expect(tr('No such words {x}', { x: 1 })).toBe('No such words 1');
     });
 
     it('has Japanese for every word the menus show', () => {
-        const keys = [...writtenKeys('./card-canvas.ts'), ...writtenKeys('./menu-bar.ts'), ...reachedKeys];
+        const keys = [...writtenKeys('./workspace.ts'), ...writtenKeys('./popup-menu.ts'), ...writtenKeys('./panel-tools.ts'), ...toolKeys(), ...reachedKeys];
         const missing = keys.filter((key) => !hasJapanese(key));
         expect(missing).toEqual([]);
         for (const name of Object.values(IMAGE_FIT_NAMES)) expect(hasJapanese(name, 'image fit')).toBe(true);

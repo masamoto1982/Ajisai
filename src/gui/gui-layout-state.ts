@@ -6,7 +6,7 @@
 // (`createLayoutState`), the desktop transition core (`updateDesktopModes`),
 // the single-surface core (`resolveNextViewMode`) with the touch gestures
 // that drive it, and the execution-driven transition
-// (`applyExecutionAreaState`); the spec invariants are checked in
+// (`applyExecutionSurfaceState`); the spec invariants are checked in
 // `gui-layout-state.test.ts`.
 
 import { isMobileViewport } from '../platform/viewport';
@@ -184,13 +184,13 @@ export interface GUIElements {
     readonly sheetBtn: HTMLButtonElement;
     readonly dictionarySearch: HTMLInputElement;
     readonly dictionarySearchClearBtn: HTMLButtonElement;
-    readonly dictionarySheetSelect: HTMLSelectElement;
-    readonly dictionaryCoreSheet: HTMLElement;
-    readonly dictionaryUserSheet: HTMLElement;
-    readonly inputArea: HTMLElement;
-    readonly outputArea: HTMLElement;
-    readonly stackArea: HTMLElement;
-    readonly dictionaryArea: HTMLElement;
+    readonly dictionaryListSelect: HTMLSelectElement;
+    readonly dictionaryCoreList: HTMLElement;
+    readonly dictionaryUserList: HTMLElement;
+    readonly inputSurface: HTMLElement;
+    readonly outputSurface: HTMLElement;
+    readonly stackSurface: HTMLElement;
+    readonly dictionarySurface: HTMLElement;
     readonly leftPanelSelect: HTMLSelectElement;
     readonly rightPanelSelect: HTMLSelectElement;
     readonly mobilePanelSelect: HTMLSelectElement;
@@ -199,16 +199,16 @@ export interface GUIElements {
 }
 
 /** The four surfaces the layout shows and hides. */
-export type AreaElements = Pick<GUIElements, 'inputArea' | 'outputArea' | 'stackArea' | 'dictionaryArea'>;
+export type SurfaceElements = Pick<GUIElements, 'inputSurface' | 'outputSurface' | 'stackSurface' | 'dictionarySurface'>;
 
 // Show the left column's surface and the right column's surface, hiding the
 // other two. The single-surface presentation passes the same mode for both
 // columns, which leaves exactly that one surface visible.
-const applyAreaVisibility = (elements: AreaElements, leftMode: ViewMode, rightMode: ViewMode): void => {
-    elements.inputArea.hidden = leftMode !== 'input';
-    elements.outputArea.hidden = leftMode !== 'output';
-    elements.stackArea.hidden = rightMode !== 'stack';
-    elements.dictionaryArea.hidden = rightMode !== 'dictionary';
+const applySurfaceVisibility = (elements: SurfaceElements, leftMode: ViewMode, rightMode: ViewMode): void => {
+    elements.inputSurface.hidden = leftMode !== 'input';
+    elements.outputSurface.hidden = leftMode !== 'output';
+    elements.stackSurface.hidden = rightMode !== 'stack';
+    elements.dictionarySurface.hidden = rightMode !== 'dictionary';
 };
 
 // ── Single-surface (mobile) presentation ────────────────────────────────────
@@ -245,7 +245,7 @@ export const resolveNextViewMode = (currentMode: ViewMode, direction: 'left' | '
 };
 
 export const createMobileHandler = (
-    elements: AreaElements,
+    elements: SurfaceElements,
     options: MobileHandlerOptions
 ): MobileHandler => {
     // `null` means the gesture in progress is not a candidate swipe: it grew a
@@ -283,7 +283,7 @@ export const createMobileHandler = (
 
     return {
         isMobile: isMobileViewport,
-        updateView: (mode) => applyAreaVisibility(elements, mode, mode)
+        updateView: (mode) => applySurfaceVisibility(elements, mode, mode)
     };
 };
 
@@ -343,38 +343,38 @@ export interface ExecutionSurfaceChanges {
 
 // The dictionary has two tiers (LANG.DICTIONARY.RESOLUTION), and the
 // Dictionary area shows one at a time.
-export type DictionarySheetId = 'core' | 'user';
+export type DictionaryListId = 'core' | 'user';
 
-export const isDictionarySheetId = (value: unknown): value is DictionarySheetId =>
+export const isDictionaryListId = (value: unknown): value is DictionaryListId =>
     value === 'core' || value === 'user';
 
-export interface ApplyAreaStateDeps {
+export interface ApplySurfaceStateDeps {
     readonly elements: GUIElements;
     readonly state: LayoutState;
     readonly mobile: MobileHandler;
-    /** Select a dictionary sheet in the selector and show it. */
-    readonly showDictionarySheet: (sheetId: DictionarySheetId) => void;
+    /** Select a dictionary list in the selector and show it. */
+    readonly showDictionaryList: (listId: DictionaryListId) => void;
 }
 
-const applyMobileAreaState = (deps: ApplyAreaStateDeps, mode: ViewMode): void => {
+const applyMobileSurfaceState = (deps: ApplySurfaceStateDeps, mode: ViewMode): void => {
     deps.mobile.updateView(mode);
-    document.body.dataset.activeArea = mode;
+    document.body.dataset.activeSurface = mode;
     deps.elements.mobilePanelSelect.value = mode;
 };
 
 // Draw the desktop columns from the state: the two visible surfaces, the
-// body's active-area flag, and the two column selectors.
-const syncDesktopView = (deps: ApplyAreaStateDeps): void => {
+// body's active-surface flag, and the two column selectors.
+const syncDesktopView = (deps: ApplySurfaceStateDeps): void => {
     const { elements, state } = deps;
-    applyAreaVisibility(elements, state.currentLeftMode, state.currentRightMode);
-    document.body.dataset.activeArea = state.currentRightMode;
+    applySurfaceVisibility(elements, state.currentLeftMode, state.currentRightMode);
+    document.body.dataset.activeSurface = state.currentRightMode;
     elements.leftPanelSelect.value = state.currentLeftMode;
     elements.rightPanelSelect.value = state.currentRightMode;
 };
 
-const applyAreaState = (deps: ApplyAreaStateDeps, mode: ViewMode): void => {
+const applySurfaceState = (deps: ApplySurfaceStateDeps, mode: ViewMode): void => {
     if (deps.mobile.isMobile()) {
-        applyMobileAreaState(deps, mode);
+        applyMobileSurfaceState(deps, mode);
     } else {
         updateDesktopModes(deps.state, mode);
         syncDesktopView(deps);
@@ -396,8 +396,8 @@ const applyAreaState = (deps: ApplyAreaStateDeps, mode: ViewMode): void => {
 // surfaces the single most notable change in the same priority order
 // (Dictionary > Output > Stack); when nothing changed it stays put, mirroring
 // the desktop "keep both" rule.
-export const applyExecutionAreaState = (
-    deps: ApplyAreaStateDeps,
+export const applyExecutionSurfaceState = (
+    deps: ApplySurfaceStateDeps,
     changes: ExecutionSurfaceChanges
 ): void => {
     if (deps.mobile.isMobile()) {
@@ -412,9 +412,9 @@ export const applyExecutionAreaState = (
         if (nextMode) {
             // A run that changed the dictionary defined or deleted a User Word,
             // so the User sheet is the one to show.
-            if (nextMode === 'dictionary') deps.showDictionarySheet('user');
+            if (nextMode === 'dictionary') deps.showDictionaryList('user');
             deps.state.currentMode = nextMode;
-            applyMobileAreaState(deps, nextMode);
+            applyMobileSurfaceState(deps, nextMode);
         }
         return;
     }
@@ -427,7 +427,7 @@ export const applyExecutionAreaState = (
     }
     if (changes.dictionaryChanged) {
         deps.state.currentRightMode = 'dictionary';
-        deps.showDictionarySheet('user');
+        deps.showDictionaryList('user');
     }
 
     deps.state.currentMode = deps.state.currentRightMode;
@@ -449,20 +449,20 @@ export const updateEditorPlaceholder = (elements: GUIElements, mobile: MobileHan
 };
 
 export type LayoutController = {
-    readonly setArea: (mode: ViewMode) => void;
+    readonly setSurface: (mode: ViewMode) => void;
     readonly handleResize: () => void;
 };
 
-// `setArea` realizes a Presentation Profile transition (SPEC Portability
+// `setSurface` realizes a Presentation Profile transition (SPEC Portability
 // Profiles): selecting one observation surface (LANG.OBSERVATION.PROJECTIONS)
-// drives the device-appropriate transition core via `applyAreaState`.
-export const createLayoutController = (deps: ApplyAreaStateDeps): LayoutController => ({
-    setArea: (mode) => {
+// drives the device-appropriate transition core via `applySurfaceState`.
+export const createLayoutController = (deps: ApplySurfaceStateDeps): LayoutController => ({
+    setSurface: (mode) => {
         deps.state.currentMode = mode;
-        applyAreaState(deps, mode);
+        applySurfaceState(deps, mode);
     },
     handleResize: () => {
-        applyAreaState(deps, deps.state.currentMode);
+        applySurfaceState(deps, deps.state.currentMode);
         updateEditorPlaceholder(deps.elements, deps.mobile);
     }
 });

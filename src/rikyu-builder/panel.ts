@@ -1,11 +1,16 @@
-// The project list beside the desk (src/rikyu-builder/SPECIFICATION.md): every
+// The panel, left of the canvas or, on a phone, under it
+// (src/rikyu-builder/SPECIFICATION.md). Its front is the project list: every
 // project the app keeps, the shown one marked, to open, make, rename, copy
 // and delete them. It only draws the list and says what was asked; the app
-// (app.ts) keeps the projects.
+// (app.ts) keeps the projects. Its back is Tools (panel-tools.ts).
 
 import type { ProjectSummary } from './book-store';
+import type { CanvasTools } from './workspace';
+import { readDeviceSetting, writeDeviceSetting } from './dom';
+import { ICONS, strokeIcon } from './icons';
+import { paintTools } from './panel-tools';
 
-export interface ProjectPanelActions {
+export interface PanelActions {
     readonly open: (key: string) => void;
     readonly create: () => void;
     /** Renames a project; why the name cannot be used, or null. */
@@ -14,30 +19,33 @@ export interface ProjectPanelActions {
     readonly remove: (key: string) => void;
 }
 
-export interface ProjectPanel {
+export interface Panel {
     readonly element: HTMLElement;
     readonly render: (projects: readonly ProjectSummary[], shown: string | null) => void;
     /** Shows what keeps the projects from being read or saved above the list, or (null) takes it away. */
     readonly notice: (text: string | null) => void;
+    /** Where the back's buttons come from: the Sheet's right-click menus (workspace.ts). */
+    readonly useTools: (from: () => CanvasTools) => void;
+    /** What the menus offer may have changed: the back is laid out again, while it shows. */
+    readonly toolsChanged: () => void;
 }
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const ICONS = {
-    add: 'M12 5v14M5 12h14',
-    rename: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',
-    duplicate: 'M9 9h11v11H9zM5 15H4V4h11v1',
-    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
-} as const;
-
-const icon = (path: string): SVGSVGElement => {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    const line = document.createElementNS(SVG_NS, 'path');
-    line.setAttribute('d', path);
-    svg.append(line);
-    return svg;
+/** Whether the area is open and which face it shows, kept in this browser between visits. */
+interface PanelView {
+    readonly open: boolean;
+    readonly face: 'front' | 'back';
+}
+const VIEW_KEY = 'rikyu-builder.panel';
+const readView = (): PanelView => {
+    let kept: Partial<PanelView> | null = null;
+    try {
+        kept = JSON.parse(readDeviceSetting(VIEW_KEY) ?? 'null') as Partial<PanelView> | null;
+    } catch {
+        // A setting that does not read opens the panel open, on its front.
+    }
+    return { open: kept?.open !== false, face: kept?.face === 'back' ? 'back' : 'front' };
 };
+
 
 const iconButton = (label: string, path: string, className: string): HTMLButtonElement => {
     const button = document.createElement('button');
@@ -45,7 +53,7 @@ const iconButton = (label: string, path: string, className: string): HTMLButtonE
     button.className = `project-tool ${className}`;
     button.title = label;
     button.setAttribute('aria-label', label);
-    button.append(icon(path));
+    button.append(strokeIcon(path));
     return button;
 };
 
@@ -60,19 +68,77 @@ export const changedAt = (iso: string, now: Date = new Date()): string => {
     return at.getFullYear() === now.getFullYear() ? day : `${at.getFullYear()}/${day}`;
 };
 
-export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel => {
+export const createPanel = (actions: PanelActions): Panel => {
     const element = document.createElement('aside');
-    element.className = 'project-panel';
-    element.setAttribute('aria-label', 'Projects');
+    element.className = 'panel';
+    element.setAttribute('aria-label', 'Panel');
     const head = document.createElement('div');
-    head.className = 'project-panel-head';
+    head.className = 'panel-head';
     const title = document.createElement('h2');
-    title.className = 'project-panel-title';
+    title.className = 'panel-title';
     title.textContent = 'Projects';
     // New project, beside the heading; the new one comes first in the list.
     const add = iconButton('New project', ICONS.add, 'is-new');
     add.addEventListener('click', () => actions.create());
-    head.append(title, add);
+    // The area turns over, as a sheet does, to its back: the Sheet's
+    // right-click menus laid out as buttons. And it closes to a strip at the
+    // canvas's side (on a phone, to its heading), opened again from there.
+    const turn = iconButton('Turn over: tools', ICONS.flip, 'is-turn');
+    const fold = iconButton('Close', ICONS.closePanel, 'is-fold');
+    head.append(title, add, turn, fold);
+    const board = document.createElement('div');
+    board.className = 'panel-tools';
+    board.setAttribute('role', 'group');
+    board.setAttribute('aria-label', 'Tools');
+    let toolsOf: (() => CanvasTools) | null = null;
+    let view = readView();
+    const keepView = (): void => writeDeviceSetting(VIEW_KEY, JSON.stringify(view));
+    const paintBoard = (): void => {
+        if (toolsOf && view.open && view.face === 'back') paintTools(board, toolsOf());
+    };
+    const paintView = (): void => {
+        const back = view.face === 'back';
+        element.classList.toggle('is-closed', !view.open);
+        element.classList.toggle('is-back', back);
+        title.textContent = back ? 'Tools' : 'Projects';
+        add.hidden = back || !view.open;
+        title.hidden = false;
+        turn.hidden = !view.open;
+        turn.title = back ? 'Turn over: projects' : 'Turn over: tools';
+        turn.setAttribute('aria-label', turn.title);
+        fold.title = view.open ? 'Close' : `Open ${back ? 'tools' : 'projects'}`;
+        fold.setAttribute('aria-label', fold.title);
+        fold.setAttribute('aria-expanded', String(view.open));
+        fold.replaceChildren(strokeIcon(view.open ? ICONS.closePanel : ICONS.openPanel));
+        projectsNav.hidden = back || !view.open;
+        board.hidden = !back || !view.open;
+        paintBoard();
+    };
+    /** Turns the area over, as the sheet turns: a quarter turn out, the other face, a quarter turn in. */
+    const turnOver = (): void => {
+        const next: PanelView = { ...view, face: view.face === 'back' ? 'front' : 'back' };
+        const swap = (): void => {
+            view = next;
+            keepView();
+            paintView();
+        };
+        const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
+        if (still || typeof element.animate !== 'function') {
+            swap();
+            return;
+        }
+        const out = element.animate([{ transform: 'perspective(1200px) rotateY(0deg)' }, { transform: 'perspective(1200px) rotateY(90deg)' }], { duration: 140, easing: 'ease-in' });
+        out.onfinish = () => {
+            swap();
+            element.animate([{ transform: 'perspective(1200px) rotateY(-90deg)' }, { transform: 'perspective(1200px) rotateY(0deg)' }], { duration: 140, easing: 'ease-out' });
+        };
+    };
+    turn.addEventListener('click', turnOver);
+    fold.addEventListener('click', () => {
+        view = { ...view, open: !view.open };
+        keepView();
+        paintView();
+    });
     const list = document.createElement('ul');
     list.className = 'project-list';
     // What keeps the projects from being read or saved, said where they are listed: the editor's error area is not in sight on the Sheet.
@@ -80,7 +146,13 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
     note.className = 'project-notice';
     note.setAttribute('role', 'status');
     note.hidden = true;
-    element.append(head, note, list);
+    // The front is the way between projects; the back, the Sheet's tools.
+    const projectsNav = document.createElement('nav');
+    projectsNav.setAttribute('aria-label', 'Projects');
+    projectsNav.className = 'panel-projects';
+    projectsNav.append(list);
+    element.append(head, note, projectsNav, board);
+    paintView();
 
     let projects: readonly ProjectSummary[] = [];
     let shown: string | null = null;
@@ -203,6 +275,11 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
         notice: (text) => {
             note.textContent = text ?? '';
             note.hidden = text === null;
-        }
+        },
+        useTools: (from) => {
+            toolsOf = from;
+            paintBoard();
+        },
+        toolsChanged: paintBoard
     };
 };

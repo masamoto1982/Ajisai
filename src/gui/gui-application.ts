@@ -1,7 +1,7 @@
 import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 import { createDisplay, type Display } from './output-display-renderer';
 import { createVocabularyManager, type VocabularyManager } from './vocabulary-state-controller';
-import type { CardCanvas } from '../rikyu-builder/card-canvas';
+import type { Workspace } from '../rikyu-builder/workspace';
 import { createRikyuBuilder } from '../rikyu-builder/app';
 import { getPlatform } from '../platform';
 import type { GuestCatalog, GuestLanguage } from '../rikyu-builder/guest-language';
@@ -11,16 +11,16 @@ import { createExecutionController, type ExecutionController } from './execution
 import type { ExecutionStateView } from './interpreter-execution-utils';
 import { WORKER_MANAGER } from '../workers/execution-worker-manager';
 import {
-    applyExecutionAreaState,
+    applyExecutionSurfaceState,
     checkIsStationary,
     createLayoutController,
     createLayoutState,
     createMobileHandler,
     createMultiTapRecognizer,
-    isDictionarySheetId,
+    isDictionaryListId,
     updateEditorPlaceholder,
-    type ApplyAreaStateDeps,
-    type DictionarySheetId,
+    type ApplySurfaceStateDeps,
+    type DictionaryListId,
     type ExecutionSurfaceChanges,
     type GesturePoint,
     type GUIElements,
@@ -66,16 +66,16 @@ const cacheElements = (): GUIElements => ({
     sheetBtn: requireElement('#sheet-btn', HTMLButtonElement),
     dictionarySearch: requireElement('#dictionary-search', HTMLInputElement),
     dictionarySearchClearBtn: requireElement('#dictionary-search-clear-btn', HTMLButtonElement),
-    dictionarySheetSelect: requireElement('#dictionary-sheet-select', HTMLSelectElement),
-    dictionaryCoreSheet: requireElement('#dictionary-sheet-core', HTMLElement),
-    dictionaryUserSheet: requireElement('#dictionary-sheet-user', HTMLElement),
-    inputArea: requireElement('.input-area', HTMLElement),
-    outputArea: requireElement('.output-area', HTMLElement),
-    stackArea: requireElement('.stack-area', HTMLElement),
-    dictionaryArea: requireElement('#dictionary-panel', HTMLElement),
-    leftPanelSelect: requireElement('#left-panel-select', HTMLSelectElement),
-    rightPanelSelect: requireElement('#right-panel-select', HTMLSelectElement),
-    mobilePanelSelect: requireElement('#mobile-panel-select', HTMLSelectElement),
+    dictionaryListSelect: requireElement('#dictionary-list-select', HTMLSelectElement),
+    dictionaryCoreList: requireElement('#dictionary-list-core', HTMLElement),
+    dictionaryUserList: requireElement('#dictionary-list-user', HTMLElement),
+    inputSurface: requireElement('.input-surface', HTMLElement),
+    outputSurface: requireElement('.output-surface', HTMLElement),
+    stackSurface: requireElement('.stack-surface', HTMLElement),
+    dictionarySurface: requireElement('#dictionary-surface', HTMLElement),
+    leftPanelSelect: requireElement('#left-surface-select', HTMLSelectElement),
+    rightPanelSelect: requireElement('#right-surface-select', HTMLSelectElement),
+    mobilePanelSelect: requireElement('#surface-select', HTMLSelectElement),
     copyOutputBtn: requireElement('#copy-output-btn', HTMLButtonElement),
     runStatus: requireElement('#run-status', HTMLElement)
 });
@@ -139,10 +139,10 @@ const debounce = <T extends (...args: unknown[]) => void>(
 
 function bindLayoutEvents(context: GuiEventBindingContext): void {
     const { elements, mobile, layoutState, layoutController } = context;
-    const switchArea = layoutController.setArea;
+    const switchSurface = layoutController.setSurface;
 
     for (const select of [elements.leftPanelSelect, elements.rightPanelSelect, elements.mobilePanelSelect]) {
-        select.addEventListener('change', () => switchArea(select.value as ViewMode));
+        select.addEventListener('change', () => switchSurface(select.value as ViewMode));
     }
 
     // On mobile a double-tap on Stack shows Output, and on Output shows Input.
@@ -153,7 +153,7 @@ function bindLayoutEvents(context: GuiEventBindingContext): void {
             (e) => mobile.isMobile()
                 && layoutState.currentMode === activeMode
                 && !(e.target as HTMLElement).closest('button, a'),
-            () => switchArea(nextMode)
+            () => switchSurface(nextMode)
         );
     bindDoubleTapTransition(elements.stackDisplay, 'stack', 'output');
     bindDoubleTapTransition(elements.outputDisplay, 'output', 'input');
@@ -165,7 +165,7 @@ function bindLayoutEvents(context: GuiEventBindingContext): void {
 
 function bindInteractionEvents(context: GuiEventBindingContext): void {
     const { elements, vocabulary, editor, mobile, layoutState, layoutController, display, executionController, clearStack } = context;
-    const switchArea = layoutController.setArea;
+    const switchSurface = layoutController.setSurface;
     // Session-lived recall of submitted programs, so a run (which clears the
     // editor) and a Reset are both recoverable. See createEditorHistory.
     const history = createEditorHistory();
@@ -214,10 +214,10 @@ function bindInteractionEvents(context: GuiEventBindingContext): void {
         editor.updateValue(recalled);
     };
 
-    elements.outputArea.addEventListener('dblclick', (e: MouseEvent) => {
+    elements.outputSurface.addEventListener('dblclick', (e: MouseEvent) => {
         if ((e.target as HTMLElement).closest('button, a')) return;
         if (!mobile.isMobile() && layoutState.currentLeftMode === 'output') {
-            switchArea('input');
+            switchSurface('input');
             editor.focus();
         }
     });
@@ -303,7 +303,7 @@ function bindInteractionEvents(context: GuiEventBindingContext): void {
                 const { selectionEnd } = elements.codeInput;
                 elements.codeInput.setSelectionRange(selectionEnd, selectionEnd);
                 elements.codeInput.blur();
-                // Run; the post-execution auto-navigation (applyExecutionAreaState)
+                // Run; the post-execution auto-navigation (applyExecutionSurfaceState)
                 // chooses the destination surface from what actually changed, so
                 // we deliberately do not force a switch to Stack here.
                 runEditorCode();
@@ -411,24 +411,24 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
         // The dictionary has two tiers (LANG.DICTIONARY.RESOLUTION), so the
         // sheet list is fixed — Core and User — and is a plain <select>, like
         // the two area selectors beside it.
-        const sheetSelect = elements.dictionarySheetSelect;
-        const showDictionarySheet = (sheetId: DictionarySheetId): void => {
-            sheetSelect.value = sheetId;
-            elements.dictionaryCoreSheet.hidden = sheetId !== 'core';
-            elements.dictionaryUserSheet.hidden = sheetId !== 'user';
+        const listSelect = elements.dictionaryListSelect;
+        const showDictionaryList = (listId: DictionaryListId): void => {
+            listSelect.value = listId;
+            elements.dictionaryCoreList.hidden = listId !== 'core';
+            elements.dictionaryUserList.hidden = listId !== 'user';
         };
-        sheetSelect.addEventListener('change', () => {
-            if (isDictionarySheetId(sheetSelect.value)) showDictionarySheet(sheetSelect.value);
+        listSelect.addEventListener('change', () => {
+            if (isDictionaryListId(listSelect.value)) showDictionaryList(listSelect.value);
         });
 
         const mobile = createMobileHandler(elements, {
             currentMode: () => layoutState.currentMode,
-            onModeChange: (mode) => layoutController.setArea(mode)
+            onModeChange: (mode) => layoutController.setSurface(mode)
         });
         updateEditorPlaceholder(elements, mobile);
         syncEditorHintScroll(elements.codeInput, elements.editorHint);
 
-        const layoutDeps: ApplyAreaStateDeps = { elements, state: layoutState, mobile, showDictionarySheet };
+        const layoutDeps: ApplySurfaceStateDeps = { elements, state: layoutState, mobile, showDictionaryList };
         const layoutController = createLayoutController(layoutDeps);
 
         // The full word list only changes when the vocabulary changes (after an
@@ -452,7 +452,7 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
         // drawn from the interpreter; a run passes the view it has already
         // read back and what it changed, so only the changed panel is rebuilt
         // and the stack is not collected a second time for the drawing.
-        let canvas: CardCanvas | null = null;
+        let canvas: Workspace | null = null;
         const updateAllDisplays = (after?: ExecutionStateView, changes?: ExecutionSurfaceChanges): void => {
             const redrawStack = changes?.stackChanged ?? true;
             const redrawDictionary = changes?.dictionaryChanged ?? true;
@@ -503,7 +503,7 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
         });
 
         const editor = createEditor(elements.codeInput, {
-            onSwitchToInputMode: () => layoutController.setArea('input'),
+            onSwitchToInputMode: () => layoutController.setSurface('input'),
             onRequestSuggestions: () => collectAutocompleteWords()
         });
 
@@ -550,7 +550,7 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
         const ajisaiEditorTitle = editorBtn.title;
         const rikyuBuilder = createRikyuBuilder({
             page: elements.sheetPage,
-            canvasRoot: requireElement('#sheet-canvas', HTMLElement),
+            workspaceRoot: requireElement('#workspace', HTMLElement),
             title: requireElement('.app-brand-meta h1', HTMLElement),
             guest: ajisai,
             languages,
@@ -629,8 +629,8 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
             showExecutionResult: (result) => display.renderExecutionResult(result),
             updateDisplays: (after, changes) => updateAllDisplays(after, changes),
             keepWords,
-            updateView: (mode) => layoutController.setArea(mode),
-            updateAfterExecution: (changes) => applyExecutionAreaState(layoutDeps, changes),
+            updateView: (mode) => layoutController.setSurface(mode),
+            updateAfterExecution: (changes) => applyExecutionSurfaceState(layoutDeps, changes),
             showRunStatus
         });
 
