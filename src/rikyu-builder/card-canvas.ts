@@ -2267,13 +2267,10 @@ export const createCardCanvas = (
      */
     /**
      * The grid shown under the shapes while Show grid is on, a setting the
-     * workbook keeps and the page prints: a dot on every point of the grid
-     * a shape snaps to (8 pixels), over Hugo Steinhaus's longimeter, six
-     * sets of parallel lines 30 degrees apart (three square grids turned
-     * 30 degrees against each other), 12/π squares apart, so the lines a
-     * curve crosses, counted, are about its length in squares (Crofton's
-     * formula: a set of lines d apart is crossed 2L/πd times by a curve of
-     * length L, averaged over its turns). The inner trim is not drawn.
+     * workbook keeps and the page prints. Grid paper, not plain squares: a
+     * dot where each square's lines cross (8 pixels, where shapes snap), a
+     * dotted line every 4 squares (32) and a pale line every 8 (64). The
+     * inner trim is not drawn.
      */
     let showGrid = false;
     const gridLayer = document.createElementNS(SVG, 'svg');
@@ -2292,26 +2289,15 @@ export const createCardCanvas = (
         const line = (x1: number, y1: number, x2: number, y2: number, kind: string): void => {
             parts.push(`<line class="${kind}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
         };
-        const gap = (12 / Math.PI) * SQUARE;
-        const reach = Math.hypot(width, height);
-        const [cx, cy] = [width / 2, height / 2];
-        for (let step = 0; step < 6; step++) {
-            const turn = (step * Math.PI) / 6;
-            const [ux, uy] = [Math.cos(turn), Math.sin(turn)];
-            for (let k = -Math.ceil(reach / 2 / gap); k <= Math.ceil(reach / 2 / gap); k++) {
-                // A line across the page, k gaps from its middle, square to (ux, uy).
-                const [px, py] = [cx + k * gap * ux, cy + k * gap * uy];
-                // Across and down solid, every fifth line from the middle deeper, as tallies are counted in fives; the slanting sets paler still, so the page stays quiet.
-                const kind = step % 3 !== 0 ? 'grid-slant' : k % 5 === 0 ? 'grid-axis-fifth' : 'grid-axis';
-                line(px - uy * reach, py + ux * reach, px + uy * reach, py - ux * reach, kind);
-            }
-        }
-        // Over the lines, the points a shape's corners snap to.
         const dots: string[] = [];
         for (let y = SQUARE; y < height; y += SQUARE) {
-            for (let x = SQUARE; x < width; x += SQUARE) dots.push(`M${x} ${y}h0`);
+            for (let x = SQUARE; x < width; x += SQUARE) {
+                if (x % (4 * SQUARE) !== 0 && y % (4 * SQUARE) !== 0) dots.push(`M${x} ${y}h0`);
+            }
         }
         parts.push(`<path class="grid-dot" d="${dots.join('')}"/>`);
+        for (let x = 4 * SQUARE; x < width; x += 4 * SQUARE) line(x, 0, x, height, x % (8 * SQUARE) === 0 ? 'grid-pale' : 'grid-dotted');
+        for (let y = 4 * SQUARE; y < height; y += 4 * SQUARE) line(0, y, width, y, y % (8 * SQUARE) === 0 ? 'grid-pale' : 'grid-dotted');
         gridLayer.innerHTML = parts.join('');
     };
     const overlaps = document.createElementNS(SVG, 'svg');
@@ -6456,7 +6442,7 @@ export const createCardCanvas = (
             ] : []),
             { label: `Turn ${(openShape() ?? sheet()).name} over`, icon: menuIcon(ICONS.flip), run: () => flip(true, openShape()) },
             { label: `Show names${showNames ? ' ✓' : ''}`, title: 'Shows each shape\'s name outside its top-left corner, printed while shown', run: () => setShowNames(!showNames) },
-            { label: `Show grid${showGrid ? ' ✓' : ''}`, title: 'A dot on every point shapes snap to, over Steinhaus\'s longimeter (six sets of lines 30° apart: the lines a curve crosses are about its length in squares); printed while shown', run: () => setShowGrid(!showGrid) },
+            { label: `Show grid${showGrid ? ' ✓' : ''}`, title: 'Grid paper under the shapes: a dot where shapes snap, a dotted line every 4 squares, a pale line every 8; printed while shown', run: () => setShowGrid(!showGrid) },
             { label: 'Ops mode', shortcut: 'Ctrl+E', title: 'Shapes are used and typed into, never moved, and choosing one blurs nothing', run: () => setUsing(true) },
             ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry] : []),
             'separator',
