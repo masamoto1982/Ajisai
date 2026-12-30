@@ -3347,9 +3347,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 /* Where a shape lies over another, the outline of the one behind, dashed,
    over the one in front (paintOverlaps), so nothing hides unseen; on screen
    only. */
-/* The grid under the shapes while Show grid is on, printed as shown: in
-   the greys, the dots and dotted lines faintest, the deep line round the
-   inner trim the darkest. */
+/* The grid under the shapes while Show grid is on, printed as shown, in
+   the greys. */
 .canvas-grid {
     position: absolute;
     top: 0;
@@ -3389,11 +3388,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     & .grid-slant {
         stroke: oklch(0.93 0 0);
         stroke-width: 0.6;
-    }
-
-    & .grid-deep {
-        stroke: oklch(0.62 0 0);
-        stroke-width: 0.8;
     }
 }
 

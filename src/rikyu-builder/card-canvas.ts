@@ -2269,8 +2269,8 @@ export const createCardCanvas = (
      * The grid shown under the shapes while Show grid is on, a setting the
      * workbook keeps and the page prints. Grid paper is not plain squares:
      * a dot where each square's lines cross (8 pixels), a dotted line every
-     * 4 squares (32), a pale line every 8 (64), and a deep line round the
-     * page's inner trim, where shapes may stand. The longimeter is Hugo
+     * 4 squares (32), and a pale line every 8 (64); the inner trim is
+     * not drawn. The longimeter is Hugo
      * Steinhaus's: six sets of parallel lines, 30 degrees apart (three
      * square grids turned 30 degrees against each other), 12/π squares
      * apart, so the lines a curve crosses, counted, are about its length in
@@ -2305,7 +2305,6 @@ export const createCardCanvas = (
             parts.push(`<path class="grid-dot" d="${dots.join('')}"/>`);
             for (let x = 4 * SQUARE; x < width; x += 4 * SQUARE) line(x, 0, x, height, x % (8 * SQUARE) === 0 ? 'grid-pale' : 'grid-dotted');
             for (let y = 4 * SQUARE; y < height; y += 4 * SQUARE) line(0, y, width, y, y % (8 * SQUARE) === 0 ? 'grid-pale' : 'grid-dotted');
-            parts.push(`<rect class="grid-deep" x="${INNER_TRIM}" y="${INNER_TRIM}" width="${width - 2 * INNER_TRIM}" height="${height - 2 * INNER_TRIM}"/>`);
         } else if (showGrid === 'longimeter') {
             const gap = (12 / Math.PI) * SQUARE;
             const reach = Math.hypot(width, height);
@@ -2321,7 +2320,6 @@ export const createCardCanvas = (
                     line(px - uy * reach, py + ux * reach, px + uy * reach, py - ux * reach, kind);
                 }
             }
-            parts.push(`<rect class="grid-deep" x="${INNER_TRIM}" y="${INNER_TRIM}" width="${width - 2 * INNER_TRIM}" height="${height - 2 * INNER_TRIM}"/>`);
         }
         gridLayer.innerHTML = parts.join('');
     };
@@ -6472,7 +6470,7 @@ export const createCardCanvas = (
                 detail: el('span', undefined, showGrid === 'paper' ? 'Grid paper' : showGrid === 'longimeter' ? 'Longimeter' : ''),
                 side: [
                     { label: `Off${showGrid === null ? ' ✓' : ''}`, run: () => setShowGrid(null) },
-                    { label: `Grid paper${showGrid === 'paper' ? ' ✓' : ''}`, title: 'Dots every square, dotted lines every 4, pale lines every 8, a deep line round the inner trim; printed while shown', run: () => setShowGrid('paper') },
+                    { label: `Grid paper${showGrid === 'paper' ? ' ✓' : ''}`, title: 'Dots every square, dotted lines every 4, pale lines every 8; printed while shown', run: () => setShowGrid('paper') },
                     { label: `Longimeter${showGrid === 'longimeter' ? ' ✓' : ''}`, title: 'Steinhaus\'s longimeter: six sets of lines 30° apart; the lines a curve crosses are about its length in squares; printed while shown', run: () => setShowGrid('longimeter') }
                 ]
             },
