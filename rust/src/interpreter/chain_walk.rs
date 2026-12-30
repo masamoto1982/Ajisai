@@ -14,8 +14,8 @@
 //! route ran is unobservable: the chain answers the same values and meters as
 //! the ops written.
 
-use super::engine::{is_word, next_op, Op};
-use super::fused_block::{FusedWalk, Plain};
+use super::engine::{is_word, next_op, Code, Op};
+use super::fused_block::{FusedBlock, FusedWalk, Plain};
 use super::fused_block_columns::{run_chain, run_pipeline, Stage, Terminal};
 use super::higher_order::extract_executable_code;
 use super::Interpreter;
@@ -31,18 +31,38 @@ pub(crate) struct Chain {
     stages: Vec<FusedWalk>,
     /// Whether the chain ends in `FOLD` (`Some(false)`) or `SCAN`.
     end: Option<bool>,
+    /// How many `scalar ADD`-like pairs open the chain: arithmetic Words a
+    /// Vector meets one after another, walked as one `MAP` would walk them.
+    elementwise: usize,
+    /// Those pairs lowered, once.
+    elementwise_block: std::sync::OnceLock<Option<std::sync::Arc<FusedBlock>>>,
 }
 
-/// The shape of the chain `ops` starts with: its stages and its end, and how
-/// many ops it spans.
-fn chain_at(ops: &[Option<Op>]) -> Option<(Vec<FusedWalk>, Option<bool>, usize)> {
+/// The shape of a chain: its leading arithmetic pairs, its stages, its end,
+/// and how many ops it spans.
+type Shape = (usize, Vec<FusedWalk>, Option<bool>, usize);
+
+/// The shape of the chain `ops` starts with.
+fn chain_at(ops: &[Option<Op>]) -> Option<Shape> {
     let word = |k: usize| match ops.get(k) {
         Some(Some(Op::Word(word))) => Some(word.id),
         _ => None,
     };
     let bracket = |k: usize| matches!(ops.get(k), Some(Some(Op::Bracket { .. })));
-    let mut stages = Vec::new();
+    let arithmetic = |k: usize| match ops.get(k) {
+        Some(Some(Op::Word(word) | Op::Scalar(_, word))) => matches!(
+            word.id,
+            WordId::Add | WordId::Sub | WordId::Mul | WordId::Div
+        ),
+        _ => false,
+    };
+    let number = |k: usize| matches!(ops.get(k), Some(Some(Op::Push(v))) if matches!(Plain::of(v), Some(Plain::Num(_))));
     let mut at = 0;
+    while number(at) && arithmetic(at + 1) {
+        at += 2;
+    }
+    let elementwise = at / 2;
+    let mut stages = Vec::new();
     while bracket(at) {
         match word(at + 1) {
             Some(WordId::Map) => stages.push(FusedWalk::Map),
@@ -50,9 +70,6 @@ fn chain_at(ops: &[Option<Op>]) -> Option<(Vec<FusedWalk>, Option<bool>, usize)>
             _ => break,
         }
         at += 2;
-    }
-    if stages.is_empty() {
-        return None;
     }
     let seed = matches!(ops.get(at), Some(Some(Op::Push(_) | Op::Load { .. })));
     let end = if seed && bracket(at + 1) {
@@ -67,7 +84,8 @@ fn chain_at(ops: &[Option<Op>]) -> Option<(Vec<FusedWalk>, Option<bool>, usize)>
     if end.is_some() {
         at += 3;
     }
-    (stages.len() + usize::from(end.is_some()) >= 2).then_some((stages, end, at))
+    let words = elementwise + stages.len() + usize::from(end.is_some());
+    (words >= 2 && elementwise + stages.len() > 0).then_some((elementwise, stages, end, at))
 }
 
 /// Compiled ops with each chain folded into one op.
@@ -77,12 +95,13 @@ pub(crate) fn chain_walks(ops: Vec<Op>) -> Vec<Op> {
     let mut i = 0;
     while i < slots.len() {
         match chain_at(&slots[i..]) {
-            Some((stages, end, len)) => {
+            Some(shape) => {
+                let len = shape.3;
                 let ops = slots[i..i + len]
                     .iter_mut()
                     .map(|op| op.take().expect("matched above"))
                     .collect();
-                out.push(Op::Chain(Box::new(Chain { ops, stages, end })));
+                out.push(Op::Chain(Box::new(Chain::new(ops, shape))));
                 i += len;
             }
             None => {
@@ -92,6 +111,32 @@ pub(crate) fn chain_walks(ops: Vec<Op>) -> Vec<Op> {
         }
     }
     out
+}
+
+impl Chain {
+    fn new(ops: Vec<Op>, (elementwise, stages, end, _): Shape) -> Self {
+        Chain {
+            ops,
+            stages,
+            end,
+            elementwise,
+            elementwise_block: std::sync::OnceLock::new(),
+        }
+    }
+
+    /// The leading arithmetic pairs as the block `[ 2 MUL 1 ADD ]` they
+    /// compute lane by lane.
+    fn elementwise_block(&self, interp: &Interpreter) -> Option<std::sync::Arc<FusedBlock>> {
+        self.elementwise_block
+            .get_or_init(|| {
+                let code = Code {
+                    ops: self.ops[..2 * self.elementwise].to_vec(),
+                    slots: Default::default(),
+                };
+                FusedBlock::compile(&code, interp, 1).map(std::sync::Arc::new)
+            })
+            .clone()
+    }
 }
 
 /// Where the `[ ... ]` literal opening at `tokens[at]` ends, without
@@ -128,9 +173,19 @@ impl Interpreter {
         let is_stage = |k: usize| {
             is_word(tokens.get(k), WordId::Map) || is_word(tokens.get(k), WordId::Filter)
         };
-        if !matches!(tokens.get(at), Some(Token::VectorStart))
-            || !is_stage(bracket_end(tokens, at)?)
-        {
+        let is_arithmetic = |k: usize| {
+            [WordId::Add, WordId::Sub, WordId::Mul, WordId::Div]
+                .into_iter()
+                .any(|id| is_word(tokens.get(k), id))
+        };
+        let is_pair =
+            |k: usize| matches!(tokens.get(k), Some(Token::Number(_))) && is_arithmetic(k + 1);
+        let opens = match tokens.get(at) {
+            Some(Token::VectorStart) => is_stage(bracket_end(tokens, at)?),
+            Some(Token::Number(_)) => is_pair(at) && self.stack.last().is_some_and(is_full_column),
+            _ => false,
+        };
+        if !opens {
             return None;
         }
         let mut scratch = slots.to_vec();
@@ -138,6 +193,10 @@ impl Interpreter {
         let mut next = |k: &mut usize| next_op(tokens, k, &limits, &mut scratch);
         let mut ops = Vec::new();
         let mut i = at;
+        while is_pair(i) {
+            ops.push(next(&mut i));
+            ops.push(next(&mut i));
+        }
         while matches!(tokens.get(i), Some(Token::VectorStart)) && is_stage(bracket_end(tokens, i)?)
         {
             ops.push(next(&mut i));
@@ -160,19 +219,25 @@ impl Interpreter {
             }
         }
         let slots: Vec<Option<Op>> = ops.into_iter().map(Some).collect();
-        let (stages, end, len) = chain_at(&slots)?;
-        if len != slots.len() {
+        let shape = chain_at(&slots)?;
+        if shape.3 != slots.len() {
             return None;
         }
         let ops = slots.into_iter().flatten().collect();
-        self.chain_in_place(&Chain { ops, stages, end })
-            .then_some(i)
+        self.chain_in_place(&Chain::new(ops, shape)).then_some(i)
     }
 
     /// Run `chain` as one walk, as its ops would leave the stack and meters,
     /// or answer `false` with nothing touched.
     pub(crate) fn chain_in_place(&mut self, chain: &Chain) -> bool {
         if !self.scalar_fastpath_enabled || !self.fused_block_enabled {
+            return false;
+        }
+        // Arithmetic Words meet a Vector lane by lane only as a dense column
+        // with every lane present: anything else — a scalar above all — is
+        // the Words' own to answer.
+        let lead = 2 * chain.elementwise;
+        if lead > 0 && !self.stack.last().is_some_and(is_full_column) {
             return false;
         }
         let bracket = |op: &Op| match op {
@@ -184,7 +249,7 @@ impl Interpreter {
         let mut written = Vec::with_capacity(chain.stages.len() + 1);
         let mut codes = Vec::with_capacity(chain.stages.len() + 1);
         for k in 0..chain.stages.len() {
-            let Some((block, names)) = bracket(&chain.ops[2 * k]) else {
+            let Some((block, names)) = bracket(&chain.ops[lead + 2 * k]) else {
                 return false;
             };
             let Ok(code) = extract_executable_code(self, &block) else {
@@ -195,7 +260,7 @@ impl Interpreter {
         }
         let mut fold = None;
         if chain.end.is_some() {
-            let at = 2 * chain.stages.len();
+            let at = lead + 2 * chain.stages.len();
             let seed = match &chain.ops[at] {
                 Op::Push(value) => value.clone(),
                 Op::Load { slot, .. } => match self.local(*slot) {
@@ -213,7 +278,13 @@ impl Interpreter {
             written.push((block, names));
             fold = Some((seed, code));
         }
-        let mut blocks = Vec::with_capacity(codes.len());
+        let mut blocks = Vec::with_capacity(codes.len() + 1);
+        if lead > 0 {
+            match chain.elementwise_block(self) {
+                Some(block) => blocks.push(block),
+                None => return false,
+            }
+        }
         for code in &codes {
             match code.fused(self, 1) {
                 Some(block) => blocks.push(block),
@@ -232,7 +303,7 @@ impl Interpreter {
         };
         let ran = match (&chain.stages[..], &folded) {
             // One `MAP` into a fold: the walk a generated function may run.
-            ([FusedWalk::Map], Some((seed, fold))) => {
+            ([FusedWalk::Map], Some((seed, fold))) if lead == 0 => {
                 let Some(seed) = Plain::of(seed) else {
                     return false;
                 };
@@ -243,10 +314,16 @@ impl Interpreter {
                 run_chain(&blocks[0], fold, self, target, &seed, scan)
             }
             _ => {
+                let walks = (lead > 0).then_some(FusedWalk::Map).into_iter();
                 let stages: Vec<Stage> = blocks
                     .iter()
-                    .zip(&chain.stages)
-                    .map(|(block, &walk)| Stage { block, walk })
+                    .zip(walks.chain(chain.stages.iter().copied()))
+                    .enumerate()
+                    .map(|(k, (block, walk))| Stage {
+                        block,
+                        walk,
+                        per_word: k == 0 && lead > 0,
+                    })
                     .collect();
                 let terminal = folded.as_ref().map(|(seed, block)| Terminal {
                     block,
@@ -260,7 +337,8 @@ impl Interpreter {
             return false;
         };
         // The Words, then their walks.
-        self.execution_step_count += charges.steps + written.len();
+        let words = chain.elementwise + chain.stages.len() + usize::from(chain.end.is_some());
+        self.execution_step_count += charges.steps + words;
         self.numeric_work_used += charges.work;
         self.stack.pop();
         self.stack.push(value);
@@ -273,6 +351,17 @@ impl Interpreter {
         #[cfg(test)]
         CHAIN_RUNS.with(|c| c.set(c.get() + 1));
         true
+    }
+}
+
+/// A dense column of numbers, one axis, every lane present: what the
+/// arithmetic Words answer lane by lane on the column kernels.
+fn is_full_column(value: &crate::types::Value) -> bool {
+    match &value.data {
+        crate::types::ValueData::Tensor { data, shape } => {
+            shape.len() == 1 && !data.is_empty() && data.numbers().is_some()
+        }
+        _ => false,
     }
 }
 

@@ -18,6 +18,11 @@ use super::*;
 pub(crate) struct Stage<'b> {
     pub(crate) block: &'b FusedBlock,
     pub(crate) walk: FusedWalk,
+    /// Arithmetic Words written on the Vector itself (`xs 2 MUL 1 ADD`)
+    /// rather than a block: each Word is one step whatever the length, and
+    /// charges the work of its lanes, which is the work the block's run
+    /// charges per element.
+    pub(crate) per_word: bool,
 }
 
 /// The `FOLD` or `SCAN` a pipeline ends in: its block, its seed, and the
@@ -88,9 +93,13 @@ pub(crate) fn run_pipeline(
     let runs = n as u64;
     let mut steps = 0u64;
     let mut work = 0u64;
-    let blocks = planned.iter().map(|p| (p.stage.block, &p.prepared));
-    for (block, prepared) in blocks.chain(folding.iter().map(|(t, p, _)| (t.block, p))) {
-        steps = steps.checked_add(runs.checked_mul(block.steps_per_run)?)?;
+    let blocks = planned
+        .iter()
+        .map(|p| (p.stage.block, &p.prepared, p.stage.per_word));
+    let folds = folding.iter().map(|(t, p, _)| (t.block, p, false));
+    for (block, prepared, per_word) in blocks.chain(folds) {
+        let per_run = if per_word { 0 } else { block.steps_per_run };
+        steps = steps.checked_add(runs.checked_mul(per_run)?)?;
         work = work.checked_add(runs.checked_mul(prepared.work_per_run)?)?;
     }
     let words = stages.len() + usize::from(terminal.is_some());
@@ -186,10 +195,13 @@ pub(crate) fn run_pipeline(
 
     let mut steps = 0u64;
     let mut work = 0u64;
-    let blocks = planned.iter().map(|p| (p.stage.block, &p.prepared));
-    let all = blocks.chain(folding.iter().map(|(t, p, _)| (t.block, p)));
-    for ((block, prepared), &runs) in all.zip(&reached) {
-        steps += runs * block.steps_per_run;
+    let blocks = planned
+        .iter()
+        .map(|p| (p.stage.block, &p.prepared, p.stage.per_word));
+    let all = blocks.chain(folding.iter().map(|(t, p, _)| (t.block, p, false)));
+    for ((block, prepared, per_word), &runs) in all.zip(&reached) {
+        let per_run = if per_word { 0 } else { block.steps_per_run };
+        steps += runs * per_run;
         work += runs * prepared.work_per_run;
     }
     let steps = usize::try_from(steps).ok()?;

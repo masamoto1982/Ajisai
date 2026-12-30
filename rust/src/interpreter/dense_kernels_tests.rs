@@ -191,6 +191,10 @@ fn hand_picked_programs_agree() {
 pub(super) fn kernel_hits(source: &str) -> u64 {
     let before = crate::interpreter::dense_kernels::kernel_hits_on_this_thread();
     let mut interp = Interpreter::new();
+    // A run of arithmetic Words on a column is otherwise one chain walk
+    // (`chain_walk`), which is pinned in `pipeline_walk_tests`; these pin
+    // the Words' own kernels.
+    interp.set_fused_block_enabled(false);
     let _ = crate::agent::block_on(interp.execute(source));
     crate::interpreter::dense_kernels::kernel_hits_on_this_thread() - before
 }

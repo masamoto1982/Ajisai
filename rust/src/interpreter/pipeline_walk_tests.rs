@@ -65,6 +65,50 @@ fn pipelines_answer_as_their_words_wherever_they_are_written() {
 }
 
 #[test]
+fn arithmetic_words_on_a_vector_answer_as_written() {
+    let before = chain_runs_on_this_thread();
+    for source in [
+        "1 100 RANGE 2 MUL 1 ADD",
+        "1 100 RANGE 2 MUL 1 ADD 0 [ ADD ] FOLD",
+        "1 100 RANGE 3 DIV 1/2 SUB [ 10 LT ] FILTER",
+        "1 100 RANGE 2 MUL 1 ADD [ 7 GT ] FILTER [ 3 MUL ] MAP 0 [ ADD ] SCAN",
+        "[ 1 2 3 ] 0 DIV 1 ADD",
+        "[ 1/2 1/0 3 0/0 ] 2 MUL 1 ADD",
+        "[ 9223372036854775807 2 ] 2 MUL 1 SUB",
+        "[ 3037000499 ] 3037000499 MUL 3 MUL",
+        // What is not a full column: a scalar, a nested or boxed Vector, a NIL
+        // lane, truths.
+        "5 2 MUL 1 ADD",
+        "[ [ 1 2 ] [ 3 4 ] ] 2 MUL 1 ADD",
+        "[ 1 NIL 3 ] 2 MUL 1 ADD",
+        "[ 1 'a' ] 2 MUL 1 ADD",
+        "[ TRUE FALSE ] 2 MUL 1 ADD",
+        "[ 2 MUL 1 ADD 0 [ ADD ] FOLD ] 'W' DEF 1 300 RANGE W 4 W",
+        "1 300 RANGE 'X' BIND 1 3 RANGE [ DROP X 2 MUL 1 ADD 0 [ ADD ] FOLD ] EACH",
+        "1 10 RANGE [ 2 MUL 1 ADD ] MAP",
+        "1 10 RANGE [ [ 1 2 ] 2 MUL 1 ADD ] MAP",
+    ] {
+        holds(source, Limits::default());
+    }
+    assert!(chain_runs_on_this_thread() > before);
+    let source = "1 50 RANGE 2 MUL 1 ADD 3 DIV [ 30 GT ] FILTER 0 [ ADD ] FOLD";
+    for steps in [1, 2, 3, 4, 5, 6, 7, 50, 100, 130, 131, 132, 200] {
+        let limits = Limits {
+            steps: Some(steps),
+            ..Limits::default()
+        };
+        holds(source, limits);
+    }
+    for work in [1, 49, 50, 51, 100, 150, 151, 160, 170, 180, 200, 1000] {
+        let limits = Limits {
+            work: Some(work),
+            ..Limits::default()
+        };
+        holds(source, limits);
+    }
+}
+
+#[test]
 fn a_ceiling_inside_a_pipeline_stops_where_the_words_stop() {
     let source = "1 50 RANGE [ 2 MUL ] MAP [ 30 GT ] FILTER [ 1 ADD ] MAP 0 [ ADD ] FOLD";
     for steps in [
@@ -127,6 +171,7 @@ proptest! {
         word in any::<bool>(),
     ) {
         let body = stages.iter().map(|&s| STAGES[s]).collect::<Vec<_>>().join(" ");
+        let body = if word { format!("2 MUL 1/3 ADD {body}") } else { body };
         let pipeline = format!("{body} {}", ENDS[end]);
         let source = if word {
             format!("[ 'S' BIND {pipeline} ] 'W' DEF [ {} ] {seed} W", items.join(" "))
