@@ -209,10 +209,10 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
             })().catch(failed('The workbook could not be opened'));
         },
         aside: panel.element,
-        onShortcutsChanged: () => panel.shortcutsChanged()
+        onToolsChanged: () => panel.toolsChanged()
     });
     const shown = canvas;
-    panel.useShortcuts(() => shown.shortcuts());
+    panel.useTools(() => shown.tools());
 
     const show = (editorName?: string): void => {
         const open = editorName === undefined;

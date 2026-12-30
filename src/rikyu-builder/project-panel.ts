@@ -4,8 +4,8 @@
 // (app.ts) keeps the projects.
 
 import type { ProjectSummary } from './book-store';
-import type { CanvasShortcuts } from './card-canvas';
-import { paintShortcuts } from './project-shortcuts';
+import type { CanvasTools } from './card-canvas';
+import { paintTools } from './project-tools';
 
 export interface ProjectPanelActions {
     readonly open: (key: string) => void;
@@ -22,9 +22,9 @@ export interface ProjectPanel {
     /** Shows what keeps the projects from being read or saved above the list, or (null) takes it away. */
     readonly notice: (text: string | null) => void;
     /** Where the back's buttons come from: the Sheet's right-click menus (card-canvas.ts). */
-    readonly useShortcuts: (from: () => CanvasShortcuts) => void;
+    readonly useTools: (from: () => CanvasTools) => void;
     /** What the menus offer may have changed: the back is laid out again, while it shows. */
-    readonly shortcutsChanged: () => void;
+    readonly toolsChanged: () => void;
 }
 
 /** Whether the area is open and which face it shows, kept in this browser between visits. */
@@ -99,12 +99,12 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
     // The area turns over, as a sheet does, to its back: the Sheet's
     // right-click menus laid out as buttons. And it closes to a strip at the
     // desk's side (on a phone, to its heading), opened again from there.
-    const turn = iconButton('Turn over: shortcuts', ICONS.flip, 'is-turn');
+    const turn = iconButton('Turn over: tools', ICONS.flip, 'is-turn');
     const fold = iconButton('Close', ICONS.close, 'is-fold');
     head.append(title, add, turn, fold);
     const board = document.createElement('div');
-    board.className = 'shortcut-board';
-    let shortcutsOf: (() => CanvasShortcuts) | null = null;
+    board.className = 'tool-board';
+    let toolsOf: (() => CanvasTools) | null = null;
     let view = readView();
     const keepView = (): void => {
         try {
@@ -114,20 +114,20 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
         }
     };
     const paintBoard = (): void => {
-        if (shortcutsOf && view.open && view.face === 'back') paintShortcuts(board, shortcutsOf());
+        if (toolsOf && view.open && view.face === 'back') paintTools(board, toolsOf());
     };
     const paintView = (): void => {
         const back = view.face === 'back';
         element.classList.toggle('is-closed', !view.open);
         element.classList.toggle('is-back', back);
-        element.setAttribute('aria-label', back ? 'Shortcuts' : 'Projects');
-        title.textContent = back ? 'Shortcuts' : 'Projects';
+        element.setAttribute('aria-label', back ? 'Tools' : 'Projects');
+        title.textContent = back ? 'Tools' : 'Projects';
         add.hidden = back || !view.open;
         title.hidden = false;
         turn.hidden = !view.open;
-        turn.title = back ? 'Turn over: projects' : 'Turn over: shortcuts';
+        turn.title = back ? 'Turn over: projects' : 'Turn over: tools';
         turn.setAttribute('aria-label', turn.title);
-        fold.title = view.open ? 'Close' : `Open ${back ? 'shortcuts' : 'projects'}`;
+        fold.title = view.open ? 'Close' : `Open ${back ? 'tools' : 'projects'}`;
         fold.setAttribute('aria-label', fold.title);
         fold.setAttribute('aria-expanded', String(view.open));
         fold.replaceChildren(icon(view.open ? ICONS.close : ICONS.open));
@@ -292,10 +292,10 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
             note.textContent = text ?? '';
             note.hidden = text === null;
         },
-        useShortcuts: (from) => {
-            shortcutsOf = from;
+        useTools: (from) => {
+            toolsOf = from;
             paintBoard();
         },
-        shortcutsChanged: paintBoard
+        toolsChanged: paintBoard
     };
 };

@@ -250,7 +250,7 @@ export interface CardCanvasCallbacks {
     /** The mode changed, between editing the shapes and using them: the header's mode button follows it. */
     readonly onMode?: (using: boolean) => void;
     /** What the right-click menus would offer may have changed (a shape chosen, an undo, a mode): the project list's back follows it. */
-    readonly onShortcutsChanged?: () => void;
+    readonly onToolsChanged?: () => void;
 }
 
 /**
@@ -259,7 +259,7 @@ export interface CardCanvasCallbacks {
  * page in sight), and the chosen shapes' or lines', null while none is
  * chosen.
  */
-export interface CanvasShortcuts {
+export interface CanvasTools {
     readonly state: 'dev' | 'ops' | 'back';
     readonly canvas: readonly MenuEntry[];
     readonly chosen: readonly MenuEntry[] | null;
@@ -299,7 +299,7 @@ export interface CardCanvas {
     readonly restore: (saved: unknown, then?: () => void, key?: string) => void;
     /** The project's name (`projectName`) changed: the sheet's place, which names it on a phone, is written again. */
     readonly placeChanged: () => void;
-    readonly shortcuts: () => CanvasShortcuts;
+    readonly tools: () => CanvasTools;
 }
 
 interface Selection {
@@ -2445,13 +2445,13 @@ export const createCardCanvas = (
     pageTag.setAttribute('aria-hidden', 'true');
     /** The shapes lying on what the opened shape lies on, back to front. */
     const openedSiblings = (at: Card): Card[] => sheet().children.filter((card) => !card.line && card.parent === at.parent);
-    let shortcutsDue = 0;
+    let toolsDue = 0;
     const draw = (): void => {
         // The project list's back follows what the menus would offer, once a frame.
-        if (callbacks.onShortcutsChanged && shortcutsDue === 0) {
-            shortcutsDue = requestAnimationFrame(() => {
-                shortcutsDue = 0;
-                callbacks.onShortcutsChanged?.();
+        if (callbacks.onToolsChanged && toolsDue === 0) {
+            toolsDue = requestAnimationFrame(() => {
+                toolsDue = 0;
+                callbacks.onToolsChanged?.();
             });
         }
         noteLanguage();
@@ -8070,7 +8070,7 @@ export const createCardCanvas = (
      * shape opened; shapes and lines chosen together are narrowed to the
      * shapes as an item is used, as the shape menu narrows them.
      */
-    const shortcuts = (): CanvasShortcuts => {
+    const tools = (): CanvasTools => {
         if (flipped) {
             return { state: 'back', canvas: [{ label: 'Turn back over', icon: menuIcon(ICONS.flip), run: () => flip(false) }], chosen: null };
         }
@@ -8105,7 +8105,7 @@ export const createCardCanvas = (
     };
 
     return {
-        shortcuts,
+        tools,
         language: () => guest().name,
         openSharedCode: () => openSharedEditor(),
         library: (name) => libraries.get(name) ?? '',

@@ -7,7 +7,7 @@
 // button each; any other item with a side menu or a panel opens it beside
 // its button, as the menu does.
 
-import type { CanvasShortcuts } from './card-canvas';
+import type { CanvasTools } from './card-canvas';
 import { showPopupMenu, type MenuEntry } from './menu-bar';
 
 type Item = Exclude<MenuEntry, 'separator'>;
@@ -166,10 +166,10 @@ export interface LaidSection {
  * every slot keeps its place, greyed when nothing offers it; in the ops
  * mode, or on a sheet's back, only what is offered.
  */
-export const laySections = (shortcuts: CanvasShortcuts): LaidSection[] => {
-    const items = [...spreadItems(shortcuts.canvas), ...spreadItems(shortcuts.chosen ?? [])];
+export const laySections = (tools: CanvasTools): LaidSection[] => {
+    const items = [...spreadItems(tools.canvas), ...spreadItems(tools.chosen ?? [])];
     const used = new Set<Item>();
-    const keepSlots = shortcuts.state === 'dev';
+    const keepSlots = tools.state === 'dev';
     const homeOf = (item: Item): string => {
         const label = bare(item.label);
         return SECTIONS.find((section) => section.slots.some((slot) => slot.match.test(label)) || section.also?.test(label))?.name ?? OTHERS;
@@ -202,22 +202,22 @@ const pathIcon = (d: string): SVGSVGElement => {
     return svg;
 };
 
-/** Lays out `shortcuts` in `board`, a button for each item; keeps the keyboard on the button it was on. */
-export const paintShortcuts = (board: HTMLElement, shortcuts: CanvasShortcuts): void => {
+/** Lays out `tools` in `board`, a button for each item; keeps the keyboard on the button it was on. */
+export const paintTools = (board: HTMLElement, tools: CanvasTools): void => {
     const focused = document.activeElement instanceof HTMLElement && board.contains(document.activeElement) ? document.activeElement.dataset.label : undefined;
-    const sections = laySections(shortcuts).map((section) => {
+    const sections = laySections(tools).map((section) => {
         const part = document.createElement('section');
-        part.className = 'shortcut-section';
+        part.className = 'tool-section';
         part.setAttribute('aria-label', section.name);
         const heading = document.createElement('h3');
-        heading.className = 'shortcut-heading';
+        heading.className = 'tool-heading';
         heading.textContent = section.name;
         const grid = document.createElement('div');
-        grid.className = 'shortcut-grid';
+        grid.className = 'tool-grid';
         for (const { label, item, icon } of section.items) {
             const button = document.createElement('button');
             button.type = 'button';
-            button.className = 'shortcut-tile';
+            button.className = 'tool-tile';
             button.dataset.label = label;
             // The menu's own words in the tip: the full label (Delete 2 shapes), what it does, its keys.
             const full = item ? bare(item.label) : label;
@@ -225,12 +225,12 @@ export const paintShortcuts = (board: HTMLElement, shortcuts: CanvasShortcuts): 
             button.disabled = item === null || item.disabled === true;
             if (item && / ✓$/u.test(item.label)) button.setAttribute('aria-pressed', 'true');
             const mark = document.createElement('span');
-            mark.className = 'shortcut-icon';
+            mark.className = 'tool-icon';
             mark.setAttribute('aria-hidden', 'true');
             if (item?.icon) mark.append(item.icon.cloneNode(true));
             else if (icon) mark.append(pathIcon(icon));
             const text = document.createElement('span');
-            text.className = 'shortcut-label';
+            text.className = 'tool-label';
             text.textContent = label;
             button.append(mark, text);
             if (item?.side) {
@@ -249,9 +249,9 @@ export const paintShortcuts = (board: HTMLElement, shortcuts: CanvasShortcuts): 
         part.append(heading, grid);
         return part;
     });
-    if (shortcuts.state === 'dev' && shortcuts.chosen === null) {
+    if (tools.state === 'dev' && tools.chosen === null) {
         const hint = document.createElement('p');
-        hint.className = 'shortcut-hint';
+        hint.className = 'tool-hint';
         hint.textContent = 'Choose a shape on the Sheet to style and arrange it here.';
         sections.splice(1, 0, hint);
     }

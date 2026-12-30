@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CanvasShortcuts } from './card-canvas';
+import type { CanvasTools } from './card-canvas';
 import type { MenuEntry } from './menu-bar';
-import { laySections, spreadItems } from './project-shortcuts';
+import { laySections, spreadItems } from './project-tools';
 
 const run = (): void => {};
 const canvas: MenuEntry[] = [
@@ -23,7 +23,7 @@ describe('the project list\'s back', () => {
     });
 
     it('keeps every slot in the dev mode, greyed where nothing chosen offers it', () => {
-        const laid = laySections({ state: 'dev', canvas, chosen: null } satisfies CanvasShortcuts);
+        const laid = laySections({ state: 'dev', canvas, chosen: null } satisfies CanvasTools);
         const edit = laid.find((section) => section.name === 'Edit')!;
         expect(edit.items.map((each) => each.label)).toEqual(['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Duplicate', 'Delete']);
         expect(edit.items.find((each) => each.label === 'Cut')!.item).toBeNull();
