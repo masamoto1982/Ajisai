@@ -1936,11 +1936,6 @@ export interface Sheet extends Card {
 // ── The page ────────────────────────────────────────────────────────────────
 
 /**
- * A sheet's Canvas is a page in the silver ratio, 1 : √2, the ratio of every
- * A and B paper size, so it prints whole on any of them: 140 squares by 99
- * (140/99 is √2 to within 0.004%), standing wide or high.
- */
-/**
  * Copies of `chosen` (some of `cards`, the cards of one sheet, or shapes
  * copied earlier from any sheet, for Paste), as a drawing program's
  * Duplicate makes them: the same outline, size, style and
@@ -2115,8 +2110,16 @@ export const pointCopiesAtCopies = (
 };
 
 export type Orientation = 'landscape' | 'portrait';
-export const PAGE_LONG = 140;
-export const PAGE_SHORT = 99;
+/**
+ * A sheet's Canvas is a page in the silver ratio, 1 : √2, the ratio of every
+ * A and B paper size, so it prints whole on any of them, standing wide or
+ * high: 138 squares by 98 (√2 to within 0.43%), the nearest size that a
+ * whole number of blocks of 8 squares fills with one square to spare at
+ * every edge (17 by 12 blocks), so its inner trim is a square all round,
+ * as every area's is, and its grid has no odd strip.
+ */
+export const PAGE_LONG = 138;
+export const PAGE_SHORT = 98;
 
 /** A sheet's page, in pixels, its top-left at the canvas's. */
 export const pageRect = (orientation: Orientation): Rect => {
@@ -2147,11 +2150,9 @@ export const innerTrim = (rect: Rect): Rect => ({
 });
 
 /**
- * A page's inner trim: its grid's major lines, 8 squares apart, laid out
- * from its middle, so what the page has over a whole number of them is
- * shared out evenly at its edges, and that room is the page's inner trim
- * (16 pixels across and 12 down standing wide, the other way round
- * standing high), with no odd strip left at any edge.
+ * A page's inner trim: what the page has over a whole number of blocks of
+ * 8 squares, shared out evenly at its edges, so no odd strip is left at
+ * any edge; on a page of 138 by 98 squares, one square all round.
  */
 export const pageTrim = (orientation: Orientation): { x: number; y: number } => {
     const page = pageRect(orientation);

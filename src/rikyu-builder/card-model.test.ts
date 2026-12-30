@@ -635,7 +635,7 @@ describe('sheets', () => {
         const [one, two] = saved.book.children;
         // A sheet is saved as any shape is, with nothing of its own but its children.
         expect(Object.keys(one!).sort()).toEqual(['align', 'cell', 'children', 'columns', 'corners', 'name', 'rows', 'style', 'x', 'y']);
-        expect([one!.columns, one!.rows]).toEqual([140, 99]);
+        expect([one!.columns, one!.rows]).toEqual([138, 98]);
         expect(two!.language).toBe('Lua');
         expect(two!.children![0]!.effects).toEqual([{ target: `${first.name}.${first.children[0]!.name}`, item: 'fill', when: 'x' }]);
         const read = readSavedBook(JSON.parse(JSON.stringify(saved)), makeId);
@@ -649,7 +649,7 @@ describe('sheets', () => {
     it('reads a workbook saved before sheets were shapes into the tree', () => {
         const old = { grid: 8, libraries: { Lua: 'x = 1' }, showNames: true, sheets: [{ name: 'A', orientation: 'portrait', language: 'Lua', cards: [{ name: 'p', x: 0, y: 0, cell: { kind: 'formula', text: '1' } }] }], active: 0 };
         const read = readSavedBook(old, makeId);
-        expect([read.sheets[0]!.columns, read.sheets[0]!.rows, read.sheets[0]!.language]).toEqual([99, 140, 'Lua']);
+        expect([read.sheets[0]!.columns, read.sheets[0]!.rows, read.sheets[0]!.language]).toEqual([98, 138, 'Lua']);
         const today = saveBook(read.sheets, read.active, savedLibraries(old, 'Ajisai'));
         expect(today.book.libraries).toEqual({ Lua: 'x = 1' });
         expect(today.book.children[0]!.children!.map((card) => card.name)).toEqual(['p']);
@@ -837,12 +837,13 @@ describe('a new shape made where it is wanted', () => {
 });
 
 describe('a sheet\'s page', () => {
-    it('is in the silver ratio, 140 squares by 99, standing wide or high', () => {
+    it('is in the silver ratio, 138 squares by 98, standing wide or high, whole blocks of 8 squares with one to spare at each edge', () => {
         const wide = pageRect('landscape');
         const high = pageRect('portrait');
-        expect([wide.width, wide.height]).toEqual([140 * SQUARE, 99 * SQUARE]);
-        expect([high.width, high.height]).toEqual([99 * SQUARE, 140 * SQUARE]);
-        expect(Math.abs(wide.width / wide.height - Math.SQRT2)).toBeLessThan(0.0001);
+        expect([wide.width, wide.height]).toEqual([138 * SQUARE, 98 * SQUARE]);
+        expect([high.width, high.height]).toEqual([98 * SQUARE, 138 * SQUARE]);
+        expect(Math.abs(wide.width / wide.height / Math.SQRT2 - 1)).toBeLessThan(0.005);
+        expect([(138 - 2) % 8, (98 - 2) % 8]).toEqual([0, 0]);
     });
 
     it('is saved with its sheet; a sheet saved without one stands as its shapes allow', () => {
@@ -850,7 +851,7 @@ describe('a sheet\'s page', () => {
         expect(orientationOf(book.sheets[0]!)).toBe('portrait');
         // Today a sheet is saved as any shape is: a page standing high is higher than it is wide.
         const saved = saveBook(book.sheets, 0).book.children[0]!;
-        expect([saved.columns, saved.rows]).toEqual([99, 140]);
+        expect([saved.columns, saved.rows]).toEqual([98, 138]);
         expect(orientationOf(readSavedBook(saveBook(book.sheets, 0), makeId).sheets[0]!)).toBe('portrait');
         // A shape low down fits only a page standing high.
         const tall = readSavedBook({ sheets: [{ name: 'B', cards: [{ name: 'low', x: 0, y: 120 * SQUARE }] }], grid: SQUARE }, makeId);
@@ -861,18 +862,18 @@ describe('a sheet\'s page', () => {
 
     it('holds a shape only wholly within it, and keeps an arrangement only if every shape stays on it', () => {
         const card = newCard([], makeId());
-        card.x = 127 * SQUARE;
+        card.x = 126 * SQUARE;
         expect(cardsFitPage([card], 'landscape')).toBe(true);
         expect(cardsFitPage([card], 'portrait')).toBe(false);
         expect(arrangeOnPage([card], () => { card.x += SQUARE; return true; }, placeRect('landscape'))).toBe('outside');
-        expect(card.x).toBe(127 * SQUARE);
+        expect(card.x).toBe(126 * SQUARE);
         // Nor in the page's inner trim: what is over whole blocks of 8 squares, shared out at its edges.
-        card.x = 8;
+        card.x = 0;
         expect(cardsFitPage([card], 'landscape')).toBe(false);
-        expect(placeRect('landscape')).toEqual({ x: 16, y: 12, width: 1088, height: 768 });
-        expect(placeRect('portrait')).toEqual({ x: 12, y: 16, width: 768, height: 1088 });
-        expect([pageTrim('landscape'), gridOffset('landscape'), gridOffset('portrait')]).toEqual([{ x: 16, y: 12 }, { x: 0, y: 4 }, { x: 4, y: 0 }]);
-        // Its grid lies half a square in where its trim does.
+        expect(placeRect('landscape')).toEqual({ x: 8, y: 8, width: 1088, height: 768 });
+        expect(placeRect('portrait')).toEqual({ x: 8, y: 8, width: 768, height: 1088 });
+        expect([pageTrim('landscape'), gridOffset('landscape'), gridOffset('portrait')]).toEqual([{ x: 8, y: 8 }, { x: 0, y: 0 }, { x: 0, y: 0 }]);
+        // A grid off the edge by half a square snaps to its own lines.
         expect([snapToGrid(13, 4), snapToGrid(9, 4), snapToGrid(0, 4), snapToGrid(13)]).toEqual([12, 12, 4, 16]);
     });
 });
@@ -1030,20 +1031,20 @@ describe('duplicating shapes', () => {
     });
 
     it('answers null only when the copies cannot move on the page', () => {
-        const big = at(0, 0, 99, 140);
+        const big = at(0, 0, 98, 138);
         expect(duplicateCards([big], [big], makeId, page)).toBeNull();
     });
 
     it('lays the copies over what is there, a square off, when the page has no free place', () => {
-        const most = at(0, 0, 99, 139);
+        const most = at(0, 0, 98, 137);
         const [copy] = duplicateCards([most], [most], makeId, page)!;
         expect({ x: copy!.x, y: copy!.y }).toEqual({ x: SQUARE, y: 0 });
     });
 
     it('touches a shape only when no roomier place is left', () => {
-        const half = at(0, 0, 99, 70);
+        const half = at(0, 0, 98, 69);
         const [copy] = duplicateCards([half], [half], makeId, page)!;
-        expect({ x: copy!.x, y: copy!.y }).toEqual({ x: 70 * SQUARE, y: 0 });
+        expect({ x: copy!.x, y: copy!.y }).toEqual({ x: 69 * SQUARE, y: 0 });
     });
 });
 
