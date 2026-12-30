@@ -6,3 +6,5 @@
 # everyone who runs the test benefits from these saved cases.
 cc 13d8e1ef4f74ccc853654bd27a6299560e437e69d708165ae5feac38fa24dd65 # shrinks to code = "0 EQ", elements = "0", seed = "0", walk = 0, steps = None, work = None, bits = None
 cc 468cde3321b9da7f3c50b17c86a0891b244eea8a951911856a9947566f8645e2 # shrinks to `[ 1/2 ] 0 [ 0 GCD 0 GCD DEPTH ADD ] FOLD`: walked 0/1, called NIL (DomainMiss)
+cc f10f525c28d913fe918a98c0c61258319833332d916b15824c28acb471c3cef1 # shrinks to code = "'X' BIND", elements = "0", seed = "0", walk = 3, steps = None, work = None, bits = None
+cc 60dc745b5c5db5a3a046d85111418726fbe2da72ea092186fb37fc57e1f78f79 # shrinks to code = "'X' BIND", elements = "0", seed = "0", walk = 3, steps = None, work = None, bits = Some(1)

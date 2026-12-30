@@ -27,7 +27,7 @@ use std::borrow::Cow;
 use crate::interpreter::arithmetic::ExactArithmeticSchema;
 use crate::interpreter::comparison::OrderingKind;
 use crate::interpreter::dense_kernels::{
-    self as kernel, floor_pair, fold_op, Lanes, Out, Rounding,
+    self as kernel, floor_pair, fold_fractions, fold_op, Lanes, Out, Rounding,
 };
 use crate::interpreter::fused_block::{
     Charges, Compare, FusedBlock, FusedWalk, Op, Plain, Prepared, Src, Ty,
@@ -37,8 +37,12 @@ use crate::types::small_rational::{self, add_total, div_total, mul_total, order_
 use crate::types::{Value, ValueData};
 
 mod accumulate;
+use accumulate::column_value;
 pub(crate) use accumulate::run_chain;
 use accumulate::Accumulator;
+
+mod pipeline;
+pub(crate) use pipeline::{run_pipeline, Stage, Terminal};
 
 /// How many elements a chunk holds.
 const CHUNK: usize = 256;
@@ -431,13 +435,7 @@ fn element_walk(
         FusedWalk::Map => out_ty,
         _ => columns.ty,
     };
-    Some(match ty {
-        // Booleans are never promoted: a Vector of them is what
-        // `from_truths` builds.
-        Ty::Bool => Value::from_truths(gathered.nums.iter().map(|&t| t != 0)),
-        Ty::Num if gathered.nums.is_empty() => Value::from_vector(Vec::new()),
-        Ty::Num => gathered.into_value(),
-    })
+    Some(column_value(ty, gathered))
 }
 
 /// `FOLD` and `SCAN`: the accumulator in register 0, the element in register
@@ -473,10 +471,10 @@ fn accumulating_walk(
                 let acc = fold_op(schema, flipped, seed.0, x, n, |_| {})?;
                 return Some(plain(out_ty, (acc, 1)).into_value());
             }
-            let mut visited = Vec::with_capacity(n);
-            let each = |a| visited.push(plain(out_ty, (a, 1)).into_value());
+            let mut visited = Out::with_capacity(n);
+            let each = |a| visited.push(a, 1);
             fold_op(schema, flipped, seed.0, x, n, each)?;
-            return Some(Value::from_vector(visited));
+            return Some(column_value(out_ty, visited));
         }
     }
     let mut accumulator = Accumulator::new(block, prepared, seed, scan, n);

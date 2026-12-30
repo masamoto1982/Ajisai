@@ -18,7 +18,8 @@ pub(super) struct Accumulator<'b> {
     scalars: smallvec::SmallVec<[Pair; 16]>,
     acc: Pair,
     scan: bool,
-    visited: Vec<Value>,
+    /// Every accumulator a `SCAN` passed through, as columns.
+    visited: Out,
 }
 
 impl<'b> Accumulator<'b> {
@@ -42,7 +43,7 @@ impl<'b> Accumulator<'b> {
             scalars: smallvec::SmallVec::new(),
             acc: seed,
             scan,
-            visited: Vec::with_capacity(if scan { n } else { 0 }),
+            visited: Out::with_capacity(if scan { n } else { 0 }),
         }
     }
 
@@ -58,7 +59,7 @@ impl<'b> Accumulator<'b> {
             scan,
             visited,
         } = self;
-        let (consts, out_ty, single) = (&prepared.consts[..], prepared.out_ty, prepared.single);
+        let (consts, single) = (&prepared.consts[..], prepared.single);
         let reads_acc = &prepared.reads_acc;
         let per_run = &reads_acc[2..];
         let inputs = [Lanes::Splat(0, 1), element];
@@ -69,12 +70,18 @@ impl<'b> Accumulator<'b> {
             let x = lanes_of(x, &inputs, regs, consts);
             if acc.1 == 1 && x.integer() {
                 acc.0 = if *scan {
-                    let each = |a| visited.push(plain(out_ty, (a, 1)).into_value());
+                    let each = |a| visited.push(a, 1);
                     fold_op(schema, flipped, acc.0, x, len, each)?
                 } else {
                     fold_op(schema, flipped, acc.0, x, len, |_| {})?
                 };
                 return Some(());
+            }
+            if !*scan {
+                if let Some(sum) = fold_fractions(schema, flipped, *acc, x, len) {
+                    *acc = sum;
+                    return Some(());
+                }
             }
         }
         if scalars.is_empty() {
@@ -101,7 +108,7 @@ impl<'b> Accumulator<'b> {
                 s => lanes_of(s, &inputs, regs, consts).at(i),
             };
             if *scan {
-                visited.push(plain(out_ty, *acc).into_value());
+                visited.push(acc.0, acc.1);
             }
         }
         Some(())
@@ -109,7 +116,7 @@ impl<'b> Accumulator<'b> {
 
     pub(super) fn finish(self) -> Value {
         if self.scan {
-            Value::from_vector(self.visited)
+            column_value(self.prepared.out_ty, self.visited)
         } else {
             plain(self.prepared.out_ty, self.acc).into_value()
         }
@@ -187,7 +194,12 @@ pub(crate) fn run_chain(
             let value = match answer {
                 wasm_kernel::Answer::Folded(acc) => number(acc),
                 wasm_kernel::Answer::Scanned(every) => {
-                    Value::from_vector(every.into_iter().map(number).collect())
+                    let mut lanes = Out::with_capacity(every.len());
+                    for n in every {
+                        let (num, d) = wasm_kernel::reduced(n, den);
+                        lanes.push(num, d);
+                    }
+                    column_value(Ty::Num, lanes)
                 }
             };
             return Some((value, Charges { steps, work }));
@@ -204,4 +216,18 @@ pub(crate) fn run_chain(
         accumulator.feed(answer, len)?;
     }
     Some((accumulator.finish(), Charges { steps, work }))
+}
+
+/// The Vector a walk answers from the lanes it wrote: a `MAP`'s or
+/// `FILTER`'s, or every accumulator a `SCAN` passed through. The lanes stay
+/// the columns they were written as; the interpreted walk's boxed Vector of
+/// the same values is the same Value (LANG.AUTHORITY.FREEDOM).
+pub(super) fn column_value(ty: Ty, lanes: Out) -> Value {
+    match ty {
+        // Booleans are never promoted: a Vector of them is what
+        // `from_truths` builds.
+        Ty::Bool => Value::from_truths(lanes.nums.iter().map(|&t| t != 0)),
+        Ty::Num if lanes.nums.is_empty() => Value::from_vector(Vec::new()),
+        Ty::Num => lanes.into_value(),
+    }
 }

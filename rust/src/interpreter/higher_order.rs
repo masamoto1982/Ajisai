@@ -110,7 +110,8 @@ fn compile_executable_code(interp: &mut Interpreter, val: &Value) -> Result<Exec
         // Compiled here, once, rather than in the caller's loop: this is the one
         // place a block becomes executable, and every higher-order Word reaches
         // it before its first element.
-        let code = crate::interpreter::engine::compile(&tokens, interp);
+        let mut code = crate::interpreter::engine::compile(&tokens, interp);
+        code.ops = crate::interpreter::chain_walk::chain_walks(std::mem::take(&mut code.ops));
         return Ok(ExecutableCode {
             code,
             fused: Default::default(),

@@ -47,6 +47,19 @@ fn hand_picked_programs_agree() {
         "1 100 RANGE 0 [ ADD ] SCAN",
         "1 1 200 RANGE DIV 0 [ ADD ] FOLD",
         "1 30 RANGE 1 [ MUL ] FOLD",
+        // A sum of fractions taken over one common denominator
+        // (`fold_fractions`): denominators that alternate, a fractional
+        // seed, a subtraction, a point over zero, and partial sums whose
+        // common numerator leaves a machine word, where the walk lane by
+        // lane takes over.
+        "1 600 RANGE 2 DIV 0 [ ADD ] FOLD",
+        "1 600 RANGE 3 DIV 1/7 [ ADD ] FOLD",
+        "1 600 RANGE 6 DIV 0 [ SUB ] FOLD",
+        "[ 1/2 0/0 3/4 ] 0 [ ADD ] FOLD",
+        "[ 1/2 1/0 3/4 ] 1/3 [ ADD ] FOLD",
+        "[ 9223372036854775807/2 9223372036854775807/2 1/3 ] 0 [ ADD ] FOLD",
+        "[ 1/9223372036854775807 1/9223372036854775806 ] 0 [ ADD ] FOLD",
+        "1 100 RANGE 2 DIV 0 [ ADD ] SCAN",
         "1 30 RANGE 1 [ MUL ] SCAN",
         "[ 1/2 2/3 -3/4 5 ] [ 1/3 SUB 7 DIV ] MAP",
         "[ 1 2 3 ] [ 1 2 ADD ADD ] MAP",

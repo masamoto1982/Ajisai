@@ -195,6 +195,18 @@ impl Lowering<'_> {
         sees_outer: bool,
         call_depth: usize,
     ) -> Option<()> {
+        // A chain in a block is its ops as written, read on into what
+        // follows it (`DIV` then `FLOOR`).
+        if source.iter().any(|op| matches!(op, CodeOp::Chain(_))) {
+            let written: Vec<CodeOp> = source
+                .iter()
+                .flat_map(|op| match op {
+                    CodeOp::Chain(chain) => chain.ops.clone(),
+                    op => vec![op.clone()],
+                })
+                .collect();
+            return self.line(&written, frame, sees_outer, call_depth);
+        }
         let mut i = 0;
         while i < source.len() {
             let next_is = |id: WordId| matches!(source.get(i + 1), Some(CodeOp::Word(w) | CodeOp::Scalar(_, w)) if w.id == id);

@@ -41,9 +41,9 @@ thread_local! {
 }
 
 /// The answer of a lane walk, as the interpreted walk gives it: `FOLD`'s
-/// last accumulator a one-lane Tensor; `SCAN`'s every accumulator one, in a
-/// Vector built as `higher_order_fold` builds it; `MAP`'s every result one,
-/// promoted as `op_map` promotes a list of answers that are not all scalars.
+/// last accumulator a one-lane Tensor; `SCAN`'s every accumulator and `MAP`'s
+/// every result one, promoted as `op_map` and `higher_order_fold` promote a
+/// list of answers that are not all scalars.
 pub(crate) fn rewrap_one_lane(walk: FusedWalk, value: &Value) -> Option<Value> {
     let lane = |v: &Value| match Plain::of(v)? {
         Plain::Num(f) => Some(one_lane(f)),
@@ -51,13 +51,8 @@ pub(crate) fn rewrap_one_lane(walk: FusedWalk, value: &Value) -> Option<Value> {
     };
     match walk {
         FusedWalk::Fold => lane(value),
-        FusedWalk::Scan => {
-            let lanes = (0..value.len())
-                .map(|i| lane(&value.child(i)?))
-                .collect::<Option<Vec<_>>>()?;
-            Some(Value::from_vector(lanes))
-        }
-        FusedWalk::Map => {
+        // `SCAN`'s every accumulator is held as `MAP`'s every result is.
+        FusedWalk::Map | FusedWalk::Scan => {
             // Every result a lane of two machine words, as the tiers hold
             // them: `from_vector_promoted` stacks such one-lane Tensors into
             // their columns under the shape `[n, 1]`, so those columns are

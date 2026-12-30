@@ -161,7 +161,7 @@ fn add_in_words((an, ad): Pair, (bn, bd): Pair, subtract: bool) -> Option<Option
 /// `gcd(|a|, b)` for `b > 0`, in machine words: `b` is a positive
 /// denominator, so the gcd divides it and fits.
 #[inline]
-fn gcd64(a: i64, b: i64) -> i64 {
+pub(crate) fn gcd64(a: i64, b: i64) -> i64 {
     compute_gcd_i64(a, b)
 }
 
