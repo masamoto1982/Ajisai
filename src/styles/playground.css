@@ -3014,6 +3014,12 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
             flex: none;
         }
 
+        /* With the panel closed to its heading, the canvas takes the height
+           the panel gave up, however small the page is pinched. */
+        &:has(> .panel.is-closed) > .canvas {
+            flex: 1 0 auto;
+        }
+
         /* A finger moves the page itself, across and down at once (see
            startPan), and two fingers pinch the page, not the screen. */
         & .canvas-scroll {

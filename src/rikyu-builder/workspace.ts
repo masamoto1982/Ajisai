@@ -1822,6 +1822,18 @@ export const createWorkspace = (
     /** The canvas's least room above the page, where the sheet's place stands (--canvas-head: 32px + 1.75rem). */
     const CANVAS_HEAD = 60;
     const canvasHeight = (): number => Math.min(scroller.clientHeight, workspaceAreas.clientHeight || scroller.clientHeight);
+    /**
+     * How tall a sheet's back may stand with its room: what shows of the
+     * canvas; on a phone, where the canvas is only as tall as what it holds,
+     * the whole height under the formula bar, less the panel's heading row
+     * while the panel is closed, so the back grows again once a keyboard
+     * closes or the panel does, and fills the height the panel gave up.
+     */
+    const backRoom = (): number => {
+        if (!isNarrow() || workspaceAreas.clientHeight === 0) return canvasHeight();
+        const panel = workspaceAreas.querySelector<HTMLElement>(':scope > .panel.is-closed');
+        return workspaceAreas.clientHeight - (panel?.offsetHeight ?? 0);
+    };
     const sizeSurface = (): void => {
         let { width, height } = page();
         // A sheet's back fits what shows of the canvas, so its corners, where
@@ -1829,7 +1841,7 @@ export const createWorkspace = (
         if (flipped) {
             // The canvas's least room: 32px at the sides and foot, 60px above (.canvas-scroll).
             width = Math.max(240, Math.min(width, scroller.clientWidth - 2 * 32));
-            height = Math.max(240, Math.min(height, canvasHeight() - CANVAS_HEAD - 32));
+            height = Math.max(240, Math.min(height, backRoom() - CANVAS_HEAD - 32));
         }
         surface.style.width = `${width}px`;
         surface.style.height = `${height}px`;
@@ -1898,6 +1910,20 @@ export const createWorkspace = (
             sizeSurface();
             paintTurns();
         }).observe(scroller);
+        // On a phone the canvas is as tall as what it holds, so a back fitted
+        // to a shorter screen (a keyboard up) or an open panel is fitted again
+        // when the screen under the formula bar grows or the panel closes.
+        let seenRoom = -1;
+        const refit = new ResizeObserver(() => {
+            if (!flipped || sheets.length === 0) return;
+            const room = backRoom();
+            if (room === seenRoom) return;
+            seenRoom = room;
+            sizeSurface();
+            paintTurns();
+        });
+        refit.observe(workspaceAreas);
+        if (callbacks.panel) refit.observe(callbacks.panel);
     }
     /** How many times larger than it would be shown the page has been pinched: 1 until a pinch. */
     let pinched = 1;
