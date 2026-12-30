@@ -128,6 +128,18 @@ pub(crate) fn extremum_into(max: bool, a: Lanes, b: Lanes, n: usize, out: &mut O
     })
 }
 
+/// `MIN` / `MAX` lane by lane, or `None` for the general route (a lane
+/// over zero has no order, and its `domainMiss` is that route's to answer).
+/// An absent lane passes through.
+pub(crate) fn extremum(max: bool, a: &Value, b: &Value) -> Option<Value> {
+    let shape = word_shape(&[a, b])?;
+    let (x, y) = (Lanes::of_any(a)?, Lanes::of_any(b)?);
+    let n = x.len().or(y.len())?;
+    let mut out = Out::with_capacity(n);
+    extremum_into(max, x, y, n, &mut out)?;
+    hit(Some(out.into_tensor(shape, passed_through(&[a, b]))))
+}
+
 /// `NOT` of truth lanes into `out`.
 pub(crate) fn not_into(a: Lanes, n: usize, out: &mut Out) {
     out.nums.clear();
