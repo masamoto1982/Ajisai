@@ -3231,6 +3231,138 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     background: var(--color-white);
 }
 
+/* Closed, the area is a strip at the desk's side, its open button at the
+   top and its heading read down the strip; on a phone, its heading row. */
+.project-panel.is-closed {
+    @media (width > 768px) {
+        width: auto;
+        min-width: 0;
+
+        & .project-panel-head {
+            flex-direction: column;
+            align-items: center;
+            padding: var(--space-xs) var(--space-2xs);
+            min-height: 0;
+        }
+
+        & .project-panel-title {
+            flex: none;
+            order: 2;
+            writing-mode: vertical-rl;
+            font-size: var(--heading-3);
+            line-height: 1;
+            padding-top: var(--space-xs);
+        }
+    }
+
+    @media (width <= 768px) {
+        flex-grow: 0;
+    }
+
+    & .project-notice {
+        display: none;
+    }
+}
+
+/* The back: the Sheet's right-click menus laid out as buttons, in sections
+   as a drawing program's tool bars are, each under its small heading. */
+.shortcut-board {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 calc(var(--inner-trim) - var(--mark-slack)) var(--space-xs) var(--inner-trim);
+    scrollbar-width: thin;
+
+    /* On a phone it lies under the desk at its full height, scrolled with it. */
+    @media (width <= 768px) {
+        flex: none;
+        overflow: visible;
+    }
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.shortcut-section + .shortcut-section {
+    margin-top: var(--space-xs);
+}
+
+.shortcut-heading {
+    margin: 0 0 var(--space-2xs);
+    /* An <h3>, under the area's <h2>. */
+    font-size: var(--heading-3);
+    font-weight: 600;
+    line-height: calc(3 * var(--square));
+    color: var(--color-text);
+}
+
+.shortcut-hint {
+    margin: var(--space-xs) 0;
+    font-size: 12px;
+    color: oklch(0.44 0 0);
+}
+
+.shortcut-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(calc(9 * var(--square)), 1fr));
+    gap: 2px;
+}
+
+.shortcut-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 2px;
+    min-width: 0;
+    padding: var(--space-2xs) 2px;
+    border: 0;
+    border-radius: var(--radius-button);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background: oklch(0% 0 0 / 0.07);
+    }
+
+    &[aria-pressed="true"] {
+        background: oklch(0% 0 0 / 0.1);
+    }
+
+    &:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
+}
+
+.shortcut-icon {
+    display: inline-flex;
+    width: 1.25rem;
+    height: 1.25rem;
+
+    & svg {
+        width: 100%;
+        height: 100%;
+        fill: none;
+        stroke: currentcolor;
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+}
+
+.shortcut-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    line-height: 1.3;
+}
+
 /* The desk under the formula bar, nothing floating over it but a note. */
 .canvas-work {
     position: relative;

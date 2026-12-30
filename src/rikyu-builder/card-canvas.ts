@@ -249,6 +249,20 @@ export interface CardCanvasCallbacks {
     readonly projectName?: () => string;
     /** The mode changed, between editing the shapes and using them: the header's mode button follows it. */
     readonly onMode?: (using: boolean) => void;
+    /** What the right-click menus would offer may have changed (a shape chosen, an undo, a mode): the project list's back follows it. */
+    readonly onShortcutsChanged?: () => void;
+}
+
+/**
+ * What the right-click menus offer now, laid out on the project list's
+ * back: the empty canvas's items (a new shape made in the middle of the
+ * page in sight), and the chosen shapes' or lines', null while none is
+ * chosen.
+ */
+export interface CanvasShortcuts {
+    readonly state: 'dev' | 'ops' | 'back';
+    readonly canvas: readonly MenuEntry[];
+    readonly chosen: readonly MenuEntry[] | null;
 }
 
 export interface CardCanvas {
@@ -285,6 +299,7 @@ export interface CardCanvas {
     readonly restore: (saved: unknown, then?: () => void, key?: string) => void;
     /** The project's name (`projectName`) changed: the sheet's place, which names it on a phone, is written again. */
     readonly placeChanged: () => void;
+    readonly shortcuts: () => CanvasShortcuts;
 }
 
 interface Selection {
@@ -2430,7 +2445,15 @@ export const createCardCanvas = (
     pageTag.setAttribute('aria-hidden', 'true');
     /** The shapes lying on what the opened shape lies on, back to front. */
     const openedSiblings = (at: Card): Card[] => sheet().children.filter((card) => !card.line && card.parent === at.parent);
+    let shortcutsDue = 0;
     const draw = (): void => {
+        // The project list's back follows what the menus would offer, once a frame.
+        if (callbacks.onShortcutsChanged && shortcutsDue === 0) {
+            shortcutsDue = requestAnimationFrame(() => {
+                shortcutsDue = 0;
+                callbacks.onShortcutsChanged?.();
+            });
+        }
         noteLanguage();
         // The formula bar works on shapes, so it has no work, and is not
         // shown, while a sheet's back is; the back fits the desk left.
@@ -6248,8 +6271,16 @@ export const createCardCanvas = (
             return;
         }
         // Shapes and lines chosen together: the shape menu is the shapes'.
-        if (chosenCards().some((card) => card.line)) pick(chosenCards().filter((card) => !card.line));
-        const count = chosenCards().length;
+        narrowToShapes();
+        showPopupMenu(at, 'Shape', shapeMenuEntries(), scroller);
+    };
+    /** Of shapes and lines chosen together, keeps the shapes, as the shape menu works on them alone. */
+    const narrowToShapes = (): void => {
+        if (chosenCards().some((card) => card.line) && chosenCards().some((card) => !card.line)) pick(chosenCards().filter((card) => !card.line));
+    };
+    /** The shape menu's items, for the shapes chosen: opened by a right-click, or laid out on the project list's back. */
+    const shapeMenuEntries = (): MenuEntry[] => {
+        const count = chosenCards().filter((card) => !card.line).length;
         const entries: MenuEntry[] = [...styleEntries(), 'separator'];
         if (count === 2) entries.push({ label: 'New line', icon: menuIcon(ICONS.drawLine), title: 'A line between the two shapes, that shows how they stand and follows them', run: joinChosen });
         if (count >= 2) {
@@ -6278,7 +6309,7 @@ export const createCardCanvas = (
         // What the shapes are to the person using them: a value, or an input.
         const kinds = new Set(chosenCards().map(inputKind));
         const kindMark = (kind: InputKind): string => (kinds.size === 1 && kinds.has(kind) ? `${INPUT_KIND_NAMES[kind]} ✓` : INPUT_KIND_NAMES[kind]);
-        const ruled = chosenCards()[0]!;
+        const ruled = chosenCards().find((card) => !card.line)!;
         entries.push({
             label: 'Conditional style',
             ...(count === 1
@@ -6406,19 +6437,20 @@ export const createCardCanvas = (
             { label: count === 1 ? 'Duplicate shape' : `Duplicate ${count} shapes`, shortcut: 'Ctrl+D', run: duplicate },
             { label: count === 1 ? 'Delete shape' : `Delete ${count} shapes`, shortcut: 'Del', run: () => deleteCard() }
         );
-        showPopupMenu(at, 'Shape', entries, scroller);
+        return entries;
     };
     /**
      * The menu of chosen lines: only how they are drawn, and deleting them,
      * as a line is no shape but how two shapes stand.
      */
-    const openLineMenu = (at: { x: number; y: number }): void => {
+    const openLineMenu = (at: { x: number; y: number }): void => showPopupMenu(at, 'Line', lineMenuEntries(), scroller);
+    const lineMenuEntries = (): MenuEntry[] => {
         const count = chosenCards().length;
         const lineStyle = new Set(['Line colour', 'Line width', 'Line style']);
         const entries: MenuEntry[] = styleEntries().filter((entry) => entry !== 'separator' && lineStyle.has(entry.label));
         entries.push(...drawingEntries().filter((entry) => entry !== 'separator' && entry.label === 'Arrowheads'));
         entries.push('separator', { label: count === 1 ? 'Delete line' : `Delete ${count} lines`, shortcut: 'Del', run: () => deleteCard() });
-        showPopupMenu(at, 'Line', entries, scroller);
+        return entries;
     };
 
     /**
@@ -6428,7 +6460,10 @@ export const createCardCanvas = (
      */
     const openNewShapeMenu = (at: { x: number; y: number }): void => {
         const box = surface.getBoundingClientRect();
-        const point = { x: (at.x - box.left) / zoom, y: (at.y - box.top) / zoom };
+        showPopupMenu(at, 'New shape', canvasMenuEntries({ x: (at.x - box.left) / zoom, y: (at.y - box.top) / zoom }), scroller);
+    };
+    /** The empty canvas's menu items, a new shape made at `point` (on the canvas, unzoomed). */
+    const canvasMenuEntries = (point: { x: number; y: number }): MenuEntry[] => {
         const make = (corners: number): void => {
             const card = newCardAt(sheet().children, makeId(), point, corners, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()), gridAt());
             if (!card) return;
@@ -6442,7 +6477,7 @@ export const createCardCanvas = (
         };
         // Beside the page, on the desk, no shape can be made: only undo and redo.
         const onPage = rectHolds(area(), { ...point, width: 0, height: 0 });
-        showPopupMenu(at, 'New shape', [
+        return [
             ...(onPage ? newShapeEntries(make) : []),
             ...(onPage ? [
                 { label: 'New line', icon: menuIcon(ICONS.drawLine), title: 'Press one shape, then another: a line joins them', run: startDrawing },
@@ -6460,7 +6495,7 @@ export const createCardCanvas = (
             'separator',
             { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
             { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() }
-        ], scroller);
+        ];
     };
     /** Puts the canvas in the ops mode or the dev mode, as the workbook keeps it, saying so to the header. */
     function noteUsing(on: boolean): void {
@@ -6485,15 +6520,14 @@ export const createCardCanvas = (
         saveSession();
     }
     /** The ops mode's menu, on a shape or the empty canvas alike: going to a sheet, undo and redo, and back to the dev mode. */
-    const openUseMenu = (at: { x: number; y: number }): void => {
-        showPopupMenu(at, 'Ops', [
-            ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry, 'separator' as const] : []),
-            { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
-            { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() },
-            'separator',
-            { label: 'Dev mode', shortcut: 'Ctrl+E', title: 'Shapes are drawn, moved and arranged again', run: () => setUsing(false) }
-        ], scroller);
-    };
+    const openUseMenu = (at: { x: number; y: number }): void => showPopupMenu(at, 'Ops', useMenuEntries(), scroller);
+    const useMenuEntries = (): MenuEntry[] => [
+        ...(sheets.length > 1 ? [{ label: 'Go to sheet', side: sheetEntries() } as MenuEntry, 'separator' as const] : []),
+        { label: 'Undo', icon: menuIcon(ICONS.undo), shortcut: 'Ctrl+Z', disabled: !history.canUndo(), run: () => undo() },
+        { label: 'Redo', icon: menuIcon(ICONS.redo), shortcut: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() },
+        'separator',
+        { label: 'Dev mode', shortcut: 'Ctrl+E', title: 'Shapes are drawn, moved and arranged again', run: () => setUsing(false) }
+    ];
     /** Whether every shape's name is shown beside it, a setting the workbook keeps. */
     let showNames = false;
     const setShowNames = (on: boolean): void => {
@@ -8030,7 +8064,48 @@ export const createCardCanvas = (
         });
     }
 
+    /**
+     * The right-click menus' items, for the project list's back. A shape
+     * made there is made in the middle of the page in sight, or of the
+     * shape opened; shapes and lines chosen together are narrowed to the
+     * shapes as an item is used, as the shape menu narrows them.
+     */
+    const shortcuts = (): CanvasShortcuts => {
+        if (flipped) {
+            return { state: 'back', canvas: [{ label: 'Turn back over', icon: menuIcon(ICONS.flip), run: () => flip(false) }], chosen: null };
+        }
+        if (using) return { state: 'ops', canvas: useMenuEntries(), chosen: null };
+        const view = scroller.getBoundingClientRect();
+        const box = surface.getBoundingClientRect();
+        const into = openShape();
+        const room = into ? innerTrim(cardRect(into)) : area();
+        const middle = (from: number, length: number, at: number): number => Math.max(from, Math.min(from + length - 4 * SQUARE, at));
+        const point = {
+            x: middle(room.x, room.width - 8 * SQUARE, (view.left + view.width / 2 - box.left) / zoom - 6 * SQUARE),
+            y: middle(room.y, room.height, (view.top + view.height / 2 - box.top) / zoom - 2 * SQUARE)
+        };
+        // A shape made there before is not covered: the next goes under it, while the room lasts.
+        const others = sheet().children.filter((card) => !card.line).map(cardRect);
+        const meets = (): boolean => others.some((rect) => point.x < rect.x + rect.width && rect.x < point.x + 12 * SQUARE && point.y < rect.y + rect.height && rect.y < point.y + 12 * SQUARE);
+        for (let step = 0; step < 60 && meets() && point.y + 14 * SQUARE <= room.y + room.height; step += 1) point.y += 2 * SQUARE;
+        const canvasEntries = canvasMenuEntries(point);
+        const cards = chosenCards();
+        if (cards.length === 0) return { state: 'dev', canvas: canvasEntries, chosen: null };
+        if (cards.every((card) => card.line)) return { state: 'dev', canvas: canvasEntries, chosen: lineMenuEntries() };
+        const narrowed = (entry: MenuEntry): MenuEntry => {
+            if (entry === 'separator') return entry;
+            const { run, side } = entry;
+            return {
+                ...entry,
+                ...(run ? { run: () => { narrowToShapes(); run(); } } : {}),
+                ...(side ? { side: typeof side === 'function' ? (close: () => void) => { narrowToShapes(); return side(close); } : side.map(narrowed) } : {})
+            };
+        };
+        return { state: 'dev', canvas: canvasEntries, chosen: shapeMenuEntries().map(narrowed) };
+    };
+
     return {
+        shortcuts,
         language: () => guest().name,
         openSharedCode: () => openSharedEditor(),
         library: (name) => libraries.get(name) ?? '',

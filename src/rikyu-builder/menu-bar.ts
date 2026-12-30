@@ -80,7 +80,9 @@ export const showPopupMenu = (
     label: string,
     entries: readonly MenuEntry[],
     /** Where the keyboard goes back to when a menu opened at a point closes, as an anchor's goes back to it. */
-    returnTo?: HTMLElement
+    returnTo?: HTMLElement,
+    /** Opens the first item's side menu or panel at once, for a menu of one item opened only to show it. */
+    openFirstSide = false
 ): void => {
     const home = anchor instanceof HTMLElement ? anchor : returnTo;
     /** The keyboard back home, unless what was run put it somewhere of its own. */
@@ -121,7 +123,7 @@ export const showPopupMenu = (
         event.stopPropagation();
         let parent: MenuLevel | null = null;
         for (let level: MenuLevel | null = root; level?.side; level = level.side.level) parent = level;
-        if (!parent?.side) {
+        if (!parent?.side || openFirstSide) {
             close();
             home?.focus({ preventScroll: true });
             return;
@@ -290,6 +292,24 @@ export const showPopupMenu = (
     window.addEventListener('keydown', onEscape, true);
     escapeHandlers.push(onEscape);
     window.addEventListener('resize', close);
+    const first = list.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)');
+    if (openFirstSide && first?.getAttribute('aria-haspopup') === 'true') {
+        // Only the side shows, beside the anchor: the one item stays unseen under it.
+        first.click();
+        list.style.visibility = 'hidden';
+        const side = root.side?.element;
+        if (side && anchor instanceof HTMLElement) {
+            placeBeside(side, anchor);
+            if (typeof ResizeObserver !== 'undefined') {
+                const watch = new ResizeObserver(() => {
+                    if (side.isConnected) placeBeside(side, anchor);
+                    else watch.disconnect();
+                });
+                watch.observe(side);
+            }
+        }
+        return;
+    }
     // The present value's item where there is one, else the first.
     (list.querySelector<HTMLButtonElement>(':scope > [role="menuitem"][data-current="true"]:not(:disabled)')
         ?? list.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'))?.focus();

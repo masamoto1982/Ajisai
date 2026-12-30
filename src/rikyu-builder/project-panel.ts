@@ -4,6 +4,8 @@
 // (app.ts) keeps the projects.
 
 import type { ProjectSummary } from './book-store';
+import type { CanvasShortcuts } from './card-canvas';
+import { paintShortcuts } from './project-shortcuts';
 
 export interface ProjectPanelActions {
     readonly open: (key: string) => void;
@@ -19,14 +21,36 @@ export interface ProjectPanel {
     readonly render: (projects: readonly ProjectSummary[], shown: string | null) => void;
     /** Shows what keeps the projects from being read or saved above the list, or (null) takes it away. */
     readonly notice: (text: string | null) => void;
+    /** Where the back's buttons come from: the Sheet's right-click menus (card-canvas.ts). */
+    readonly useShortcuts: (from: () => CanvasShortcuts) => void;
+    /** What the menus offer may have changed: the back is laid out again, while it shows. */
+    readonly shortcutsChanged: () => void;
 }
+
+/** Whether the area is open and which face it shows, kept in this browser between visits. */
+interface PanelView {
+    readonly open: boolean;
+    readonly face: 'front' | 'back';
+}
+const VIEW_KEY = 'rikyu-builder.project-panel';
+const readView = (): PanelView => {
+    try {
+        const kept = JSON.parse(globalThis.localStorage?.getItem(VIEW_KEY) ?? 'null') as Partial<PanelView> | null;
+        return { open: kept?.open !== false, face: kept?.face === 'back' ? 'back' : 'front' };
+    } catch {
+        return { open: true, face: 'front' };
+    }
+};
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ICONS = {
     add: 'M12 5v14M5 12h14',
     rename: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',
     duplicate: 'M9 9h11v11H9zM5 15H4V4h11v1',
-    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
+    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+    flip: 'M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4',
+    close: 'M4 4h16v16H4zM9 4v16M16 9l-3 3 3 3',
+    open: 'M4 4h16v16H4zM9 4v16M13 9l3 3-3 3'
 } as const;
 
 const icon = (path: string): SVGSVGElement => {
@@ -72,7 +96,70 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
     // New project, beside the heading; the new one comes first in the list.
     const add = iconButton('New project', ICONS.add, 'is-new');
     add.addEventListener('click', () => actions.create());
-    head.append(title, add);
+    // The area turns over, as a sheet does, to its back: the Sheet's
+    // right-click menus laid out as buttons. And it closes to a strip at the
+    // desk's side (on a phone, to its heading), opened again from there.
+    const turn = iconButton('Turn over: shortcuts', ICONS.flip, 'is-turn');
+    const fold = iconButton('Close', ICONS.close, 'is-fold');
+    head.append(title, add, turn, fold);
+    const board = document.createElement('div');
+    board.className = 'shortcut-board';
+    let shortcutsOf: (() => CanvasShortcuts) | null = null;
+    let view = readView();
+    const keepView = (): void => {
+        try {
+            globalThis.localStorage?.setItem(VIEW_KEY, JSON.stringify(view));
+        } catch {
+            // A browser that keeps nothing opens the area open, on its front.
+        }
+    };
+    const paintBoard = (): void => {
+        if (shortcutsOf && view.open && view.face === 'back') paintShortcuts(board, shortcutsOf());
+    };
+    const paintView = (): void => {
+        const back = view.face === 'back';
+        element.classList.toggle('is-closed', !view.open);
+        element.classList.toggle('is-back', back);
+        element.setAttribute('aria-label', back ? 'Shortcuts' : 'Projects');
+        title.textContent = back ? 'Shortcuts' : 'Projects';
+        add.hidden = back || !view.open;
+        title.hidden = false;
+        turn.hidden = !view.open;
+        turn.title = back ? 'Turn over: projects' : 'Turn over: shortcuts';
+        turn.setAttribute('aria-label', turn.title);
+        fold.title = view.open ? 'Close' : `Open ${back ? 'shortcuts' : 'projects'}`;
+        fold.setAttribute('aria-label', fold.title);
+        fold.setAttribute('aria-expanded', String(view.open));
+        fold.replaceChildren(icon(view.open ? ICONS.close : ICONS.open));
+        list.hidden = back || !view.open;
+        board.hidden = !back || !view.open;
+        paintBoard();
+    };
+    /** Turns the area over, as the sheet turns: a quarter turn out, the other face, a quarter turn in. */
+    const turnOver = (): void => {
+        const next: PanelView = { ...view, face: view.face === 'back' ? 'front' : 'back' };
+        const swap = (): void => {
+            view = next;
+            keepView();
+            paintView();
+        };
+        const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
+        if (still || typeof element.animate !== 'function') {
+            swap();
+            return;
+        }
+        const out = element.animate([{ transform: 'perspective(1200px) rotateY(0deg)' }, { transform: 'perspective(1200px) rotateY(90deg)' }], { duration: 140, easing: 'ease-in' });
+        out.onfinish = () => {
+            swap();
+            element.animate([{ transform: 'perspective(1200px) rotateY(-90deg)' }, { transform: 'perspective(1200px) rotateY(0deg)' }], { duration: 140, easing: 'ease-out' });
+        };
+    };
+    turn.addEventListener('click', turnOver);
+    fold.addEventListener('click', () => {
+        view = { ...view, open: !view.open };
+        keepView();
+        paintView();
+    });
     const list = document.createElement('ul');
     list.className = 'project-list';
     // What keeps the projects from being read or saved, said where they are listed: the editor's error area is not in sight on the Sheet.
@@ -80,7 +167,8 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
     note.className = 'project-notice';
     note.setAttribute('role', 'status');
     note.hidden = true;
-    element.append(head, note, list);
+    element.append(head, note, list, board);
+    paintView();
 
     let projects: readonly ProjectSummary[] = [];
     let shown: string | null = null;
@@ -203,6 +291,11 @@ export const createProjectPanel = (actions: ProjectPanelActions): ProjectPanel =
         notice: (text) => {
             note.textContent = text ?? '';
             note.hidden = text === null;
-        }
+        },
+        useShortcuts: (from) => {
+            shortcutsOf = from;
+            paintBoard();
+        },
+        shortcutsChanged: paintBoard
     };
 };
