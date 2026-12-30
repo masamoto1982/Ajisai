@@ -231,7 +231,7 @@ describe('formulas that used to hold the engine for seconds (K-04)', () => {
     it('writes a long List, and applies + and * to a long List, within a second', () => {
         const listed = timed('(iota 30000)');
         expect(listed.result).toMatchObject({ t: 'list' });
-        expect((listed.result as { items: unknown[] }).items).toHaveLength(30_000);
+        expect((listed.result as unknown as { items: unknown[] }).items).toHaveLength(30_000);
         expect(listed.ms).toBeLessThan(3000);
         const summed = timed('(apply + (iota 50000))');
         expect(summed.result).toEqual(num('1249975000'));
