@@ -29,28 +29,41 @@ pub(crate) struct ExecutableCode {
     fused: std::sync::Mutex<Option<(fused_cache::FusedKey, Arc<FusedBlock>)>>,
 }
 
-/// The last few code operands compiled, so a block that runs a higher-order
-/// Word per element — `[ [ 0 ] [ ADD ] FOLD ] MAP` — compiles its inner block
-/// once rather than once per element.
+/// The code operands compiled so far, so a block that runs again — an
+/// `IF` branch in a Word called per element, the block of a higher-order
+/// Word run inside another's (`[ [ 0 ] [ ADD ] FOLD ] MAP`) — is compiled
+/// once rather than every time it runs. A Word's body is compiled once and
+/// pushes each of its `[ ... ]` literals as the same Vector every time
+/// (`engine::Op::Bracket`), so its blocks are found here on every call.
 ///
 /// An entry is keyed by the identity of the operand's storage, which the entry
 /// keeps alive (it holds a clone of the operand), so an equal key is the same
 /// Vector; and by the one setting compiling reads besides the tokens, the
 /// nesting ceiling. Compiling a block charges and records nothing, so whether a block
 /// was compiled or found here is unobservable (LANG.AUTHORITY.FREEDOM).
+/// Past [`BLOCK_CACHE_ENTRIES`] blocks the cache starts afresh, so what it
+/// keeps alive stays bounded.
 #[derive(Default)]
 pub(crate) struct BlockCache {
-    entries: [Option<BlockCacheEntry>; 4],
-    next: usize,
+    entries: crate::fast_hash::FastMap<BlockKey, BlockCacheEntry>,
 }
+
+impl BlockCache {
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.entries.len()
+    }
+}
+
+/// How many compiled blocks the cache keeps before it starts afresh.
+pub(crate) const BLOCK_CACHE_ENTRIES: usize = 512;
 
 struct BlockCacheEntry {
     _operand: Value,
-    key: BlockKey,
     code: std::sync::Arc<ExecutableCode>,
 }
 
-#[derive(PartialEq, Eq, Clone, Copy)]
+#[derive(PartialEq, Eq, Hash, Clone, Copy)]
 struct BlockKey {
     storage: usize,
     max_nesting_depth: usize,
@@ -74,25 +87,23 @@ pub(crate) fn extract_executable_code(
 ) -> Result<std::sync::Arc<ExecutableCode>> {
     let key = block_key(interp, val);
     if let Some(key) = key {
-        let hit = interp
-            .block_cache
-            .entries
-            .iter()
-            .flatten()
-            .find(|entry| entry.key == key);
-        if let Some(entry) = hit {
+        if let Some(entry) = interp.block_cache.entries.get(&key) {
             return Ok(entry.code.clone());
         }
     }
     let code = std::sync::Arc::new(compile_executable_code(interp, val)?);
     if let Some(key) = key {
-        let cache = &mut interp.block_cache;
-        cache.entries[cache.next] = Some(BlockCacheEntry {
-            _operand: val.clone(),
+        let entries = &mut interp.block_cache.entries;
+        if entries.len() >= BLOCK_CACHE_ENTRIES {
+            entries.clear();
+        }
+        entries.insert(
             key,
-            code: code.clone(),
-        });
-        cache.next = (cache.next + 1) % cache.entries.len();
+            BlockCacheEntry {
+                _operand: val.clone(),
+                code: code.clone(),
+            },
+        );
     }
     Ok(code)
 }
