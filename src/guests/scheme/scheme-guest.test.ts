@@ -221,6 +221,56 @@ describe('large values, formulas and shared code (K-02)', () => {
     });
 });
 
+describe('formulas that used to hold the engine for seconds (K-04)', () => {
+    const timed = (text: string): { result: GuestValue | { error: string }; ms: number } => {
+        const start = performance.now();
+        const result = value(text);
+        return { result, ms: performance.now() - start };
+    };
+
+    it('writes a long List, and applies + and * to a long List, within a second', () => {
+        const listed = timed('(iota 30000)');
+        expect(listed.result).toMatchObject({ t: 'list' });
+        expect((listed.result as { items: unknown[] }).items).toHaveLength(30_000);
+        expect(listed.ms).toBeLessThan(3000);
+        const summed = timed('(apply + (iota 50000))');
+        expect(summed.result).toEqual(num('1249975000'));
+        expect(summed.ms).toBeLessThan(1000);
+    });
+
+    it('applies as Scheme does', () => {
+        expect(value("(apply + '())")).toEqual(num('0'));
+        expect(value("(apply * '())")).toEqual(num('1'));
+        expect(value("(apply + 1 2 '(3 4))")).toEqual(num('10'));
+        expect(value("(apply * 1 2 '(3 4))")).toEqual(num('24'));
+        expect(value("(apply max '(1 5 2))")).toEqual(num('5'));
+        expect(value("(apply list 1 '(2))")).toEqual({ t: 'list', items: [num('1'), num('2')] });
+        expect(value("(apply + '(1.5 2))")).toEqual({ t: 'float', v: 3.5 });
+        expect(shown("(apply + 1 'x)")).toMatch(/^error: apply: /u);
+        expect(shown("(apply + '(1 \"a\"))")).toMatch(/^error: /u);
+    });
+
+    it('refuses an exact power of more than 100,000 bits at once, and gives every other as before', () => {
+        const huge = timed('(expt 3 1000000)');
+        expect(huge.result).toMatchObject({ error: expect.stringMatching(/^expt: an exact result of more than 100000 bits/u) });
+        expect(huge.ms).toBeLessThan(1000);
+        expect(shown('(expt 2 100001)')).toMatch(/more than 100000 bits/u);
+        expect(shown('(expt 1/2 100001)')).toMatch(/more than 100000 bits/u);
+        expect(value('(expt 2 100)')).toEqual(num('1267650600228229401496703205376'));
+        expect(value('(expt 3/2 5)')).toEqual(num('243', '32'));
+        expect(value('(expt 2 1/12)')).toEqual({ t: 'float', v: 2 ** (1 / 12) });
+        expect(value('(expt 2 -3)')).toEqual(num('1', '8'));
+        expect(value('(expt 1 100000000000)')).toEqual(num('1'));
+        expect(value('(expt 0 5)')).toEqual(num('0'));
+        expect(value('(expt 2.5 2)')).toEqual({ t: 'float', v: 6.25 });
+        expect(value('(string-length (number->string (expt 2 100000)))')).toEqual(num('30103'));
+    });
+
+    it('still stops a loop that never ends at the step limit', () => {
+        expect(shown('(let loop () (loop))')).toBe('error: This formula ran too long (more than 100000000 steps)');
+    });
+});
+
 describe('renaming and reserved names', () => {
     it('rewrites only the references named: never a string, quoted data or a binding', () => {
         expect(scheme.rename('(+ price (* 2 Sheet1.price) Sheet2.price "price" \'price)', new Map([['PRICE', 'cost'], ['SHEET1.PRICE', 'Sheet1.cost']]))).toBe(

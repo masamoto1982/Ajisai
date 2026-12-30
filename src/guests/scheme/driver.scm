@@ -13,7 +13,7 @@
     (%lock! (env-parent e))))
 
 (define %sandbox
-  (environment '(except (scheme base) make-vector make-string make-list)
+  (environment '(except (scheme base) make-vector make-string make-list apply expt)
                '(scheme char) '(scheme cxr) '(scheme inexact) '(scheme complex)
                '(scheme case-lambda) '(scheme lazy)
                '(except (srfi 1) iota make-list) '(srfi 95)
