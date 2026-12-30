@@ -75,7 +75,7 @@ import {
     styleCards,
     takesNames,
     TEXT_SIZE_NAMES,
-    TEXT_SIZE_PX,
+    TEXT_SIZE_PX, TEXT_LINE_PX,
     TEXT_SIZES,
     type CardStyle,
     type LineStyle,
@@ -2049,6 +2049,7 @@ export const createCardCanvas = (
         paintImage(cell, card.image);
         cell.style.setProperty('--card-ink', cssColor(style.textColor));
         cell.style.fontSize = `${TEXT_SIZE_PX[style.textSize]}px`;
+        cell.style.setProperty('--text-line', `${TEXT_LINE_PX[style.textSize]}px`);
         // The value is set in the room its outline holds, by the card's alignment.
         const place = placeOfText(card);
         const text = el('div', `card-text align-${card.align.across} align-${card.align.down}`);
@@ -2212,6 +2213,7 @@ export const createCardCanvas = (
         cell.dataset.card = card.id;
         cell.style.setProperty('--card-ink', cssColor(card.style.textColor));
         cell.style.fontSize = `${TEXT_SIZE_PX[card.style.textSize]}px`;
+        cell.style.setProperty('--text-line', `${TEXT_LINE_PX[card.style.textSize]}px`);
         const text = el('div', `card-text align-${card.align.across} align-${card.align.down}`);
         Object.assign(text.style, { left: '0', top: '0', width: '100%', height: '100%' });
         text.append(el('span', 'card-cell-value'));

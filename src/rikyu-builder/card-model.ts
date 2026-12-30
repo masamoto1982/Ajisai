@@ -845,6 +845,8 @@ export type LineStyle = (typeof LINE_STYLES)[number];
 export const TEXT_SIZES = [1, 2, 3, 4] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 export const TEXT_SIZE_PX: Readonly<Record<TextSize, number>> = { 1: 12, 2: 17, 3: 24, 4: 68 };
+/** A line of each text size, on the grid: the fewest whole squares at least 1.2 of its size. */
+export const TEXT_LINE_PX: Readonly<Record<TextSize, number>> = { 1: 16, 2: 24, 3: 32, 4: 88 };
 export const TEXT_SIZE_NAMES: Readonly<Record<TextSize, string>> = { 1: 'Small', 2: 'Large', 3: 'Emphasis', 4: 'Extra large' };
 
 /** The four fonts: monospaced (figures line up), sans-serif, serif and rounded. */

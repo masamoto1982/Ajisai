@@ -25,6 +25,13 @@
        twice the emphasis size), the header two, so the three bars stand in
        1 : 1 : 2. On a phone the header is one band too. */
     --bar-band: 48px;
+    /* The grid every area is laid out on: what an area holds stands in
+       whole squares inside its inner trim (one square), so nothing is left
+       over at any edge. A bar's rule is drawn past its squares, between
+       areas; a field, a button or a line of a bar is four squares high, the
+       bar's band less its trim above and below. */
+    --square: 8px;
+    --field-high: calc(var(--bar-band) - 2 * var(--inner-trim));
     /* Every area has an inner trim (内トンボ, as print marks the live area
        inside a sheet's edge): the room it leaves at its edge, inside which
        whatever it holds stands, so nothing comes close to an area's edge.
@@ -33,9 +40,9 @@
        shape's value and a shape holding shapes. A bare mark counts from
        its drawn line, not its box. */
     --inner-trim: 8px;
-    /* A bare mark is drawn 16px wide in a 28px box: 6px of the box lie
-       beside the line on each side. */
-    --mark-slack: 6px;
+    /* A bare mark is drawn 16px wide in a 32px box (four squares): 8px of
+       the box, a square, lie beside the line on each side. */
+    --mark-slack: 8px;
     --heading-1: var(--text-extra-large);
     --heading-2: var(--text-emphasis);
     --heading-3: var(--text-large);
@@ -385,7 +392,7 @@ body[data-page="sheet"] :is(header, footer) {
 /* The title and the buttons on one line, leaving the room below to work in. */
 header {
     box-sizing: border-box;
-    height: calc(2 * var(--bar-band));
+    height: calc(2 * var(--bar-band) + 1px);
     border-bottom: var(--border-main);
     /* The bars keep their inner trim (8px) round what they hold, above and
        below and at the screen's sides, on a phone and beside the desk alike. */
@@ -427,10 +434,9 @@ header {
 }
 
 .logo {
-    /* A step (1 / √2) smaller than the height the header leaves inside the
-       near room (8px) above and below, then grown by its frame's line on
-       each side (the frame's line is 3.5 of the mark's 43.1), centred. */
-    --mark-high: calc((2 * var(--bar-band) - 1px - 2 * var(--inner-trim)) / sqrt(2) * (1 + 7 / 43.1));
+    /* Eight squares high, its frame two squares clear of the header's inner
+       trim above and below, centred. */
+    --mark-high: calc(8 * var(--square));
     width: var(--mark-high);
     height: var(--mark-high);
     object-fit: contain;
@@ -459,6 +465,15 @@ header {
     display: flex;
     justify-content: flex-end;
     gap: var(--space-xs);
+
+    /* Four squares high, as the formula field. */
+    & .btn {
+        box-sizing: border-box;
+        height: var(--field-high);
+        min-height: 0;
+        padding-block: 0;
+        align-self: center;
+    }
 }
 
 
@@ -603,7 +618,7 @@ header {
 
 footer {
     box-sizing: border-box;
-    height: var(--bar-band);
+    height: calc(var(--bar-band) + 1px);
     border-top: var(--border-main);
     padding: 0 var(--inner-trim);
     display: flex;
@@ -1590,7 +1605,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
    assistive technology. */
 @media (width <= 768px) {
     header {
-        height: var(--bar-band);
+        height: calc(var(--bar-band) + 1px);
         padding: 0 var(--inner-trim);
 
         & h1 {
@@ -1614,7 +1629,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         min-width: 0;
 
         & .logo {
-            --mark-high: calc((var(--bar-band) - 1px - 2 * var(--inner-trim)) / sqrt(2) * (1 + 7 / 43.1));
+            --mark-high: calc(3 * var(--square));
             width: var(--mark-high);
             height: var(--mark-high);
         }
@@ -1636,8 +1651,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
            (8px) above and below each, and at the screen's sides. */
         & .btn {
             box-sizing: border-box;
-            width: calc(var(--bar-band) - 1px - 2 * var(--inner-trim));
-            height: calc(var(--bar-band) - 1px - 2 * var(--inner-trim));
+            width: var(--field-high);
+            height: var(--field-high);
             justify-content: center;
             gap: 0;
             min-height: 0;
@@ -1817,7 +1832,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     align-items: center;
     gap: var(--space-xs);
     box-sizing: border-box;
-    height: var(--bar-band);
+    height: calc(var(--bar-band) + 1px);
     border-bottom: 1px solid var(--color-border);
     padding: 0 var(--sheet-inset);
 }
@@ -1849,7 +1864,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
        the inner trim (8px) inside its frame, as the formula's. */
     --name-area: calc(max(15rem, 100vw / (2 + 1.4142136)) * 2 / 3);
     width: calc(var(--name-area) - 2 * var(--sheet-inset));
-    padding: 0.2rem calc(var(--inner-trim) - 1px);
+    box-sizing: border-box;
+    height: var(--field-high);
+    padding: 0 calc(var(--inner-trim) - 1px);
     text-align: center;
     text-overflow: ellipsis;
 
@@ -1882,7 +1899,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     position: relative;
     flex: 1 1 12rem;
     min-width: 0;
-    height: calc(var(--bar-band) - 1px - 2 * var(--inner-trim));
+    height: var(--field-high);
 }
 
 /* One line high in the bar, so the page never moves; written in, a
@@ -1894,7 +1911,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
-    --field-high: calc(var(--bar-band) - 1px - 2 * var(--inner-trim));
     height: var(--field-high);
     /* One line stands in the field's middle, from top to bottom: the room
        left by the line (and the two border lines) is shared above and below. */
@@ -2432,9 +2448,11 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     flex: 0 1 auto;
     min-width: 0;
     display: inline-flex;
-    align-items: baseline;
+    align-items: center;
     gap: var(--space-xs);
-    padding: 0.3rem 0.8rem;
+    box-sizing: border-box;
+    height: var(--field-high);
+    padding: 0 calc(2 * var(--square));
     border: var(--border-main);
     border-radius: 999px;
     background: var(--color-white);
@@ -2552,8 +2570,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     /* As the project list's + (.project-tool): a bare mark, no circle; a
        faint shade under the pointer. */
     flex: none;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: calc(4 * var(--square));
+    height: calc(4 * var(--square));
     padding: 0;
     border: 0;
     border-radius: var(--radius-button);
@@ -3064,7 +3082,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
        grey (4). */
     font-size: var(--heading-2);
     font-weight: 600;
-    line-height: 1.2;
+    line-height: var(--field-high);
     color: var(--color-text);
 }
 
@@ -3073,8 +3091,8 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: calc(4 * var(--square));
+    height: calc(4 * var(--square));
     padding: 0;
     border: 0;
     border-radius: var(--radius-button);
@@ -3126,7 +3144,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     &::before {
         content: '';
         position: absolute;
-        left: calc(var(--space-sm) - 0.9rem);
+        left: calc(var(--inner-trim) - 0.9rem);
         top: 50%;
         width: 0.35rem;
         height: 0.35rem;
@@ -3142,12 +3160,16 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     display: flex;
     align-items: baseline;
     gap: var(--space-xs);
-    padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-sm);
+    padding: var(--inner-trim);
     border: 0;
     background: transparent;
     color: oklch(0.44 0 0);
     font: inherit;
     font-size: 17px;
+    /* A row is five squares: its line three, a square over and under. */
+    line-height: calc(3 * var(--square));
+    box-sizing: border-box;
+    height: calc(5 * var(--square));
     text-align: left;
     cursor: pointer;
 
@@ -3172,6 +3194,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     font-weight: 400;
     color: oklch(0.44 0 0);
     font-variant-numeric: tabular-nums;
+    line-height: calc(3 * var(--square));
 }
 
 .project-tools {
@@ -3656,7 +3679,9 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
     padding: var(--room-y) var(--room-x);
     overflow: hidden;
-    line-height: 1.25;
+    /* Lines stand on the grid: whole squares high (--text-line, set by
+       the shape's text size). */
+    line-height: var(--text-line, 1.25);
 
     &.align-left { justify-content: flex-start; text-align: left; }
     &.align-center { justify-content: center; text-align: center; }
