@@ -87,6 +87,20 @@ describe('working a Scheme formula out', () => {
         expect(shown("(record-keys (record-set r 'qty 3))", { r })).toBe('(list "name" "price" "qty")');
     });
 
+    it('replaces only the value of the key it is given, keeping the keys in order (K-01)', () => {
+        expect(shown("(record-set (record 'a 1 'b 2) 'a 9)")).toBe("(record 'a 9 'b 2)");
+        expect(shown("(record 'a 1 'b 2 'a 9)")).toBe("(record 'a 9 'b 2)");
+        expect(shown("(alist->record (list (cons 'a 1) (cons 'b 2) (cons 'a 9)))")).toBe("(record 'a 9 'b 2)");
+        const keys = ['a', 'b', 'c', 'd'];
+        for (let size = 2; size <= 4; size += 1) {
+            const made = `(record ${keys.slice(0, size).map((k, i) => `'${k} ${i + 1}`).join(' ')})`;
+            keys.slice(0, size).forEach((key, at) => {
+                const expected = `(record ${keys.slice(0, size).map((k, i) => `'${k} ${i === at ? 9 : i + 1}`).join(' ')})`;
+                expect(shown(`(record-set ${made} '${key} 9)`)).toBe(expected);
+            });
+        }
+    });
+
     it('refuses more than one value, a procedure and a runaway loop, and has nothing it was not given', () => {
         expect(shown('(values 1 2)')).toBe('error: A shape holds one value; this formula gives 2');
         expect(shown('(lambda (x) x)')).toMatch(/^error: a shape holds a value, not a procedure/u);

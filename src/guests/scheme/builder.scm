@@ -21,12 +21,14 @@
 
 (define (%record-from pairs)
   ;; pairs: ((key . value) ...), later keys replacing earlier ones in place.
+  ;; keys and values gather in reverse, side by side, so a key found at
+  ;; `at` in keys has its value at `at` in values.
   (let loop ((pairs pairs) (keys '()) (values '()))
     (if (null? pairs)
         (%make-record (reverse keys) (reverse values))
         (let* ((k (caar pairs)) (v (cdar pairs)) (at (list-index (lambda (x) (equal? x k)) keys)))
           (if at
-              (loop (cdr pairs) keys (let ((i (- (length values) 1 at))) (append (take values i) (list v) (drop values (+ i 1)))))
+              (loop (cdr pairs) keys (append (take values at) (list v) (drop values (+ at 1))))
               (loop (cdr pairs) (cons k keys) (cons v values)))))))
 
 (define (record . kvs)
