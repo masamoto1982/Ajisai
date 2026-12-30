@@ -3381,7 +3381,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         stroke-width: 0.6;
     }
 
-    & .grid-axis-tenth {
+    & .grid-axis-fifth {
         stroke: oklch(0.72 0 0);
         stroke-width: 0.8;
     }
