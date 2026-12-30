@@ -3364,17 +3364,6 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
         stroke-linecap: round;
     }
 
-    & .grid-dotted {
-        stroke: oklch(0.8 0 0);
-        stroke-width: 0.6;
-        stroke-dasharray: 1 3;
-    }
-
-    & .grid-pale {
-        stroke: oklch(0.86 0 0);
-        stroke-width: 0.8;
-    }
-
     & .grid-axis {
         stroke: oklch(0.88 0 0);
         stroke-width: 0.6;
