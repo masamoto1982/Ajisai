@@ -19,6 +19,8 @@ export type MenuEntry =
           /** Drawn after the label: what the item now holds, such as a colour. */
           readonly detail?: Node;
           readonly disabled?: boolean;
+          /** The item that is the present value (a dropdown's choice): focused as the menu opens, so the arrow keys move from it (K-07). */
+          readonly current?: boolean;
       }
     | 'separator';
 
@@ -207,6 +209,7 @@ export const showPopupMenu = (
             item.className = 'menu-bar-item';
             item.setAttribute('role', 'menuitem');
             item.disabled = entry.disabled === true;
+            if (entry.current) item.dataset.current = 'true';
             if (entry.title) item.title = entry.title;
             if (entry.icon || iconRoom) {
                 const icon = document.createElement('span');
@@ -287,5 +290,7 @@ export const showPopupMenu = (
     window.addEventListener('keydown', onEscape, true);
     escapeHandlers.push(onEscape);
     window.addEventListener('resize', close);
-    list.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    // The present value's item where there is one, else the first.
+    (list.querySelector<HTMLButtonElement>(':scope > [role="menuitem"][data-current="true"]:not(:disabled)')
+        ?? list.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'))?.focus();
 };

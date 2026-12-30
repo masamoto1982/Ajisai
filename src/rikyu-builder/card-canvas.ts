@@ -3418,6 +3418,7 @@ export const createCardCanvas = (
         const show = (value: GuestValue): string => showValue(value);
         const entries: MenuEntry[] = offered.options.map((option): MenuEntry => ({
             label: `${show(option)}${choice && sameValue(option, choice) ? ' ✓' : ''}`,
+            ...(choice && sameValue(option, choice) ? { current: true } : {}),
             run: () => {
                 const cell = card.cell;
                 if (cell?.kind !== 'dropdown') return;

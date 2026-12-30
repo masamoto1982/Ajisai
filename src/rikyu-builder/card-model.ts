@@ -1466,9 +1466,13 @@ export const arrangeOnPage = (
 /** The room a new card is given from the page's corner and from its neighbour: 32 pixels. */
 export const CARD_MARGIN = 4 * SQUARE;
 
-/** Where a new card goes: right of every card, level with the highest. */
+/**
+ * Where a new card goes: right of every card, level with the highest; the
+ * first of a page `CARD_MARGIN` inside its inner trim, where the grid's
+ * line every 4 squares runs, as the grid is laid out from the trim (K-08).
+ */
 export const freshCardPlace = (cards: readonly Card[]): { x: number; y: number } => {
-    if (cards.length === 0) return { x: CARD_MARGIN, y: CARD_MARGIN };
+    if (cards.length === 0) return { x: INNER_TRIM + CARD_MARGIN, y: INNER_TRIM + CARD_MARGIN };
     const right = Math.max(...cards.map((card) => card.x + card.columns * SQUARE));
     const top = Math.min(...cards.map((card) => card.y));
     return { x: right + CARD_MARGIN, y: top };
