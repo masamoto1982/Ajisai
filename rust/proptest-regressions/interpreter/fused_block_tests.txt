@@ -28,3 +28,6 @@ cc 63b4b38524dc8df8e2ebbee8ffafed3b5283bd2043a3ead68a537fa35eaa14bf # shrinks to
 cc 24b6ffa0ac55b0d80c4c7910541667b19756f5b65ba39582fd5b75a12d930edd # shrinks to target = "[ 9223372036854775807 ]", seed = "0", code = "[ 2 DIV ]", walk = 0, outer = None, steps = None, work = None, bits = None
 cc 510afde51f0770c1ae114385b9b21af0f219313bf9c14a8684cd961c6b1e0434 # shrinks to target = "[ 0 ]", (num, truth) = ("-1 K DIV X K X LT SELECT", "X X LT"), walk = 2, outer = -2, steps = None, work = None
 cc 8c2ce17653f5565733d7f5ec5de451890af61d2995fc17ceb4c37c62165f4fc5 # shrinks to target = "[ 0 ]", seed = "0", code = "[ 0 LT ]", walk = 0, outer = None, steps = None, work = None, bits = None
+cc 6f91011a8ad9008332cd515cfd094efc918af632a4848b56d20a58339ee86978 # shrinks to target = "[ 0 ]", seed = "0", code = "[ 'X' BIND ]", walk = 3, outer = None, steps = None, work = None, bits = None
+cc 864f1ab57d8d37be0095d53797790faac1dd8c170dfe836a8e047db4b41a2968 # shrinks to target = "[ 0 ]", (num, truth) = ("A", "TRUE"), walk = 5, outer = 0, steps = None, work = None
+cc 84e358642af41d3dea92eaeb348454f77179b47b2356d09babc6b33cb21ba159 # shrinks to target = "[ 0 ]", seed = "0", code = "[ ADD ]", walk = 3, outer = None, steps = None, work = None, bits = Some(1)

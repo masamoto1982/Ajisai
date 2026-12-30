@@ -89,8 +89,7 @@ impl FusedBlock {
             }
         }
         let value = match walk {
-            FusedWalk::Map => Value::from_vector_promoted(answers),
-            FusedWalk::Scan => Value::from_vector(answers),
+            FusedWalk::Map | FusedWalk::Scan => Value::from_vector_promoted(answers),
             _ => Value::from_fraction(acc?),
         };
         Some((value, Charges { steps, work }))

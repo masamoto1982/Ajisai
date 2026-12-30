@@ -29,6 +29,7 @@
 //! and written back as the reduced pair it answers: `[ 6 6 ] [ 1 0 ] DIV`
 //! holds `6/1` and `1/0`, and keeps its columns.
 
+mod fold;
 mod lanes;
 mod lanewise;
 mod quotients;
@@ -36,6 +37,7 @@ mod quotients;
 use crate::interpreter::arithmetic::ExactArithmeticSchema;
 use crate::types::small_rational::{self, Pair};
 use crate::types::Value;
+pub(crate) use fold::{fold_fractions, fold_op};
 pub(crate) use lanes::{passed_through, word_shape, Lanes, Out};
 pub(crate) use lanewise::*;
 #[cfg(test)]
@@ -376,59 +378,4 @@ pub(crate) fn arithmetic(schema: ExactArithmeticSchema, a: &Value, b: &Value) ->
     let mut out = Out::default();
     arith_into(schema, x, y, n, &mut out)?;
     hit(Some(out.into_tensor(shape, passed_through(&[a, b]))))
-}
-
-/// [`fold_integers`] for the one arithmetic Word the block applies.
-#[inline(always)]
-pub(crate) fn fold_op(
-    schema: ExactArithmeticSchema,
-    flipped: bool,
-    acc: i64,
-    x: Lanes,
-    n: usize,
-    each: impl FnMut(i64),
-) -> Option<i64> {
-    match (schema, flipped) {
-        (ExactArithmeticSchema::Add, _) => fold_integers(acc, x, n, each, i64::overflowing_add),
-        (ExactArithmeticSchema::Mul, _) => {
-            fold_integers(acc, x, n, each, small_rational::overflowing_mul)
-        }
-        (_, false) => fold_integers(acc, x, n, each, i64::overflowing_sub),
-        (_, true) => fold_integers(acc, x, n, each, |a, x| x.overflowing_sub(a)),
-    }
-}
-
-/// `acc = op(acc, x)` over `n` integer lanes, in a loop with nothing else in
-/// it; `None` on an overflow.
-#[inline(always)]
-fn fold_integers(
-    mut acc: i64,
-    x: Lanes,
-    n: usize,
-    mut each: impl FnMut(i64),
-    op: impl Fn(i64, i64) -> (i64, bool),
-) -> Option<i64> {
-    let lanes = match x {
-        Lanes::Columns { nums, .. } => &nums[..n],
-        Lanes::Splat(x, _) => {
-            for _ in 0..n {
-                let (v, bad) = op(acc, x);
-                if bad {
-                    return None;
-                }
-                acc = v;
-                each(v);
-            }
-            return Some(acc);
-        }
-    };
-    for &x in lanes {
-        let (v, bad) = op(acc, x);
-        if bad {
-            return None;
-        }
-        acc = v;
-        each(v);
-    }
-    Some(acc)
 }

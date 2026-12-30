@@ -212,7 +212,9 @@ fn run_accumulator_walk(
 
     interp.stack.push(match answer {
         Answer::Last => accumulator,
-        Answer::Every => Value::from_vector(visited),
+        // A column of plain lanes is held as the column tier holds it, as
+        // `MAP` holds its answers (`from_vector_promoted`).
+        Answer::Every => Value::from_vector_promoted(visited),
     });
     Ok(())
 }
