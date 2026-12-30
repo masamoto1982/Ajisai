@@ -639,6 +639,8 @@ export const createWorkspace = (
     // arranges and reshapes them; a shape's size is changed by its handles.
     root.replaceChildren();
     const formulaBar = el('div', 'formula-bar');
+    formulaBar.setAttribute('role', 'group');
+    formulaBar.setAttribute('aria-label', 'Formula bar');
     // The name box names the selected shape, as a spreadsheet's names a range.
     const nameBox = el('input', 'canvas-name-box');
     nameBox.spellcheck = false;
@@ -674,10 +676,11 @@ export const createWorkspace = (
     formulaKashin.setAttribute('aria-hidden', 'true');
     formulaHolder.append(formula, formulaKashin);
     formulaBar.append(nameBox, fx, formulaHolder);
-    const scroller = el('div', 'canvas-scroll');
+    // The project shown is an article, on the canvas; its shown sheet (or the
+    // shape opened) a section of it, each named for assistive technology.
+    const scroller = el('article', 'canvas-scroll');
     scroller.tabIndex = 0;
-    scroller.setAttribute('aria-label', 'Shapes');
-    const surface = el('div', 'canvas-surface');
+    const surface = el('section', 'canvas-surface');
     scroller.append(surface);
     // The sheets are turned through as pages are: a button either side of
     // the sheet's place goes to the one before or after it (a swipe does
@@ -718,10 +721,10 @@ export const createWorkspace = (
     errorDetail.hidden = true;
     canvasArea.append(scroller, foot, toastBox, errorDetail);
     // Under the formula bar, the panel and the canvas beside it (on a phone, the panel under it).
-    const workspaceMain = el('div', 'workspace-main');
-    if (callbacks.panel) workspaceMain.append(callbacks.panel);
-    workspaceMain.append(canvasArea);
-    root.append(formulaBar, workspaceMain);
+    const workspaceAreas = el('div', 'workspace-areas');
+    if (callbacks.panel) workspaceAreas.append(callbacks.panel);
+    workspaceAreas.append(canvasArea);
+    root.append(formulaBar, workspaceAreas);
 
     /**
      * Shows `text` over the canvas's top for as long as it takes to read
@@ -1864,7 +1867,7 @@ export const createWorkspace = (
      */
     /** The canvas's least room above the page, where the sheet's place stands (--canvas-head: 32px + 1.75rem). */
     const CANVAS_HEAD = 60;
-    const canvasHeight = (): number => Math.min(scroller.clientHeight, workspaceMain.clientHeight || scroller.clientHeight);
+    const canvasHeight = (): number => Math.min(scroller.clientHeight, workspaceAreas.clientHeight || scroller.clientHeight);
     const sizeSurface = (): void => {
         let { width, height } = page();
         // A sheet's back fits what shows of the canvas, so its corners, where
@@ -1927,7 +1930,7 @@ export const createWorkspace = (
         if (isNarrow()) toastBox.style.top = high > 0 ? `${frame.top + footTop + high + 8}px` : '';
         else toastBox.style.top = `${footTop + high + 8}px`;
         // The panel's heading stands in the same band, centred alike.
-        workspaceMain.style.setProperty('--page-top', `${Math.max(0, Math.round(above))}px`);
+        workspaceAreas.style.setProperty('--page-top', `${Math.max(0, Math.round(above))}px`);
     };
     scroller.addEventListener('scroll', placeFoot, { passive: true });
     // The canvas changes size with the window, so the page is fitted again.
@@ -1987,7 +1990,7 @@ export const createWorkspace = (
         scroller.scrollTop += after.top + down * zoom - y;
         // On a phone the screen, not the canvas, scrolls down.
         after = surface.getBoundingClientRect();
-        workspaceMain.scrollTop += after.top + down * zoom - y;
+        workspaceAreas.scrollTop += after.top + down * zoom - y;
     };
     /** How many times larger the surface is drawn than its own pixels: above 1 while an opened shape is enlarged, below 1 while a page larger than the canvas is fitted to it, and either while pinched. */
     let zoom = 1;
@@ -2048,6 +2051,11 @@ export const createWorkspace = (
         if (card.line) return lineElement(card);
         const element = el('div', 'card');
         element.dataset.card = card.id;
+        // A shape holding shapes is a named group of them; a shape is never a section, as it heads nothing.
+        if (sheet().children.some((each) => each.parent === card.id)) {
+            element.setAttribute('role', 'group');
+            element.setAttribute('aria-label', card.name);
+        }
         placeElement(element, cardRect(card));
         // The card is its cell, cut to its outline; the shade under it draws
         // the outline's edge and shadow the same way for every outline.
@@ -4513,7 +4521,7 @@ export const createWorkspace = (
             const dy = moved.clientY - lastY;
             const dt = Math.max(1, moved.timeStamp - lastAt);
             scroller.scrollLeft -= dx;
-            workspaceMain.scrollTop -= dy;
+            workspaceAreas.scrollTop -= dy;
             speedX = 0.8 * (dx / dt) + 0.2 * speedX;
             speedY = 0.8 * (dy / dt) + 0.2 * speedY;
             lastX = moved.clientX;
@@ -4532,7 +4540,7 @@ export const createWorkspace = (
                 const dt = now - frameAt;
                 frameAt = now;
                 scroller.scrollLeft -= speedX * dt;
-                workspaceMain.scrollTop -= speedY * dt;
+                workspaceAreas.scrollTop -= speedY * dt;
                 const fade = Math.pow(0.995, dt);
                 speedX *= fade;
                 speedY *= fade;
@@ -6858,6 +6866,8 @@ export const createWorkspace = (
 
     /** The buttons at the page's sides: none before the first sheet, and + after the last; and the sheet's place among them. */
     function paintTurns(): void {
+        scroller.setAttribute('aria-label', callbacks.projectName?.() || 'Project');
+        surface.setAttribute('aria-label', (openShape() ?? sheet()).name);
         const at = openShape();
         if (at) {
             // An open shape's place: the shapes it lies in, from its sheet down, and which of its siblings it is.

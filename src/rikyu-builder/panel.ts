@@ -88,7 +88,7 @@ export const changedAt = (iso: string, now: Date = new Date()): string => {
 export const createPanel = (actions: PanelActions): Panel => {
     const element = document.createElement('aside');
     element.className = 'panel';
-    element.setAttribute('aria-label', 'Projects');
+    element.setAttribute('aria-label', 'Panel');
     const head = document.createElement('div');
     head.className = 'panel-head';
     const title = document.createElement('h2');
@@ -105,6 +105,8 @@ export const createPanel = (actions: PanelActions): Panel => {
     head.append(title, add, turn, fold);
     const board = document.createElement('div');
     board.className = 'panel-tools';
+    board.setAttribute('role', 'group');
+    board.setAttribute('aria-label', 'Tools');
     let toolsOf: (() => CanvasTools) | null = null;
     let view = readView();
     const keepView = (): void => {
@@ -121,7 +123,6 @@ export const createPanel = (actions: PanelActions): Panel => {
         const back = view.face === 'back';
         element.classList.toggle('is-closed', !view.open);
         element.classList.toggle('is-back', back);
-        element.setAttribute('aria-label', back ? 'Tools' : 'Projects');
         title.textContent = back ? 'Tools' : 'Projects';
         add.hidden = back || !view.open;
         title.hidden = false;
@@ -132,7 +133,7 @@ export const createPanel = (actions: PanelActions): Panel => {
         fold.setAttribute('aria-label', fold.title);
         fold.setAttribute('aria-expanded', String(view.open));
         fold.replaceChildren(icon(view.open ? ICONS.close : ICONS.open));
-        list.hidden = back || !view.open;
+        projectsNav.hidden = back || !view.open;
         board.hidden = !back || !view.open;
         paintBoard();
     };
@@ -168,7 +169,12 @@ export const createPanel = (actions: PanelActions): Panel => {
     note.className = 'project-notice';
     note.setAttribute('role', 'status');
     note.hidden = true;
-    element.append(head, note, list, board);
+    // The front is the way between projects; the back, the Sheet's tools.
+    const projectsNav = document.createElement('nav');
+    projectsNav.setAttribute('aria-label', 'Projects');
+    projectsNav.className = 'panel-projects';
+    projectsNav.append(list);
+    element.append(head, note, projectsNav, board);
     paintView();
 
     let projects: readonly ProjectSummary[] = [];

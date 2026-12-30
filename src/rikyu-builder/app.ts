@@ -113,6 +113,7 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
         panel.render(projects, shownKey);
         shown.restore(book, () => {
             if (switching === token) switching = null;
+            shown.placeChanged();
             then?.();
         }, key);
         void bookStore.setShown(key).catch(failed('The shown project could not be kept'));
@@ -258,6 +259,8 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
             showProject(key, saved);
         }
         panel.render(projects, shownKey);
+        // The shown project's name now known: the canvas names its article by it.
+        shown.placeChanged();
         if (bookOpened && toldBlocked) {
             panel.notice(null);
             toldBlocked = false;

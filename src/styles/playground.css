@@ -768,7 +768,8 @@ footer {
 }
 
 @media (width >= 769px) {
-    body[data-active-area] .main-layout section {
+    /* The editor's surfaces; the Sheet's sheets and tool groups are sections of their own. */
+    body[data-active-area] .main-layout section:not(.sheet-page *) {
         flex: 1;
         min-height: 0;
     }
@@ -2997,7 +2998,7 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
 
 /* Under the formula bar: the panel on the left, the canvas on the
    right; on a narrow screen the list lies under the canvas. */
-.workspace-main {
+.workspace-areas {
     flex: 1;
     min-height: 0;
     display: flex;
@@ -3117,6 +3118,18 @@ body:not([data-page="sheet"]) .logo-rikyu-builder {
     &:disabled {
         opacity: 0.35;
         cursor: default;
+    }
+}
+
+/* The panel's front: the way between projects, the list filling it. */
+.panel-projects {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+
+    &[hidden] {
+        display: none;
     }
 }
 
