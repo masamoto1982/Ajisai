@@ -38,7 +38,7 @@ const makeDeps = (mobileMode: boolean, state: LayoutState): ApplySurfaceStateDep
         isMobile: () => mobileMode,
         updateView: vi.fn((mode: ViewMode) => { state.currentMode = mode; }),
     },
-    showDictionarySheet: vi.fn(),
+    showDictionaryList: vi.fn(),
 });
 
 describe('applyExecutionSurfaceState', () => {
@@ -138,7 +138,7 @@ describe('applyExecutionSurfaceState', () => {
         });
 
         expect(state.currentRightMode).toBe('dictionary');
-        expect(deps.showDictionarySheet).toHaveBeenCalledWith('user');
+        expect(deps.showDictionaryList).toHaveBeenCalledWith('user');
     });
 
     it('lets Dictionary outrank Stack for the desktop right pane when both change', () => {
@@ -156,7 +156,7 @@ describe('applyExecutionSurfaceState', () => {
         });
 
         expect(state.currentRightMode).toBe('dictionary');
-        expect(deps.showDictionarySheet).toHaveBeenCalledWith('user');
+        expect(deps.showDictionaryList).toHaveBeenCalledWith('user');
     });
 
     it('reveals the changed Words sheet on mobile when the dictionary changes', () => {
@@ -174,7 +174,7 @@ describe('applyExecutionSurfaceState', () => {
         });
 
         expect(state.currentMode).toBe('dictionary');
-        expect(deps.showDictionarySheet).toHaveBeenCalledWith('user');
+        expect(deps.showDictionaryList).toHaveBeenCalledWith('user');
         expect(deps.elements.mobilePanelSelect.value).toBe('dictionary');
     });
 

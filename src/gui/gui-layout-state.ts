@@ -184,9 +184,9 @@ export interface GUIElements {
     readonly sheetBtn: HTMLButtonElement;
     readonly dictionarySearch: HTMLInputElement;
     readonly dictionarySearchClearBtn: HTMLButtonElement;
-    readonly dictionarySheetSelect: HTMLSelectElement;
-    readonly dictionaryCoreSheet: HTMLElement;
-    readonly dictionaryUserSheet: HTMLElement;
+    readonly dictionaryListSelect: HTMLSelectElement;
+    readonly dictionaryCoreList: HTMLElement;
+    readonly dictionaryUserList: HTMLElement;
     readonly inputSurface: HTMLElement;
     readonly outputSurface: HTMLElement;
     readonly stackSurface: HTMLElement;
@@ -343,17 +343,17 @@ export interface ExecutionSurfaceChanges {
 
 // The dictionary has two tiers (LANG.DICTIONARY.RESOLUTION), and the
 // Dictionary area shows one at a time.
-export type DictionarySheetId = 'core' | 'user';
+export type DictionaryListId = 'core' | 'user';
 
-export const isDictionarySheetId = (value: unknown): value is DictionarySheetId =>
+export const isDictionaryListId = (value: unknown): value is DictionaryListId =>
     value === 'core' || value === 'user';
 
 export interface ApplySurfaceStateDeps {
     readonly elements: GUIElements;
     readonly state: LayoutState;
     readonly mobile: MobileHandler;
-    /** Select a dictionary sheet in the selector and show it. */
-    readonly showDictionarySheet: (sheetId: DictionarySheetId) => void;
+    /** Select a dictionary list in the selector and show it. */
+    readonly showDictionaryList: (listId: DictionaryListId) => void;
 }
 
 const applyMobileSurfaceState = (deps: ApplySurfaceStateDeps, mode: ViewMode): void => {
@@ -412,7 +412,7 @@ export const applyExecutionSurfaceState = (
         if (nextMode) {
             // A run that changed the dictionary defined or deleted a User Word,
             // so the User sheet is the one to show.
-            if (nextMode === 'dictionary') deps.showDictionarySheet('user');
+            if (nextMode === 'dictionary') deps.showDictionaryList('user');
             deps.state.currentMode = nextMode;
             applyMobileSurfaceState(deps, nextMode);
         }
@@ -427,7 +427,7 @@ export const applyExecutionSurfaceState = (
     }
     if (changes.dictionaryChanged) {
         deps.state.currentRightMode = 'dictionary';
-        deps.showDictionarySheet('user');
+        deps.showDictionaryList('user');
     }
 
     deps.state.currentMode = deps.state.currentRightMode;

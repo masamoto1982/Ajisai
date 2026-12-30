@@ -17,10 +17,10 @@ import {
     createLayoutState,
     createMobileHandler,
     createMultiTapRecognizer,
-    isDictionarySheetId,
+    isDictionaryListId,
     updateEditorPlaceholder,
     type ApplySurfaceStateDeps,
-    type DictionarySheetId,
+    type DictionaryListId,
     type ExecutionSurfaceChanges,
     type GesturePoint,
     type GUIElements,
@@ -66,9 +66,9 @@ const cacheElements = (): GUIElements => ({
     sheetBtn: requireElement('#sheet-btn', HTMLButtonElement),
     dictionarySearch: requireElement('#dictionary-search', HTMLInputElement),
     dictionarySearchClearBtn: requireElement('#dictionary-search-clear-btn', HTMLButtonElement),
-    dictionarySheetSelect: requireElement('#dictionary-sheet-select', HTMLSelectElement),
-    dictionaryCoreSheet: requireElement('#dictionary-sheet-core', HTMLElement),
-    dictionaryUserSheet: requireElement('#dictionary-sheet-user', HTMLElement),
+    dictionaryListSelect: requireElement('#dictionary-list-select', HTMLSelectElement),
+    dictionaryCoreList: requireElement('#dictionary-list-core', HTMLElement),
+    dictionaryUserList: requireElement('#dictionary-list-user', HTMLElement),
     inputSurface: requireElement('.input-surface', HTMLElement),
     outputSurface: requireElement('.output-surface', HTMLElement),
     stackSurface: requireElement('.stack-surface', HTMLElement),
@@ -411,14 +411,14 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
         // The dictionary has two tiers (LANG.DICTIONARY.RESOLUTION), so the
         // sheet list is fixed — Core and User — and is a plain <select>, like
         // the two area selectors beside it.
-        const sheetSelect = elements.dictionarySheetSelect;
-        const showDictionarySheet = (sheetId: DictionarySheetId): void => {
-            sheetSelect.value = sheetId;
-            elements.dictionaryCoreSheet.hidden = sheetId !== 'core';
-            elements.dictionaryUserSheet.hidden = sheetId !== 'user';
+        const listSelect = elements.dictionaryListSelect;
+        const showDictionaryList = (listId: DictionaryListId): void => {
+            listSelect.value = listId;
+            elements.dictionaryCoreList.hidden = listId !== 'core';
+            elements.dictionaryUserList.hidden = listId !== 'user';
         };
-        sheetSelect.addEventListener('change', () => {
-            if (isDictionarySheetId(sheetSelect.value)) showDictionarySheet(sheetSelect.value);
+        listSelect.addEventListener('change', () => {
+            if (isDictionaryListId(listSelect.value)) showDictionaryList(listSelect.value);
         });
 
         const mobile = createMobileHandler(elements, {
@@ -428,7 +428,7 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
         updateEditorPlaceholder(elements, mobile);
         syncEditorHintScroll(elements.codeInput, elements.editorHint);
 
-        const layoutDeps: ApplySurfaceStateDeps = { elements, state: layoutState, mobile, showDictionarySheet };
+        const layoutDeps: ApplySurfaceStateDeps = { elements, state: layoutState, mobile, showDictionaryList };
         const layoutController = createLayoutController(layoutDeps);
 
         // The full word list only changes when the vocabulary changes (after an
