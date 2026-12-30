@@ -1369,7 +1369,8 @@ export const rectHolds = (outer: Rect, inner: Rect): boolean =>
     && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
 
 /** The nearest point of the canvas grid, whose squares are a card's squares. */
-export const snapToGrid = (at: number): number => Math.max(0, Math.round(at / SQUARE) * SQUARE);
+/** The nearest point of the grid to `at`, the grid's lines `offset` from the page's edge and a square apart. */
+export const snapToGrid = (at: number, offset = 0): number => Math.max(offset, offset + Math.round((at - offset) / SQUARE) * SQUARE);
 
 /**
  * Where a card dragged to `moving` comes to rest: on the nearest point of the
@@ -1377,7 +1378,8 @@ export const snapToGrid = (at: number): number => Math.max(0, Math.round(at / SQ
  * side by side join edge to edge. A card may come to rest over others; the
  * canvas shows where it does (see `overlapPairs`).
  */
-export const snapRect = (moving: Rect): { x: number; y: number } => ({ x: snapToGrid(moving.x), y: snapToGrid(moving.y) });
+export const snapRect = (moving: Rect, offset: { readonly x: number; readonly y: number } = { x: 0, y: 0 }): { x: number; y: number } =>
+    ({ x: snapToGrid(moving.x, offset.x), y: snapToGrid(moving.y, offset.y) });
 
 // ── Arranging cards, as a drawing program arranges shapes ──────────────────
 
@@ -1400,9 +1402,9 @@ export const alignCards = (cards: readonly Card[], how: Alignment): boolean => {
     cards.forEach((card, index) => {
         const r = rects[index]!;
         const x = how === 'left' ? left : how === 'right' ? right - r.width
-            : how === 'center' ? snapToGrid((left + right - r.width) / 2) : card.x;
+            : how === 'center' ? left + Math.round((right - left - r.width) / 2 / SQUARE) * SQUARE : card.x;
         const y = how === 'top' ? top : how === 'bottom' ? bottom - r.height
-            : how === 'middle' ? snapToGrid((top + bottom - r.height) / 2) : card.y;
+            : how === 'middle' ? top + Math.round((bottom - top - r.height) / 2 / SQUARE) * SQUARE : card.y;
         if (x !== card.x || y !== card.y) moved = true;
         card.x = x;
         card.y = y;
@@ -1429,7 +1431,8 @@ export const distributeCards = (cards: readonly Card[], axis: 'horizontal' | 've
     let moved = false;
     let at = first[key] + size(first) + gap;
     for (const card of order.slice(1, -1)) {
-        const place = snapToGrid(at);
+        // On the grid the first stands on, whatever its lines' offset.
+        const place = first[key] + Math.round((at - first[key]) / SQUARE) * SQUARE;
         if (place !== card[key]) moved = true;
         card[key] = place;
         at += size(card) + gap;
@@ -1506,7 +1509,8 @@ export const newCardAt = (
     named: readonly Card[] = cards,
     reserved: readonly string[] = [],
     random: () => number = Math.random,
-    refused: (name: string) => boolean = () => false
+    refused: (name: string) => boolean = () => false,
+    grid: { readonly x: number; readonly y: number } = { x: 0, y: 0 }
 ): Card | null => {
     if (!isCorners(corners)) return null;
     const rows = corners === 4 ? DEFAULT_CARD.rows : ROUND_SIDE;
@@ -1515,8 +1519,8 @@ export const newCardAt = (
     const card: Card = {
         id,
         name: freshShapeName(named, reserved, random, refused),
-        x: snapToGrid(at.x),
-        y: snapToGrid(at.y),
+        x: snapToGrid(at.x, grid.x),
+        y: snapToGrid(at.y, grid.y),
         rows,
         columns,
         corners,
@@ -1817,8 +1821,10 @@ export const readSavedCards = (
             name = isCardName(mended) && nameFree(mended) ? mended : freshCardName([...cards, ...taken], isCardName(`${mended}_`) ? `${mended}_` : 'shape');
             renamed.set(written, name);
         }
-        const x = pitch === SQUARE ? snapToGrid(finite(saved.x, 0)) : Math.max(0, finite(saved.x, 0));
-        const y = pitch === SQUARE ? snapToGrid(finite(saved.y, 0)) : Math.max(0, finite(saved.y, 0));
+        // Kept to the half square, so a grid whose lines lie half a square in from the page's edge keeps its places.
+        const half = SQUARE / 2;
+        const x = pitch === SQUARE ? Math.max(0, Math.round(finite(saved.x, 0) / half) * half) : Math.max(0, finite(saved.x, 0));
+        const y = pitch === SQUARE ? Math.max(0, Math.round(finite(saved.y, 0) / half) * half) : Math.max(0, finite(saved.y, 0));
         // A book saved before outlines were counted from one kept the ellipse as 0 corners.
         const corners = saved.corners === 0 ? ELLIPSE : isCorners(saved.corners) ? saved.corners : DEFAULT_CARD.corners;
         const align = isAlign(saved.align) ? { across: saved.align.across, down: saved.align.down } : DEFAULT_ALIGN;
@@ -2140,8 +2146,31 @@ export const innerTrim = (rect: Rect): Rect => ({
     height: Math.max(0, rect.height - 2 * INNER_TRIM)
 });
 
-/** Where a sheet's shapes may stand: its page's inner trim. */
-export const placeRect = (orientation: Orientation): Rect => innerTrim(pageRect(orientation));
+/**
+ * A page's inner trim: its grid's major lines, 8 squares apart, laid out
+ * from its middle, so what the page has over a whole number of them is
+ * shared out evenly at its edges, and that room is the page's inner trim
+ * (16 pixels across and 12 down standing wide, the other way round
+ * standing high), with no odd strip left at any edge.
+ */
+export const pageTrim = (orientation: Orientation): { x: number; y: number } => {
+    const page = pageRect(orientation);
+    const major = 8 * SQUARE;
+    return { x: (page.width % major) / 2, y: (page.height % major) / 2 };
+};
+
+/** Where a page's grid lines lie: off the page's edge by its trim, a square apart (the trim less whole squares). */
+export const gridOffset = (orientation: Orientation): { x: number; y: number } => {
+    const trim = pageTrim(orientation);
+    return { x: trim.x % SQUARE, y: trim.y % SQUARE };
+};
+
+/** Where a sheet's shapes may stand: its page less its inner trim. */
+export const placeRect = (orientation: Orientation): Rect => {
+    const page = pageRect(orientation);
+    const trim = pageTrim(orientation);
+    return { x: trim.x, y: trim.y, width: page.width - 2 * trim.x, height: page.height - 2 * trim.y };
+};
 
 /** Whether every one of `cards` stands within the room a page standing as `orientation` leaves for shapes. */
 export const cardsFitPage = (cards: readonly Card[], orientation: Orientation): boolean =>

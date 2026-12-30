@@ -45,6 +45,8 @@ import {
     cardsFitPage,
     pageRect,
     placeRect,
+    pageTrim,
+    gridOffset,
     innerTrim,
     INNER_TRIM,
     type Orientation,
@@ -1829,6 +1831,8 @@ export const createCardCanvas = (
     const page = (): Rect => pageRect(orientationOf(sheet()));
     /** Where the shown sheet's shapes may stand: its page less the room at its edge. */
     const area = (): Rect => placeRect(orientationOf(sheet()));
+    /** Where the shown page's grid lines lie off its edge. */
+    const gridAt = (): { x: number; y: number } => gridOffset(orientationOf(sheet()));
     /** Where `card` may stand: the inner trim of the shape it is inside, or of the page. */
     const roomOf = (card: Card): Rect => {
         const above = parentOf(card, sheet().children);
@@ -2289,15 +2293,18 @@ export const createCardCanvas = (
         const line = (x1: number, y1: number, x2: number, y2: number, kind: string): void => {
             parts.push(`<line class="${kind}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
         };
+        // Laid out from the inner trim, inside it, so whole blocks of 8 squares fill it and nothing is drawn at the edge.
+        const trim = pageTrim(orientationOf(sheet()));
+        const [left, top, right, bottom] = [trim.x, trim.y, width - trim.x, height - trim.y];
         const dots: string[] = [];
-        for (let y = SQUARE; y < height; y += SQUARE) {
-            for (let x = SQUARE; x < width; x += SQUARE) {
-                if (x % (4 * SQUARE) !== 0 && y % (4 * SQUARE) !== 0) dots.push(`M${x} ${y}h0`);
+        for (let y = top + SQUARE; y < bottom; y += SQUARE) {
+            for (let x = left + SQUARE; x < right; x += SQUARE) {
+                if ((x - left) % (4 * SQUARE) !== 0 && (y - top) % (4 * SQUARE) !== 0) dots.push(`M${x} ${y}h0`);
             }
         }
         parts.push(`<path class="grid-dot" d="${dots.join('')}"/>`);
-        for (let x = 4 * SQUARE; x < width; x += 4 * SQUARE) line(x, 0, x, height, x % (8 * SQUARE) === 0 ? 'grid-pale' : 'grid-dotted');
-        for (let y = 4 * SQUARE; y < height; y += 4 * SQUARE) line(0, y, width, y, y % (8 * SQUARE) === 0 ? 'grid-pale' : 'grid-dotted');
+        for (let x = left + 4 * SQUARE; x < right; x += 4 * SQUARE) line(x, top, x, bottom, (x - left) % (8 * SQUARE) === 0 ? 'grid-pale' : 'grid-dotted');
+        for (let y = top + 4 * SQUARE; y < bottom; y += 4 * SQUARE) line(left, y, right, y, (y - top) % (8 * SQUARE) === 0 ? 'grid-pale' : 'grid-dotted');
         gridLayer.innerHTML = parts.join('');
     };
     const overlaps = document.createElementNS(SVG, 'svg');
@@ -4203,8 +4210,8 @@ export const createCardCanvas = (
         const outcome = arrangeOnPage(cards, () => {
             let moved = false;
             for (const card of cards) {
-                const x = snapToGrid(card.x + columns * SQUARE);
-                const y = snapToGrid(card.y + rows * SQUARE);
+                const x = snapToGrid(card.x + columns * SQUARE, gridAt().x);
+                const y = snapToGrid(card.y + rows * SQUARE, gridAt().y);
                 if (x !== card.x || y !== card.y) moved = true;
                 card.x = x;
                 card.y = y;
@@ -5181,7 +5188,7 @@ export const createCardCanvas = (
         let shift = { x: 0, y: 0 };
         return (move: PointerEvent | null): void => {
             if (move) {
-                const at = snapRect({ ...cardRect(lead), x: lead.x + (move.clientX - startX) / zoom, y: lead.y + (move.clientY - startY) / zoom });
+                const at = snapRect({ ...cardRect(lead), x: lead.x + (move.clientX - startX) / zoom, y: lead.y + (move.clientY - startY) / zoom }, gridAt());
                 shift = {
                     x: Math.max(range.low.x, Math.min(at.x - lead.x, range.high.x)),
                     y: Math.max(range.low.y, Math.min(at.y - lead.y, range.high.y))
@@ -6418,7 +6425,7 @@ export const createCardCanvas = (
         const box = surface.getBoundingClientRect();
         const point = { x: (at.x - box.left) / zoom, y: (at.y - box.top) / zoom };
         const make = (corners: number): void => {
-            const card = newCardAt(sheet().children, makeId(), point, corners, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
+            const card = newCardAt(sheet().children, makeId(), point, corners, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()), gridAt());
             if (!card) return;
             const into = openShape();
             if (!rectHolds(into ? innerTrim(cardRect(into)) : area(), cardRect(card))) {
@@ -7761,7 +7768,7 @@ export const createCardCanvas = (
      * as far as the page allows.
      */
     const placeTable = (rows: string[][], point: { x: number; y: number }, filename: string): void => {
-        const card = newCardAt([], makeId(), point, 4, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
+        const card = newCardAt([], makeId(), point, 4, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()), gridAt());
         if (!card) return;
         const { across, down } = tableFit(card, rows);
         if (across < 1 || down < 1) {
@@ -7780,7 +7787,7 @@ export const createCardCanvas = (
      * proportions, unless it would run past the page.
      */
     const placeImage = (image: Omit<CardImage, 'fit'>, point: { x: number; y: number } | null): void => {
-        const card = newCardAt([], makeId(), point ?? { x: SQUARE * 2, y: SQUARE * 2 }, 4, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()));
+        const card = newCardAt([], makeId(), point ?? { x: SQUARE * 2, y: SQUARE * 2 }, 4, bookCards(sheets), sheetNames(sheets), Math.random, (name) => rules.reserved(name, sheet()), gridAt());
         if (!card) return;
         Object.assign(card, imageCardSize(image.width, image.height));
         card.image = { ...image, fit: 'stretch' };

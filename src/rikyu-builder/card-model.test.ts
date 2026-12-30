@@ -83,6 +83,9 @@ import {
     DEFAULT_BAUD,
     silverSide,
     placeRect,
+    pageTrim,
+    gridOffset,
+    snapToGrid,
     silverSize,
     serialBaud,
     DEFAULT_RATE,
@@ -858,15 +861,19 @@ describe('a sheet\'s page', () => {
 
     it('holds a shape only wholly within it, and keeps an arrangement only if every shape stays on it', () => {
         const card = newCard([], makeId());
-        card.x = 128 * SQUARE;
+        card.x = 127 * SQUARE;
         expect(cardsFitPage([card], 'landscape')).toBe(true);
         expect(cardsFitPage([card], 'portrait')).toBe(false);
         expect(arrangeOnPage([card], () => { card.x += SQUARE; return true; }, placeRect('landscape'))).toBe('outside');
-        expect(card.x).toBe(128 * SQUARE);
-        // Nor in the page's inner trim: 8 pixels all round.
-        card.x = 0;
+        expect(card.x).toBe(127 * SQUARE);
+        // Nor in the page's inner trim: what is over whole blocks of 8 squares, shared out at its edges.
+        card.x = 8;
         expect(cardsFitPage([card], 'landscape')).toBe(false);
-        expect(placeRect('landscape')).toEqual({ x: 8, y: 8, width: 1104, height: 776 });
+        expect(placeRect('landscape')).toEqual({ x: 16, y: 12, width: 1088, height: 768 });
+        expect(placeRect('portrait')).toEqual({ x: 12, y: 16, width: 768, height: 1088 });
+        expect([pageTrim('landscape'), gridOffset('landscape'), gridOffset('portrait')]).toEqual([{ x: 16, y: 12 }, { x: 0, y: 4 }, { x: 4, y: 0 }]);
+        // Its grid lies half a square in where its trim does.
+        expect([snapToGrid(13, 4), snapToGrid(9, 4), snapToGrid(0, 4), snapToGrid(13)]).toEqual([12, 12, 4, 16]);
     });
 });
 
