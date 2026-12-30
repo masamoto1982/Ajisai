@@ -45,6 +45,33 @@
   (syntax-rules ()
     ((_ body ...) (guard (e (#t (string-append "!" (%message e)))) body ...))))
 
+;; Text too long for one call arrives in pieces (scheme-guest.ts,
+;; `argument`): the text of a call sits on WebAssembly's stack, which is
+;; 64 KB in all, so a large value, formula or shared code is handed over a
+;; piece at a time under a slot number, then taken whole as one string.
+(define %pieces (make-hash-table eqv?))
+(define (rikyu-give slot first? piece)
+  (hash-table-set! %pieces slot (cons piece (if first? '() (hash-table-ref/default %pieces slot '()))))
+  "")
+(define (rikyu-take slot)
+  (let ((pieces (reverse (hash-table-ref/default %pieces slot '()))))
+    (hash-table-delete! %pieces slot)
+    (let ((out (open-output-string)))
+      (for-each (lambda (piece) (write-string piece out)) pieces)
+      (get-output-string out))))
+
+;; A large hand-over is read here, before the formula runs, so reading what
+;; the shapes hold never counts against the formula's own steps: rikyu-run
+;; then takes it in place of the text.
+(define %given #f)
+(define (rikyu-read-given slot)
+  ;; Read straight from the pieces, never joined: a string of megabytes is more than the heap gives at once.
+  (let ((pieces (reverse (hash-table-ref/default %pieces slot '()))))
+    (hash-table-delete! %pieces slot)
+    (set! %given (read (make-generated-input-port
+                        (lambda () (if (null? pieces) #f (let ((piece (car pieces))) (set! pieces (cdr pieces)) piece))))))
+    ""))
+
 (define (rikyu-check text) (%catching (%read-all text) ""))
 
 ;; The workbook's shared code: definitions every formula may use. It runs
@@ -110,7 +137,8 @@
            ((f) (inexact (vector-ref d 1)))
            ((r) (apply record (map %import (cdr (vector->list d)))))
            (else (error "not a value Rikyu Builder hands over" d))))
-        ((pair? d) (map %import d))
+        ;; A loop, not map: a long List would grow the VM's stack an element at a time.
+        ((pair? d) (let loop ((d d) (out '())) (if (pair? d) (loop (cdr d) (cons (%import (car d)) out)) (reverse out))))
         (else d)))
 
 (define %unspecified (if #f #f))
@@ -131,10 +159,11 @@
           (hash-table-set! %compiled key proc)
           proc))))
 
-;; `given`: the text of a list ((name . value) ...), each a shape's value under the name the formula writes.
+;; `given`: the text of a list ((name . value) ...), each a shape's value under the name the formula writes;
+;; or #f, for the list rikyu-read-given has just read.
 (define (rikyu-run text given random?)
   (%catching
-   (let* ((pairs (read (open-input-string given)))
+   (let* ((pairs (if given (read (open-input-string given)) (let ((read-before %given)) (set! %given #f) read-before)))
           (names (map car pairs))
           (arguments (map (lambda (p) (%import (cdr p))) pairs))
           (proc (%procedure text names)))

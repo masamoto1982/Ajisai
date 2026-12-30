@@ -8,7 +8,7 @@ import { evaluateShapes, isPlainText, SheetEngine, type EngineShape } from '../.
 import { showValue } from '../../rikyu-builder/value-display';
 import { zoneValue } from '../../rikyu-builder/time-values';
 import { readDrawing } from '../../rikyu-builder/draw-items';
-import { loadSchemeGuest, schemeLiteral } from './scheme-guest';
+import { HAND_OVER_LIMIT, loadSchemeGuest, PIECE_BYTES, pieces, schemeGuestOf, schemeLiteral, stringLiteral, type SchemeEngine } from './scheme-guest';
 import { schemeDefinitions } from './scheme-lexer';
 
 let scheme: GuestLanguage;
@@ -141,6 +141,83 @@ describe('working a Scheme formula out', () => {
         expect(schemeLiteral(num('1', '0'))).toBe('+inf.0');
         // Japanese is written as itself, never escaped; a control character is.
         expect(schemeLiteral(str('白\n'))).toBe('"白\\xa;"');
+    });
+});
+
+describe('large values, formulas and shared code (K-02)', () => {
+    const ints = (n: number): GuestValue => ({ t: 'list', items: Array.from({ length: n }, (_, i) => num(String(i))) });
+
+    it('cuts long text into pieces that each fit one call, never inside a character', () => {
+        const text = `${'紫陽花"\\\n'.repeat(3000)}😀`;
+        const parts = pieces(text);
+        expect(parts.length).toBeGreaterThan(1);
+        expect(parts.join('')).toBe(text);
+        for (const part of parts) expect(new TextEncoder().encode(stringLiteral(part)).length).toBeLessThanOrEqual(PIECE_BYTES);
+        expect(pieces('(+ 1 2)')).toEqual(['(+ 1 2)']);
+    });
+
+    it('takes a List of 30,000 numbers and a 100 KB string, and works on afterwards', () => {
+        expect(value('(fold + 0 big)', { big: ints(30_000) })).toEqual(num('449985000'));
+        const long = '紫陽花の"庭"\\と\n'.repeat(10_000);
+        expect(value('s', { s: str(long) })).toEqual(str(long));
+        expect(value('(string-length s)', { s: str(long) })).toEqual(num(String([...long].length)));
+        expect(value('(+ 1 2)')).toEqual(num('3'));
+    });
+
+    it('works 100,000 numbers out, refuses more than it can hand over as that formula\'s error, and works on afterwards', () => {
+        expect(value('(fold + 0 big)', { big: ints(100_000) })).toEqual(num('4999950000'));
+        expect(value('(+ 1 2)')).toEqual(num('3'));
+        const huge = value('(fold + 0 big)', { big: ints(200_000) });
+        expect(huge).toMatchObject({ error: expect.stringContaining(`too large to hand to Scheme`) });
+        expect((huge as { error: string }).error).toContain(`at most ${HAND_OVER_LIMIT.toLocaleString('en')}`);
+        expect(value('(+ 1 2)')).toEqual(num('3'));
+    }, 30_000);
+
+    it('reads a formula and shared code longer than one call', () => {
+        const formula = `(+ ${'1 '.repeat(10_000)})`;
+        expect(scheme.read(formula)).toMatchObject({ plain: false });
+        expect(value(formula)).toEqual(num('10000'));
+        const code = `${';; '.padEnd(20_000, 'x')}\n(define (twice n) (* n 2))`;
+        expect(scheme.setLibrary!(code)).toBeNull();
+        expect(value('(twice 21)')).toEqual(num('42'));
+        expect(scheme.setLibrary!('')).toBeNull();
+        expect(value('(+ 1 2)')).toEqual(num('3'));
+    });
+
+    it('starts a fresh engine when the engine stops, and sets the shared code on it again', async () => {
+        const calls: string[] = [];
+        let broken = false;
+        let restarted!: () => void;
+        const restarting = new Promise<void>((resolve) => { restarted = resolve; });
+        const engine: SchemeEngine = {
+            run: (code) => {
+                calls.push(code);
+                if (broken) throw new Error('memory access out of bounds');
+                if (code === '(rikyu-words)') return '';
+                return code.startsWith('(rikyu-run') ? '{"t":"num","n":"3","d":"1"}' : '';
+            },
+            setRandom: () => undefined,
+            restart: async () => {
+                broken = false;
+                restarted();
+                await Promise.resolve();
+            }
+        };
+        const guest = schemeGuestOf(engine);
+        expect(guest.setLibrary!('(define x 1)')).toBeNull();
+        broken = true;
+        expect(guest.evaluate('(+ 1 2)', {})).toMatchObject({ error: expect.stringMatching(/^The Scheme engine stopped \(memory access out of bounds\) and is starting again/u) });
+        // While it starts, a formula is told so, and the stopped engine is not called.
+        const before = calls.length;
+        expect(guest.evaluate('(+ 1 2)', {})).toMatchObject({ error: expect.stringMatching(/is starting again/u) });
+        expect(calls.length).toBe(before);
+        await restarting;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(calls.at(-1)).toBe('(rikyu-set-library "(define x 1)")');
+        expect(guest.evaluate('(+ 1 2)', {})).toEqual(num('3'));
+        // Without a way to start again, it says to reload the page.
+        const lasting = schemeGuestOf({ run: (code) => { if (code === '(rikyu-words)') return ''; throw new Error('boom'); }, setRandom: () => undefined });
+        expect(lasting.evaluate('1', {})).toMatchObject({ error: expect.stringMatching(/reload the page/u) });
     });
 });
 
