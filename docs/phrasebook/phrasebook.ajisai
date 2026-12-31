@@ -75,7 +75,27 @@
 #= 5/2 CEIL → 3/1
 #= -5/2 CEIL → -2/1
 
+# x q ROUND-TO — x rounded to the nearest multiple of 1/q, half away from
+# zero, as ROUND rounds. A computation that goes round and round, such as
+# learning step by step, makes its denominators grow with every round:
+# round once in each round to keep them in hand.
+#:contract ROUND-TO 2 -> 1 field=leaving
+[ 2 COLLECT [ 'X' 'Q' ] BIND X Q MUL ROUND Q DIV ] 'ROUND-TO' DEF
+#= [ 1/3 -2/3 ] 1000 ROUND-TO → [ 333/1000 -667/1000 ]
+#= 2/7 100 ROUND-TO → 29/100
+
 # ── Comparison and logic (three-valued, as AND and NOT are) ──────────────
+
+# a b SAME — element by element, whether a and b are equal, as LT and GT
+# compare: EQ compares its two operands whole, so `[ 1 2 3 ] 2 EQ` is one
+# FALSE. For numbers only: an element at a point over zero (1/0, 0/0) gives
+# NIL, and a String is refused, as SUB refuses it.
+#:contract SAME 2 -> 1 field=closed
+[ SUB DUP MUL 0 GT NOT ] 'SAME' DEF
+#= [ 1 2 3 ] 2 SAME → [ FALSE TRUE FALSE ]
+#= [ 1 2 ] [ 1 3 ] SAME → [ TRUE FALSE ]
+#= 1/2 2/4 SAME → TRUE
+#= [ 1 1/0 ] 1 SAME → [ TRUE NIL ]
 
 # a b LTE — a ≤ b.
 #:contract LTE 2 -> 1 field=closed

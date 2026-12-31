@@ -72,6 +72,9 @@ pub(crate) fn tokenize_source(input: &str) -> Result<SourceTokens, String> {
     // when the gate ran after tokenizing.
     let mut depth: usize = 0;
     let mut stray_close = false;
+    // How many builders (`{`) are open where the text has reached: inside
+    // one, `'a b':` is a quoted key (LANG.VALUES.BUILDER).
+    let mut braces: usize = 0;
     let mut first_numbers = Vec::new();
     let mut firsts: Vec<u32> = Vec::with_capacity(words);
     let mut lexemes = 0usize;
@@ -121,6 +124,19 @@ pub(crate) fn tokenize_source(input: &str) -> Result<SourceTokens, String> {
             // sub-grammar, delimited by the closing quote rather than by space.
             b'\'' => {
                 let span = cursor.here;
+                // Inside a builder, a quote closed by `':` before any quote
+                // closes the String is a key, as Ajisai writes a key that is
+                // no bare name: `{ 'a b': 1 }`.
+                if braces > 0 {
+                    if let Some(key) = builder_key_content(&input[cursor.pos..]) {
+                        // The opening quote, the key, the closing quote and the colon.
+                        cursor.advance_to(cursor.pos + key.len() + 3);
+                        tokens.push(Token::Symbol(format!("{key}:").into()));
+                        spans.push(span);
+                        firsts.push(u32::MAX);
+                        continue;
+                    }
+                }
                 let Some(content) = string_literal_content(&input[cursor.pos..]) else {
                     return Err("Unclosed literal starting with '".to_string());
                 };
@@ -148,6 +164,11 @@ pub(crate) fn tokenize_source(input: &str) -> Result<SourceTokens, String> {
         let span = cursor.here;
         let start = cursor.pos;
         let key = cursor.skip_word();
+        match key {
+            BRACE_OPEN => braces += 1,
+            BRACE_CLOSE => braces = braces.saturating_sub(1),
+            _ => {}
+        }
 
         // The two structural words of `spec/grammar.json`'s one delimiter
         // pair: like every other Ajisai word (and like Forth's own `[` and
@@ -234,6 +255,35 @@ pub(crate) fn tokenize_source(input: &str) -> Result<SourceTokens, String> {
         firsts,
         lexemes,
     })
+}
+
+/// The keys (`LexemeMemo::key`) of a builder's `{` and `}`.
+const BRACE_OPEN: u64 = LexemeMemo::key(b"{");
+const BRACE_CLOSE: u64 = LexemeMemo::key(b"}");
+
+/// The key a quoted builder key opening `text` names (`'a b':` → `a b`):
+/// some when a quote followed by `:` and then whitespace or the end of the
+/// input comes before the quote that would close a String there.
+fn builder_key_content(text: &str) -> Option<&str> {
+    let body = text.strip_prefix('\'')?;
+    let mut chars = body.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        if c != '\'' {
+            continue;
+        }
+        match chars.peek() {
+            None => return None,
+            Some(&(_, next)) if is_string_close_delimiter(next) => return None,
+            Some(&(_, ':')) => {
+                let after = body[at + 2..].chars().next();
+                if after.is_none_or(is_string_close_delimiter) {
+                    return Some(&body[..at]);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// The delimiter characters: the one pair `spec/grammar.json` declares.

@@ -1,6 +1,6 @@
 [package]
 name = "ajisai-tauri"
-version = "1.0.0-beta.39"
+version = "1.0.0-beta.40"
 edition = "2021"
 
 [build-dependencies]

@@ -229,7 +229,8 @@
     "notes": [
       "Whitespace is the sole token delimiter, so it is the sole string terminator too. This is what lets a string carry an apostrophe ('It''s fine' style content) in a language with no escape character and no second quote spelling.",
       "It is also why a string glued to what follows never closes there: 'foo'[1] and 'foo'bar are unclosed literals, not a string followed by something. The closing quote needs a space after it like every other token boundary.",
-      "There is no escape collapsing: a quote kept as content is kept verbatim, so 'foo''bar' is one String whose contents are foo''bar."
+      "There is no escape collapsing: a quote kept as content is kept verbatim, so 'foo''bar' is one String whose contents are foo''bar.",
+      "Inside an open builder (after a '{' word not yet closed by '}'), a quote followed by ':' and then whitespace or end of input, when it comes before the quote that would close the literal, closes a quoted key instead: { 'a b': 1 } reads the key word a b: (LANG.VALUES.BUILDER). Outside braces the close rule above is the whole rule. The reference lexer (scripts/lib/reference-lexer.mjs) does not track builders, so this rule is stated here and held by rust/src/interpreter/builder_tests.rs and src/gui/source-text.test.ts."
     ],
     "condition": "unclosedLiteral"
   },
