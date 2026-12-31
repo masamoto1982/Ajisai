@@ -195,9 +195,8 @@
             </div>
         </main>
         <footer>
-            <span>&copy; <span id="footer-year"></span> <a href="https://github.com/masamoto1982/Ajisai" target="_blank" rel="noopener noreferrer">masamoto yamashiro</a></span>
+            <span>&copy; <span id="footer-year">%AJISAI_BUILD_YEAR%</span> <a href="https://github.com/masamoto1982/Ajisai" target="_blank" rel="noopener noreferrer">masamoto yamashiro</a></span>
         </footer>
-        <script>document.getElementById('footer-year').textContent = new Date().getFullYear();</script>
         <script>
             if ((navigator.language || '').toLowerCase().startsWith('ja')) {
                 document.getElementById('reference-link').href = 'docs/ja/index.html';
