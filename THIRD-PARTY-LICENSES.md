@@ -87,7 +87,9 @@ copyright notice somewhere in the product or its documentation
 Rikyu Builder runs formulas written in Scheme with [Chibi-Scheme](https://github.com/ashinn/chibi-scheme)
 (`src/guests/scheme/`), fetched only when a sheet's formulas are written in
 Scheme. `scripts/build-scheme-wasm.sh` compiles Chibi-Scheme at a pinned
-commit with Emscripten into `chibi.mjs` (bundled into a chunk of the web
+commit, changed by `src/guests/scheme/chibi/bignum.patch` (faster
+long-number division, multiplication and fractions, and a count of their
+work), with Emscripten into `chibi.mjs` (bundled into a chunk of the web
 build) and `chibi.wasm` (emitted beside it, holding the Scheme libraries
 the build lists), so they also carry Emscripten's runtime and the musl C
 library Emscripten ships.

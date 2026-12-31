@@ -4,6 +4,12 @@
 #include <emscripten.h>
 #include <chibi/eval.h>
 
+/* The most work on long numbers one formula may do, in bigit steps
+   (bignum.patch counts them): with 32-bit bigits, about a second of
+   multiplying, dividing and reducing fractions of thousands of digits.
+   Chibi's VM steps count none of it, a long operation being one step. */
+#define RB_WORK_LIMIT 60000000UL
+
 static sexp ctx, env;
 static long slices, max_slices;
 static char *out = NULL;
@@ -72,6 +78,8 @@ EMSCRIPTEN_KEEPALIVE const char *rb_eval(const char *code, double steps) {
   max_slices = steps > 0 ? (long)(steps / SEXP_DEFAULT_QUANTUM) + 1 : 0;
   sexp_context_refuel(ctx) = SEXP_DEFAULT_QUANTUM;
   sexp_context_interruptp(ctx) = 0;
+  sexp_bignum_work = 0;
+  sexp_bignum_work_limit = steps > 0 ? RB_WORK_LIMIT : 0;
   sexp_gc_var1(res);
   sexp_gc_preserve1(ctx, res);
   res = sexp_eval_string(ctx, code, -1, env);
@@ -80,7 +88,9 @@ EMSCRIPTEN_KEEPALIVE const char *rb_eval(const char *code, double steps) {
   }
   /* Past its share a formula is stopped, whatever it caught on the way. */
   if (max_slices > 0 && slices > max_slices) res = sexp_c_string(ctx, "!\x01too-long", -1);
+  else if (sexp_bignum_work_limit > 0 && sexp_bignum_work > sexp_bignum_work_limit) res = sexp_c_string(ctx, "!\x01too-much-arithmetic", -1);
   max_slices = 0;
+  sexp_bignum_work_limit = 0;
   sexp_context_refuel(ctx) = SEXP_DEFAULT_QUANTUM;
   sexp_context_interruptp(ctx) = 0;
   const char *text = keep(res);
