@@ -152,6 +152,7 @@ export const luaGuestOf = (engine: LuaEngine, credit?: GuestLanguage['credit']):
     const setLibrary = engine.global.get('rikyu_builder_set_library') as (code: string) => string;
     return {
         name: 'Lua',
+        caseSensitive: true,
         notation: LUA_NOTATION,
         examples: {
             above: (name, n) => `${name} > ${n}`,

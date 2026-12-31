@@ -6206,7 +6206,7 @@ export const createWorkspace = (
         });
         const fields = el('div', 'canvas-check-fields');
         fields.append(input, status);
-        dialog.append(el('p', 'canvas-rules-note', `RANDOM, in ${card.name}'s Next value${examples().random ? ` (${examples().random} too)` : ''}, gives a number from 0 up to 1, drawn from this seed: the same seed, the same numbers. Start over goes back to it`), fields);
+        dialog.append(el('p', 'canvas-rules-note', `RANDOM, in ${card.name}'s Next value${examples().random ? ` (${examples().random} too)` : ''}, gives a number from 0 up to 1, drawn from this seed, one each time it moves on however often it is read: the same seed, the same numbers. Start over goes back to it`), fields);
         return dialog;
     };
 

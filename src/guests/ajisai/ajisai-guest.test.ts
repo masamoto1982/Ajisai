@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import * as wasm from '../../wasm/generated/ajisai_core.js';
 import type { AjisaiInterpreter } from '../../wasm-interpreter-types';
 import type { GuestValue } from '../../rikyu-builder/guest-language';
+import { SheetEngine, type EngineShape } from '../../rikyu-builder/sheet-engine';
 import { ajisaiGuest, bracketLine, builderOnlyWords, definedWords, unknownInLibrary, wordDefinition, wordNotes } from './ajisai-guest';
 
 wasm.initSync({ module: readFileSync(new URL('../../wasm/generated/ajisai_core_bg.wasm', import.meta.url)) });
@@ -23,6 +24,33 @@ const shown = (text: string): string => {
     const result = guest.evaluate(text.replace('NY', NEW_YORK).replace('TOKYO', TOKYO), {}) as GuestValue | { error: string };
     return 'error' in result ? `error: ${result.error}` : (result.exact ?? '');
 };
+
+describe('RANDOMS', () => {
+    it('makes N numbers from 0 up to 1 from one seed, the same from the same seed (R-4)', () => {
+        expect(shown('1/3 0 RANDOMS')).toBe('[ ]');
+        expect(shown('1/3 1 RANDOMS')).toBe('[ 715860063/2147483647 ]');
+        expect(shown('1/3 3 RANDOMS')).toBe('[ 715860063/2147483647 121737196/2147483647 860929924/2147483647 ]');
+        expect(shown('0 3 RANDOMS LENGTH')).toBe('3/1');
+        expect(shown('4294967295/4294967296 2 RANDOMS LENGTH')).toBe('2/1');
+        expect(shown('1/3 5 RANDOMS 1/3 5 RANDOMS EQ')).toBe('TRUE');
+        expect(shown('1/3 5 RANDOMS 2/3 5 RANDOMS EQ')).toBe('FALSE');
+        expect(shown('1/2 1000 RANDOMS DUP 0 GT SWAP 1 LT AND TRUE [ AND ] FOLD')).toBe('TRUE');
+    });
+
+    it('gives a state\'s Next value one RANDOM, however often read, and N numbers from it (R-4)', () => {
+        const button: EngineShape = { id: 'b', name: 'b', sheet: 'Sheet1', cell: { kind: 'button', text: '', presses: 1 } };
+        const next = (text: string): string => {
+            const state: EngineShape = { id: 's', name: 'game', sheet: 'Sheet1', cell: { kind: 'state', text: '0' }, seed: 7, extras: [['next', text]] };
+            const result = new SheetEngine(guest).update([button, state], {}, new Set(['s'])).extras.get('s')!.get('next')!;
+            return result.error ?? result.value!.exact ?? '';
+        };
+        const [a, b] = next('b DROP RANDOM RANDOM 2 COLLECT').slice(2, -2).split(' ');
+        expect(a).toBe(b);
+        const five = next('b DROP RANDOM 5 RANDOMS').slice(2, -2).split(' ');
+        expect(new Set(five).size).toBe(5);
+        expect(next('b DROP RANDOM 5 RANDOMS')).toBe(next('b DROP RANDOM 5 RANDOMS'));
+    });
+});
 
 describe('the common functions', () => {
     it('are given to every formula, counting from 0', () => {

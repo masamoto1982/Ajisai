@@ -342,6 +342,7 @@ export class SheetEngine {
         };
         const cached: GuestLanguage = {
             name: guest.name,
+            ...(guest.caseSensitive ? { caseSensitive: true } : {}),
             read: (text) => {
                 let read = reads.get(text);
                 if (read === undefined) {
@@ -482,7 +483,8 @@ const readsOf = (
         const target = byName.get(shapeKey(home, name));
         // A name that is no shape's is the workbook's own value's, if it has one by that name, else the language's to answer for.
         if (target) reads.push([name, target.id]);
-        else if (globals.has(name.toUpperCase())) used.push(name);
+        // Its name ignoring case, unless the language tells case apart: then `random` is its own, and only `RANDOM` the workbook's (R-3).
+        else if (guest.caseSensitive ? name === name.toUpperCase() && globals.has(name) : globals.has(name.toUpperCase())) used.push(name);
     }
     return used.length > 0 ? { reads, problem: null, gone, globals: used } : { reads, problem: null, gone };
 };
