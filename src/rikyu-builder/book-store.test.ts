@@ -101,4 +101,15 @@ describe('workbook files', () => {
         expect(readWorkbookFile(JSON.stringify({ format: WORKBOOK_FILE_FORMAT, version: 3, book: BOOK }))).toEqual({ error: 'The workbook was saved by a newer Rikyu Builder.' });
         expect(readWorkbookFile(JSON.stringify({ format: WORKBOOK_FILE_FORMAT, version: 1, book: { sheets: 'x' } }))).toEqual({ error: 'The file holds no workbook.' });
     });
+
+    it('refuses a workbook of which no sheet can be read, and opens one saved with sheets as before (R-7)', () => {
+        const sheet = { name: 'Sheet1', children: [] };
+        // Today's form without its inner format reads as the old form, which has no sheets.
+        expect(readWorkbookFile(JSON.stringify(toWorkbookFile({ grid: 8, book: { children: [sheet] } })))).toEqual({ error: 'The file holds no workbook.' });
+        expect(readWorkbookFile(JSON.stringify(toWorkbookFile({ format: 2, grid: 8, book: { children: [] } })))).toEqual({ error: 'The file holds no workbook.' });
+        expect(readWorkbookFile(JSON.stringify(toWorkbookFile({ sheets: [{ cards: [] }] })))).toEqual({ error: 'The file holds no workbook.' });
+        const today = { format: 2, grid: 8, book: { children: [sheet] } };
+        expect(readWorkbookFile(JSON.stringify(toWorkbookFile(today)))).toEqual({ book: today });
+        expect(readWorkbookFile(JSON.stringify({ format: WORKBOOK_FILE_FORMAT, version: 1, book: BOOK }))).toEqual({ book: BOOK });
+    });
 });

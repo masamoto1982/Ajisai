@@ -2395,6 +2395,22 @@ const mendSheetNames = (sheets: Sheet[], renamed: Map<string, string>): void => 
 };
 
 /**
+ * How many sheets `readSavedBook` finds in `value` as saved, before it
+ * makes up a blank one for a workbook with none (R-7): a file that holds
+ * none is no workbook, though its outer wrapper is right.
+ */
+export const savedSheetCount = (value: unknown): number => {
+    if (Array.isArray(value)) return 1;
+    if (value === null || typeof value !== 'object') return 0;
+    const saved = value as Record<string, unknown>;
+    const book = saved.book !== null && typeof saved.book === 'object' ? saved.book as Record<string, unknown> : {};
+    const items = saved.format === BOOK_FORMAT ? book.children : saved.sheets;
+    return Array.isArray(items)
+        ? items.filter((item) => item !== null && typeof item === 'object' && typeof (item as Record<string, unknown>).name === 'string').length
+        : 0;
+};
+
+/**
  * Reads a saved workbook. With `keepId`, a shape gets the id it names for
  * its sheet's and its own name as saved (undo and redo keep the ids of the
  * shapes they leave as they were, so what was worked out for them stands),
@@ -2602,6 +2618,16 @@ export const reachedShapes = (
     walk(names, reader);
     return reached;
 };
+
+/**
+ * Whether using `input`, on `inputSheet`, moves on `state`, on `reader`,
+ * whose Next value reads `names`: it reads the input, or reads TRIGGER on
+ * the input's sheet, and the input is not unticked under its Moves on when
+ * used (`still`), which holds for TRIGGER too (R-5), so a state that reads
+ * TRIGGER beside a clock it need not follow is no clock's.
+ */
+export const inputMoves = (state: Card, names: readonly string[], reader: Sheet, input: Card, inputSheet: Sheet): boolean =>
+    !(state.still ?? []).includes(input.id) && ((reader === inputSheet && namesTrigger(names, reader)) || namesReach(names, input, inputSheet, reader));
 
 /**
  * What moves on a state on `reader` whose Next value reads `names`: every

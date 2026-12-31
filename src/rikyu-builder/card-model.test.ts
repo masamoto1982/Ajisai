@@ -77,6 +77,7 @@ import {
     squareTextSize,
     acceptedKeys,
     stateMovers,
+    inputMoves,
     reachedShapes,
     movesByChange,
     clockRate,
@@ -1542,6 +1543,24 @@ describe('what moves a state on', () => {
         // A shape named TRIGGER is read as that shape.
         sheets[0]!.children.push(shape('trigger', { kind: 'formula', text: '1' }));
         expect(stateMovers(['TRIGGER'], sheets[0]!, sheets)).toEqual({ any: false, inputs: [] });
+    });
+
+    it('moves a state that reads TRIGGER by every input on its sheet but those unticked (R-5)', () => {
+        const sheets = book();
+        const [s1, s2] = sheets as [Sheet, Sheet];
+        const [game, keys, clock] = s1.children as [Card, Card, Card];
+        const tick = s2.children[0]!;
+        const names = ['AGAME', 'TRIGGER'];
+        expect(inputMoves(game, names, s1, clock, s1)).toBe(true);
+        expect(inputMoves(game, names, s1, keys, s1)).toBe(true);
+        // TRIGGER is its own sheet's: another sheet's input moves it only when read by name.
+        expect(inputMoves(game, names, s1, tick, s2)).toBe(false);
+        expect(inputMoves(game, [...names, 'SHEET2.TICK'], s1, tick, s2)).toBe(true);
+        // Unticked, the clock moves it no more, TRIGGER or not; the keys still do.
+        game.still = [clock.id];
+        expect(inputMoves(game, names, s1, clock, s1)).toBe(false);
+        expect(inputMoves(game, [...names, 'CLK'], s1, clock, s1)).toBe(false);
+        expect(inputMoves(game, names, s1, keys, s1)).toBe(true);
     });
 
     it('reaches through formula shapes, stopping at inputs, states and text (waves)', () => {

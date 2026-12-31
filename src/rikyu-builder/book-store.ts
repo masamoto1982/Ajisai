@@ -12,6 +12,8 @@
 // folder. A store kept before projects held one workbook under the key
 // `current`; it is read as a project of that key with no name yet.
 
+import { savedSheetCount } from './card-model';
+
 /** A project as the project list shows it, without its workbook. */
 export interface ProjectSummary {
     readonly key: string;
@@ -289,5 +291,7 @@ export const readWorkbookFile = (text: string): { book: unknown } | { error: str
     // A workbook is one tree of shapes, its sheets the outermost shape's children; one saved before that holds `sheets`.
     const book = file.book as { sheets?: unknown; book?: { children?: unknown } } | null | undefined;
     if (book === null || typeof book !== 'object' || !(Array.isArray(book.sheets) || Array.isArray(book.book?.children))) return { error: 'The file holds no workbook.' };
+    // A workbook of which no sheet can be read (today's form without its `format`, say) is refused, not opened blank (R-7).
+    if (savedSheetCount(book) === 0) return { error: 'The file holds no workbook.' };
     return { book };
 };

@@ -8,9 +8,8 @@ import { showValue } from '../rikyu-builder/value-display';
 import {
     engineShapes,
     isSeed,
+    inputMoves,
     movesByChange,
-    namesReach,
-    namesTrigger,
     reachedShapes,
     NEXT_EXTRA,
     plainValue,
@@ -131,8 +130,7 @@ export class Workbook {
         const settling = states.filter((card) => card.settles);
         const firstMovers = states.filter((card) => {
             const reader = sheetOf(card);
-            return (reader === home && namesTrigger(namesOf(card), reader))
-                || (!(card.still ?? []).includes(input.id) && namesReach(namesOf(card), input, home, reader));
+            return inputMoves(card, namesOf(card), reader, input, home);
         });
         const usedOn = new Set(firstMovers.map((card) => card.id));
         let wave = firstMovers.filter((card) => !card.settles);
