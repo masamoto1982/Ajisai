@@ -129,9 +129,9 @@ import {
     NEXT_EXTRA,
     SHOW_EXTRA,
     CHECK_EXTRA,
-    namesTrigger,
     stateMovers,
     movesStates,
+    inputMoves,
     reachedShapes,
     movesByChange,
     namesReach,
@@ -1895,6 +1895,10 @@ export const createWorkspace = (
         // On a phone the note is fixed to the screen, so it is placed by the screen's measure; while a back shows, as before.
         if (isNarrow()) toastBox.style.top = high > 0 ? `${frame.top + footTop + high + 8}px` : '';
         else toastBox.style.top = `${footTop + high + 8}px`;
+        // Why a shape is in error stands under the sheet's place too, so the
+        // buttons that turn the sheets stay seen and pressed however many
+        // lines it runs to (R-6).
+        errorDetail.style.top = high > 0 ? `${footTop + high + 4}px` : '';
         // The panel's heading stands in the same band, centred alike.
         workspaceAreas.style.setProperty('--page-top', `${Math.max(0, Math.round(above))}px`);
     };
@@ -3510,11 +3514,6 @@ export const createWorkspace = (
         used(card, cell);
     };
 
-    /** Whether the formula `text`, on `reader`, reads TRIGGER (and no shape there has that name), so every input used on its sheet moves it. */
-    const readsTrigger = (text: string, reader: Sheet, scope: Scope = reader): boolean => {
-        const read = guestOf(scope).read(text);
-        return !isGuestError(read) && namesTrigger(read.names, reader);
-    };
 
     /** The names each formula reads, by its language and text, so a walk through formula shapes at every tick reads each text once. */
     const namesRead = new Map<string, readonly string[] | null>();
@@ -3560,8 +3559,7 @@ export const createWorkspace = (
             const reader = sheetOf(card);
             const names = namesOf(card.next!, cardScope(card));
             if (names === null) return false;
-            if (reader === inputSheet && namesTrigger(names, reader)) return true;
-            return !(card.still ?? []).includes(input.id) && namesReach(names, input, inputSheet, reader);
+            return inputMoves(card, names, reader, input, inputSheet);
         });
     };
     /** The ids of the shapes whose results differ between `before` and `after`. */
@@ -6068,8 +6066,9 @@ export const createWorkspace = (
                 const next = result ? shortValue(result.value) : '…';
                 // What TRIGGER names matters only to a state that reads it.
                 const after = anyInput && trigger !== null ? ` after ${trigger}` : '';
+                const unticked = anyInput ? reader.children.filter((each) => movesStates(each) && (card.still ?? []).includes(each.id)).map((each) => each.name) : [];
                 status.textContent = anyInput
-                    ? `Moves on when any input on ${reader.name} is used, a clock ticks or a key is pressed or let go, ${TRIGGER} naming which; next${after}: ${next}`
+                    ? `Moves on when any input on ${reader.name}${unticked.length > 0 ? ` but ${unticked.join(', ')}` : ''} is used, a clock ticks or a key is pressed or let go, ${TRIGGER} naming which; next${after}: ${next}`
                     : inputs.length > 0
                         ? `Moves on when ${inputs.join(', ')} ${inputs.length === 1 ? 'is' : 'are'} used (a clock at each tick, keys as a key is pressed or let go); next${after}: ${next}`
                         : `Reads no input${stillNames.length > 0 ? ` it is moved on by` : ''}, so moves on when ${reads.filter((name) => !stillNames.includes(name)).join(', ')} ${reads.length === 1 ? 'changes' : 'change'} (directly or through what ${reads.length === 1 ? 'it reads' : 'they read'}), once in each use; next: ${next}`;
@@ -6081,8 +6080,9 @@ export const createWorkspace = (
         let stillNames: string[] = [];
         const paintUsed = (names: readonly string[], anyInput: boolean): void => {
             const reader = sheetOf(card);
+            // Reading TRIGGER, every input on its sheet moves it: each may be unticked as well (R-5).
             const read = sheets.flatMap((home) => home.children
-                .filter((each) => movesStates(each) && namesReach(names, each, home, reader))
+                .filter((each) => movesStates(each) && ((anyInput && home === reader) || namesReach(names, each, home, reader)))
                 .map((each) => ({ input: each, name: home === reader ? each.name : `${home.name}.${each.name}` })));
             stillNames = read.filter(({ input }) => (card.still ?? []).includes(input.id)).map(({ name }) => name);
             used.hidden = read.length === 0;
@@ -6091,8 +6091,7 @@ export const createWorkspace = (
                 const row = el('label', 'canvas-next-input');
                 const box = el('input');
                 box.type = 'checkbox';
-                box.checked = anyInput || !(card.still ?? []).includes(input.id);
-                box.disabled = anyInput;
+                box.checked = !(card.still ?? []).includes(input.id);
                 box.addEventListener('change', () => {
                     const still = (card.still ?? []).filter((id) => id !== input.id);
                     if (!box.checked) still.push(input.id);
@@ -6105,7 +6104,7 @@ export const createWorkspace = (
                 row.append(box, el('span', undefined, name));
                 return row;
             });
-            used.replaceChildren(legend, ...rows, ...(anyInput ? [el('p', 'canvas-rules-note', `It reads ${TRIGGER}, so every input on ${reader.name} moves it on`)] : []));
+            used.replaceChildren(legend, ...rows, ...(anyInput ? [el('p', 'canvas-rules-note', `It reads ${TRIGGER}, so every input on ${reader.name} moves it on but those unticked; untick a clock, keys or a serial port it need not follow, and its value is saved, and its moves undone, as a person makes them`)] : []));
         };
         const setNext = (text: string): void => {
             if (text.trim() === '') delete card.next;
@@ -6687,7 +6686,8 @@ export const createWorkspace = (
     };
     /**
      * Whether `card` is a state a clock or keys move: its Next value reads
-     * one, or reads TRIGGER on a sheet that has one.
+     * one, or reads TRIGGER on a sheet that has one, and it is not unticked
+     * under Moves on when used.
      */
     const isLive = (card: Card, seen = new Set<string>()): boolean => {
         const next = card.next;
@@ -6696,8 +6696,9 @@ export const createWorkspace = (
         const reader = sheetOf(card);
         const live = (input: Card): boolean => input.cell?.kind === 'clock' || input.cell?.kind === 'keys' || input.cell?.kind === 'serial';
         if (!byChange(card)) {
-            return sheets.some((each) => each.children.some((input) => live(input) &&
-                ((!(card.still ?? []).includes(input.id) && namesReach(namesOf(next, cardScope(card)) ?? [], input, each, reader)) || (each === reader && readsTrigger(next, reader, cardScope(card))))));
+            // A clock, keys or a serial port unticked under Moves on when used does not move it, TRIGGER or not (R-5).
+            const names = namesOf(next, cardScope(card)) ?? [];
+            return sheets.some((each) => each.children.some((input) => live(input) && inputMoves(card, names, reader, input, each)));
         }
         // A state that moves by change moves with a clock or keys it reaches, or with a state they move.
         const reach = reachOf(card);

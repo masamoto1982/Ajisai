@@ -61,7 +61,8 @@ export const connectionsOf = (sheets: readonly Sheet[], read: (text: string, sco
                 // TRIGGER reads every input on the shape's sheet: any of them moves it.
                 const anyInput = namesTrigger(names, sheet);
                 for (const [other, home] of everyCard) {
-                    const triggered = anyInput && home === sheet && INPUT_KINDS.has(other.cell?.kind ?? '');
+                    // An input unticked under its Moves on when used does not move it (R-5).
+                    const triggered = anyInput && home === sheet && INPUT_KINDS.has(other.cell?.kind ?? '') && !(card.still ?? []).includes(other.id);
                     if (other === card || !(triggered || namesReach(names, other, home, sheet))) continue;
                     of(card.id).reads.add(other.id);
                     of(other.id).readBy.add(card.id);
