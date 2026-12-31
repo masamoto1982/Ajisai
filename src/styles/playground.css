@@ -1589,9 +1589,11 @@ body[data-page="sheet"] .container {
 
 /* The header's buttons: the Ajisai editor on the Sheet, Back to Rikyu Builder
    and the MCP link in the editor (MCP is Ajisai's, not Rikyu Builder's), and on
-   both the Reference link. */
+   both a Reference link: Rikyu Builder's on the Sheet, Ajisai's in the editor. */
 body[data-page="sheet"] #sheet-btn,
 body[data-page="sheet"] #mcp-link,
+body[data-page="sheet"] #reference-link,
+body:not([data-page="sheet"]) #rb-reference-link,
 body:not([data-page="sheet"]) #editor-btn,
 body:not([data-page="sheet"]) #mode-btn,
 #mode-btn[aria-pressed="true"] .mode-edit,

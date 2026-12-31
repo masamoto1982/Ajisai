@@ -1,0 +1,46 @@
+/* Rikyu Builder's Reference: the Ajisai Reference's design (../reference.css),
+   framed as Rikyu Builder's own page is. Rikyu Builder's header and footer are
+   the grey of its canvas, where the Ajisai editor's take the moving gradient,
+   so which of the two one is reading is seen at a glance (wayfinding, as in
+   the app). */
+
+.rb-ref .ref-header,
+.rb-ref .ref-footer {
+    background: oklch(95.6% 0.003 264.5);
+    animation: none;
+}
+
+/* The mark is the infinity sign in a rectangle standing in the silver ratio. */
+.rb-ref .logo-rikyu-builder {
+    width: calc(40px * sqrt(2));
+    height: 40px;
+}
+
+/* The tagline in the ink of the page, not Ajisai's violet. */
+.rb-ref .ref-tagline {
+    background: oklch(46.1% 0.009 241.8);
+    border-color: oklch(46.1% 0.009 241.8);
+}
+
+/* A sample's shared code, shown under its table. */
+.rb-ref .ref-code {
+    margin: 0.5rem 0 0.75rem;
+    padding: 0.75rem 1rem;
+    overflow-x: auto;
+    font-family: var(--font-stack-mono);
+    font-size: 0.85rem;
+    line-height: 1.5;
+    background: var(--color-light);
+    border: var(--border-main);
+    border-radius: 4px;
+
+    & code {
+        background: none;
+        padding: 0;
+    }
+}
+
+/* The header's two buttons stay one line each, so a phone keeps them on one row. */
+.rb-ref .header-actions .btn {
+    white-space: nowrap;
+}
