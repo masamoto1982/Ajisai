@@ -1,5 +1,8 @@
 pub mod arithmetic;
 pub(crate) mod arithmetic_meter;
+mod bind_names;
+#[cfg(test)]
+mod bind_names_tests;
 pub(crate) mod binding_conflict;
 mod binding_table;
 pub(crate) mod bindings;
@@ -68,6 +71,7 @@ mod quickened;
 mod quickened_tests;
 #[cfg(test)]
 mod route_observation;
+mod run_caches;
 mod truth_ops;
 pub(crate) mod wasm_kernel;
 // The host-side Word lookup lives in `host.rs`; the module path it used to

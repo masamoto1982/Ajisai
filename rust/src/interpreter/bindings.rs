@@ -250,7 +250,12 @@ impl Interpreter {
                 ),
             ));
         }
-        if self.user_words.contains_key(upper.as_ref()) {
+        self.check_not_user_word(upper.as_ref())
+    }
+
+    /// Reject a binding under a User Word's name (`upper`, its key).
+    pub(crate) fn check_not_user_word(&self, upper: &str) -> Result<()> {
+        if self.user_words.contains_key(upper) {
             return Err(AjisaiError::declared(
                 "nameConflict",
                 format!(
@@ -281,19 +286,8 @@ pub(crate) fn op_bind(interp: &mut Interpreter) -> Result<()> {
     }
 
     let name_value = interp.stack.pop().ok_or(AjisaiError::stack_underflow())?;
-    // One String name — what nearly every `BIND` is given — is checked and
-    // bound from its own text: the list of owned copies the general route
-    // builds is two allocations made only to be read once and freed.
-    if let crate::types::ValueData::Text(text) = &name_value.data {
-        let text = Arc::clone(text);
-        return bind_one(interp, name_value, text);
-    }
-    let names = match binding_names(&name_value).and_then(|names| {
-        for name in &names {
-            interp.check_bindable_name(name)?;
-        }
-        Ok(names)
-    }) {
+    // The names, read and checked once per name operand (`bind_names`).
+    let names = match interp.checked_binding_names(&name_value) {
         Ok(names) => names,
         Err(error) => {
             interp.stack.push(name_value);
@@ -309,15 +303,8 @@ pub(crate) fn op_bind(interp: &mut Interpreter) -> Result<()> {
         return Err(error);
     }
 
-    match names.as_slice() {
-        [name] => {
-            // The name, uppercased, as the key (a Text name was bound above).
-            let key: Arc<str> = match crate::word_name::canonical_word_name(name) {
-                std::borrow::Cow::Owned(folded) => folded.into(),
-                std::borrow::Cow::Borrowed(name) => name.into(),
-            };
-            interp.bind_local(key.into(), subject);
-        }
+    match &names[..] {
+        [name] => interp.bind_local(name.key.clone(), subject),
         several => {
             // Destructuring is exact. A Vector longer than the name list would
             // otherwise drop its tail silently, and a shorter one would bind a
@@ -346,34 +333,10 @@ pub(crate) fn op_bind(interp: &mut Interpreter) -> Result<()> {
                 let part = subject
                     .child(position)
                     .expect("the element count was checked against the name count");
-                interp.bind_local(name.to_uppercase().into(), part);
+                interp.bind_local(name.key.clone(), part);
             }
         }
     }
-    Ok(())
-}
-
-/// `op_bind` for one String name: the same checks, in the same order, with
-/// the same operands restored on a refusal, as the general route makes for a
-/// one-name list.
-fn bind_one(interp: &mut Interpreter, name_value: Value, text: Arc<str>) -> Result<()> {
-    if let Err(error) = interp.check_bindable_name(&text) {
-        interp.stack.push(name_value);
-        return Err(error);
-    }
-    let subject = interp.stack.pop().ok_or(AjisaiError::stack_underflow())?;
-    if let Err(error) = check_binding_acyclic(interp, &[&*text], &subject) {
-        interp.stack.push(subject);
-        interp.stack.push(name_value);
-        return Err(error);
-    }
-    // The key is the name uppercased: the text in hand already when it has
-    // no lowercase letter to fold.
-    let key = match crate::word_name::canonical_word_name(&text) {
-        std::borrow::Cow::Owned(folded) => Name::from(folded),
-        std::borrow::Cow::Borrowed(_) => Name::from(text),
-    };
-    interp.bind_local(key, subject);
     Ok(())
 }
 
@@ -389,9 +352,9 @@ fn bind_one(interp: &mut Interpreter, name_value: Value, text: Arc<str>) -> Resu
 /// (a User Word's body cannot see them, so the walk stops at the dictionary).
 /// The names being bound together count as bound already, so destructuring
 /// cannot close a cycle between its own parts either.
-fn check_binding_acyclic<S: AsRef<str>>(
+fn check_binding_acyclic(
     interp: &Interpreter,
-    names: &[S],
+    names: &[super::bind_names::BindName],
     subject: &Value,
 ) -> Result<()> {
     use super::body_symbols::value_symbol_names;
@@ -406,14 +369,18 @@ fn check_binding_acyclic<S: AsRef<str>>(
     ) {
         return Ok(());
     }
+    // A value that holds no Symbol names nothing, and neither do its parts.
+    let mut held = Vec::new();
+    value_symbol_names(subject, &mut held);
+    if held.is_empty() {
+        return Ok(());
+    }
     let pending: Vec<(String, Value)> = match names {
-        [only] => vec![(only.as_ref().to_uppercase(), subject.clone())],
+        [only] => vec![(only.upper.clone(), subject.clone())],
         several => several
             .iter()
             .enumerate()
-            .filter_map(|(position, name)| {
-                Some((name.as_ref().to_uppercase(), subject.child(position)?))
-            })
+            .filter_map(|(position, name)| Some((name.upper.clone(), subject.child(position)?)))
             .collect(),
     };
     let bound_value = |name: &str| -> Option<Value> {

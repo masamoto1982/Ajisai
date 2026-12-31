@@ -378,7 +378,7 @@
           (error (string-append who " reads a date or time written as text, such as 2027-01-04, 12:30 or 2027-01-04 12:30; this is none") v))
       v))
 
-(define (as-date v)
+(define (%as-date-1 v)
   (if (nil? v) nil
       (let* ((v (%untext v "as-date")) (k (%kind v)))
         (cond ((equal? k "date") v)
@@ -386,7 +386,7 @@
               ((equal? k "timestamp") (error %no-civil))
               ((and (not k) (list? v)) (%time "date" (%ymd v)))
               (else (error "as-date takes (list year month day) or a datetime"))))))
-(define (as-time v)
+(define (%as-time-1 v)
   (if (nil? v) nil
       (let* ((v (%untext v "as-time")) (k (%kind v)))
         (cond ((equal? k "time") v)
@@ -394,7 +394,7 @@
               ((equal? k "timestamp") (error %no-civil))
               ((and (not k) (list? v)) (%time "time" (%hms v)))
               (else (error "as-time takes (list hour minute second) or a datetime"))))))
-(define (as-datetime v)
+(define (%as-datetime-1 v)
   (if (nil? v) nil
       (let* ((v (%untext v "as-datetime")) (k (%kind v)))
         (cond ((equal? k "datetime") v)
@@ -407,13 +407,13 @@
                (%time "datetime" (+ (* (%amount (car v)) %day) (%amount (cadr v)))))
               ((< (length v) 5) (error "a datetime is written (list year month day hour minute second)"))
               (else (%time "datetime" (+ (* (%ymd (take v 3)) %day) (%hms (drop v 3)))))))))
-(define (to-datetime t z)
+(define (%to-datetime-1 t z)
   (if (or (nil? t) (nil? z)) nil
       (begin
         (%need-zone "to-datetime" z)
         (unless (equal? (%kind t) "timestamp") (error "to-datetime names a timestamp as a datetime in a time zone; to-timestamp goes the other way"))
         (let ((s (%amount t))) (%time "datetime" (+ s (%offset-at z s)))))))
-(define (to-timestamp c z)
+(define (%to-timestamp-1 c z)
   (if (or (nil? c) (nil? z)) nil
       (begin
         (%need-zone "to-timestamp" z)
@@ -426,7 +426,7 @@
                 (%time "timestamp" (- l q))
                 (%time "timestamp" (- l p))))))))
 (define (%clock s) (list (floor-quotient s 3600) (modulo (floor-quotient s 60) 60) (floor-remainder s 60)))
-(define (time-parts v)
+(define (%time-parts-1 v)
   (if (nil? v) nil
       (let ((k (%kind v)))
         (cond ((equal? k "date") (%civil-from-days (%amount v)))
@@ -435,14 +435,14 @@
                (append (%civil-from-days (floor-quotient (%amount v) %day)) (%clock (floor-remainder (%amount v) %day))))
               ((equal? k "timestamp") (error %no-civil))
               (else (error "time-parts takes a date, a time or a datetime"))))))
-(define (add-seconds v n)
+(define (%add-seconds-1 v n)
   (if (or (nil? v) (nil? n)) nil
       (let ((k (%kind v)) (n (exact n)))
         (cond ((member k '("timestamp" "datetime")) (%time k (+ (%amount v) n)))
               ((equal? k "time") (%time "time" (floor-remainder (+ (%amount v) n) %day)))
               ((equal? k "date") (error "a date counts days: use add-days"))
               (else (error "add-seconds takes a timestamp, a datetime or a time"))))))
-(define (add-days v n)
+(define (%add-days-1 v n)
   (if (or (nil? v) (nil? n)) nil
       (let ((k (%kind v)))
         (unless (and (integer? n) (exact? n)) (error "add-days adds a whole number of days"))
@@ -450,7 +450,7 @@
               ((equal? k "datetime") (%time "datetime" (+ (%amount v) (* n %day))))
               ((equal? k "timestamp") (error "a day is not always 86400 seconds where clocks change: turn the timestamp into a datetime with to-datetime and a time zone, or add seconds with add-seconds"))
               (else (error "add-days takes a date or a datetime"))))))
-(define (add-months v n)
+(define (%add-months-1 v n)
   (if (or (nil? v) (nil? n)) nil
       (let ((k (%kind v)))
         (unless (and (integer? n) (exact? n)) (error "add-months adds a whole number of months"))
@@ -465,20 +465,20 @@
                  (if (equal? k "date")
                      (%time "date" e)
                      (%time "datetime" (+ (* e %day) (floor-remainder s %day))))))))))
-(define (seconds-between a b)
+(define (%seconds-between-1 a b)
   (if (or (nil? a) (nil? b)) nil
       (let ((k (%kind a)))
         (cond ((equal? k "date") (error "dates are apart by days: use days-between"))
               ((not (member k '("timestamp" "datetime" "time"))) (error "seconds-between takes two timestamps, two datetimes or two times"))
               ((not (equal? (%kind b) k)) (error "a timestamp and a datetime (or a time) are different kinds and cannot be compared: turn one into the other with to-datetime or to-timestamp and a time zone"))
               (else (- (%amount b) (%amount a)))))))
-(define (days-between a b)
+(define (%days-between-1 a b)
   (if (or (nil? a) (nil? b)) nil
       (let ((k (%kind a)) (k2 (%kind b)))
         (cond ((or (equal? k "timestamp") (equal? k2 "timestamp")) (error %no-civil))
               ((not (and (equal? k "date") (equal? k2 "date"))) (error "days-between counts the days between two dates: take a datetime's date with as-date first"))
               (else (- (%amount b) (%amount a)))))))
-(define (day-of-week v)
+(define (%day-of-week-1 v)
   (if (nil? v) nil
       (let ((k (%kind v)))
         (cond ((equal? k "timestamp") (error %no-civil))
@@ -506,9 +506,40 @@
                (when (and k (not (string=? k vk))) (error (%kind-mix k vk)))
                (loop (cdr rest) vk (+ i 1)))))
          (sort lst (lambda (a b) (< (%amount a) (%amount b)))))))
-(define (date-text v)
+(define (%date-text-1 v)
   (if (nil? v) nil
       (or (%date-text v) (error "date-text takes a date, a time, a datetime, a timestamp or a time zone"))))
+
+;; Given a list where it takes one value (a table's date column), each of
+;; these answers a list, value by value, as earlier does; an element refused
+;; refuses the whole list, the first in order as it would be alone.
+(define (%values? v)
+  ;; as-date, as-time and as-datetime read a list value by value when each
+  ;; element is a text, one of these values or nil; any other list is a value's parts.
+  (and (list? v) (every (lambda (x) (or (string? x) (nil? x) (%kind x))) v)))
+(define (%pairwise a b f who)
+  (cond ((and (list? a) (list? b))
+         (unless (= (length a) (length b)) (error (string-append who " takes two lists of the same length, value by value")))
+         (map f a b))
+        ((list? a) (map (lambda (x) (f x b)) a))
+        ((list? b) (map (lambda (y) (f a y)) b))
+        (else (f a b))))
+(define (as-date v) (if (%values? v) (map %as-date-1 v) (%as-date-1 v)))
+(define (as-time v) (if (%values? v) (map %as-time-1 v) (%as-time-1 v)))
+(define (as-datetime v)
+  (if (and (%values? v) (not (and (= (length v) 2) (equal? (%kind (car v)) "date") (equal? (%kind (cadr v)) "time"))))
+      (map %as-datetime-1 v)
+      (%as-datetime-1 v)))
+(define (time-parts v) (if (list? v) (map %time-parts-1 v) (%time-parts-1 v)))
+(define (day-of-week v) (if (list? v) (map %day-of-week-1 v) (%day-of-week-1 v)))
+(define (date-text v) (if (list? v) (map %date-text-1 v) (%date-text-1 v)))
+(define (to-datetime v z) (if (list? v) (map (lambda (x) (%to-datetime-1 x z)) v) (%to-datetime-1 v z)))
+(define (to-timestamp v z) (if (list? v) (map (lambda (x) (%to-timestamp-1 x z)) v) (%to-timestamp-1 v z)))
+(define (add-seconds a b) (%pairwise a b %add-seconds-1 "add-seconds"))
+(define (add-days a b) (%pairwise a b %add-days-1 "add-days"))
+(define (add-months a b) (%pairwise a b %add-months-1 "add-months"))
+(define (seconds-between a b) (%pairwise a b %seconds-between-1 "seconds-between"))
+(define (days-between a b) (%pairwise a b %days-between-1 "days-between"))
 
 ;; ------------------------------------------------------------ the value a shape holds
 

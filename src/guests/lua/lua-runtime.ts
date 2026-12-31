@@ -524,6 +524,76 @@ function COMMON.date_text(v)
   return text
 end
 
+-- Given a list where it takes one value (a table's date column), each of
+-- these answers a list, value by value, as earlier does; an element
+-- refused refuses the whole list, the first in order as it would be alone.
+local function is_array(v)
+  return type(v) == "table" and kind(v) == nil and not is_zone(v) and (next(v) == nil or #v > 0)
+end
+-- An element's refusal is given as the function alone would give it, not
+-- as said from inside this wrapper.
+local function alone(f, ...)
+  local ok, answer = pcall(f, ...)
+  if ok then return answer end
+  if type(answer) == "string" then answer = (answer:gsub('^%[string "[^"]*"%]:%d+: ', '')) end
+  error(answer, 0)
+end
+local function each(list, f, ...)
+  local out = {}
+  for i = 1, #list do out[i] = alone(f, list[i], ...) end
+  return out
+end
+-- as_date, as_time and as_datetime read a list value by value when each
+-- element is a text or one of these values; any other list is a value's parts.
+local function is_values(v)
+  if not is_array(v) then return false end
+  for i = 1, #v do
+    local x = v[i]
+    if type(x) ~= "string" and kind(x) == nil then return false end
+  end
+  return true
+end
+local function pairwise(a, b, f, name)
+  if is_array(a) and is_array(b) then
+    if #a ~= #b then error(name .. " takes two lists of the same length, value by value", 3) end
+    local out = {}
+    for i = 1, #a do out[i] = alone(f, a[i], b[i]) end
+    return out
+  elseif is_array(a) then
+    return each(a, f, b)
+  elseif is_array(b) then
+    local out = {}
+    for i = 1, #b do out[i] = alone(f, a, b[i]) end
+    return out
+  end
+  return alone(f, a, b)
+end
+do
+  local one = {}
+  for _, name in ipairs({ "as_date", "as_time", "as_datetime", "to_datetime", "to_timestamp", "time_parts",
+      "add_seconds", "add_days", "add_months", "seconds_between", "days_between", "day_of_week", "date_text" }) do
+    one[name] = COMMON[name]
+  end
+  for _, name in ipairs({ "as_date", "as_time" }) do
+    COMMON[name] = function(v) if is_values(v) then return each(v, one[name]) end return alone(one[name], v) end
+  end
+  function COMMON.as_datetime(v)
+    if is_values(v) and not (#v == 2 and kind(v[1]) == "date" and kind(v[2]) == "time") then return each(v, one.as_datetime) end
+    return alone(one.as_datetime, v)
+  end
+  for _, name in ipairs({ "time_parts", "day_of_week", "date_text" }) do
+    COMMON[name] = function(v) if is_array(v) then return each(v, one[name]) end return alone(one[name], v) end
+  end
+  for _, name in ipairs({ "to_datetime", "to_timestamp" }) do
+    COMMON[name] = function(v, z) if is_array(v) then return each(v, one[name], z) end return alone(one[name], v, z) end
+  end
+  local earlier_each = COMMON.earlier
+  function COMMON.earlier(a, b) return alone(earlier_each, a, b) end
+  for _, name in ipairs({ "add_seconds", "add_days", "add_months", "seconds_between", "days_between" }) do
+    COMMON[name] = function(a, b) return pairwise(a, b, one[name], name) end
+  end
+end
+
 -- A Record from a shape, its keys walked by pairs in the order the shape
 -- shows them (then any key a formula adds, in Lua's order), and written
 -- back in that order when a formula gives it as its value.

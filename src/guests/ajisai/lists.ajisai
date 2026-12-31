@@ -1,0 +1,184 @@
+# Dates and times given a List, such as a table's date column, answer a List, value by value, as EARLIER does.
+# A List of one kind (NIL among it as none) is worked out a column at a time; any other goes value by value, refused as its first element alone is.
+# L _LL_KIND: the one kind every element of L has, 'nil' if none has one, 'mixed' otherwise.
+[ DUP _LE_TEXT? [ DROP FALSE ] [ DUP TRUE EQ SWAP FALSE EQ _LE_OR NOT ] IF ] '_LL_NUM?' DEF
+# V _LL_KIND1: the kind of a value whose amount is a number, else 'other'.
+[ DUP _LE_KIND DUP NIL? [ DROP DROP 'other' ] [ SWAP OVER GET _LL_NUM? [ ] [ DROP 'other' ] IF ] IF ] '_LL_KIND1' DEF
+[ '_LL_L' BIND
+  _LL_L [ SHAPE ] MAP UNIQUE [ NIL? NOT ] FILTER '_LL_U' BIND
+  _LL_U LENGTH 0 EQ [ 'nil' ] [
+  _LL_U LENGTH 1 EQ NOT [ 'mixed' ] [
+  _LL_U 0 GET '_LL_S' BIND
+  _LL_S { timestamp: { } } EQ 'timestamp' _LL_S { datetime: { } } EQ 'datetime' _LL_S { date: { } } EQ 'date' _LL_S { time: { } } EQ 'time' 'other' SELECT SELECT SELECT SELECT '_LL_K' BIND
+  _LL_K 'other' EQ [ 'other' ] [
+    _LL_L _LL_NILS 0 _LL_L _LL_K _LL_AMOUNTS SELECT '_LL_A' BIND
+    _LL_A [ STR ] MAP '_LL_T' BIND
+    _LL_A [ DUP STR EQ ] MAP _LL_T 'TRUE' LT NOT _LL_T 'TRUE' GT NOT AND _LL_T 'FALSE' LT NOT _LL_T 'FALSE' GT NOT AND 3 COLLECT FLATTEN
+    DUP LENGTH 1 COLLECT FALSE FILL EQ _LL_K 'other' SELECT
+  ] IF ] IF ] IF ] '_LL_KIND' DEF
+# L K _LL_AMOUNTS: each element's amount, NIL for NIL.
+[ 2 COLLECT [ '_LL_L' '_LL_K' ] BIND _LL_L [ _LL_K GET ] MAP ] '_LL_AMOUNTS' DEF
+# L _LL_NILS: where L holds NIL.
+[ [ NIL? ] MAP ] '_LL_NILS' DEF
+# A K _LL_WRAP: each amount as a value of kind K, NIL for NIL.
+[ 1 COLLECT '_LL_KS' BIND [ DUP NIL? [ DROP NIL ] [ 1 COLLECT _LL_KS SWAP RECORD ] IF ] MAP ] '_LL_WRAP' DEF
+# C _LL_ALL?: whether a List of truth values is all TRUE (an empty one is).
+[ DUP LENGTH 1 COLLECT TRUE FILL EQ ] '_LL_ALL?' DEF
+# X _LL_ZERO?: each number of X is zero (EQ compares a List whole).
+[ DUP 0 LT NOT SWAP 0 GT NOT AND ] '_LL_ZERO?' DEF
+[ DUP FLOOR SUB _LL_ZERO? ] '_LL_WHOLE?' DEF
+[ 2 COLLECT [ '_LL_A' '_LL_B' ] BIND _LL_A _LL_A _LL_B DIV FLOOR _LL_B MUL SUB ] '_LL_MOD' DEF
+# L _LL_VALUES?: every element of L is a text, one of these values or NIL (a List AS-DATE reads value by value).
+[ '_LL_L' BIND _LL_L _LE_LIST? [ _LL_L [ DUP NIL? [ DROP TRUE ] [ DUP _LE_TEXT? [ DROP TRUE ] [ _LE_KIND NIL? NOT ] IF ] IF ] MAP _LL_ALL? ] [ FALSE ] IF ] '_LL_VALUES?' DEF
+# A B W NAME _LL_PAIRS: a two-value Word W over a List in either place, against one value or a List as long.
+[ 4 COLLECT [ '_LL_PA' '_LL_PB' '_LL_PW' '_LL_PN' ] BIND
+  _LL_PA _LE_LIST? [
+    _LL_PB _LE_LIST? [
+      _LL_PA LENGTH _LL_PB LENGTH EQ [ ] [ _LL_PN ' takes two Lists of the same length, value by value' 2 COLLECT JOIN FAIL ] IF
+      _LL_PA _LL_PB 2 COLLECT ZIP [ DUP 0 GET SWAP 1 GET _LL_PW EXEC ] MAP
+    ] [ _LL_PA [ _LL_PB _LL_PW EXEC ] MAP ] IF
+  ] [ _LL_PB [ _LL_PA SWAP _LL_PW EXEC ] MAP ] IF ] '_LL_PAIRS' DEF
+# The text of each number from 0 to 99 in two digits, and of each digit.
+[ { '0' '1' '2' '3' '4' '5' '6' '7' '8' '9' } ] '_LL_DIGITS' DEF
+# N W _LL_PADDED: each whole number of N (0 up to 10^W) written in W digits.
+[ 2 COLLECT [ '_LL_N' '_LL_W' ] BIND
+  0 _LL_W 1 SUB RANGE [ '_LL_I' BIND _LL_DIGITS _LL_N 10 _LL_W _LL_I SUB 1 SUB POW DIV FLOOR 10 _LL_MOD GET ] MAP ZIP [ JOIN ] MAP ] '_LL_PADDED' DEF
+# Days _LL_DAY-TEXTS: each day count written as DATE-TEXT writes a date, years 0 to 9999 only.
+[ _LE_CIVIL [ '_LL_Y' '_LL_M' '_LL_D' ] BIND
+  _LL_Y 4 _LL_PADDED '-' _LL_M 2 _LL_PADDED '-' _LL_D 2 _LL_PADDED 5 COLLECT '_LL_P' BIND
+  _LL_Y LENGTH '_LL_N' BIND
+  _LL_P 0 GET _LL_N 1 COLLECT '-' FILL _LL_P 2 GET _LL_N 1 COLLECT '-' FILL _LL_P 4 GET 5 COLLECT ZIP [ JOIN ] MAP ] '_LL_DAY-TEXTS' DEF
+# Seconds _LL_CLOCK-TEXTS: each whole count of seconds of a day written HH:MM:SS.
+[ '_LL_S' BIND _LL_S LENGTH 1 COLLECT ':' FILL '_LL_C' BIND
+  _LL_S 3600 DIV FLOOR 2 _LL_PADDED _LL_C _LL_S 60 DIV FLOOR 60 _LL_MOD 2 _LL_PADDED _LL_C _LL_S 60 _LL_MOD 2 _LL_PADDED 5 COLLECT ZIP [ JOIN ] MAP ] '_LL_CLOCK-TEXTS' DEF
+# Texts _LL_READ-DATES: the day counts of texts each written exactly YYYY-MM-DD naming a real day, or NIL when any is not.
+[ TRIM '_LL_T' BIND _LL_T LENGTH '_LL_N' BIND
+  _LL_T CHARS '_LL_G' BIND
+  _LL_G [ LENGTH 10 SUB ] MAP _LL_ZERO? _LL_ALL? [
+    _LL_G ZIP '_LL_C' BIND
+    _LL_C 4 GET _LL_C 7 GET CONCAT _LL_N 2 MUL 1 COLLECT '-' FILL EQ
+    _LL_C [ 0 1 2 3 5 6 8 9 ] GET FLATTEN '_LL_X' BIND _LL_X '0' LT NOT _LL_X '9' GT NOT AND _LL_ALL? AND [
+      _LL_C [ 0 1 2 3 5 6 8 9 ] GET [ NUM ] MAP '_LL_V' BIND
+      _LL_V 0 GET 1000 MUL _LL_V 1 GET 100 MUL ADD _LL_V 2 GET 10 MUL ADD _LL_V 3 GET ADD '_LL_Y' BIND
+      _LL_V 4 GET 10 MUL _LL_V 5 GET ADD '_LL_M' BIND
+      _LL_V 6 GET 10 MUL _LL_V 7 GET ADD '_LL_D' BIND
+      _LL_Y 4 _LL_MOD _LL_ZERO? _LL_Y 100 _LL_MOD _LL_ZERO? NOT AND _LL_Y 400 _LL_MOD _LL_ZERO? _LE_OR _LL_M 2 SUB _LL_ZERO? AND 1 0 SELECT '_LL_L' BIND
+      _LL_M 1 LT NOT _LL_M 12 GT NOT AND _LL_ALL? [
+        { 31 28 31 30 31 30 31 31 30 31 30 31 } _LL_M 1 SUB GET _LL_L ADD '_LL_E' BIND
+        _LL_D 1 LT NOT _LL_D _LL_E GT NOT AND _LL_ALL? [ _LL_Y _LL_M _LL_D _LE_DAYS ] [ NIL ] IF
+      ] [ NIL ] IF
+    ] [ NIL ] IF
+  ] [ NIL ] IF ] '_LL_READ-DATES' DEF
+[ '_LL_V' BIND
+  _LL_V _LL_VALUES? [
+    _LL_V _LL_KIND '_LL_K' BIND
+    _LL_K 'date' EQ [ _LL_V 'date' _LL_AMOUNTS 'date' _LL_WRAP ] [
+    _LL_K 'datetime' EQ [ _LL_V 'datetime' _LL_AMOUNTS 86400 DIV FLOOR 'date' _LL_WRAP ] [
+    _LL_V [ _LE_TEXT? ] FILTER LENGTH _LL_V LENGTH EQ _LL_V LENGTH 0 GT AND [ _LL_V _LL_READ-DATES ] [ NIL ] IF '_LL_R' BIND
+    _LL_R _LE_LIST? [ _LL_R 'date' _LL_WRAP ] [ _LL_V [ _LE_AS-DATE1 ] MAP ] IF
+    ] IF ] IF
+  ] [ _LL_V _LE_AS-DATE1 ] IF ] 'AS-DATE' DEF
+[ '_LL_V' BIND _LL_V _LL_VALUES? [ _LL_V [ _LE_AS-TIME1 ] MAP ] [ _LL_V _LE_AS-TIME1 ] IF ] 'AS-TIME' DEF
+[ '_LL_V' BIND
+  _LL_V _LL_VALUES? [ _LL_V LENGTH 2 EQ [ _LL_V 0 GET 'date' _LL_IS _LL_V 1 GET 'time' _LL_IS AND NOT ] [ TRUE ] IF ] [ FALSE ] IF [
+    _LL_V _LL_KIND 'date' EQ [ _LL_V 'date' _LL_AMOUNTS 86400 MUL 'datetime' _LL_WRAP ] [ _LL_V [ _LE_AS-DATETIME1 ] MAP ] IF
+  ] [ _LL_V _LE_AS-DATETIME1 ] IF ] 'AS-DATETIME' DEF
+[ '_LL_V' BIND _LL_V _LE_LIST? [ _LL_V [ _LE_TIME-PARTS1 ] MAP ] [ _LL_V _LE_TIME-PARTS1 ] IF ] 'TIME-PARTS' DEF
+[ 2 COLLECT [ '_LL_V' '_LL_Z' ] BIND _LL_V _LE_LIST? [ _LL_V [ _LL_Z _LE_TO-DATETIME1 ] MAP ] [ _LL_V _LL_Z _LE_TO-DATETIME1 ] IF ] 'TO-DATETIME' DEF
+[ 2 COLLECT [ '_LL_V' '_LL_Z' ] BIND _LL_V _LE_LIST? [ _LL_V [ _LL_Z _LE_TO-TIMESTAMP1 ] MAP ] [ _LL_V _LL_Z _LE_TO-TIMESTAMP1 ] IF ] 'TO-TIMESTAMP' DEF
+[ '_LL_V' BIND
+  _LL_V _LE_LIST? [
+    _LL_V _LL_KIND '_LL_K' BIND
+    _LL_K 'date' EQ _LL_K 'datetime' EQ _LE_OR [
+      _LL_V _LL_K _LL_AMOUNTS _LL_K 'datetime' EQ [ 86400 DIV FLOOR ] [ ] IF 3 ADD '_LL_A' BIND
+      _LL_V _LL_NILS NIL _LL_A 7 _LL_MOD 1 ADD SELECT
+    ] [ _LL_V [ _LE_DAY-OF-WEEK1 ] MAP ] IF
+  ] [ _LL_V _LE_DAY-OF-WEEK1 ] IF ] 'DAY-OF-WEEK' DEF
+[ 2 COLLECT [ '_LL_V' '_LL_N' ] BIND
+  _LL_V _LE_LIST? _LL_N _LE_LIST? _LE_OR [
+    _LL_V _LE_LIST? _LL_N _LE_LIST? NOT AND _LL_N NIL? NOT AND [ _LL_N _LE_WHOLE? ] [ FALSE ] IF [ _LL_V _LL_KIND ] [ 'mixed' ] IF '_LL_K' BIND
+    _LL_K 'date' EQ [ _LL_V 'date' _LL_AMOUNTS _LL_N ADD 'date' _LL_WRAP ] [
+    _LL_K 'datetime' EQ [ _LL_V 'datetime' _LL_AMOUNTS _LL_N 86400 MUL ADD 'datetime' _LL_WRAP ] [
+    _LL_V _LL_N [ _LE_ADD-DAYS1 ] 'ADD-DAYS' _LL_PAIRS ] IF ] IF
+  ] [ _LL_V _LL_N _LE_ADD-DAYS1 ] IF ] 'ADD-DAYS' DEF
+[ 2 COLLECT [ '_LL_V' '_LL_N' ] BIND _LL_V _LE_LIST? _LL_N _LE_LIST? _LE_OR [ _LL_V _LL_N [ _LE_ADD-SECONDS1 ] 'ADD-SECONDS' _LL_PAIRS ] [ _LL_V _LL_N _LE_ADD-SECONDS1 ] IF ] 'ADD-SECONDS' DEF
+[ 2 COLLECT [ '_LL_V' '_LL_N' ] BIND _LL_V _LE_LIST? _LL_N _LE_LIST? _LE_OR [ _LL_V _LL_N [ _LE_ADD-MONTHS1 ] 'ADD-MONTHS' _LL_PAIRS ] [ _LL_V _LL_N _LE_ADD-MONTHS1 ] IF ] 'ADD-MONTHS' DEF
+[ 2 COLLECT [ '_LL_A' '_LL_B' ] BIND _LL_A _LE_LIST? _LL_B _LE_LIST? _LE_OR [ _LL_A _LL_B [ _LE_SECONDS-BETWEEN1 ] 'SECONDS-BETWEEN' _LL_PAIRS ] [ _LL_A _LL_B _LE_SECONDS-BETWEEN1 ] IF ] 'SECONDS-BETWEEN' DEF
+# A B _LL_SAME: the one kind of A and B, each a value or a List of one kind, or 'mixed'; and their amounts and where either is NIL.
+[ 2 COLLECT [ '_LL_SA' '_LL_SB' ] BIND
+  _LL_SA _LE_LIST? [ _LL_SA _LL_KIND ] [ _LL_SA NIL? [ 'mixed' ] [ _LL_SA _LL_KIND1 ] IF ] IF '_LL_KA' BIND
+  _LL_SB _LE_LIST? [ _LL_SB _LL_KIND ] [ _LL_SB NIL? [ 'mixed' ] [ _LL_SB _LL_KIND1 ] IF ] IF '_LL_KB' BIND
+  _LL_SA _LE_LIST? _LL_SB _LE_LIST? AND [ _LL_SA LENGTH _LL_SB LENGTH EQ ] [ TRUE ] IF
+  _LL_KA _LL_KB EQ AND _LL_KA 'nil' EQ NOT AND _LL_KA 'mixed' EQ NOT AND _LL_KA 'other' EQ NOT AND _LL_KA 'mixed' SELECT ] '_LL_SAME' DEF
+[ 2 COLLECT [ '_LL_X' '_LL_XK' ] BIND _LL_X _LE_LIST? [ _LL_X _LL_XK _LL_AMOUNTS ] [ _LL_X _LL_XK GET ] IF ] '_LL_AMOUNT' DEF
+# V K _LL_IS: whether V is a value of kind K.
+[ 2 COLLECT [ '_LL_IV' '_LL_IK' ] BIND _LL_IV _LE_KIND DUP NIL? [ DROP FALSE ] [ _LL_IK EQ ] IF ] '_LL_IS' DEF
+[ '_LL_X' BIND _LL_X _LE_LIST? [ _LL_X _LL_NILS ] [ FALSE ] IF ] '_LL_HOLES' DEF
+[ 2 COLLECT [ '_LL_A' '_LL_B' ] BIND
+  _LL_A _LE_LIST? _LL_B _LE_LIST? _LE_OR [
+    _LL_A _LL_B _LL_SAME 'date' EQ [
+      _LL_A _LL_HOLES _LL_B _LL_HOLES _LE_OR NIL
+      _LL_B 'date' _LL_AMOUNT _LL_A 'date' _LL_AMOUNT SUB SELECT
+    ] [ _LL_A _LL_B [ _LE_DAYS-BETWEEN1 ] 'DAYS-BETWEEN' _LL_PAIRS ] IF
+  ] [ _LL_A _LL_B _LE_DAYS-BETWEEN1 ] IF ] 'DAYS-BETWEEN' DEF
+[ 2 COLLECT [ '_LL_A' '_LL_B' ] BIND
+  _LL_A _LE_LIST? _LL_B _LE_LIST? _LE_OR [
+    _LL_A _LL_B _LL_SAME '_LL_K' BIND
+    _LL_K 'mixed' EQ [ _LL_A _LL_B _LE_EARLIER-EACH ] [
+      _LL_A _LL_HOLES _LL_B _LL_HOLES _LE_OR NIL
+      _LL_A _LL_K _LL_AMOUNT _LL_B _LL_K _LL_AMOUNT LT SELECT ] IF
+  ] [ _LL_A _LL_B _LE_EARLIER-EACH ] IF ] 'EARLIER' DEF
+# A list of one kind with whole amounts and years 0 to 9999 is written a column at a time.
+[ '_LL_V' BIND
+  _LL_V _LE_LIST? [
+    _LL_V _LL_KIND '_LL_K' BIND
+    _LL_V _LL_NILS '_LL_H' BIND
+    _LL_K 'date' EQ _LL_K 'datetime' EQ _LE_OR _LL_K 'timestamp' EQ _LE_OR _LL_K 'time' EQ _LE_OR '_LL_OK' BIND
+    _LL_OK [ _LL_H 0 _LL_V _LL_K _LL_AMOUNTS SELECT ] [ NIL ] IF '_LL_A' BIND
+    _LL_OK [ _LL_A _LL_WHOLE? _LL_ALL? ] [ FALSE ] IF '_LL_OK' BIND
+    _LL_OK [ _LL_K 'date' EQ _LL_A _LL_A 86400 DIV FLOOR SELECT ] [ NIL ] IF '_LL_DAYS' BIND
+    _LL_OK [ _LL_DAYS -719528 LT NOT _LL_DAYS 2932896 GT NOT AND _LL_ALL? ] [ FALSE ] IF '_LL_OK' BIND
+    _LL_OK [
+      _LL_DAYS LENGTH 1 COLLECT '_LL_N' BIND
+      _LL_K 'date' EQ [ _LL_DAYS _LL_DAY-TEXTS ] [
+        _LL_A _LL_DAYS 86400 MUL SUB _LL_CLOCK-TEXTS '_LL_CT' BIND
+        _LL_K 'time' EQ [ _LL_CT ] [
+          _LL_DAYS _LL_DAY-TEXTS _LL_N _LL_K 'timestamp' EQ 'T' ' ' SELECT FILL _LL_CT _LL_N _LL_K 'timestamp' EQ 'Z' '' SELECT FILL 4 COLLECT ZIP [ JOIN ] MAP ] IF ] IF
+      '_LL_R' BIND _LL_H NIL _LL_R SELECT
+    ] [ _LL_V [ _LE_DATE-TEXT1 ] MAP ] IF
+  ] [ _LL_V _LE_DATE-TEXT1 ] IF ] 'DATE-TEXT' DEF
+# SORT-DATES of a List of one kind sorts by the amounts it has read once.
+[ '_LL_V' BIND
+  _LL_V _LE_LIST? [ _LL_V _LL_KIND ] [ 'other' ] IF '_LL_K' BIND
+  _LL_K 'date' EQ _LL_K 'datetime' EQ _LE_OR _LL_K 'timestamp' EQ _LE_OR _LL_K 'time' EQ _LE_OR
+  [ _LL_V _LL_NILS _LL_V LENGTH 1 COLLECT FALSE FILL EQ ] [ FALSE ] IF
+  [ _LL_V _LL_V _LL_K _LL_AMOUNTS ORDER GET ] [ _LL_V _LE_SORT-DATES1 ] IF ] 'SORT-DATES' DEF
+# NUMBER-TEXT of a List of finite numbers under 10^21 once rounded is written a column at a time.
+[ 2 COLLECT [ '_NL_X' '_NL_P' ] BIND
+  _NL_X _LL_NILS '_NL_H' BIND
+  _NL_H 0 _NL_X SELECT '_NL_Z' BIND
+  _NL_Z [ SHAPE ] MAP UNIQUE { { } } EQ _NL_Z LENGTH 0 GT AND [
+    _NL_Z [ STR ] MAP '_NL_T' BIND
+    _NL_Z [ DUP STR EQ ] MAP _NL_T 'TRUE' LT NOT _NL_T 'TRUE' GT NOT AND _NL_T 'FALSE' LT NOT _NL_T 'FALSE' GT NOT AND 3 COLLECT FLATTEN
+    DUP LENGTH 1 COLLECT FALSE FILL EQ ] [ FALSE ] IF '_NL_OK' BIND
+  _NL_OK [ _NL_Z 0 MUL _LL_ZERO? _LL_ALL? ] [ FALSE ] IF '_NL_OK' BIND
+  _NL_OK [ _NL_Z 0 LT '_NL_M' BIND
+    _NL_Z _NL_M -1 1 SELECT MUL 10 _NL_P POW MUL 1/2 ADD FLOOR ] [ NIL ] IF '_NL_K' BIND
+  _NL_OK [ _NL_K 10 21 POW LT _LL_ALL? ] [ FALSE ] IF [
+    _NL_Z 0 LT '_NL_M' BIND
+    _NL_K 10 _NL_P POW DIV FLOOR '_NL_I' BIND
+    _NL_K _NL_I 10 _NL_P POW MUL SUB '_NL_F' BIND
+    1 6 RANGE [ '_NL_J' BIND _NL_I 1000 _NL_J POW LT NOT 1 0 SELECT ] MAP 0 [ ADD ] FOLD '_NL_TOP' BIND
+    _NL_TOP 0 [ MAX ] FOLD '_NL_MOST' BIND
+    _NL_M _NL_K 0 GT AND '-' '' SELECT
+    _NL_MOST 0 RANGE [ '_NL_J' BIND
+      _NL_I 1000 _NL_J POW DIV FLOOR 1000 _LL_MOD '_NL_G' BIND
+      _NL_TOP _NL_J LT '' _NL_TOP _NL_J SUB _LL_ZERO? _NL_G [ STR ] MAP _NL_G 3 _LL_PADDED SELECT SELECT
+      _NL_J 0 GT [ _NL_TOP _NL_J LT '' ',' SELECT 2 COLLECT ] [ 1 COLLECT ] IF ] MAP { } [ CONCAT ] FOLD
+    _NL_P 0 GT [ _NL_F _NL_P _LL_PADDED [ '.' SWAP 2 COLLECT JOIN ] MAP ] [ _NL_I LENGTH 1 COLLECT '' FILL ] IF
+    3 COLLECT '_NL_PARTS' BIND
+    _NL_PARTS 0 GET 1 COLLECT _NL_PARTS 1 GET CONCAT _NL_PARTS 2 GET 1 COLLECT CONCAT ZIP [ JOIN ] MAP '_NL_OUT' BIND
+    _NL_H NIL _NL_OUT SELECT
+  ] [ _NL_X [ _NL_P _NT_ONE ] MAP ] IF ] '_NL_COLUMN' DEF
+[ 2 COLLECT [ '_NL_X' '_NL_P' ] BIND
+  _NL_P 0 LT NOT _NL_P 20 GT NOT AND _NL_P _NL_P FLOOR EQ AND _NL_X _LE_LIST? AND [ _NL_X _NL_P _NL_COLUMN ] [ _NL_X _NL_P _NT_EACH ] IF ] 'NUMBER-TEXT' DEF
