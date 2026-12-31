@@ -67,7 +67,12 @@ fn format_value_recursive(data: &ValueData) -> String {
         }
         ValueData::Tensor { data, shape } => format_tensor_recursive(data, shape),
         // A Symbol renders as its own bare name — unquoted, unlike Text.
-        ValueData::Symbol(name) => name.to_string(),
+        // A builder's key that is no bare name is written quoted, as it is
+        // read (`'a b':`), so the code a block holds reads back as written.
+        ValueData::Symbol(name) => match name.strip_suffix(':') {
+            Some(key) if !crate::tokenizer::is_symbol_token_lexeme(name) => format!("'{key}':"),
+            _ => name.to_string(),
+        },
     }
 }
 

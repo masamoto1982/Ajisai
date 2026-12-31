@@ -15,6 +15,10 @@ it applies a program with its answer before and after. `npm run
 check:spec-version` holds this file, `spec/version-lock.json` and the
 specification to each other (scripts/lib/spec-version.mjs states the rule).
 
+## 1.0.0-beta.40
+
+- **breaking** LANG.VALUES.VECTOR — Inside braces a key that is no bare name is written quoted, its colon after the closing quote, as Ajisai and Rikyu Builder write it, so a Record shown as `{ 'a b': 1 }` reads back as itself. `{ 'a b': 1 }` was refused (`Unclosed literal starting with '`) and is `[ 'a b' ] [ 1 ] RECORD`. Inside braces a quote followed by a colon and whitespace closes the key before any later quote would close a String: `{ 'a': 'b' }` was the one-String List `[ 'a'': ''b' ]` and is the Record `[ 'a' ] [ 'b' ] RECORD`. Outside braces nothing changes. A block holding such a key writes it quoted. (2026-12-31)
+
 ## 1.0.0-beta.39
 
 - **editorial** Presentation Profile — The Dictionary surface's Core Words and User Words are its two dictionary lists (were dictionary sheets), so the word sheet stays Rikyu Builder's alone. No program's answer changes. (2026-12-30)

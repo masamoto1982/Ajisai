@@ -25,6 +25,18 @@ describe('scanAtoms', () => {
         expect(texts('a^b >= x')).toEqual(['a^b', '>=', 'x']);
     });
 
+    test('inside a builder, a quote closed by a colon is a quoted key, as the tokenizer reads it (R-8)', () => {
+        expect(scanAtoms("{ 'a b': 1 } 'x': y'").map((a) => [a.kind, a.text])).toEqual([
+            ['word', '{'],
+            ['string', "'a b':"],
+            ['word', '1'],
+            ['word', '}'],
+            // Outside one, the String runs on to the quote before whitespace.
+            ['string', "'x': y'"]
+        ]);
+        expect(formatAjisaiSource("{  'a b':   1 }")).toBe("{ 'a b': 1 }");
+    });
+
     test('a hash at the start of an atom is a comment to end of line', () => {
         const atoms = scanAtoms('1 # two 3\n4');
         expect(atoms.map((a) => [a.kind, a.text])).toEqual([

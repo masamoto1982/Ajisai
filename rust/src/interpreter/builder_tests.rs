@@ -117,3 +117,24 @@ fn a_field_read_is_one_value_in_and_one_out() {
     block_on(interp.execute("[ .board.size ] 'SZ' DEF")).unwrap();
     assert_eq!(interp.stack_effect_of_word("SZ"), Some((1, 1)));
 }
+
+#[test]
+fn a_key_that_is_no_bare_name_is_written_quoted_as_ajisai_writes_it() {
+    // R-8: the Record a host writes `{ 'a b': 1 }` reads back as that Record.
+    assert_eq!(shown("{ 'a b': 1 }"), shown("[ 'a b' ] [ 1 ] RECORD"));
+    assert_eq!(
+        shown("{ 'it's': 1 'x': 2 ab: 3 }"),
+        shown("[ 'it's' 'x' 'ab' ] [ 1 2 3 ] RECORD")
+    );
+    assert_eq!(shown("{ 'a b': { 'c d': 1 } } 'a b' GET 'c d' GET"), "1/1");
+    // A block holding one writes it quoted, so it reads back the same.
+    assert_eq!(shown("[ { 'a b': 1 } ]"), "[ { 'a b': 1/1 } ]");
+    assert_eq!(
+        shown("[ { 'a b': 1 } ] 'F' DEF F"),
+        shown("[ 'a b' ] [ 1 ] RECORD")
+    );
+    // A String keeps its quote and colon where no key can stand.
+    assert_eq!(shown("{ k: 'it's: fine' } 'k' GET"), "'it's: fine'");
+    assert_eq!(shown("{ 'a b' }"), "[ 'a b' ]");
+    assert!(refused("'a b': 1").contains("Unclosed literal"));
+}

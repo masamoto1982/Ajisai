@@ -228,3 +228,14 @@ describe('Words only Rikyu Builder gives (W-12)', () => {
         expect(builderOnlyWords("[ 2 MUL ] 'TWICE' DEF")).toEqual([]);
     });
 });
+
+describe('a Record whose key is no bare name (R-8)', () => {
+    it('reads back as Rikyu Builder shows it, the quoted key naming no shape', () => {
+        expect(shown("{ 'a b': 1 }")).toBe("[ 'a b' ] [ 1/1 ] RECORD");
+        expect(shown("{ 'a b': 1 } 'a b' GET")).toBe('1/1');
+        expect(shown("{ 'a': 'b' }")).toBe("[ 'a' ] [ 'b' ] RECORD");
+        expect(shown("{ 'a b': 1 c: 'x y' }")).toBe("[ 'a b' 'c' ] [ 1/1 'x y' ] RECORD");
+        const read = guest.read("{ 'a b': price }");
+        expect('error' in read ? read : read.names).toEqual(['price']);
+    });
+});

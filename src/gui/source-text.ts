@@ -9,6 +9,8 @@
 //   - `#` starts a comment that runs to the end of the line;
 //   - `'` starts a string, which may hold whitespace and line breaks, and is
 //     closed by a `'` that is followed by whitespace or the end of input;
+//     inside a builder (`{` … `}`), a `'` followed by `:` and then whitespace
+//     or the end of input that comes first closes a quoted key (`'a b':`);
 //   - anything else is a word that runs to the next whitespace, full stop —
 //     a `#` or `'` inside it is part of the name.
 //
@@ -87,12 +89,16 @@ const endOfComment = (source: string, start: number): number => {
     return i;
 };
 
-/** `[end, closed]` of the string literal opening at `start`. */
-const endOfString = (source: string, start: number): [number, boolean] => {
+/** `[end, closed]` of the string literal opening at `start`, or of the quoted key (`'a b':`) when `keyed`, inside a builder. */
+const endOfString = (source: string, start: number, keyed = false): [number, boolean] => {
     for (let i = start + 1; i < source.length; i += 1) {
         if (source[i] !== "'") continue;
         const next = source[i + 1];
         if (next === undefined || isSourceWhitespace(next)) return [i + 1, true];
+        if (keyed && next === ':') {
+            const after = source[i + 2];
+            if (after === undefined || isSourceWhitespace(after)) return [i + 2, true];
+        }
     }
     return [source.length, false];
 };
@@ -105,6 +111,8 @@ const endOfWord = (source: string, start: number): number => {
 
 export const scanAtoms = (source: string): Atom[] => {
     const atoms: Atom[] = [];
+    // How many builders are open, as rust/src/tokenizer.rs counts them.
+    let braces = 0;
     let i = 0;
     while (i < source.length) {
         if (isSourceWhitespace(source[i]!)) {
@@ -119,10 +127,13 @@ export const scanAtoms = (source: string): Atom[] => {
             i = endOfComment(source, start);
         } else if (source[i] === "'") {
             kind = 'string';
-            [i, closed] = endOfString(source, start);
+            [i, closed] = endOfString(source, start, braces > 0);
         } else {
             kind = 'word';
             i = endOfWord(source, start);
+            const word = source.slice(start, i);
+            if (word === '{') braces += 1;
+            else if (word === '}') braces = Math.max(0, braces - 1);
         }
         atoms.push({ kind, text: source.slice(start, i), start, end: i, closed });
     }
