@@ -266,6 +266,27 @@ describe('formulas that used to hold the engine for seconds (K-04)', () => {
         expect(value('(string-length (number->string (expt 2 100000)))')).toEqual(num('30103'));
     });
 
+    it('adds fractions of thousands of digits at once, and stops arithmetic on long numbers that runs on (R-1)', () => {
+        const sum = (n: number): string => `(let* ((a (/ (+ (expt 7 ${n}) 1) (expt 3 ${n}))) (b (/ (+ (expt 11 ${n}) 1) (expt 5 ${n})))) (string-length (number->string (denominator (+ a b)))))`;
+        const quick = timed(sum(8000));
+        expect(quick.result).toEqual(num('9409'));
+        expect(quick.ms).toBeLessThan(1000);
+        // A fraction squared again and again doubles its digits each time: stopped, saying why.
+        const runaway = timed('(let loop ((i 0) (x 1/3)) (if (= i 60) (denominator x) (loop (+ i 1) (+ (* x x) 1/7))))');
+        expect(runaway.result).toMatchObject({ error: expect.stringMatching(/^This formula did too much arithmetic on long numbers/u) });
+        expect(runaway.ms).toBeLessThan(1000);
+        // The same sum of 5,000 unit fractions as Ajisai's, and the count starts afresh for each formula.
+        expect(value('(let loop ((i 1) (s 0)) (if (> i 5000) (string-length (number->string (denominator s))) (loop (+ i 1) (+ s (/ 1 i)))))')).toEqual(num('2165'));
+        expect(value('(+ 1/6 1/10)')).toEqual(num('4', '15'));
+        expect(value('(- 1/6 1/6)')).toEqual(num('0'));
+        expect(value('(* 4/9 -3/8)')).toEqual(num('-1', '6'));
+        expect(value('(/ 4/9 -2/3)')).toEqual(num('-2', '3'));
+        expect(value('(+ 1/2 1/2)')).toEqual(num('1'));
+        expect(value('(quotient (expt 10 100) (+ (expt 10 50) 7))')).toEqual(num('99999999999999999999999999999999999999999999999993'));
+        expect(value('(gcd (* (expt 2 200) 15) (* (expt 2 150) 21))')).toEqual(num(String(3n * 2n ** 150n)));
+        expect(shown('(/ 1/2 0)')).toMatch(/^error: /u);
+    });
+
     it('still stops a loop that never ends at the step limit', () => {
         expect(shown('(let loop () (loop))')).toBe('error: This formula ran too long (more than 100000000 steps)');
     });

@@ -3,7 +3,7 @@
 # with Emscripten, driven by src/guests/scheme/chibi/rikyu.c, written to
 # src/guests/scheme/generated/ (chibi.mjs and chibi.wasm, committed, as the
 # build needs Emscripten). Run again only when the pinned Chibi-Scheme
-# commit, the driver, or the libraries a formula imports change.
+# commit, the driver, bignum.patch, or the libraries a formula imports change.
 #
 #   Needs: emcc on PATH (Emscripten 7.0.5 built the committed files;
 #   https://emscripten.org/docs/getting_started/downloads.html), git, make, cc.
@@ -45,6 +45,11 @@ fi
 cd "$WORK/chibi-scheme"
 git fetch --quiet origin "$CHIBI_COMMIT" || true
 git checkout --quiet "$CHIBI_COMMIT"
+# Rikyu Builder's change to Chibi's long numbers (bignum.patch): division by
+# Knuth's Algorithm D, a greatest common divisor that allocates nothing per
+# step, and a count of the work done on them, so a formula's limit holds.
+git checkout --quiet -- bignum.c sexp.c include/chibi/bignum.h
+git apply "$ROOT/src/guests/scheme/chibi/bignum.patch"
 
 FEATURES="--features chibi,threads,emscripten,wasm32,little-endian"
 FLAGS="-DSEXP_USE_FIXED_CHUNK_SIZE_HEAPS=1 -DSEXP_USE_STRICT_TOPLEVEL_BINDINGS=1 -DSEXP_USE_ALIGNED_BYTECODE=1 -DSEXP_USE_STATIC_LIBS=1 -DSEXP_USE_STATIC_LIBS_NO_INCLUDE=0"
