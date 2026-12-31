@@ -193,6 +193,8 @@ const OUTSIDE_WHY = 'a formula reads only shapes and gives the same value every 
 /** Chibi-Scheme's own message as a shape says it. */
 export const schemeMessage = (message: string): string => {
     if (message === '\u0001too-long') return `This formula ran too long (more than ${LIMIT} steps)`;
+    // A long number's arithmetic is one VM step, so it is counted apart (R-1): see src/guests/scheme/chibi/rikyu.c.
+    if (message === '\u0001too-much-arithmetic') return 'This formula did too much arithmetic on long numbers (fractions of thousands of digits): round them as it goes, or use inexact numbers';
     if (message.startsWith('out of stack space')) return 'This formula calls itself too deeply (out of stack space): make the call a tail call, or use a loop such as a named let';
     if (message.startsWith('out of memory')) return 'This formula made a value too large to hold (out of memory)';
     const undefinedName = /^undefined variable: (\S+)$/u.exec(message);
