@@ -2,14 +2,12 @@
 // the two hosts (web page, Tauri WebView) is answering.
 //
 // The interfaces below are the contract; `web.ts` and `tauri.ts` are the two
-// implementations of the parts that differ (file I/O and where Rikyu
-// Builder keeps its workbook), and
-// `getPlatform` assembles the adapter for the host `detectRuntimeKind`
+// implementations of the part that differs (file I/O), and `getPlatform`
+// assembles the adapter for the host `detectRuntimeKind`
 // classifies. Everything the two hosts share — the runtime seam, the empty
 // execution config — is built once here rather than copied per host.
 
-import { createIndexedDbBookStore, type BookStore } from '../rikyu-builder/book-store';
-import { TauriFileIO, createTauriBookStore } from './tauri';
+import { TauriFileIO } from './tauri';
 import { WebFileIO } from './web';
 
 export interface OpenResult {
@@ -50,8 +48,6 @@ export interface ExecutionConfig {
 
 export interface PlatformAdapter {
     readonly fileIO: FileIO;
-    /** Where Rikyu Builder keeps its workbook, apart from the Ajisai session. */
-    readonly bookStore: BookStore;
     readonly runtime: Runtime;
     /**
      * Where a platform surfaces host execution settings (LANG.MACHINE.LIMITS water levels).
@@ -75,12 +71,8 @@ export function detectRuntimeKind(): RuntimeKind {
     return 'web';
 }
 
-const createPlatformAdapter = (
-    fileIO: FileIO,
-    bookStore: BookStore
-): PlatformAdapter => ({
+const createPlatformAdapter = (fileIO: FileIO): PlatformAdapter => ({
     fileIO,
-    bookStore,
     // Host execution settings seam (LANG.MACHINE.LIMITS water levels). Empty = all
     // interpreter defaults; an embedding host (or a future Tauri settings
     // store) fills in e.g. stepLimit here.
@@ -104,8 +96,8 @@ export function getPlatform(): PlatformAdapter {
     }
 
     cachedPlatform = detectRuntimeKind() === 'tauri'
-        ? createPlatformAdapter(new TauriFileIO(), createTauriBookStore())
-        : createPlatformAdapter(new WebFileIO(), createIndexedDbBookStore());
+        ? createPlatformAdapter(new TauriFileIO())
+        : createPlatformAdapter(new WebFileIO());
 
     return cachedPlatform;
 }

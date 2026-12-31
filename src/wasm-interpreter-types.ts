@@ -93,12 +93,14 @@ export interface AjisaiInterpreter {
     // side ignores non-positive values and falls back to its own
     // `DEFAULT_MAX_EXECUTION_STEPS`.
     set_max_execution_steps(steps: number): void;
-    // Ajisai as Rikyu Builder's guest language (spec/gui-semantics.md, Guest language;
-    // `src/guests/ajisai/ajisai-guest.ts`). `guest_read`: the names a formula refers
+    // Ajisai as a host's guest language (spec/gui-semantics.md, Guest language;
+    // Rikyu Builder, in its own repository, vendors this file with the
+    // WebAssembly build and calls these from its Ajisai adapter,
+    // `src/guests/ajisai/ajisai-guest.ts` there). `guest_read`: the names a formula refers
     // to that no Word defines, and whether it is plain words.
     guest_read(text: string): { names: string[]; plain: boolean } | { error: string };
     // A formula's one value, given each name's value (JSON, in the shared
-    // form of `src/rikyu-builder/guest-language.ts`), worked out apart from the
+    // form of Rikyu Builder's `src/rikyu-builder/guest-language.ts`), worked out apart from the
     // session: no stack, output, meter or dictionary of the session changes.
     guest_evaluate(text: string, values: string): unknown;
     // A value kept by number between formulas (V-05): its lossless form and

@@ -1,12 +1,6 @@
 import type { AjisaiInterpreter } from '../wasm-interpreter-types';
 import { createDisplay, type Display } from './output-display-renderer';
 import { createVocabularyManager, type VocabularyManager } from './vocabulary-state-controller';
-import type { Workspace } from '../rikyu-builder/workspace';
-import { createRikyuBuilder } from '../rikyu-builder/app';
-import { readSampleHash } from '../rikyu-builder/sample-link';
-import { getPlatform } from '../platform';
-import type { GuestCatalog, GuestLanguage } from '../rikyu-builder/guest-language';
-import { ajisaiGuest, builderOnlyWords } from '../guests/ajisai/ajisai-guest';
 import { createEditor, createEditorHistory, type Editor } from './code-input-editor';
 import { createExecutionController, type ExecutionController } from './execution-controller';
 import type { ExecutionStateView } from './interpreter-execution-utils';
@@ -63,8 +57,6 @@ const cacheElements = (): GUIElements => ({
     stackDisplay: requireElement('#stack-display', HTMLElement),
     coreWordsDisplay: requireElement('#core-words-display', HTMLElement),
     userWordsDisplay: requireElement('#user-words-display', HTMLElement),
-    sheetPage: requireElement('#sheet-page', HTMLElement),
-    sheetBtn: requireElement('#sheet-btn', HTMLButtonElement),
     dictionarySearch: requireElement('#dictionary-search', HTMLInputElement),
     dictionarySearchClearBtn: requireElement('#dictionary-search-clear-btn', HTMLButtonElement),
     dictionaryListSelect: requireElement('#dictionary-list-select', HTMLSelectElement),
@@ -110,9 +102,8 @@ const bindClickCount = (
 };
 
 // Reset is the one operation that throws away the stack *and* the dictionary,
-// so it asks first. The dictionary is the workbook's Ajisai shared code, which
-// the Sheet's Undo brings back.
-const RESET_CONFIRM_MESSAGE = 'Reset clears the stack and every User Word, the workbook\'s Ajisai shared code. Continue?';
+// so it asks first.
+const RESET_CONFIRM_MESSAGE = 'Reset clears the stack and every User Word. Continue?';
 
 type GuiEventBindingContext = {
     readonly elements: GUIElements;
@@ -331,14 +322,7 @@ function bindInteractionEvents(context: GuiEventBindingContext): void {
             }
             executionController.abortExecution();
             e.preventDefault();
-            // The Sheet takes Escape too, to put back what a field holds or
-            // to drop the selection; everywhere else Abort is all Escape does.
-            // So does a key pressed while nothing has the focus and the Sheet shows.
-            const target = e.target instanceof Element ? e.target : null;
-            // An open pop-up menu (it hangs from the body) takes Escape to close a level.
-            const onSheet = target?.closest('.sheet-page') || document.querySelector('.menu-bar-list') !== null ||
-                (document.body.dataset.page === 'sheet' && (target === null || target === document.body));
-            if (!onSheet) e.stopImmediatePropagation();
+            e.stopImmediatePropagation();
         }
         if (e.key === 'Enter' && e.ctrlKey && e.altKey) {
             if (confirm(RESET_CONFIRM_MESSAGE)) {
@@ -388,15 +372,16 @@ function bindInteractionEvents(context: GuiEventBindingContext): void {
  */
 export const PLAYGROUND_CODE_HASH_MARKER = '#code=';
 
-export { RIKYU_SAMPLE_HASH_MARKER } from '../rikyu-builder/sample-link';
-
 const RUN_STATUS_DELAY_MS = 300;
+
+/** Where the Playground keeps the User dictionary between visits. */
+const USER_WORDS_STORAGE_KEY = 'ajisai-user-words';
 
 export interface GUI {
     readonly init: () => Promise<void>;
 }
 
-export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: string) => string): GUI => {
+export const createGUI = (interpreter: AjisaiInterpreter): GUI => {
     const init = async (): Promise<void> => {
         console.log('[GUI] Initializing GUI...');
 
@@ -412,7 +397,7 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
         const showError = (error: Error): void => display.renderError(error);
 
         // The dictionary has two tiers (LANG.DICTIONARY.RESOLUTION), so the
-        // sheet list is fixed — Core and User — and is a plain <select>, like
+        // word list is fixed — Core and User — and is a plain <select>, like
         // the two area selectors beside it.
         const listSelect = elements.dictionaryListSelect;
         const showDictionaryList = (listId: DictionaryListId): void => {
@@ -455,7 +440,6 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
         // drawn from the interpreter; a run passes the view it has already
         // read back and what it changed, so only the changed panel is rebuilt
         // and the stack is not collected a second time for the drawing.
-        let canvas: Workspace | null = null;
         const updateAllDisplays = (after?: ExecutionStateView, changes?: ExecutionSurfaceChanges): void => {
             const redrawStack = changes?.stackChanged ?? true;
             const redrawDictionary = changes?.dictionaryChanged ?? true;
@@ -472,37 +456,33 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
             }
         };
 
-        // The User dictionary is the workbook's Ajisai shared code
-        // (spec/gui-semantics.md, Editing affordances): read in each time the editor is
-        // opened, and written back whenever a run, a delete or Reset changes
-        // it, so the Words the editor writes are the ones the formulas call,
-        // kept with the workbook. Only the stack is the session's own, and
-        // it is not kept. Shared code that cannot be read is not written
-        // over: the editor's Words are then not kept until it is mended.
-        let wordsKept = false;
+        // The User dictionary is kept in this browser between visits, as the
+        // source of its Words (user_words_source, callees first, contracts
+        // kept), written whenever a run, a delete or Reset changes it, and
+        // read back when the Playground opens. The stack is the session's own
+        // and is not kept. Words that cannot be read back are dropped, saying
+        // so, rather than left to stop every later visit.
         const keepWords = (): void => {
-            if (!wordsKept || !canvas) return;
-            const problem = canvas.setLibrary(ajisai.name, interpreter.user_words_source());
-            if (problem !== null) showError(new Error(`The Words could not be kept in the workbook: ${problem}`));
+            try {
+                localStorage.setItem(USER_WORDS_STORAGE_KEY, interpreter.user_words_source());
+            } catch (error) {
+                showError(new Error(`The User Words could not be kept in this browser: ${error instanceof Error ? error.message : String(error)}`));
+            }
         };
-        const readWorkbookWords = (): Promise<void> => executionController.runExclusive(async () => {
-            if (!canvas) return;
-            const problem = interpreter.replace_user_words(canvas.library(ajisai.name)) ?? null;
-            wordsKept = problem === null;
+        const readKeptWords = (): Promise<void> => executionController.runExclusive(async () => {
+            let kept: string | null = null;
+            try {
+                kept = localStorage.getItem(USER_WORDS_STORAGE_KEY);
+            } catch {
+                kept = null;
+            }
+            if (kept === null || trimSource(kept) === '') return;
+            const problem = interpreter.replace_user_words(kept) ?? null;
             if (problem !== null) {
                 interpreter.replace_user_words('');
-                showError(new Error(
-                    `The workbook's Ajisai shared code could not be read (${problem}). Mend it on a sheet's back; until then the Words written here are not kept.`
-                ));
+                showError(new Error(`The User Words kept in this browser could not be read (${problem}), so they were left out.`));
             }
             updateAllDisplays();
-            const builderOnly = wordsKept ? builderOnlyWords(canvas.library(ajisai.name)) : [];
-            if (builderOnly.length > 0) {
-                showInfo(
-                    `The shared code calls ${builderOnly.join(', ')}, which Rikyu Builder gives and Ajisai alone does not: a Word that calls ${builderOnly.length === 1 ? 'it' : 'one'} works on the Sheet and stops with an Unknown Word here or in another Ajisai.`,
-                    true
-                );
-            }
         });
 
         const editor = createEditor(elements.codeInput, {
@@ -521,79 +501,6 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
             showInfo,
             showError,
             runExclusive: (task) => executionController.runExclusive(task)
-        });
-
-        // The Sheet is the page the Playground opens on: the app Rikyu Builder (src/rikyu-builder/app.ts), for which
-        // Ajisai is one language. The Ajisai editor — Input, Output, Stack
-        // and Dictionary, where the Words its formulas call are written — is
-        // opened by the header's Ajisai editor button and left by Back to
-        // Rikyu Builder; its title bar says Ajisai.
-        const ajisai = ajisaiGuest(interpreter, check);
-        // Lua and Scheme are each fetched and started only when a sheet is written in it.
-        const started = new Map<string, Promise<GuestLanguage>>();
-        const starters: Record<string, () => Promise<GuestLanguage>> = {
-            Lua: () => import('../guests/lua/start-lua').then(({ startLua }) => startLua()),
-            Scheme: () => import('../guests/scheme/start-scheme').then(({ startScheme }) => startScheme())
-        };
-        const languages: GuestCatalog = {
-            names: [ajisai.name, ...Object.keys(starters)],
-            load: async (name) => {
-                const start = starters[name];
-                if (!start) return ajisai;
-                const starting = started.get(name) ?? start();
-                started.set(name, starting);
-                return starting.catch((error: unknown) => {
-                    started.delete(name);
-                    throw error;
-                });
-            }
-        };
-        const { bookStore, fileIO } = getPlatform();
-        const editorBtn = requireElement('#editor-btn', HTMLButtonElement);
-        const ajisaiEditorTitle = editorBtn.title;
-        const rikyuBuilder = createRikyuBuilder({
-            page: elements.sheetPage,
-            workspaceRoot: requireElement('#workspace', HTMLElement),
-            title: requireElement('.app-brand-meta h1', HTMLElement),
-            guest: ajisai,
-            languages,
-            bookStore,
-            files: {
-                save: (name, data) => fileIO.saveJson(name, data),
-                open: () => fileIO.openJsonFile()
-            },
-            runExclusive: (task) => executionController.runExclusive(task),
-            // The header's editor button is the shown sheet's language's
-            // editor: Ajisai's own, or, for a language with none of its own,
-            // its shared code in the large editor.
-            // The header's mode button shows the mode the Sheet is in, and switches it.
-            onMode: (using) => {
-                const button = requireElement('#mode-btn', HTMLButtonElement);
-                button.setAttribute('aria-pressed', String(using));
-                requireElement('#mode-btn-name', HTMLElement).textContent = using ? 'Ops mode' : 'Dev mode';
-                button.title = using
-                    ? 'Ops mode: shapes are used and typed into, never moved, and choosing one blurs nothing. Press (or Ctrl+E) to develop them again'
-                    : 'Dev mode: shapes are drawn, moved and arranged. Press (or Ctrl+E) to put them in operation';
-            },
-            onLanguageShown: (language) => {
-                requireElement('#editor-btn-name', HTMLElement).textContent = `${language} editor`;
-                editorBtn.title = language === ajisai.name
-                    ? ajisaiEditorTitle
-                    : `Open the ${language} editor: the workbook's shared ${language} code, which every ${language} formula may use, in a large editor`;
-            }
-        });
-        canvas = rikyuBuilder.canvas;
-        elements.sheetBtn.addEventListener('click', () => rikyuBuilder.show());
-        requireElement('#mode-btn', HTMLButtonElement).addEventListener('click', () => {
-            rikyuBuilder.canvas.setUsing(!rikyuBuilder.canvas.using());
-        });
-        editorBtn.addEventListener('click', () => {
-            if (rikyuBuilder.canvas.language() !== ajisai.name) {
-                rikyuBuilder.canvas.openSharedCode();
-                return;
-            }
-            rikyuBuilder.show(ajisai.name);
-            void readWorkbookWords();
         });
 
         // Shown only once a run has taken long enough to be noticed, so the
@@ -667,20 +574,9 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
         vocabulary.renderCoreWords();
         updateAllDisplays();
 
-        // The Sheet is the page the Playground opens on, every time: a first
-        // visit opens it on one blank card.
-        await rikyuBuilder.open();
+        await readKeptWords();
 
-        // A sample handed over by the Rikyu Builder Reference, opened once as
-        // a project of its own; the fragment is stripped so a reload does not
-        // open it again.
-        const sample = readSampleHash(window.location.hash);
-        if (sample) {
-            window.history.replaceState(null, '', window.location.pathname + window.location.search);
-            await rikyuBuilder.openSample(sample.book, sample.name);
-        }
-
-        // Appended, not written over: opening the workbook above may already
+        // Appended, not written over: reading the kept Words above may already
         // have said something the reader needs, and a status line that
         // cleared Output erased it before it could be read.
         try {

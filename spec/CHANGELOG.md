@@ -17,6 +17,7 @@ specification to each other (scripts/lib/spec-version.mjs states the rule).
 
 ## 1.0.0-beta.40
 
+- **editorial** Presentation Profile — Rikyu Builder moved to a repository of its own (masamoto1982/RikyuBuilder), taking Ajisai as a vendored guest: the Playground is the Ajisai editor alone, its User Words kept in the browser between visits instead of in a workbook's shared code, and Guest language names Rikyu Builder as one host. No program's answer changes. (2026-12-31)
 - **breaking** LANG.VALUES.VECTOR — Inside braces a key that is no bare name is written quoted, its colon after the closing quote, as Ajisai and Rikyu Builder write it, so a Record shown as `{ 'a b': 1 }` reads back as itself. `{ 'a b': 1 }` was refused (`Unclosed literal starting with '`) and is `[ 'a b' ] [ 1 ] RECORD`. Inside braces a quote followed by a colon and whitespace closes the key before any later quote would close a String: `{ 'a': 'b' }` was the one-String List `[ 'a'': ''b' ]` and is the Record `[ 'a' ] [ 'b' ] RECORD`. Outside braces nothing changes. A block holding such a key writes it quoted. (2026-12-31)
 
 ## 1.0.0-beta.39

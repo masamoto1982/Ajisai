@@ -86,8 +86,8 @@
         "count": 14
       },
       "lines": {
-        "covered": 12,
-        "count": 16
+        "covered": 11,
+        "count": 15
       }
     },
     "rust/src/coreword_registry.rs": {
