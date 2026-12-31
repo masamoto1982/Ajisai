@@ -47,6 +47,20 @@ function setBuildVersionLabel(): void {
 }
 
 /**
+ * Write the current year in the footer's copyright line.
+ *
+ * index.html carries the build's year (vite.config.ts bakes it in), so the
+ * line is never blank; this brings it up to the year on the visitor's clock,
+ * so a build left deployed past New Year still says the year it is shown in.
+ * It runs from this bundled module, not an inline script, because the desktop
+ * app's content security policy (`script-src 'self'`) refuses inline scripts.
+ */
+export function setFooterYear(doc: Document = document, now: Date = new Date()): void {
+    const el = doc.getElementById('footer-year');
+    if (el) el.textContent = String(now.getFullYear());
+}
+
+/**
  * Say which resource profiles apply, on the splash.
  *
  * LANG.MACHINE.LIMITS makes limits a host safety control rather than value semantics, so
@@ -210,5 +224,6 @@ async function initializeApplication(): Promise<void> {
 getPlatform().runtime.onReady(() => {
     initSplashScreen();
     setBuildVersionLabel();
+    setFooterYear();
     void initializeApplication();
 });

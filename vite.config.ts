@@ -23,6 +23,15 @@ function buildTimestampLabel(): string {
 
 export default defineConfig({
   root: '.',
+  plugins: [
+    {
+      // The footer's copyright year, written into index.html at build time so
+      // the line shows a year before any script runs (entry-common.ts then
+      // brings it up to the visitor's year).
+      name: 'ajisai-build-year',
+      transformIndexHtml: (html) => html.replaceAll('%AJISAI_BUILD_YEAR%', String(new Date().getFullYear()))
+    }
+  ],
   base: target === 'tauri' ? '/' : './',
   define: {
     __AJISAI_TARGET__: JSON.stringify(target),
