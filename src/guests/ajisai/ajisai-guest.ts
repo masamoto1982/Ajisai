@@ -12,6 +12,7 @@ import type { ChartCode, GuestLanguage, GuestValue } from '../../rikyu-builder/g
 import type { AjisaiInterpreter } from '../../wasm-interpreter-types';
 import common from './common.ajisai?raw';
 import time from './time.ajisai?raw';
+import lists from './lists.ajisai?raw';
 import charts from './charts.ajisai?raw';
 
 /**
@@ -22,7 +23,7 @@ import charts from './charts.ajisai?raw';
  * a value of its own, read from a shape (`src/rikyu-builder/time-values.ts`).
  * Seconds stay exact.
  */
-export const RIKYU_BUILDER_WORDS = `${common}\n${time}`;
+export const RIKYU_BUILDER_WORDS = `${common}\n${time}\n${lists}`;
 
 /** The chart code as Ajisai Words, each defined by `'NAME' DEF`. */
 export const AJISAI_CHART_CODE: ChartCode = {

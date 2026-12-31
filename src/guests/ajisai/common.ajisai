@@ -27,4 +27,4 @@
   ] [ _NT_X STR ] IF ] IF ] '_NT_ONE' DEF
 [ 2 COLLECT [ '_NU_X' '_NU_P' ] BIND
   _NU_P 0 LT NOT _NU_P 20 GT NOT AND _NU_P _NU_P FLOOR EQ AND [ ] [ 'NUMBER-TEXT takes a whole number of places from 0 to 20' FAIL ] IF
-  _NU_X DEPTH 0 GT [ _NU_X [ _NU_P _NT_ONE ] MAP ] [ _NU_X _NU_P _NT_ONE ] IF ] 'NUMBER-TEXT' DEF
+  _NU_X DEPTH 0 GT [ _NU_X [ _NU_P _NT_ONE ] MAP ] [ _NU_X _NU_P _NT_ONE ] IF ] '_NT_EACH' DEF
