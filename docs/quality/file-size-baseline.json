@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "Baseline of source files (rust/src *.rs, src/rikyu-builder *.ts) that exceed the SPECIFICATION the file-size budget in docs/dev/specification-implementation-rules.md 500-line",
+    "Baseline of source files (rust/src *.rs) that exceed the SPECIFICATION the file-size budget in docs/dev/specification-implementation-rules.md 500-line",
     "budget. Recorded so the mandatory rule can be enforced going forward without",
     "a mass file split: files listed here are grandfathered at their recorded line",
     "count and must not grow by 10% or more; files not listed here must stay at or",
@@ -13,14 +13,8 @@
   "limit": 500,
   "growthAllowance": 0.1,
   "files": {
-    "src/rikyu-builder/workspace.ts": 7924,
-    "src/rikyu-builder/card-model.ts": 2874,
-    "src/rikyu-builder/card-model.test.ts": 1615,
     "rust/src/types/fraction_mcdc_tests.rs": 784,
-    "src/rikyu-builder/drawing.ts": 629,
     "rust/src/types/fraction.rs": 617,
-    "src/rikyu-builder/effects.ts": 607,
-    "src/rikyu-builder/sheet-engine.ts": 596,
     "rust/src/interpreter/dictionary_operation_tests.rs": 546,
     "rust/src/arithmetic_operation_tests.rs": 511
   }

@@ -7,7 +7,7 @@
     "build": "vite build",
     "build:wasm": "bash ./scripts/rebuild-wasm.sh",
     "build:mcp-wasm": "bash ./scripts/rebuild-mcp-wasm.sh",
-    "build:web": "AJISAI_BUILD_TARGET=web vite build",
+    "build:web": "vite build",
     "watch": "tsc --watch",
     "dev": "vite --host 0.0.0.0 --port 3000",
     "preview": "vite preview",
@@ -27,12 +27,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "clean": "rm -rf dist node_modules",
-    "tauri": "tauri",
-    "tauri:dev": "AJISAI_BUILD_TARGET=tauri tauri dev",
-    "tauri:build": "AJISAI_BUILD_TARGET=tauri tauri build",
     "branch:new": "bash ./scripts/create-dated-branch.sh",
-    "dev:tauri": "AJISAI_BUILD_TARGET=tauri vite",
-    "build:tauri-frontend": "AJISAI_BUILD_TARGET=tauri vite build",
     "check:semantic-firewall": "bash ./scripts/check-semantic-firewall.sh",
     "check:file-size": "node scripts/check-file-size-budget.mjs",
     "check:contrast": "node scripts/check-contrast.mjs",
@@ -78,7 +73,6 @@
     "vendor:katex": "rm -rf public/vendor/katex && mkdir -p public/vendor/katex/contrib public/vendor/katex/fonts && cp node_modules/katex/dist/katex.min.css node_modules/katex/dist/katex.min.js public/vendor/katex/ && cp node_modules/katex/dist/contrib/auto-render.min.js public/vendor/katex/contrib/ && cp node_modules/katex/dist/fonts/*.woff2 public/vendor/katex/fonts/ && cp node_modules/katex/LICENSE public/vendor/katex/LICENSE && node scripts/vendor-katex-banner.mjs"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
     "@types/node": "^20.11.0",
     "@typescript-eslint/eslint-plugin": "^8.60.0",
     "@typescript-eslint/parser": "^8.60.0",
@@ -90,12 +84,6 @@
     "vitest": "^4.1.5"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-dialog": "^2",
-    "@tauri-apps/plugin-fs": "^2",
-    "@tauri-apps/plugin-store": "^2",
-    "katex": "^0.17.0",
-    "polygon-clipping": "0.15.7",
-    "wasmoon": "1.16.0"
+    "katex": "^0.17.0"
   }
 }

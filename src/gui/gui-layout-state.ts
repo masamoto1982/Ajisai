@@ -180,8 +180,6 @@ export interface GUIElements {
     readonly stackDisplay: HTMLElement;
     readonly coreWordsDisplay: HTMLElement;
     readonly userWordsDisplay: HTMLElement;
-    readonly sheetPage: HTMLElement;
-    readonly sheetBtn: HTMLButtonElement;
     readonly dictionarySearch: HTMLInputElement;
     readonly dictionarySearchClearBtn: HTMLButtonElement;
     readonly dictionaryListSelect: HTMLSelectElement;

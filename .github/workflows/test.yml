@@ -100,10 +100,10 @@ jobs:
       - name: Semantic firewall
         run: npm run check:semantic-firewall
 
-      - name: File-size budget (Rust and Rikyu Builder)
+      - name: File-size budget (Rust)
         # Enforces the 500-line budget of docs/dev/specification-implementation-rules.md
-        # mechanically: new or substantially-rewritten files under rust/src and
-        # src/rikyu-builder must stay at or under 500 lines, and
+        # mechanically: new or substantially-rewritten files under rust/src
+        # must stay at or under 500 lines, and
         # the recorded over-budget baseline (docs/quality/file-size-baseline.json)
         # may not grow by >=10%. See scripts/check-file-size-budget.mjs.
         run: npm run check:file-size
@@ -268,7 +268,7 @@ jobs:
         # citation survives reorganization. See scripts/check-spec-citations.mjs.
         run: npm run check:spec-citations
 
-      - name: Package, crate and Tauri versions agree
+      - name: Package and crate versions agree
         run: npm run check:version-sync
 
       - name: The specification version moves with the specification (LANG.AUTHORITY.SOURCES)

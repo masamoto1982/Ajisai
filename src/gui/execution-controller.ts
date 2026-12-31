@@ -49,8 +49,8 @@ export interface ExecutionCallbacks {
     // the controller has already read back, so the stack is not collected a
     // second time for the drawing.
     readonly updateDisplays: (after: ExecutionStateView, changes: ExecutionSurfaceChanges) => void;
-    // The User dictionary changed: the host keeps it (the workbook's
-    // shared code, in Rikyu Builder). The stack is not kept.
+    // The User dictionary changed: the host keeps it (the Playground, in
+    // this browser). The stack is not kept.
     readonly keepWords: () => void;
     readonly updateView: (mode: ViewMode) => void;
     readonly updateAfterExecution: (changes: ExecutionSurfaceChanges) => void;

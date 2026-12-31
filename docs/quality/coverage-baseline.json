@@ -80,16 +80,6 @@
         "count": 84
       }
     },
-    "src/platform/index.ts": {
-      "branches": {
-        "covered": 11,
-        "count": 14
-      },
-      "lines": {
-        "covered": 12,
-        "count": 16
-      }
-    },
     "rust/src/coreword_registry.rs": {
       "branches": {
         "covered": 7,

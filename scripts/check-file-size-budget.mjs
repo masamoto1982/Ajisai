@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // File-size budget guard (the file-size budget in docs/dev/specification-implementation-rules.md)
-// for the hand-written source surfaces: Ajisai's Rust (rust/src, *.rs) and
-// Rikyu Builder's TypeScript (src/rikyu-builder, *.ts), which inherits the
-// same discipline so that every module stays small enough to be read whole.
+// for the hand-written Rust source (rust/src, *.rs), so that every module
+// stays small enough to be read whole.
 //
 // docs/dev/specification-implementation-rules.md keeps new and substantially-rewritten files at or under 500 lines.
 // A large legacy surface predates that discipline, so a hard 500-line wall would
@@ -26,7 +25,6 @@ import { repoRoot, walk } from './lib/common.mjs';
 // Each surface is walked for its own extension; one baseline records them all.
 const SURFACES = [
   { dir: resolve(repoRoot, 'rust/src'), extensions: ['.rs'] },
-  { dir: resolve(repoRoot, 'src/rikyu-builder'), extensions: ['.ts'] },
 ];
 const baselinePath = resolve(repoRoot, 'docs/quality/file-size-baseline.json');
 
@@ -36,7 +34,7 @@ const LIMIT = 500;
 const GROWTH_ALLOWANCE = 0.1;
 
 const BASELINE_COMMENT = [
-  'Baseline of source files (rust/src *.rs, src/rikyu-builder *.ts) that exceed the SPECIFICATION the file-size budget in docs/dev/specification-implementation-rules.md 500-line',
+  'Baseline of source files (rust/src *.rs) that exceed the SPECIFICATION the file-size budget in docs/dev/specification-implementation-rules.md 500-line',
   'budget. Recorded so the mandatory rule can be enforced going forward without',
   'a mass file split: files listed here are grandfathered at their recorded line',
   'count and must not grow by 10% or more; files not listed here must stay at or',
