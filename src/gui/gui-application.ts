@@ -3,6 +3,7 @@ import { createDisplay, type Display } from './output-display-renderer';
 import { createVocabularyManager, type VocabularyManager } from './vocabulary-state-controller';
 import type { Workspace } from '../rikyu-builder/workspace';
 import { createRikyuBuilder } from '../rikyu-builder/app';
+import { readSampleHash } from '../rikyu-builder/sample-link';
 import { getPlatform } from '../platform';
 import type { GuestCatalog, GuestLanguage } from '../rikyu-builder/guest-language';
 import { ajisaiGuest, builderOnlyWords } from '../guests/ajisai/ajisai-guest';
@@ -387,6 +388,8 @@ function bindInteractionEvents(context: GuiEventBindingContext): void {
  */
 export const PLAYGROUND_CODE_HASH_MARKER = '#code=';
 
+export { RIKYU_SAMPLE_HASH_MARKER } from '../rikyu-builder/sample-link';
+
 const RUN_STATUS_DELAY_MS = 300;
 
 export interface GUI {
@@ -667,6 +670,15 @@ export const createGUI = (interpreter: AjisaiInterpreter, check?: (source: strin
         // The Sheet is the page the Playground opens on, every time: a first
         // visit opens it on one blank card.
         await rikyuBuilder.open();
+
+        // A sample handed over by the Rikyu Builder Reference, opened once as
+        // a project of its own; the fragment is stripped so a reload does not
+        // open it again.
+        const sample = readSampleHash(window.location.hash);
+        if (sample) {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            await rikyuBuilder.openSample(sample.book, sample.name);
+        }
 
         // Appended, not written over: opening the workbook above may already
         // have said something the reader needs, and a status line that

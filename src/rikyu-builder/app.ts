@@ -41,6 +41,8 @@ export interface RikyuBuilder {
     readonly show: (editorName?: string) => void;
     /** Opens the project shown last, or a first visit's blank one, and shows the Sheet. */
     readonly open: () => Promise<void>;
+    /** Opens a Reference sample's workbook as a project of its own, named `name`, beside the others, and shows it. */
+    readonly openSample: (book: unknown, name: string) => Promise<void>;
 }
 
 /** A project's name not yet taken by another, ignoring case. */
@@ -121,6 +123,24 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
     /** Saves the shown project's last changes before another is shown or changed. */
     const settle = (): Promise<void> => bookSaver.flush();
     const freshName = (): string => randomName(Math.random, (name) => nameFree(projects, name));
+    /**
+     * Opens `book` as a project of its own beside the one shown, named `stem`
+     * (numbered as a copy is where a project has that name), and shows it,
+     * saying `told(name)`: a workbook file opened (U-10), or a Reference sample.
+     */
+    const openBeside = (book: unknown, stem: string, told: (name: string) => string): Promise<void> =>
+        (async () => {
+            await settle();
+            const key = newKey();
+            const wanted = stem.trim() || freshName();
+            const name = nameFree(projects, wanted) ? wanted : copyName(projects, wanted);
+            const now = new Date().toISOString();
+            projects = [...projects, { key, name, createdAt: now, updatedAt: now }];
+            await bookStore.save(key, book, name);
+            await new Promise<void>((resolve) => showProject(key, book, resolve));
+            await refresh();
+            shown.toast(told(name));
+        })().catch(failed('The workbook could not be opened'));
 
     const panel = createPanel({
         open: (key) => {
@@ -196,18 +216,7 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
         projectName: () => projects.find((project) => project.key === shownKey)?.name ?? '',
         // A workbook file opens as a project of its own, beside the one shown, named after the file (U-10).
         openAsProject: (book, filename) => {
-            void (async () => {
-                await settle();
-                const key = newKey();
-                const stem = filename.replace(/\.json$/iu, '').trim() || freshName();
-                const name = nameFree(projects, stem) ? stem : copyName(projects, stem);
-                const now = new Date().toISOString();
-                projects = [...projects, { key, name, createdAt: now, updatedAt: now }];
-                await bookStore.save(key, book, name);
-                await new Promise<void>((resolve) => showProject(key, book, resolve));
-                await refresh();
-                shown.toast(`Opened ${filename} as the project ${name}; the project shown before stays in the list.`);
-            })().catch(failed('The workbook could not be opened'));
+            void openBeside(book, filename.replace(/\.json$/iu, ''), (name) => `Opened ${filename} as the project ${name}; the project shown before stays in the list.`);
         },
         panel: panel.element,
         onToolsChanged: () => panel.toolsChanged()
@@ -268,5 +277,8 @@ export const createRikyuBuilder = (options: RikyuBuilderOptions): RikyuBuilder =
         show();
     };
 
-    return { canvas: shown, show, open };
+    const openSample = (book: unknown, name: string): Promise<void> =>
+        openBeside(book, name, (named) => `Opened the Reference sample as the project ${named}; your other projects stay in the list.`);
+
+    return { canvas: shown, show, open, openSample };
 };

@@ -2,7 +2,7 @@
 // the application once the document is ready.
 
 import { getPlatform } from '../platform';
-import { createGUI, PLAYGROUND_CODE_HASH_MARKER } from '../gui/gui-application';
+import { createGUI, PLAYGROUND_CODE_HASH_MARKER, RIKYU_SAMPLE_HASH_MARKER } from '../gui/gui-application';
 import { toError } from '../gui/interpreter-execution-utils';
 import { initWasm } from '../workers/execution-worker-manager';
 import { parseHostProfile, type AjisaiInterpreter } from '../wasm-interpreter-types';
@@ -118,7 +118,7 @@ function setHostProfileLabel(interpreter: AjisaiInterpreter): void {
  * `initializeApplication()`.
  *
  * It is for an arrival with nothing else in mind. Someone who followed a
- * Reference sample's 「Playgroundで開く」 link has already said what they came
+ * Reference sample's 「Playgroundで開く」 (or the Rikyu Builder Reference's 「Rikyu Builderで開く」) link has already said what they came
  * to do, so that arrival skips it — which is also the one route where it would
  * otherwise repeat without end: the Reference opens in its own tab, and
  * `sessionStorage` is per-tab, so the dismissal never reaches it.
@@ -142,7 +142,7 @@ function initSplashScreen(): void {
     // without the fragment, so a reload in this tab arrives with no hash, and
     // that reload is exactly the mid-session one the splash must not
     // interrupt.
-    if (window.location.hash.startsWith(PLAYGROUND_CODE_HASH_MARKER)) {
+    if (window.location.hash.startsWith(PLAYGROUND_CODE_HASH_MARKER) || window.location.hash.startsWith(RIKYU_SAMPLE_HASH_MARKER)) {
         markSeen();
         splash.remove();
         return;

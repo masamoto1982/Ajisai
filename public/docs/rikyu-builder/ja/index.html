@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Rikyu Builder リファレンス — 配置可能な計算式アプリケーションの使い方を、その場で開けるサンプルとともに解説します">
+    <meta name="theme-color" content="#f0f1f4">
+    <title>Rikyu Builder リファレンス</title>
+
+    <!--
+      Rikyu Builder リファレンス（日本語版）。構成は Ajisai のリファレンス
+      （../../ja/index.html）を雛形にしている: はじめに、番号付きの木、付録、
+      最後に目次。見た目と頁送りは Ajisai のリファレンスと共通の
+      ../../reference.css と ../../reference.js にあり、Rikyu Builder 固有の
+      見た目（灰色の枠）とサンプルの受け渡しは ../reference-rb.css と
+      ../reference-rb.js にある。
+
+      頁は木をなし、見出しと目次に番号を振る: ワークブックはシートの並びで(1)、
+      シートはシェイプを載せる(1.x)。シェイプは名前を持つ一つのセルで(2)、
+      形・値・種類・規則・エフェクトに分けて述べる(2.x)。式を書く言語は
+      Rikyu Builder の外にあり(3)、境界と共通関数をそこで述べる。
+
+      Rikyu Builder の正典は src/rikyu-builder/SPECIFICATION.md であり、本書は
+      そこから派生する読み物である。食い違った場合は仕様書を正とする。
+      Ajisai の言語そのものは Ajisai のリファレンスに任せ、ここでは繰り返さない。
+
+      サンプル: 各 .sample の表は1行が1シェイプ。「Rikyu Builderで開く」は
+      その表からワークブックを組み立て、アプリに新しいプロジェクトとして渡す
+      （../reference-rb.js、src/gui/gui-application.ts の #book=）。
+      「表示」列は、開いた直後にシェイプが見せる文字。
+
+      英語版はまだない。日本語版が固まってから日本語版から作る。
+    -->
+    <link rel="stylesheet" href="../../reference.css">
+    <link rel="stylesheet" href="../reference-rb.css">
+    <script defer src="../../reference.js"></script>
+    <script defer src="../reference-rb.js"></script>
+</head>
+<body class="rb-ref">
+    <header class="ref-header">
+        <div class="app-header-top">
+            <div class="app-brand-meta">
+                <a href="../../../index.html" class="app-brand-block" aria-label="Rikyu Builder">
+                    <img src="../../../images/rikyu-builder.svg" alt="" class="logo logo-rikyu-builder" aria-hidden="true">
+                    <h1>Rikyu Builder</h1>
+                </a>
+                <span class="ref-tagline">リファレンス</span>
+            </div>
+        </div>
+        <div class="header-actions">
+            <!-- 式の言語 Ajisai のリファレンスへ。Ajisai の語はそちらにある。 -->
+            <a href="../../ja/index.html" class="btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M9 9h6v6M15 9l-6 6M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z"/>
+                </svg>
+                Ajisai
+            </a>
+            <a href="../../../index.html" class="btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M5 3l14 9-14 9V3z"/>
+                </svg>
+                Rikyu Builder
+            </a>
+        </div>
+    </header>
+
+        <main class="ref-main">
+            <article class="ref-article">
+                <section id="intro" class="ref-page">
+                    <h2>はじめに</h2>
+
+                    <p>Rikyu Builderは、<strong>配置可能な計算式アプリケーション</strong>(An application of placeable formulas)です。白いページの上に図形(シェイプ)を自由に置き、その一つ一つに値や計算式を書きます。シェイプは表計算ソフトのセルであると同時に、ドローイングソフトの図形でもあります。置いた場所がそのまま画面になり、式がそのまま動きます。</p>
+                    <p>名前は、枠という制約の中で自由に表現する箱庭に由来します。ロゴの、ページと同じ白銀比の長方形に収まった∞は「制約がもたらす無限の自由」を表しています。式を書く言語はRikyu Builderの外にあり、最初の言語は<a href="../../ja/index.html">Ajisai</a>です。シートごとにLuaやSchemeも選べます。</p>
+                    <h3>Rikyu Builderでできること</h3>
+                    <ul class="ref-list">
+                        <li><strong>置いた場所が画面になる</strong>: シェイプはページの上の好きな場所に置け、方眼に吸着して揃います。角の数を変え、色を塗り、文字の大きさを選べば、それがそのままアプリの見た目です(<a href="#shapes">2 シェイプ</a>)。</li>
+                        <li><strong>名前で読み合う式</strong>: シェイプには名前があり、式は名前でほかのシェイプを読みます。どれかが変わると、それを読むシェイプだけが計算し直されます(<a href="#values">2.4 値と式</a>)。</li>
+                        <li><strong>部品になるシェイプ</strong>: チェックボックス、ドロップダウン、ボタン、スライダー、盤、表、状態、クロック、キーなど、シェイプの種類を変えるだけで入力部品になります(<a href="#kinds">2.5 種類</a>)。</li>
+                        <li><strong>動くアプリ</strong>: 状態は操作のたびに次の値へ進み、クロックは毎秒決まった回数だけ時を刻みます。カウンタからゲームまで、式だけで組み立てられます(<a href="#states">2.5.5 状態</a>)。</li>
+                        <li><strong>言語を選べる</strong>: シートごとに式の言語をAjisai・Lua・Schemeから選べます。値は言語のあいだを同じ形で渡るので、言語の違うシートどうしもそのまま読み合えます(<a href="#languages">3 言語</a>)。</li>
+                        <li><strong>丸めない計算</strong>: 値は言語が作ったとおりに厳密に保たれます。丸めるのは表示だけで、丸めた表示には必ず<code>≈</code>が付きます(<a href="#display">2.4.2 値の表示</a>)。</li>
+                    </ul>
+                    <h3>本リファレンスの特徴</h3>
+                    <p>本書では、各機能を短いサンプルとともに解説します。すべてのサンプルには<strong>「Rikyu Builderで開く」</strong>ボタンがあり、押すとサンプルが<strong>新しいプロジェクト</strong>としてアプリに開きます。手元のプロジェクトはそのまま一覧に残るので、安心して試し、壊し、消してください。</p>
+                    <p>本書は、ワークブックを部分に分け、分けられる限り分けていく順に述べます。ワークブックはシートの並びで(1)、シートはシェイプを載せます。シェイプは名前を持つ一つのセルで(2)、その形、値、種類、規則、エフェクトへと分かれます。最後に、式を書く言語との境界を述べます(3)。</p>
+                    <h3>本リファレンスの位置づけ</h3>
+                    <p>本リファレンスは、Rikyu Builderでアプリを作る方を対象としています。振る舞いの唯一の典拠は<a href="https://github.com/masamoto1982/Ajisai/blob/main/src/rikyu-builder/SPECIFICATION.md" target="_blank" rel="noopener noreferrer">Rikyu Builder仕様書</a>(英語)で、本書はそれを日常の利用向けに再構成したものです。式の言語Ajisaiそのもの(ワード、数、ベクトルなど)は<a href="../../ja/index.html">Ajisaiリファレンス</a>にあり、ここでは繰り返しません。</p>
+                    <h3>例の読み方</h3>
+                    <p>サンプルの表は、1行が1つのシェイプです。</p>
+                    <ul class="ref-list">
+                        <li><strong>シェイプ</strong>: シェイプの名前です。式はこの名前でシェイプを読みます。</li>
+                        <li><strong>種類</strong>: シェイプメニューの「種類」(Kind)で選ぶものです。「値」は、値か式を書く普通のシェイプです。</li>
+                        <li><strong>入力</strong>: シェイプに書くもの、つまり数式バーに入るものです。状態では、始めの値の式に続けて「次の値」の式を書きます。</li>
+                        <li><strong>表示</strong>: サンプルを開いた直後に、シェイプが見せる文字です。</li>
+                    </ul>
+                    <p>サンプルの式は、特に断りのない限りAjisaiで書いています。Ajisaiは後置記法のスタック言語で、<code>price qty MUL</code>は「<code>price</code>と<code>qty</code>を掛ける」と読みます。同じ式はLuaなら<code>price*qty</code>、Schemeなら<code>(* price qty)</code>です。</p>
+                    <h4>メニューの言葉</h4>
+                    <p>メニューは初め英語で、空のキャンバスのメニューにある「Menu language」で日本語に切り替えられます。本書はメニューの項目を日本語で書き、初出では英語を括弧に添えます(例: 「種類」(Kind))。ダイアログ、通知、シートの裏面、数式バー、ヘッダーは、どちらを選んでも英語です。</p>
+                    <h4>灰色の背景</h4>
+                    <p>灰色の背景が付いた文字は、式やシェイプに書くもの、またはシェイプが見せる文字です。</p>
+                </section>
+
+                <section id="workbook" class="ref-page">
+                    <h2><span class="secnum">1</span> ワークブック</h2>
+                    <p>Rikyu Builderで作るものは<strong>ワークブック</strong>です。ワークブックは1枚以上の<strong>シート</strong>を持ち、各シートは<strong>シェイプ</strong>を載せた1枚のページです。シェイプはさらにシェイプを中に入れられます。</p>
+                    <p>この入れ子は1本の木です。ワークブックそのものが一番外側のシェイプで、その子がシート、シートの子がシートの上のシェイプです。シートはシェイプを入れたシェイプであり、ほかのシェイプと違うのは木の中での位置だけです(幅と高さはページの大きさで、どちらが長いかがページの向きです)。</p>
+                    <div class="sample" data-name="ref-two-sheets">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-sheet="Sheet1"><td>price</td><td>値</td><td><code class="f">120</code></td><td><code>120</code></td></tr>
+                                <tr data-sheet="Sheet2"><td>double</td><td>値</td><td><code class="f">Sheet1.price 2 MUL</code></td><td><code>240</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">2枚のシートからなるワークブック。<code>Sheet2</code>の<code>double</code>は、別のシートのシェイプを<code>シート名.シェイプ名</code>で読む。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <h3>画面の5つの領域</h3>
+                    <p>Rikyu Builderの画面は、ドローイングソフトと同じく5つの領域に分かれます。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>領域</th><th>置き場所</th><th>役割</th></tr></thead>
+                        <tbody>
+                            <tr><td>ヘッダー</td><td>一番上</td><td>題名とロゴ、モード切替、Ajisaiエディタ、リファレンスのボタン。</td></tr>
+                            <tr><td>数式バー</td><td>ヘッダーの下</td><td>左に選んだシェイプの名前(名前ボックス)、右にその式。移ろう紫陽花のグラデーションの上にある。</td></tr>
+                            <tr><td>パネル</td><td>左(スマートフォンではキャンバスの下)</td><td>表がプロジェクトの一覧、裏がツール。</td></tr>
+                            <tr><td>キャンバス</td><td>右</td><td>ごく薄い灰色の机の上に、白いページ(シート)が載る。</td></tr>
+                            <tr><td>フッター</td><td>一番下</td><td>著作権の表示。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p>パネルとキャンバスは、幅を白銀比(1 : 1+√2)で分け合います。ヘッダーとフッターは灰色、数式バーは移ろうグラデーションです。グラデーションはシェイプに働きを与える水を表し、Ajisaiエディタではヘッダーとフッターの側がグラデーションになるので、どちらのページにいるかが一目で分かります。</p>
+                    <h3>Ajisaiエディタ</h3>
+                    <p>ヘッダーの「Ajisai editor」ボタンは、表示中のシートがAjisaiで書かれているときにAjisaiエディタを開きます。表計算ソフトのスクリプトエディタにあたり、ワークブックの共有コード(<a href="#shared-code">3.4 共有コード</a>)をUserワードとして書けます。LuaやSchemeのシートでは、ボタンは「Lua editor」「Scheme editor」になり、共有コードを大きなエディタで開きます。「Back to Rikyu Builder」でシートに戻ります。</p>
+                    <h3>リファレンス</h3>
+                    <p>ヘッダーの「Reference」は、シートでは本書を、Ajisaiエディタでは<a href="../../ja/index.html">Ajisaiリファレンス</a>を開きます。</p>
+                </section>
+
+                <section id="projects" class="ref-page">
+                    <h2><span class="secnum">1.1</span> プロジェクト</h2>
+                    <p>Rikyu Builderは、ワークブックを<strong>プロジェクト</strong>として、名前を付けていくつでも保存します。パネルの表、「Projects」の見出しの下に、すべてのプロジェクトが新しい順に並びます。表示中のものは名前が太字になり、その下に3つのボタンが出ます。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>操作</th><th>働き</th></tr></thead>
+                        <tbody>
+                            <tr><td>+(New project)</td><td>空のシート1枚の新しいプロジェクトを作って開く。名前はランダムな小文字5つ(<code>qvkox</code>など)。</td></tr>
+                            <tr><td>ほかのプロジェクトをクリック</td><td>表示中のものの変更を保存してから、それを開く。元に戻す履歴はプロジェクトごとに保たれる(その訪問のあいだだけ)。</td></tr>
+                            <tr><td>Rename project(名前のダブルクリック)</td><td>その場で名前を書き換える。<code>Enter</code>で確定、<code>Escape</code>で取り消し。空の名前とほかのプロジェクトと同じ名前(大文字小文字を問わない)は拒否される。</td></tr>
+                            <tr><td>Duplicate project</td><td>元の名前に空いている番号を付けて複製する(<code>qvkox</code> → <code>qvkox1</code>)。元のほうを表示したままにする。</td></tr>
+                            <tr><td>Delete project</td><td>確認してから削除する。プロジェクトが1つだけのときはできない。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p>パネルの見出しの横には、パネルを閉じる「Close」と、裏返して「ツール」(Tools)を見せる「Turn over」があります。ツールは右クリックメニューの項目をボタンとして並べたもので、シート、編集、作成、配置、スタイル、シェイプの節に分かれています。パネルを開いているか、どちらの面かは、その端末に記憶されます。</p>
+                    <h3>保存の場所</h3>
+                    <p>プロジェクトはブラウザのIndexedDB(<code>RikyuBuilderDB</code>)に、デスクトップ版ではアプリのデータフォルダの<code>rikyu-builder-workbook.json</code>に保存されます。変更は自動で保存されるので、保存の操作はいりません。保存先を読めないときは、その理由が一覧の上に表示されます。更新前に開いたままのタブが古い版の保存先を掴んでいることがあり、そのタブを閉じるか再読み込みすると一覧が現れます。</p>
+                    <h3>ファイルへの書き出しと読み込み</h3>
+                    <p>シートの裏面(<a href="#sheets">1.2 シート</a>)にある「Save workbook…」は、ワークブック全体をプロジェクト名のJSONファイル(<code>stock.json</code>など)に書き出します。「Open workbook…」はそのようなファイルを、ファイル名を付けた新しいプロジェクトとして開きます。表示していたプロジェクトは一覧に残ります。ワークブックでないファイルは、理由を添えて拒否されます。</p>
+                </section>
+
+                <section id="sheets" class="ref-page">
+                    <h2><span class="secnum">1.2</span> シート</h2>
+                    <p>シートは1枚の紙です。比は白銀比(1 : √2)で、A判・B判の紙と同じ形をしています。方眼の目は8ピクセル四方で、ページは138×98目です。横置き(既定)か縦置きかを選べ、印刷するとページ全体が紙いっぱいに余白なしで刷られます。</p>
+                    <p>ページの縁には8ピクセル(1目)の内トンボがあり、シェイプはその内側にしか置けません。どの領域も同じ幅の内トンボを持つので、紙の端に何かが迫ることはありません。</p>
+                    <h3>シートをめくる</h3>
+                    <ul class="ref-list">
+                        <li>ページの上端の中央に、シートの位置を示すボタン(<code>2/5</code>など)があり、その左右の<code>‹</code>と<code>›</code>で前後のシートへめくります。最後のシートでは<code>›</code>が<code>+</code>になり、押すと後ろに新しいシートを足します。</li>
+                        <li>キャンバスの下端のボタンは、表示中のシートの名前と位置(<code>Orders 3/5</code>など)を常に示します。押すとすべてのシートの一覧が出て、どれへでも直接移れます。</li>
+                        <li><code>Ctrl+PageUp</code>・<code>Ctrl+PageDown</code>で1枚ずつめくれます。タッチ画面では、キャンバスを横にスワイプしてもめくれます。</li>
+                    </ul>
+                    <p>新しいシートの名前は、ランダムな小文字5つです。名前に意味を持たせないのは、シートを足したり消したりしても名前が嘘にならないようにするためです。</p>
+                    <h3>シートの裏面</h3>
+                    <p>空のページをダブルクリックするか、空のキャンバスのメニューの「裏返す」(Turn over)で、シートは裏返ります。裏面には次のものがあります。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>項目</th><th>働き</th></tr></thead>
+                        <tbody>
+                            <tr><td>Turn back over</td><td>表に戻す。<code>Escape</code>でも戻る。</td></tr>
+                            <tr><td>Delete sheet</td><td>長押ししてから確認してシートを削除する。ほかにシートがあるときだけ出る。</td></tr>
+                            <tr><td>名前</td><td>シートの名前。ここで書き換えられる。</td></tr>
+                            <tr><td>Page</td><td>横置き(Landscape)か縦置き(Portrait)か。</td></tr>
+                            <tr><td>Language</td><td>このシートの式を書く言語(Ajisai・Lua・Scheme)。</td></tr>
+                            <tr><td>Shared code</td><td>その言語の共有コード(<a href="#shared-code">3.4</a>)。「Charts」で図表のコードを足せる。</td></tr>
+                            <tr><td>Print / Save workbook… / Open workbook…</td><td>印刷、ファイルへの書き出し、ファイルからの読み込み。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <h3>表示の大きさ</h3>
+                    <p>2本の指でつまむ(トラックパッドならピンチ、または<code>Ctrl</code>を押しながらホイール)と、ページが拡大・縮小します。スマートフォン以外では、シートの位置のボタンの右に倍率(<code>78%</code>など)が出て、押すと「ページ全体」(Whole page)、「幅に合わせる」(Fit width)、「実寸」(Actual size)を選べます。選んだものは端末に記憶されます。</p>
+                    <h3>名前と方眼の表示</h3>
+                    <p>空のキャンバスのメニューの「名前を表示」(Show names)をオンにすると、各シェイプの名前が左上の角の外に小さく出ます。「方眼を表示」(Show grid)をオンにすると、シェイプの下に方眼紙が敷かれます。どちらもワークブックに保存され、表示中は印刷にも出ます。本書のサンプルは名前を表示した状態で開きます。</p>
+                </section>
+
+                <section id="modes" class="ref-page">
+                    <h2><span class="secnum">1.3</span> 開発モードと運用モード</h2>
+                    <p>シートには、Vimのようなエディタと同じく2つのモードがあります。DevOpsにならって、<strong>開発モード</strong>(Dev)と<strong>運用モード</strong>(Ops)と呼びます。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>モード</th><th>できること</th></tr></thead>
+                        <tbody>
+                            <tr><td>開発モード(鉛筆)</td><td>シェイプを作り、動かし、大きさを変え、並べる。本書の<a href="#shapes">2 シェイプ</a>で述べる操作はすべてこのモード。</td></tr>
+                            <tr><td>運用モード(手)</td><td>ワークブックをアプリとして使う。入力部品を操作し、値や表のマスに入力し、シェイプを選んで読む。シェイプを動かしたり、作ったり、消したりはできない。右クリックで出るのは「シートへ移動」「元に戻す」「やり直す」「開発モード」だけ。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p>ヘッダーのモードボタン、<code>Ctrl+E</code>(入力欄の外で)、空のキャンバスのメニューの「運用モード」で切り替えます。ワークブックは最後のモードを覚えているので、仕上げたものは使える状態で開きます。モードの切り替えは、元に戻す対象の変更ではありません。</p>
+                </section>
+
+                <section id="undo" class="ref-page">
+                    <h2><span class="secnum">1.4</span> 元に戻す</h2>
+                    <p>ワークブックへの変更はすべて、元に戻し、やり直せます。セルの中身、シェイプの位置・名前・大きさ・外形・スタイル、シートの追加・名前の変更・削除のどれもです。空のキャンバスのメニューか、入力欄の外で<code>Ctrl+Z</code>(元に戻す)、<code>Ctrl+Y</code>または<code>Ctrl+Shift+Z</code>(やり直す)を使います。</p>
+                    <ul class="ref-list">
+                        <li>元に戻した変更が別のシートのものなら、そのシートが表示され、その旨が通知されます(<code>Undid a change on Stock.</code>)。</li>
+                        <li>どのシートを表示しているかは、変更ではありません。</li>
+                        <li>履歴はアプリを開くたびに新しく始まります。</li>
+                        <li>クロックやキーが進めた状態は、既定では元に戻す対象から外れます(<a href="#clocks">2.5.6 クロックとキー</a>)。</li>
+                    </ul>
+                </section>
+
+                <section id="shapes" class="ref-page">
+                    <h2><span class="secnum">2</span> シェイプ</h2>
+                    <p>シェイプは、名前を持つ一つのセルです。ページの上に立ち、見えない方眼(1目8ピクセル)に沿って置かれ、幅と高さも目の数で数えます。シェイプが何を見せるかは、その値です。</p>
+                    <h3>名前</h3>
+                    <p>シェイプの名前は、英字かアンダースコアで始まり、英字・数字・アンダースコアが続く40文字以内の語です。どの言語でも変数名として書けるようにするためです。</p>
+                    <ul class="ref-list">
+                        <li>同じシートのシェイプどうし、またシートどうしで、大文字小文字を問わず一意です。シェイプはシートと同じ名前を取れないので、<code>Sheet1.price</code>は必ずシートを通して読みます。</li>
+                        <li>別のシートには同じ名前のシェイプがあってもかまいません。式は自分のシートのものを名前だけで、別のシートのものを<code>Sheet2.price</code>のようにシートを通して読みます。</li>
+                        <li>式の言語がすでに使っている名前(Ajisaiのワード名、Luaのキーワードなど)は付けられません。Ajisaiでは<code>order</code>や<code>over</code>、<code>record</code>もワードなので、シェイプの名前にはなりません。</li>
+                        <li>名前を変えると、その名前を読む式がすべて書き換わります。</li>
+                    </ul>
+                    <p>新しいシェイプの名前は、シートと同じくランダムな小文字5つです。数式バーの左端の<strong>名前ボックス</strong>で書き換えます。名前ボックスに入ると名前全体が選ばれるので、そのまま打てば置き換わります。付けられない名前は、どの決まりに反するかを添えて拒否されます。</p>
+                    <h3>本章の構成</h3>
+                    <p>シェイプは、形(<a href="#shape-edit">2.1</a>、<a href="#shape-style">2.2</a>)、シェイプどうしをつなぐ線(<a href="#lines">2.3</a>)、値と式(<a href="#values">2.4</a>)、種類(<a href="#kinds">2.5</a>)、値に応じた規則(<a href="#rules">2.6</a>)、ほかのシェイプを動かすエフェクト(<a href="#effects">2.7</a>)に分けて述べます。</p>
+                </section>
+
+                <section id="shape-edit" class="ref-page">
+                    <h2><span class="secnum">2.1</span> 作る・選ぶ・動かす</h2>
+                    <h3>作る</h3>
+                    <p>空のキャンバスを右クリック(タッチ画面では長押しして離す)し、「新しいシェイプ」(New shape)から外形を選びます。選べるのは角1個(円)、角3個(三角形)、角4個(長方形)の3つで、ほかの形はここから外形や角の丸みを変えて作ります。新しいシェイプは、メニューを開いた場所に近い方眼の点に左上を合わせて置かれます。長方形は高さ64・幅88ピクセルの白銀比です。白い紙に灰色の細い線、小さな等幅の黒い文字で始まります。</p>
+                    <h3>選ぶ</h3>
+                    <ul class="ref-list">
+                        <li>クリックで1つを選びます。選んだシェイプには、角と辺の中点に小さな四角いハンドルが付きます。</li>
+                        <li>空のページか、その横のキャンバスをドラッグして矩形を描くと、その中にすっかり入ったシェイプがまとめて選ばれます。タッチ画面では、長押ししてから動かすと矩形になります。</li>
+                        <li><code>Ctrl</code>+クリックか<code>Shift</code>+クリックで1つずつ足したり外したりします。</li>
+                    </ul>
+                    <h3>動かす・大きさを変える</h3>
+                    <ul class="ref-list">
+                        <li>どこを掴んでもドラッグで動き、離すと最寄りの方眼の線に収まります。並べたシェイプは辺と辺でぴったり接します。矢印キーは1目ずつ動かします。</li>
+                        <li>ハンドルをドラッグすると大きさが1目ずつ変わります。<code>Shift</code>を押しながらだと、正方形か1 : √2の長方形に、白銀比の段(1, 2, 3, 4, 6, 8, 11, 16, 23, 32…目)で伸び縮みします。</li>
+                        <li>中身が読めなくなるほど小さくはできません。そこで止まり、通知が理由を伝えます。シェイプはページの外にも出せません。</li>
+                    </ul>
+                    <h3>重なりと重ね順</h3>
+                    <p>シェイプは重ねられます。重ね順の後ろのものが前に描かれ、クリックを受け取ります。前のシェイプの中には後ろのシェイプの外形が破線で描かれるので、隠れたシェイプを見失うことはありません(画面だけで、印刷には出ません)。シェイプメニューの「重ね順」(Order)で、最前面へ(<code>Ctrl+Shift+]</code>)、前面へ(<code>Ctrl+]</code>)、背面へ(<code>Ctrl+[</code>)、最背面へ(<code>Ctrl+Shift+[</code>)を選べます。</p>
+                    <h3>シェイプメニュー</h3>
+                    <p>シェイプを右クリック(長押し)すると、選んでいるシェイプのためのメニューが開きます。主な項目は次のとおりです。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>項目</th><th>働き</th></tr></thead>
+                        <tbody>
+                            <tr><td>整列(Align shapes)</td><td>2つ以上を、左・左右中央・右、上・上下中央・下で揃える。</td></tr>
+                            <tr><td>等間隔に配置(Space evenly)</td><td>3つ以上を、左右か上下に等間隔に並べる。外側の2つは動かない。</td></tr>
+                            <tr><td>グループ化(<code>Ctrl+G</code>)</td><td>2つ以上を1つのグループにする。クリックでグループ全体が選ばれ、もう一度クリックすると中の1つだけが選ばれる。グループ解除は<code>Ctrl+Shift+G</code>。</td></tr>
+                            <tr><td>回転(Turn)</td><td>右・左に90°、180°、任意の角度、左右反転、上下反転。値の文字は常に正立のまま。</td></tr>
+                            <tr><td>シェイプの結合(Join shapes)</td><td>2つ以上を、合体・重なりだけ・最背面から切り抜く・重なりを除く、のいずれかで1つの形にする。最も背面のシェイプが名前と中身を保って残る。</td></tr>
+                            <tr><td>(名前)に入れる / (名前)から出す</td><td>シェイプを別のシェイプの中に入れる、出す(下の「シェイプの中のシェイプ」)。</td></tr>
+                            <tr><td>切り取り・コピー・貼り付け</td><td><code>Ctrl+X</code>・<code>Ctrl+C</code>・<code>Ctrl+V</code>(Macは<code>⌘</code>)。別のシートにも貼れる。</td></tr>
+                            <tr><td>シェイプを複製</td><td>選んだシェイプのコピーを、近くの空いた場所に置く。</td></tr>
+                            <tr><td>中身を消去(Clear contents)</td><td>式や文字、チェック、選択を空にする。</td></tr>
+                            <tr><td>シェイプを削除</td><td><code>Delete</code>か<code>Backspace</code>でも削除できる。ただし式や文字の入った値・テキストのシェイプを1つだけ選んでいるときは、表計算ソフトのように中身だけを空にする。</td></tr>
+                            <tr><td>裏返す(Turn over)</td><td>シェイプの裏面を出す。シートの裏面と同じく、名前、向き、言語、印刷、削除がある。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p>位置を変える操作が別のシェイプに重ねることになる場合は、拒否されてすべてのシェイプが元の位置に残ります。</p>
+                    <h3>コピーの名前と、コピーどうしの参照</h3>
+                    <p>複製や貼り付けでできたシェイプは、元の名前の末尾の数字を外し、空いている番号を付けて名付けられます(<code>a1</code>のコピーは<code>a2</code>)。まとめてコピーしたシェイプどうしの式は、表計算ソフトの相対参照のように互いのコピーを読みます。<code>a1</code>・<code>b1</code>・<code>s1</code>(<code>a1 b1 ADD</code>)をまとめてコピーすると、<code>a2</code>・<code>b2</code>・<code>s2</code>(<code>a2 b2 ADD</code>)ができます。一緒にコピーしなかったシェイプへの参照は、書いたとおりに残ります。</p>
+                    <h3>シェイプの中のシェイプ</h3>
+                    <p>シェイプは別のシェイプの中に、何段でも入れられます。中のシェイプは外のシェイプの前に描かれ、外のシェイプの枠の中だけで見え、一緒に動き、一緒に消え、一緒にコピーされます。名前はどの深さでもシートの中で一意なので、式は名前だけで読めます。シェイプメニューの「開く」(Open)は、シェイプをシートのようにキャンバスいっぱいに開き、その中のシェイプだけを見せます。<code>Escape</code>で1段上に戻ります。</p>
+                </section>
+
+                <section id="shape-style" class="ref-page">
+                    <h2><span class="secnum">2.2</span> 外形とスタイル</h2>
+                    <h3>外形</h3>
+                    <p>シェイプの外形は、角の数だけで決まります(1〜12)。角1個は楕円、角2個はレンズ形、角4個は長方形、それ以外は正多角形で、どれも箱の4辺に触れるように引き伸ばされます。シェイプメニューの「外形」(Outline)で角の数を、「角の丸み」(Corners)で角の丸め方(丸めない・小8px・中16px・大32px)を選びます。結合や回転でできた独自の外形も、穴を持てます。</p>
+                    <div class="sample" data-name="ref-outlines">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-corners="1" data-size="12,12" data-at="4,6"><td>circle</td><td>値(角1個)</td><td><code class="f">'円'</code></td><td><code>円</code></td></tr>
+                                <tr data-corners="3" data-size="12,12" data-at="20,6"><td>triangle</td><td>値(角3個)</td><td><code class="f">'三角'</code></td><td><code>三角</code></td></tr>
+                                <tr data-corners="6" data-size="12,12" data-at="36,6"><td>hexagon</td><td>値(角6個)</td><td><code class="f">'六角'</code></td><td><code>六角</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">値は、外形の中に収まる最大の長方形の中に置かれる。三角形の「中央」は高さの3分の2あたり、面積の重心にくる。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <h3>スタイル</h3>
+                    <p>シェイプメニューの初めの項目は、選んでいるすべてのシェイプのスタイルをまとめて変えます。各項目には、選んだ最初のシェイプの今の設定が示されます。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>項目</th><th>選べるもの</th></tr></thead>
+                        <tbody>
+                            <tr><td>塗りつぶしの色</td><td>パレット(グレー・青・緑・赤・オレンジの各4段の濃さ、白、黒)、塗りなし、その他の色。</td></tr>
+                            <tr><td>線の色・線の太さ・線の種類</td><td>太さはなし・1〜4ピクセル。種類は実線・破線・点線・一点鎖線。</td></tr>
+                            <tr><td>文字の色・文字の大きさ・フォント</td><td>大きさは小・大・強調・特大(12・17・24・68px、1 : √2 : 2 : 4√2)。フォントは等幅・ゴシック・明朝・丸ゴシック。</td></tr>
+                            <tr><td>文字の位置</td><td>左・中央・右と、上・中央・下の組み合わせの9か所。</td></tr>
+                            <tr><td>小数点以下の桁数</td><td>自動、または0〜6桁(<a href="#display">2.4.2</a>)。</td></tr>
+                            <tr><td>桁区切り</td><td>オフ、またはオン(3桁ごとにカンマ)。</td></tr>
+                            <tr><td>背景画像</td><td>PNG画像をシェイプの塗りの上、値の下に敷く。引き伸ばす・全体を収める・隙間なく覆う。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p>パレットの4つの色相には、デザイン言語の意味があります。青は操作できるもの、緑は完了、赤は警告、オレンジは注意です。PNGファイルをページにドロップするか貼り付けると、その画像を持つ長方形ができます。</p>
+                </section>
+
+                <section id="lines" class="ref-page">
+                    <h2><span class="secnum">2.3</span> 線</h2>
+                    <p>線はシェイプではありません。2つのシェイプがどう関わっているかを示すもので、常にちょうど2つのシェイプをつなぎます。名前も式も持たず、式やエフェクトから読まれることも動かされることもありません。</p>
+                    <ul class="ref-list">
+                        <li><strong>作る</strong>: ちょうど2つのシェイプを選んでシェイプメニューの「新しい線」(New line)を選ぶか、空のキャンバスのメニューの「新しい線」のあと、2つのシェイプを順に押します(ドラッグでも)。右クリックか<code>Escape</code>でやめます。</li>
+                        <li><strong>1組に1本</strong>: 同じ2つのシェイプを結ぶ線は1本だけです。</li>
+                        <li><strong>4つの端点</strong>: 線の端は、シェイプの上・右・下・左の4点(箱の辺の中点から外形に入ったところ)のどれかにだけ付き、まっすぐ外へ出ます。</li>
+                        <li><strong>一度だけ曲がる</strong>: 線は、2点の間に吊った紐のように一度だけ曲がる放物線で、S字にはなりません。シェイプを動かすと追いかけます。</li>
+                        <li><strong>スタイル</strong>: 線の色・太さ・種類と、「矢印」(Arrowheads、なし・始点・終点・両端)を選べます。</li>
+                        <li><strong>つなぎ替えない</strong>: 線の端をほかのシェイプへ移すことはできません。消して新しく作ります。シェイプを消すと、その線も消えます。</li>
+                    </ul>
+                </section>
+
+                <section id="values" class="ref-page">
+                    <h2><span class="secnum">2.4</span> 値と式</h2>
+                    <p>シェイプは1つの値を持ちます。シェイプに書いたものは、<strong>式</strong>か<strong>文字</strong>のどちらかとして、書いたときに一度だけ判定されて保たれます。</p>
+                    <ul class="ref-list">
+                        <li><strong>式</strong>: <code>120</code>や<code>'tea'</code>のような値、または<code>price qty MUL</code>のような計算です。式の言語で計算され、残った値がシェイプの値になります。</li>
+                        <li><strong>文字</strong>: 式の言語にとってただの語の並びで、最初の語がどのシェイプの名前でもないもの(<code>Unit price</code>など)は、書いたままの文字列になります。ラベルを書くのに式の書き方を覚える必要はありません。</li>
+                    </ul>
+                    <div class="sample" data-name="ref-values">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>label</td><td>値</td><td><code class="f">Unit price</code></td><td><code>Unit price</code></td></tr>
+                                <tr><td>price</td><td>値</td><td><code class="f">120</code></td><td><code>120</code></td></tr>
+                                <tr><td>qty</td><td>値</td><td><code class="f">3</code></td><td><code>3</code></td></tr>
+                                <tr><td>total</td><td>値</td><td><code class="f">price qty MUL</code></td><td><code>360</code></td></tr>
+                                <tr><td>tax</td><td>値</td><td><code class="f">total 1.08 MUL</code></td><td><code>388.8</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note"><code>label</code>は文字、残りは式。<code>qty</code>を<code>4</code>に書き換えると、<code>total</code>と<code>tax</code>だけが計算し直される。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <h3>種類の決まった文字</h3>
+                    <p>式の言語にかかわらず、Rikyu Builderが自分で読む文字があります。表計算ソフトが日付を読むのと同じです。</p>
+                    <ul class="ref-list">
+                        <li><strong>日付と時刻</strong>: <code>2023-12-02</code>は日付、<code>12:00</code>は時刻、<code>2023-12-02 12:00</code>は日時、<code>2023-12-02T03:00Z</code>はタイムスタンプ、<code>Asia/Tokyo</code>や<code>+09:00</code>はタイムゾーンです(<a href="#datetime">3.6 日付と時刻</a>)。</li>
+                        <li><strong>JSON</strong>: 1つのJSONオブジェクトか配列は、その値です。オブジェクトはRecord、配列はList、数はそれが表す厳密な有理数(<code>0.1</code>は1/10)になります。</li>
+                    </ul>
+                    <div class="sample" data-name="ref-typed-text">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-at="4,6"><td>day</td><td>値</td><td><code class="f">2023-12-02</code></td><td><code>2023-12-02</code></td></tr>
+                                <tr data-size="28,6" data-at="4,16"><td>purchase</td><td>値</td><td><code class="f">{"qty": 3, "price": 0.1}</code></td><td><code>{"qty": 3, "price": 0.1}</code></td></tr>
+                                <tr data-at="36,6"><td>qty_of</td><td>値</td><td><code class="f">purchase 'qty' GET</code></td><td><code>3</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">日付やJSONのシェイプは書いたとおりに見せるが、値は日付やRecordで、<code>qty_of</code>はその<code>qty</code>を読む。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <h3>テキストのシェイプ</h3>
+                    <p>住所や郵便番号、口座番号のように、必ず文字のままにしたいものは、「種類」の「テキスト」(Text)にします。テキストのシェイプの値は、書いたとおりの文字列です。式にも日付にもJSONにもなりません(Luaの式としては<code>100-0001</code>は99ですが、テキストなら<code>100-0001</code>のままです)。空のあいだは<code>NIL</code>です。</p>
+                </section>
+
+                <section id="references" class="ref-page">
+                    <h2><span class="secnum">2.4.1</span> 参照と計算の順序</h2>
+                    <p>式の中でシェイプの名前を書くと、それはそのシェイプへの<strong>参照</strong>です(名前の大文字小文字は問いません)。参照は式が走る前に、名指すシェイプの値に置き換えられます。空のシェイプは<code>NIL</code>です。</p>
+                    <ul class="ref-list">
+                        <li>別のシートのシェイプは<code>Sheet2.price</code>のようにシートを通して読みます。名前を変えると、どちらの書き方の参照も書き換わります。</li>
+                        <li>式の中で自分で定義した名前(Ajisaiの<code>'N' BIND</code>、Luaの<code>local n</code>、Schemeの<code>let</code>など)は、その式のものです。あとから同じ名前のシェイプができても読みません。数式バーはその名前に点線の下線を引き、シェイプを読まないことを示します。</li>
+                    </ul>
+                    <h3>計算の順序</h3>
+                    <p>シェイプは参照が求める順に計算されます。あるシェイプが変わると、そのシェイプと、その値が届くシェイプだけが計算し直され、値が前と同じになったところで止まります。どの順で計算しても、すべてを一から計算したのと同じ結果になります。計算はAjisaiエディタのセッションとは切り離されていて、スタック、出力、辞書を変えません。</p>
+                    <h3>式のエラー</h3>
+                    <p>次の場合、シェイプの値はエラーになり、シェイプに<strong>!</strong>の印が付きます。</p>
+                    <ul class="ref-list">
+                        <li>式が2つ以上の値を残した。</li>
+                        <li>ないシートを通して名前を読んだ。</li>
+                        <li>式が辞書を変えようとした、または失敗した。</li>
+                        <li>エラーのシェイプを読んだ(<code>Refers to half, which has an error</code>)。</li>
+                        <li>参照をたどると自分に戻る(循環参照、<code>Circular reference</code>)。</li>
+                    </ul>
+                    <p>エラーのシェイプを選ぶと、理由が数式バーのすぐ下に全文で出ます。理由に出てくるほかのシェイプやシートの名前はリンクで、押すとそれを選んで見せます。</p>
+                    <div class="sample" data-name="ref-errors">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>two</td><td>値</td><td><code class="f">1 2</code></td><td><code>!</code></td></tr>
+                                <tr><td>reader</td><td>値</td><td><code class="f">two 1 ADD</code></td><td><code>!</code></td></tr>
+                                <tr><td>loop_a</td><td>値</td><td><code class="f">loop_b 1 ADD</code></td><td><code>!</code></td></tr>
+                                <tr><td>loop_b</td><td>値</td><td><code class="f">loop_a 1 ADD</code></td><td><code>!</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note"><code>two</code>は値を2つ残す。<code>reader</code>はエラーのシェイプを読む。<code>loop_a</code>と<code>loop_b</code>は互いを読む循環参照。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <h3>つながりを見る</h3>
+                    <p>開発モードでシェイプを1つだけ選ぶと、そのシェイプとつながったシェイプがページの上に示されます。つながっていないシェイプはぼやけて薄くなり、つながったシェイプとのあいだに曲線が引かれます。曲線は値の流れる向きに矢印が付き、選んだシェイプが読むもの(依存先)からは琥珀色、選んだシェイプを読むもの(依存元)へは緑色です。Ajisaiエディタの辞書でワードを囲む色と同じ意味です。エフェクトによるつながりは破線になります。別のシートのシェイプとつながっていると、キャンバスの下端のボタンが琥珀色の輪で囲まれます。</p>
+                </section>
+
+                <section id="display" class="ref-page">
+                    <h2><span class="secnum">2.4.2</span> 値の表示</h2>
+                    <p>シェイプは値を次の決まりで書きます。決まりはどの言語の式でも同じで、変わるのは書き方だけです。式が読むのは、いつも厳密な値そのものです。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>値</th><th>書き方</th></tr></thead>
+                        <tbody>
+                            <tr><td>文字列</td><td>その文字のまま。収まらなければ折り返す。</td></tr>
+                            <tr><td>分母の素因数が2と5だけの数</td><td>有効数字15桁以内なら、小数で全桁(<code>1433/20</code>は<code>71.65</code>)。</td></tr>
+                            <tr><td>そのほかの数</td><td>有効数字10桁に丸め(0から遠いほうへ)、<code>≈</code>を付ける(<code>1/3</code>は<code>≈0.3333333333</code>)。<code>10^15</code>を超えるか<code>10^-6</code>未満なら指数表記(<code>≈1.2676506e30</code>)。</td></tr>
+                            <tr><td>2進の浮動小数点数</td><td>読み戻して同じになる最短の小数。15桁を超えるなら丸めて<code>≈</code>。</td></tr>
+                            <tr><td><code>1/0</code>と<code>0/0</code></td><td>そのまま。値でありエラーではない。濃いオレンジの太い斜体で書き、指すと意味を示す。</td></tr>
+                            <tr><td>List・Record</td><td><code>[ … ]</code>と<code>{ key: value … }</code>。中の文字列は引用符付き(<code>'白'</code>)。</td></tr>
+                            <tr><td>真偽値と不在</td><td><code>TRUE</code>・<code>FALSE</code>・<code>NIL</code>。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p>数は1行に収め、収まらなければ丸めて桁を減らします(3桁まで)。List、Record、真偽値、<code>NIL</code>の書き方はRikyu Builderの共通の書き方で、どの言語でも同じなので、ワークブックはどの言語でも同じに見えます。</p>
+                    <div class="sample" data-name="ref-display">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>exact</td><td>値</td><td><code class="f">1433 20 DIV</code></td><td><code>71.65</code></td></tr>
+                                <tr><td>third</td><td>値</td><td><code class="f">1 3 DIV</code></td><td><code>≈0.3333333333</code></td></tr>
+                                <tr><td>root</td><td>値</td><td><code class="f">2 SQRT</code></td><td><code>≈1.414213562</code></td></tr>
+                                <tr><td>huge</td><td>値</td><td><code class="f">2 100 POW</code></td><td><code>≈1.2676506e30</code></td></tr>
+                                <tr><td>inf</td><td>値</td><td><code class="f">1 0 DIV</code></td><td><code>1/0</code></td></tr>
+                                <tr><td>list</td><td>値</td><td><code class="f">[ 1 2 3 ]</code></td><td><code>[ 1 2 3 ]</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note"><code>≈</code>の付いたシェイプを選ぶと、数式バーの上に厳密な値が出る。シェイプメニューの「厳密な値をコピー」(Copy exact value)は、全桁をクリップボードに写す。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <h3>小数点以下の桁数と桁区切り</h3>
+                    <p>シェイプメニューの「小数点以下の桁数」(Decimal places)を0〜6桁にすると、シェイプが見せるすべての数(List・Recordの中も)をその桁数で書きます。ちょうどその数でなければ<code>≈</code>が付きます(<code>1/3</code>を2桁で<code>≈0.33</code>、<code>1/4</code>は<code>0.25</code>)。「桁区切り」(Digit grouping)をオンにすると、整数部に3桁ごとにカンマが入ります(<code>1,234,567.5</code>)。どちらも書き方を変えるだけで、式が読む値は変わりません。数を書く語を言語ごとに用意しなくてよいのは、Rikyu Builderがこれをどの言語にも行うからです。</p>
+                </section>
+
+                <section id="formula-bar" class="ref-page">
+                    <h2><span class="secnum">2.4.3</span> 書く</h2>
+                    <p>シェイプを選んで文字を打つか、ダブルクリック、<code>Enter</code>、<code>F2</code>で、その場で書けます。書いているあいだ、シェイプは塗りと線の代わりに移ろうグラデーションを見せます。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>キー</th><th>働き</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>Enter</code>・<code>Tab</code></td><td>書いたものを確定する。</td></tr>
+                            <tr><td><code>Escape</code></td><td>書く前に戻す。</td></tr>
+                            <tr><td><code>Shift+Enter</code>・<code>Alt+Enter</code></td><td>式に改行を入れる。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p>日本語入力の変換中は、<code>Enter</code>は変換の確定、<code>Escape</code>は変換の取り消しで、書くこと自体は終わりません。</p>
+                    <h3>数式バー</h3>
+                    <p>キャンバスの上の数式バーは、選んだシェイプの名前と中身を見せ、そこでも書けます。数式バーはいつも1行の高さで、複数行の式は書いているあいだだけキャンバスの上に6行まで広がります。書いていないあいだ、1行の式の中のシェイプ名は<strong>仮身</strong>(BTRONの、実身の代わりに置く小さな札)として描かれ、指すとその値が出ます。<code>Ctrl</code>+クリック(Macは<code>⌘</code>+クリック)で、仮身が名指すシェイプを選んで見せます。</p>
+                    <h3>補完</h3>
+                    <p>式を書いていると、キャレットの下に名前の候補が出ます。名前の2文字目から、打った文字で始まるものを10個まで、同じシートのシェイプ、ほかのシートのシェイプ(<code>Sheet2.price</code>)、言語の語(Ajisaiのワード、共通関数、共有コードの定義)の順に挙げます。共有コードの定義には、すぐ上のコメントか受け取る名前が添えられます。矢印キーで選び、<code>Tab</code>かクリックで取り、<code>Escape</code>で閉じます。</p>
+                    <h3>式をワードにする</h3>
+                    <p>シェイプメニューの「この式を Word にする…」(Make a Word of this formula…)は、1つのシェイプの式を共有コードのワードにします。式が読む各シェイプが引数になり、定義が共有コードの末尾に入り、シェイプの式はその呼び出し(<code>price qty TOTAL-OF</code>)に置き換わります。シェイプの値が前と同じになるときだけ確定し、違えば元に戻ります。</p>
+                </section>
+
+                <section id="kinds" class="ref-page">
+                    <h2><span class="secnum">2.5</span> 種類</h2>
+                    <p>シェイプメニューの「種類」(Kind)は、選んだすべてのシェイプを別の種類に変えます。種類を変えると、シェイプは打ち込む代わりにクリックで操作する<strong>入力</strong>になったり、時とともに進む<strong>状態</strong>になったりします。種類を持つシェイプの数式バーでは、<code>fx</code>の印が種類の印に変わり、数式バーに何を書くかを示します。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>種類</th><th>数式バーに書くもの(印)</th><th>値</th><th>節</th></tr></thead>
+                        <tbody>
+                            <tr><td>値(Value)</td><td>値か式(fx)</td><td>式の値</td><td><a href="#values">2.4</a></td></tr>
+                            <tr><td>テキスト(Text)</td><td>文字(Aa)</td><td>書いた文字列</td><td><a href="#values">2.4</a></td></tr>
+                            <tr><td>チェックボックス</td><td>ラベル(Aa)</td><td><code>TRUE</code>か<code>FALSE</code></td><td><a href="#inputs">2.5.1</a></td></tr>
+                            <tr><td>ドロップダウン</td><td>選択肢のList(▾)</td><td>選んだ選択肢</td><td><a href="#inputs">2.5.1</a></td></tr>
+                            <tr><td>ボタン</td><td>ラベル(Aa)</td><td>押された回数</td><td><a href="#inputs">2.5.1</a></td></tr>
+                            <tr><td>スライダー・ツマミ</td><td>範囲(↔)</td><td>範囲の中の数</td><td><a href="#ranges">2.5.2</a></td></tr>
+                            <tr><td>XYパッド</td><td>2つの範囲(✛)</td><td><code>{x, y, held}</code></td><td><a href="#ranges">2.5.2</a></td></tr>
+                            <tr><td>盤・市松模様の盤</td><td>絵(▦)</td><td>最後に押したマス</td><td><a href="#boards">2.5.3</a></td></tr>
+                            <tr><td>手描き(Drawing)</td><td>図(✎)</td><td>最後に押した点</td><td><a href="#boards">2.5.3</a></td></tr>
+                            <tr><td>表(Table)</td><td>なし、または表を作る式</td><td>列のRecord</td><td><a href="#tables">2.5.4</a></td></tr>
+                            <tr><td>状態(State)</td><td>始めの値の式</td><td>保たれ、進む値</td><td><a href="#states">2.5.5</a></td></tr>
+                            <tr><td>クロック(Clock)</td><td>1秒あたりの回数(⏱)</td><td>刻んだ回数</td><td><a href="#clocks">2.5.6</a></td></tr>
+                            <tr><td>キー(Keys)</td><td>受け取るキーのList(⌨)</td><td><code>{ held pressed }</code></td><td><a href="#clocks">2.5.6</a></td></tr>
+                            <tr><td>シリアルポート</td><td>通信速度(⇄)</td><td><code>{line, count}</code></td><td><a href="#serial">2.5.7</a></td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p>選択肢、範囲、絵、規則などの式は、どのシェイプを読んでもかまいません。自分自身も自分の名前で読めます。一方、これらの式をほかのシェイプが読むことはないので、循環参照にはなりません。入力の操作(チェック、選択、押す、ドラッグ)は、ほかの変更と同じく元に戻せます。</p>
+                    <p>値を入力に変えると、値は入力に引き継がれます(<code>TRUE</code>はチェック済みのチェックボックスに、値はドロップダウンの選択に)。入力を値に戻すと、そのときの値が式として残ります。</p>
+                </section>
+
+                <section id="inputs" class="ref-page">
+                    <h2><span class="secnum">2.5.1</span> チェックボックス・ドロップダウン・ボタン</h2>
+                    <h3>チェックボックス</h3>
+                    <p>操作できるものの青で箱を描き、チェックすると濃い青に白いチェックが入ります。値は<code>TRUE</code>か<code>FALSE</code>です。箱をクリックするか、選んで<code>Enter</code>か<code>Space</code>で切り替わります。数式バーにはラベルを書き、箱の横に添えられます(計算はされません)。</p>
+                    <h3>ドロップダウン</h3>
+                    <p>選択肢は、Listを返す式で書きます(<code>[ 'S' 'M' 'L' ]</code>、またはListを持つシェイプの名前)。押すと選択肢がその下に並び、今の選択に✓が付きます。値は最後に選んだ選択肢で、選ぶ前は<code>NIL</code>です。選択肢から外れた選択は、濃い赤の下線付きで残ります。選択は言語によらない値として保たれるので、どの言語の式からも同じに読めます。</p>
+                    <h3>ボタン</h3>
+                    <p>ラベルだけを描き、シェイプそのものがキーになります。白地に黒文字のままボタンにすると、濃い青に白文字になります。値は押された回数で、初めは<code>0</code>です。シェイプのどこを押しても(ドラッグなら動く)、選んで<code>Enter</code>か<code>Space</code>でも押せます。回数を数える働きは、状態(<a href="#states">2.5.5</a>)と組み合わせると生きます。</p>
+                    <div class="sample" data-name="ref-inputs">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-kind="checkbox" data-at="4,6"><td>paid</td><td>チェックボックス</td><td><code class="f">Paid</code></td><td>(空の箱と<code>Paid</code>)</td></tr>
+                                <tr data-at="28,6"><td>status</td><td>値</td><td><code class="f">paid 'Paid' 'Unpaid' CHOOSE</code></td><td><code>Unpaid</code></td></tr>
+                                <tr data-kind="dropdown" data-at="4,16"><td>size</td><td>ドロップダウン</td><td><code class="f">[ 'S' 'M' 'L' ]</code></td><td>(空)</td></tr>
+                                <tr data-at="28,16"><td>chosen</td><td>値</td><td><code class="f">size 'none' COALESCE</code></td><td><code>none</code></td></tr>
+                                <tr data-kind="button" data-at="4,26"><td>press</td><td>ボタン</td><td><code class="f">Press</code></td><td><code>Press</code></td></tr>
+                                <tr data-at="28,26"><td>times</td><td>値</td><td><code class="f">press</code></td><td><code>0</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">チェックボックスを入れると<code>status</code>が<code>Paid</code>に、サイズを選ぶと<code>chosen</code>がその文字に、ボタンを押すと<code>times</code>が増える。<code>CHOOSE</code>と<code>COALESCE</code>は共通関数(<a href="#common-functions">3.5</a>)。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="ranges" class="ref-page">
+                    <h2><span class="secnum">2.5.2</span> スライダー・ツマミ・XYパッド</h2>
+                    <p>スライダーとツマミは、同じ入力の2つの描き方です。範囲の中の数を、ドラッグで決めます。範囲は数式バーに、最小値・最大値・刻みのListで書きます(<code>[ 0 100 ]</code>、<code>[ 0 1 0.01 ]</code>。刻みを省くと1、式が空なら0〜100を1刻み)。</p>
+                    <ul class="ref-list">
+                        <li>シェイプが保つのは最小値から何刻み上にいるかなので、値はいつも最小値と刻みの整数倍の和です。範囲の数が厳密なら厳密に計算され、<code>1/100</code>刻みでもずれません。</li>
+                        <li>スライダーは、幅が高さ以上なら横、そうでなければ縦に置かれます。溝を押すとその位置の刻みに、ドラッグで追いかけます。</li>
+                        <li>ツマミは、左下から時計回りに270度回るダイヤルです。上下にドラッグして回し、200ピクセルで範囲全体を回ります。</li>
+                        <li>選んだ1つは矢印キーで1刻み、<code>Page Up</code>・<code>Page Down</code>で10刻み、<code>Home</code>・<code>End</code>で両端へ動きます。</li>
+                        <li>押してからドラッグして離すまでが1回の操作で、まとめて元に戻ります。</li>
+                    </ul>
+                    <p>XYパッドは、直交する2つの範囲(横と上)を一度のドラッグで決めます。式は1つの範囲か、横・上の順に2つの範囲のList(<code>[ [ 20 8000 10 ] [ 0 1 0.01 ] ]</code>)です。値はRecord <code>{x, y, held}</code>で、<code>held</code>は押しているあいだ<code>TRUE</code>です。</p>
+                    <div class="sample" data-name="ref-slider">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-kind="slider" data-size="28,6" data-at="4,6"><td>level</td><td>スライダー</td><td><code class="f">[ 0 1 1/100 ]</code></td><td>(つまみと<code>0</code>)</td></tr>
+                                <tr data-kind="knob" data-size="12,12" data-at="36,4"><td>gain</td><td>ツマミ</td><td><code class="f">[ 0 10 ]</code></td><td>(ダイヤルと<code>0</code>)</td></tr>
+                                <tr data-at="4,18"><td>mixed</td><td>値</td><td><code class="f">level gain MUL</code></td><td><code>0</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">スライダーを動かすと、ドラッグのあいだも<code>mixed</code>がついてくる。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="boards" class="ref-page">
+                    <h2><span class="secnum">2.5.3</span> 盤と手描き</h2>
+                    <h3>盤</h3>
+                    <p>盤は、絵を持つ入力です。絵は数式バーに書く式で、Listなら箱いっぱいのマスの格子として描かれます。ListのListは1行ずつ、それ以外のListは1行です。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>要素</th><th>マス</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>0</code>・<code>FALSE</code>・<code>NIL</code></td><td>空。</td></tr>
+                            <tr><td><code>1</code>〜<code>9</code></td><td>9色のどれか(4色相の中間の濃さ、最も濃い色、濃いグレー)。</td></tr>
+                            <tr><td><code>TRUE</code></td><td>濃いグレー。</td></tr>
+                            <tr><td>色の名前(<code>'red-2'</code>、<code>'red'</code>、<code>'yellow'</code>など)</td><td>その色。</td></tr>
+                            <tr><td><code>{ fill: 'yellow' text: '♙' }</code></td><td><code>fill</code>で塗り、<code>text</code>を書き、<code>color</code>で文字に色を付ける。</td></tr>
+                            <tr><td>そのほか</td><td>マスに収まる大きさで書く(<code>'♔'</code>)。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p>盤はマスを細い線で区切り、市松模様の盤は左上を白にして1マスおきに薄いグレーで塗ります。盤の値は最後に押したマスの、1から数えた行と列のList(<code>[ 2 3 ]</code>)で、押す前は<code>NIL</code>です。Ajisaiの<code>GET</code>は0から数えるので、Ajisaiのシートで盤を選ぶとそう知らせます。</p>
+                    <div class="sample" data-name="ref-board">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-kind="board" data-size="24,16" data-at="4,6"><td>colors</td><td>盤</td><td><code class="f">[ [ 1 2 3 ] [ 4 0 6 ] ]</code></td><td>(色の格子)</td></tr>
+                                <tr data-kind="checkered" data-size="16,16" data-at="32,6"><td>chess</td><td>市松模様の盤</td><td><code class="f">[ [ '♜' '♞' ] [ '♙' '♙' ] ]</code></td><td>(駒の格子)</td></tr>
+                                <tr data-at="4,26"><td>picked</td><td>値</td><td><code class="f">colors 'none' COALESCE</code></td><td><code>none</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note"><code>colors</code>のマスを押すと、<code>picked</code>がその行と列になる。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <h3>手描き</h3>
+                    <p>「種類」の「手描き」(Drawing)は、絵をマスではなく箱全体に描く盤です。絵は描くRecordか、そのListです。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>Record</th><th>描くもの</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>{ rect: [ x y w h ] }</code></td><td>長方形。</td></tr>
+                            <tr><td><code>{ oval: [ x y w h ] }</code></td><td>その箱に収まる楕円。</td></tr>
+                            <tr><td><code>{ path: [ x1 y1 x2 y2 … ] }</code></td><td>点を結ぶ線。<code>fill</code>を与えると閉じて塗る。<code>NIL</code>を含む点で線が途切れる。</td></tr>
+                            <tr><td><code>{ text: 'A' at: [ x y ] }</code></td><td>点を中心に文字を書く(<code>align: 'left'</code>・<code>'right'</code>も)。</td></tr>
+                            <tr><td><code>{ view: [ w h ] }</code></td><td>図に独自の幅と高さを与え、箱いっぱいに伸ばす。ないときは箱のピクセルで、左上から下向きに数える。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p>どのRecordにも<code>fill</code>(塗り、文字なら文字の色)、<code>line</code>(線の色)、<code>width</code>(線の太さ)、<code>size</code>(文字の大きさ1〜4)、<code>clip: [ x y w h ]</code>(その外を描かない)を添えられます。数や色の位置にListを書くと、要素ごとに1つずつ描くので、<code>{ rect: { xs 100 8 hs } fill: 'blue' }</code>は棒グラフになります。Ajisaiでは<code>[ ]</code>の中の名前はSymbolなので、シェイプを読む位置は<code>{ }</code>で書きます。読めないRecordは除いて描き、左下のオレンジの角で理由を示します。手描きの値は最後に押した点(図の単位で小数第2位まで)です。</p>
+                    <div class="sample" data-name="ref-drawing">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-kind="drawing" data-size="30,18" data-at="4,6"><td>picture</td><td>手描き</td><td><code class="f">{ view: [ 100 60 ] } { rect: [ 10 10 30 40 ] fill: 'blue' } { oval: [ 50 10 40 40 ] fill: 'orange' } { text: 'Rikyu' at: [ 50 55 ] } 4 COLLECT</code></td><td>(青い長方形、オレンジの円、文字)</td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">Ajisaiでは<code>[ ]</code>の中のRecordは描かないデータなので、いくつかの図は<code>COLLECT</code>で集める。Luaでは表の表(<code>{ {view = {100, 60}}, {rect = {10, 10, 30, 40}, fill = "blue"} }</code>)。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <p>シートの裏面の「Charts」は、棒グラフ(BAR-CHART)、折れ線グラフ(LINE-CHART)、メーター(METER)と、目盛りの刻みを決めるNICE-STEPを、そのシートの言語で共有コードの末尾に書き足します。部品として隠さず、読んで書き換えられるコードとして渡します(<a href="#shared-code">3.4</a>)。</p>
+                </section>
+
+                <section id="tables" class="ref-page">
+                    <h2><span class="secnum">2.5.4</span> 表</h2>
+                    <p>「種類」の「表」(Table)は、マスに1つずつ打ち込む表です。最初の行が列の名前で(空の名前は<code>column2</code>など、重なった名前には<code>_2</code>が付く)、表の値は列のRecordです。各列は、名前の下から何かが入った最後の行までのListなので、式は列を丸ごと読めます(Ajisaiなら<code>T 'price' GET</code>、Luaなら<code>T.price</code>)。</p>
+                    <p>マスは言語によらず、書いたとおりに読みます。空は<code>NIL</code>、<code>1,234.5</code>はその数そのもの、<code>TRUE</code>・<code>FALSE</code>は真偽値、<code>2023-12-02</code>などは日付と時刻で、それ以外は文字列です。</p>
+                    <div class="sample" data-name="ref-table">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-kind="table" data-size="30,14" data-at="4,6" data-table='[["item","price","qty"],["tea","120","3"],["cake","350","1"],["coffee","400","2"]]'><td>items</td><td>表</td><td>(マスに<code>item</code>・<code>price</code>・<code>qty</code>と3行)</td><td>(4行の表)</td></tr>
+                                <tr data-at="40,6"><td>amounts</td><td>値</td><td><code class="f">items 'price' GET items 'qty' GET MUL</code></td><td><code>[ 360 350 800 ]</code></td></tr>
+                                <tr data-at="40,16"><td>sum</td><td>値</td><td><code class="f">amounts 0 [ ADD ] FOLD</code></td><td><code>1510</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">列どうしの掛け算は、Ajisaiの算術がベクトルに持ち上がるので1つの式で済む。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <h3>打ち込む・貼り付ける</h3>
+                    <ul class="ref-list">
+                        <li>矢印キーと<code>Tab</code>でマスを選び、文字を打つか<code>Enter</code>で書きます(<code>Enter</code>で確定して下へ、<code>Tab</code>で右へ、<code>Escape</code>で取り消し)。</li>
+                        <li>表を選んでいるあいだだけ、打ち込むための空の行と列が1つずつ見えます。</li>
+                        <li>表計算ソフトからコピーした行や、タブ区切り・カンマ区切りの文字は、選んだマスから貼り付けられ、表とシェイプが広がります。</li>
+                        <li>CSVファイルをページにドロップすると、新しい表になります(UTF-8・UTF-16・Shift_JISを読む)。</li>
+                        <li>表を選んでマスを選んでいるときの<code>Delete</code>はそのマスだけを空にし、マスを選んでいなければ表そのものを削除します。</li>
+                    </ul>
+                    <h3>式で作る表</h3>
+                    <p>表のシェイプに式を書くと、その値を読み取り専用で見せます。式の値は、ListのRecord、RecordのList、ListのListのどれかです。新しいシェイプの大きさのまま式を書くと、最初に行のある表ができたときに一度だけ、列名と行が見える大きさ(20行まで)に広がります。表は見えている行だけを作るので、10万行でも短い表と同じ速さでスクロールします。</p>
+                </section>
+
+                <section id="states" class="ref-page">
+                    <h2><span class="secnum">2.5.5</span> 状態</h2>
+                    <p>「種類」の「状態」(State)は、保たれて、進む値です。数式バーには<strong>始めの値</strong>の式を書き、状態が初めて進むまではその値です。シェイプメニューの「次の値」(Next value)には、状態が次に何になるかの式を書きます。次の値の式は、どのシェイプも、自分自身も読めます。</p>
+                    <h3>いつ進むか</h3>
+                    <ul class="ref-list">
+                        <li><strong>入力で進む</strong>: 次の値が読むチェックボックス、ドロップダウン、ボタン、スライダー、ツマミ、XYパッド、盤が操作されるたびに、状態は次の値になります。計算に使うのは、操作された入力の新しい値と、ほかのすべての値の操作前の値です。そのため、一緒に進む状態どうしは互いの前の値を読みます。</li>
+                        <li><strong><code>TRIGGER</code></strong>: 次の値が<code>TRIGGER</code>を読むと、同じシートのどの入力が操作されても進みます。<code>TRIGGER</code>は操作された入力の名前の文字列です。</li>
+                        <li><strong>変化で進む</strong>: 次の値が入力も<code>TRIGGER</code>も読まない状態は、読んでいるシェイプの値が変わったときに進みます。回路の段が次の段を動かすように、状態が状態を動かします。各状態は1回の操作で多くとも1回しか進まないので、自分を読む状態や互いに読む状態がループすることはありません。</li>
+                    </ul>
+                    <div class="sample" data-name="ref-counter">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-kind="button" data-at="4,6"><td>plus</td><td>ボタン</td><td><code class="f">+1</code></td><td><code>+1</code></td></tr>
+                                <tr data-kind="button" data-at="28,6"><td>reset</td><td>ボタン</td><td><code class="f">Reset</code></td><td><code>Reset</code></td></tr>
+                                <tr data-kind="state" data-at="4,16"><td>count</td><td>状態</td><td>始め: <code class="f">0</code><br>次の値: <code class="next">TRIGGER 'reset' EQ 0 count 1 ADD CHOOSE</code></td><td><code>0</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note"><code>+1</code>を押すと1ずつ増え、<code>Reset</code>で0に戻る。どちらのボタンが押されたかを<code>TRIGGER</code>で見分けている。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <h3>次の値のダイアログ</h3>
+                    <p>次の値のダイアログは、どの入力が状態を進めるかと、今進めたら何になるかを示します。「Moves on when used」に、式が読む入力がチェック付きで並びます。チェックを外した入力は値として読まれるだけで、操作されても状態を進めません。<code>clk DROP d</code>で<code>d</code>のチェックを外せば、<code>clk</code>を押したときだけ<code>d</code>を取り込むDフリップフロップになります。大きなエディタでは行番号付きで書け、<code>Ctrl+Enter</code>で確定します。</p>
+                    <h3>状態のメニュー</h3>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>項目</th><th>働き</th></tr></thead>
+                        <tbody>
+                            <tr><td>次の値</td><td>次の値の式を書くダイアログを開く。</td></tr>
+                            <tr><td>進み方(Moves)</td><td>「自分の波で」(既定)か「ほかが落ち着いてから」。後者は、ほかの状態がすべて進んだあとの値を読んで進む。</td></tr>
+                            <tr><td>乱数の種(Random seed)</td><td><code>RANDOM</code>の種(0〜4294967295、既定は1)。</td></tr>
+                            <tr><td>元に戻す対象(Undo takes back)</td><td>クロックやキーが進めた動きも1つずつ戻すか、人の操作だけを戻すか。</td></tr>
+                            <tr><td>保存する値(Saved value)</td><td>クロックやキーが進めた値を保存するか、始めの値だけを保存するか。</td></tr>
+                            <tr><td>Start over</td><td>始めの値に戻す。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <h3>乱数</h3>
+                    <p>状態の次の値だけが<code>RANDOM</code>を読めます。<code>RANDOM</code>は0以上1未満の数で、次の値を計算するたびに1つ、何度読んでも同じ数です。こうして次の値は値だけから計算される式のままでいられます。同じ種からは同じ数が出ます。Ajisaiで2つ以上ほしいときは、<code>RANDOM 35 RANDOMS</code>のように<code>RANDOMS</code>で1つの数から作ります。Luaでは<code>math.random</code>、Schemeでは<code>(random)</code>も使えます。</p>
+                    <p>状態の値が言語にエラーを返すと、状態は元のまま残り、右下にオレンジの角が付いて理由を示します。</p>
+                </section>
+
+                <section id="clocks" class="ref-page">
+                    <h2><span class="secnum">2.5.6</span> クロックとキー</h2>
+                    <p>クロックとキーは、人の手を借りずに状態を進めます。</p>
+                    <h3>クロック</h3>
+                    <p>クロックの式は1秒あたりに刻む回数で、0より大きく240以下です(空なら60)。▶で動き、❚❚で止まります。値はクロックを作ってから刻んだ回数で、ワークブックを読み込むと0に戻ります。シェイプのどこを押しても(ドラッグなら動く)、選んで<code>Enter</code>か<code>Space</code>でも動き出し、止まります。シェイプメニューには「クロックを動かす」「クロックを止める」「1 ティック進める」「0 から数え直す」があります。</p>
+                    <ul class="ref-list">
+                        <li>刻みごとに、クロックを読む状態が入力の操作と同じように進みます。</li>
+                        <li>計算が刻みに追いつかないと、遅れた刻みは捨てられ、その数がクロックに出ます(<code>3 late</code>)。</li>
+                        <li>ほかのシートを見ていてもクロックは動き続け、キャンバスの下端のボタンに青い点が付きます。タブを隠す、シートを裏返す、ワークブックを読み直すと、すべてのクロックが止まります。</li>
+                        <li>クロックやキーが進めた状態は、既定では元に戻す対象から外れます。クロックを止めることが1ステップで、それを元に戻すと、それまでに動いた分がまとめて戻ります。</li>
+                    </ul>
+                    <div class="sample" data-name="ref-clock">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-kind="clock" data-at="4,6"><td>tick</td><td>クロック</td><td><code class="f">2</code></td><td>(▶と<code>0</code>)</td></tr>
+                                <tr data-kind="state" data-at="28,6"><td>blink</td><td>状態</td><td>始め: <code class="f">FALSE</code><br>次の値: <code class="next">tick DROP blink NOT</code></td><td><code>FALSE</code></td></tr>
+                                <tr data-at="52,6" data-corners="1" data-size="10,10" data-effects='[{"target":"Sheet1.lamp","item":"fill","when":"blink &apos;green&apos; &apos;white&apos; CHOOSE"}]'><td>lamp</td><td>値</td><td><code class="f">'●'</code></td><td><code>●</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">▶を押すと、<code>blink</code>が1秒に2回反転し、エフェクト(<a href="#effects">2.7</a>)で<code>lamp</code>の塗りが緑と白に切り替わる。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <h3>キー</h3>
+                    <p>キーのシェイプの式は、受け取るキーの<code>KeyboardEvent.code</code>の文字列のList(<code>[ 'ArrowLeft' 'KeyZ' ]</code>)です。空なら4つの矢印と<code>Space</code>です。<code>Escape</code>は受け取りません。</p>
+                    <ul class="ref-list">
+                        <li>値はRecord <code>{ held: [ … ] pressed: [ … ] }</code>です。<code>held</code>は今押さえているキーを押した順に、<code>pressed</code>は今この押下で状態を進めているキーを持ちます。共通関数<code>PRESSED</code>で問えます(<code>K 'ArrowUp' PRESSED</code>)。</li>
+                        <li>受け取るキーを押す・離すと、キーを読む状態が進みます。押しっぱなしのキーリピートでは進みません。</li>
+                        <li>キーのシェイプが聞いているのは、ほかに何もキーを取っていないときだけです(入力欄やメニューが開いていない、値のシェイプを選んでいない)。聞いているあいだはキャレットが濃い青で点滅します。空のページをクリックすると、また聞き始めます。</li>
+                        <li>聞いているシェイプが受け取ったキーは、ページのスクロールにもシェイプの移動にも使われません。<code>Ctrl</code>・<code>Alt</code>・<code>⌘</code>は通すので、ショートカットは使えます。</li>
+                    </ul>
+                </section>
+
+                <section id="serial" class="ref-page">
+                    <h2><span class="secnum">2.5.7</span> シリアルポート</h2>
+                    <p>シリアルポートのシェイプ(⇄)は、ワークブックが話す機器のポートです。ブラウザのWeb Serialを使います(Chrome、Edge、Firefox、Android版Chromeにあり、Safariにはない)。どの言語もこれを知りません。</p>
+                    <ul class="ref-list">
+                        <li>式は通信速度(ビット毎秒の整数、空なら9600)です。</li>
+                        <li>閉じているあいだは「Connect」を見せます。運用モードで押すと、ブラウザが開くポートを尋ねます。</li>
+                        <li>開いているあいだは緑の点と、ポートが最後に送った行を見せます。押すと閉じます。</li>
+                        <li>値は、閉じていれば<code>NIL</code>、開いていればRecord <code>{line, count}</code>です。<code>line</code>は最後に届いた行(行末を除く)、<code>count</code>は開いてから届いた行数なので、同じ行が2回届いても読む側が動きます。</li>
+                        <li>1行届くごとが1回の操作で、ポートを読む状態が進みます。</li>
+                        <li>機器へ送るには、エフェクトの「Send」を使います(<a href="#effects">2.7</a>)。</li>
+                    </ul>
+                    <p>接続と届いた行はその場限りで、保存も元に戻すこともしません。最後に開いたポートはUSBのIDで保存され、ワークブックを開いたときに、ブラウザが許していて挿さっていれば、尋ねずにまた開きます。</p>
+                </section>
+
+                <section id="rules" class="ref-page">
+                    <h2><span class="secnum">2.6</span> 条件付き書式・入力規則・表示する条件</h2>
+                    <p>シェイプには、値に応じて働く3つの規則を付けられます。どれもシェイプを1つだけ選んで、シェイプメニューから付けます。規則の式はどのシェイプも、自分自身も自分の名前で読め、読んでいるものが変わると計算し直されます。ほかのシェイプが規則を読むことはないので、循環参照にはなりません。どの規則も、読むシェイプの名前の変更についていき、複製でコピーされ、スタイルと同じく元に戻せます。</p>
+                    <h3>条件付き書式</h3>
+                    <p>「条件付き書式」(Conditional style)は、規則を順に並べたものです。各規則は式と見た目(グレーか4色相の、薄いか濃いかの10通り)を持ちます。値を見せているあいだ、式が<code>TRUE</code>になる最初の規則が、シェイプの塗りと文字の色を変えます。<code>FALSE</code>、<code>NIL</code>、それ以外の値、エラーでは働きません。フィルターが<code>TRUE</code>だけを通すのと同じです。規則は値を変えず、線や影、もとのスタイルも残します。</p>
+                    <p>規則には音も付けられます。知らせ(青、上がる2音)、完了(緑、上がる3音)、警報(赤、下がる2音)、注意(オレンジ、同じ高さの2音)の4つで、式が<code>TRUE</code>に変わるたびに一度鳴ります。ワークブックを開いたときの最初の計算では鳴りません。</p>
+                    <h3>入力規則</h3>
+                    <p>「入力規則」(Validation)は、表計算ソフトのデータの入力規則です。値が満たすべき式(<code>qty 0 GT</code>)、メッセージ、破る値を拒否するかどうかを持ちます。</p>
+                    <ul class="ref-list">
+                        <li>式が<code>FALSE</code>なら規則を破っています(空のシェイプの<code>NIL</code>は何も破りません)。シェイプの右上に濃い赤の角が付き、指すとメッセージが出ます。</li>
+                        <li>「拒否」(Refuse)にすると、規則を破る値を書いても(チェック、選択、消去も)残らず、シェイプは元に戻り、通知が理由を言います。</li>
+                        <li>読んでいるシェイプが変わって破るようになった値は、印が付くだけで拒否されません。</li>
+                    </ul>
+                    <h3>表示する条件</h3>
+                    <p>「表示する条件」(Show when)は、式が<code>TRUE</code>のあいだだけシェイプを見せます。<code>FALSE</code>や<code>NIL</code>なら隠し、式が失敗したら見せます(間違いでシェイプを見失わないため)。隠れたシェイプも、開発モードでは薄く破線で縁取られて残り、選んで動かし書き換えられます。値も保たれ、ほかのシェイプはこれまでどおり読めます。印刷には出ません。</p>
+                    <div class="sample" data-name="ref-rules">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-at="4,6" data-check='{"when":"qty 0 GT","message":"Quantity must be at least 1.","refuse":false}'><td>qty</td><td>値(入力規則 <code>qty 0 GT</code>)</td><td><code class="f">0</code></td><td><code>0</code>(右上に赤い角)</td></tr>
+                                <tr data-at="28,6" data-rules='[{"when":"stock 10 LT","fill":"red-1","textColor":"red-4"}]'><td>stock</td><td>値(条件付き書式 <code>stock 10 LT</code>)</td><td><code class="f">7</code></td><td><code>7</code>(薄い赤)</td></tr>
+                                <tr data-at="52,6" data-show-when="stock 10 LT"><td>reorder</td><td>値(表示する条件 <code>stock 10 LT</code>)</td><td><code class="f">Restock soon</code></td><td><code>Restock soon</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note"><code>stock</code>を<code>12</code>にすると、赤が消え、<code>reorder</code>が隠れる。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="effects" class="ref-page">
+                    <h2><span class="secnum">2.7</span> エフェクト</h2>
+                    <p>時間、入力、盤、状態、乱数、保存、値の表示のように、言語ではなくRikyu Builderが受け持つものをまとめて<strong>エフェクト</strong>と呼びます。シェイプメニューの「エフェクト」(Effects)は、シェイプの式で、ワークブックのどのシェイプ(自分も含む)の部分を動かします。各エフェクトは、動かすシェイプ、部分、式の3つです。動かすシェイプは名前ではなく実体で覚えるので、名前を変えても外れません。</p>
+                    <p>Rikyu Builderは、言語の上に電子回路を模したものを組み立てます。エフェクトの式の値は<strong>信号</strong>で、<code>TRUE</code>と<code>FALSE</code>は<code>1</code>と<code>0</code>でも書けます。<code>NIL</code>は何も動かさず(ハイインピーダンス)、部分はシェイプ自身の設定のままです。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>部分</th><th>取る値</th></tr></thead>
+                        <tbody>
+                            <tr><td>Position・Size</td><td><code>[列 行]</code>・<code>[列数 行数]</code>(目の数)。</td></tr>
+                            <tr><td>Outline</td><td>角の数(1〜12)。</td></tr>
+                            <tr><td>Fill・Line colour・Text colour</td><td>パレットの名前、色相、盤と同じ1〜9、<code>#rrggbb</code>、<code>'none'</code>(文字以外)。</td></tr>
+                            <tr><td>Background image</td><td>画像を借りるシェイプの名前(<code>''</code>でなし)。</td></tr>
+                            <tr><td>Line width・Text size・Bold text・Font・Text position</td><td>0〜4、1〜4、真偽値、フォント、<code>'top left'</code>など。</td></tr>
+                            <tr><td>Shown・Opacity・In front</td><td>見せるか、不透明度(0〜1)、最前面(<code>TRUE</code>)か最背面(<code>FALSE</code>)か。</td></tr>
+                            <tr><td>Clock running・Start over</td><td>クロックを動かすか(クロックだけ)、状態を始めに戻すか(状態だけ)。</td></tr>
+                            <tr><td>Play sound・Sound on</td><td>音を一度鳴らす、鳴らし続ける。</td></tr>
+                            <tr><td>Sound・Pitch・Volume・Sound length・Timbre・Decay・Attack・Release・Filter・Resonance</td><td>鳴らす音の中身(<code>'notice'</code>などの音、<code>'A4'</code>などの音名かヘルツ、音量、長さ、波形、減衰、立ち上がり、余韻、ローパスフィルター、共振)。</td></tr>
+                            <tr><td>Send</td><td>シリアルポートへ書く(シリアルポートだけ)。文字列と数は1行、0〜255の整数のListはそのバイト列。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <h3>レベルトリガーとエッジトリガー</h3>
+                    <ul class="ref-list">
+                        <li><strong>レベルトリガー</strong>: 描く部分とSound onは、式がその値を返すあいだずっと部分を動かします。Sound onは<code>TRUE</code>のあいだ1つの音を保って鳴らし、ピッチや音量が変わればなめらかに追いかけます(ツマミやパッドで鳴っている音を変えられる)。</li>
+                        <li><strong>エッジトリガー</strong>: Start overとPlay soundは、信号の高さが上がったとき(<code>FALSE</code>から<code>TRUE</code>、またはボタンの押された回数が増えたとき)に一度だけ起こります。ボタンを押すたびに一度ずつ働きます。</li>
+                    </ul>
+                    <p>2つのエフェクトが1つの部分を同じ値で動かせば一致し、違う値ならどちらも使わず、両方のシェイプに印を付けます。式が失敗した、部分が取れない値を返した、動かすシェイプがない、のいずれでもシェイプの左上にオレンジの角が付き、指すと理由が出ます。エフェクトは条件付き書式の規則と表示する条件よりも優先します。動かされた部分は保存されません。</p>
+                    <div class="sample" data-name="ref-effects">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-kind="slider" data-size="28,6" data-at="4,6" data-effects='[{"target":"Sheet1.dot","item":"position","when":"{ x 4 ADD 20 }"}]'><td>x</td><td>スライダー(エフェクト: <code>dot</code>の位置)</td><td><code class="f">[ 0 80 ]</code></td><td>(つまみと<code>0</code>)</td></tr>
+                                <tr data-kind="button" data-at="36,6" data-effects='[{"target":"Sheet1.beep","item":"play","when":"beep"}]'><td>beep</td><td>ボタン(エフェクト: Play sound)</td><td><code class="f">Beep</code></td><td><code>Beep</code></td></tr>
+                                <tr data-corners="1" data-size="8,8" data-at="4,20"><td>dot</td><td>値(角1個)</td><td><code class="f">'●'</code></td><td><code>●</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">スライダーを動かすと<code>dot</code>が横に動く(レベルトリガー)。ボタンを押すたびに音が一度鳴る(エッジトリガー)。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="languages" class="ref-page">
+                    <h2><span class="secnum">3</span> 言語</h2>
+                    <p>Rikyu Builderは、どの言語も知りません。OSがハードウェアの違いを吸収するように、Rikyu Builderは言語の違いを吸収し、言語を意識せずに何でも作れることを目指しています。式の言語だけができることは、その言語に尋ねます。</p>
+                    <ul class="ref-list">
+                        <li>式を読んで、式が自分で定義していない名前のうち、どれを参照しているか。ただの語の並び(文字)かどうか。</li>
+                        <li>その名前の値を与えられたときの式の値(どのセッションとも切り離して)。</li>
+                        <li>式の中の名前の書き換え(引用符の中は除く)。</li>
+                        <li>その名前が言語ですでに使われているかどうか。</li>
+                    </ul>
+                    <p>それ以外の、シェイプの名前、計算の順序、循環参照、文字、値の書き方は、言語にかかわらずRikyu Builderのものです。</p>
+                    <h3>シートごとの言語</h3>
+                    <p>式は、そのシートの言語で書きます。既定はAjisaiで、シートの裏面の「Language」でAjisai・Lua・Schemeから選べます。新しいシートは前のシートの言語を引き継ぎます。シェイプは自分の裏面で、シートと違う言語を選ぶこともでき、そのときは右上の角の外に言語の名前が小さく出ます。</p>
+                    <p>言語を変える前に、変えたら式がエラーになるシェイプが今より増えるなら、いくつ、どのシートで増えるかを示して確かめます。変えたあとは、エラーになったシェイプの数と、名前を変えるべきシェイプを知らせます。</p>
+                    <h3>言語のあいだを渡る値</h3>
+                    <p>値は、どの言語にも共通の1つの形で言語のあいだを渡ります。数は分子と分母で厳密に、厳密な無理数は符号・指数・先頭の桁で、2進の浮動小数点数はそのまま、文字列・真偽値・<code>NIL</code>・List・Recordはそのままです。Ajisaiが作った値は損失のない元の形も持って渡るので、Ajisaiの式はその値そのものを読みます。言語の違うシートのシェイプも、自分のシートのものと同じように読めます。</p>
+                    <div class="sample" data-name="ref-languages">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-sheet="Sheet1"><td>third</td><td>値(Ajisai)</td><td><code class="f">1 3 DIV</code></td><td><code>≈0.3333333333</code></td></tr>
+                                <tr data-sheet="Sheet1"><td>whole</td><td>値(Ajisai)</td><td><code class="f">third 3 MUL</code></td><td><code>1</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">Ajisaiでは<code>1/3</code>を3倍するとちょうど<code>1</code>になる。表示は丸めても、値は丸めない。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="lang-ajisai" class="ref-page">
+                    <h2><span class="secnum">3.1</span> Ajisai</h2>
+                    <p>Ajisaiの式は、<code>120</code>や<code>'tea'</code>のような値、または<code>price qty MUL</code>のような式です。先頭に<code>=</code>などの記号は付けません。シェイプの値は、式が自分専用のスタックに残した1つの値です。</p>
+                    <ul class="ref-list">
+                        <li>式が呼べるのは、Coreワードと、ワークブックの共有コードが定義したワードだけです。だからワークブックは、どのセッションで開いても同じに読めます。共有コードのワードは、Ajisaiエディタの辞書ではUserワードとして見えます。</li>
+                        <li>共通関数(<code>CELL</code>、<code>LATEST</code>など)と日付時刻の関数は、式と共有コードに与えられますが、Ajisaiのワードではありません。Ajisaiエディタは、共有コードがそれを呼んでいればそう知らせます。</li>
+                        <li><code>[ ]</code>の中の名前はSymbolなので、シェイプの値を集めるときは<code>{ }</code>を使います(<code>{ a b c }</code>)。</li>
+                        <li>未知の語は、式に書いたとおりの綴りで名指されます。</li>
+                    </ul>
+                    <p>Ajisaiの語の意味は<a href="../../ja/index.html">Ajisaiリファレンス</a>を参照してください。</p>
+                </section>
+
+                <section id="lang-lua" class="ref-page">
+                    <h2><span class="secnum">3.2</span> Lua</h2>
+                    <p>Luaの式は、<code>price*qty</code>のようなLua 5.4の式か、値を<code>return</code>するチャンク(何も返さなければ<code>NIL</code>)です。Luaはwasmoonで動きます(シートの裏面に著作権表示とライセンスへのリンクがあります)。</p>
+                    <ul class="ref-list">
+                        <li>式は自分専用の環境で、外に触れない基本関数と、<code>math</code>(<code>random</code>は状態の次の値でだけ)・<code>string</code>・<code>table</code>・<code>utf8</code>の写しを使えます。<code>os</code>、<code>io</code>、<code>print</code>には手が届かず、届こうとすると理由を告げます。1千万ステップで止まります。</li>
+                        <li>Luaの整数は厳密な数、浮動小数点数は2進の浮動小数点数です。キーが1から長さまでの表はList、それ以外はRecordです。</li>
+                        <li>空のシェイプはLuaの<code>nil</code>で、Luaの<code>not</code>・<code>and</code>・<code>or</code>はLuaのとおりに扱います(三値論理の不明ではない)。シートを通して読むと(<code>Sheet2.price</code>)いつも表なので、<code>Sheet2.price or 0</code>は<code>0</code>になります。</li>
+                        <li>LuaはASCIIで書く言語なので、文字列とコメントの外に日本語などを含む文字(<code>株式会社山田</code>)は文字として扱われます。</li>
+                        <li>日付と時刻は<code>&lt;</code>・<code>&lt;=</code>・<code>==</code>で比べられ、<code>tostring</code>と<code>..</code>でシェイプと同じ書き方になります。</li>
+                    </ul>
+                    <div class="sample" data-name="ref-lua" data-language="Lua">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>price</td><td>値</td><td><code class="f">120</code></td><td><code>120</code></td></tr>
+                                <tr><td>qty</td><td>値</td><td><code class="f">3</code></td><td><code>3</code></td></tr>
+                                <tr><td>total</td><td>値</td><td><code class="f">price*qty</code></td><td><code>360</code></td></tr>
+                                <tr><td>tax</td><td>値</td><td><code class="f">total*1.08</code></td><td><code>388.8</code></td></tr>
+                                <tr><td>label</td><td>値</td><td><code class="f">"合計 " .. number_text(tax, 0)</code></td><td><code>合計 389</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">Luaのシート。<code>1.08</code>は2進の浮動小数点数なので、<code>tax</code>は浮動小数点数の388.8になる。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="lang-scheme" class="ref-page">
+                    <h2><span class="secnum">3.3</span> Scheme</h2>
+                    <p>Schemeの式は、<code>(* price qty)</code>のようなR7RS-smallの式か、定義を含むいくつかの形で、最後の形が値を返します。WebAssemblyにしたChibi-Scheme 0.12.0で動き、Schemeのシートがあるときだけ取りに行きます。</p>
+                    <ul class="ref-list">
+                        <li><code>(scheme base)</code>と、<code>char</code>・<code>cxr</code>・<code>inexact</code>・<code>complex</code>・<code>case-lambda</code>・<code>lazy</code>、SRFI 1、SRFI 95(整列)、共通関数が使えます。外を読み書きするものはありません。</li>
+                        <li>Schemeの厳密な数はRikyu Builderの厳密な数(任意の大きさの整数と分数)、不正確な数は2進の浮動小数点数です。リストとベクタはList、<code>#t</code>・<code>#f</code>は真偽値です。</li>
+                        <li><code>NIL</code>は<code>nil</code>で、<code>nil?</code>で調べます。空リストとは別の値です。Recordは<code>(record 'key value …)</code>で作り、<code>record-ref</code>で読みます。</li>
+                        <li>1億ステップか256MBで止まります。長い数の計算はその桁の仕事で数え、約1秒を超えると止まります。</li>
+                    </ul>
+                    <div class="sample" data-name="ref-scheme" data-language="Scheme">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>price</td><td>値</td><td><code class="f">120</code></td><td><code>120</code></td></tr>
+                                <tr><td>qty</td><td>値</td><td><code class="f">3</code></td><td><code>3</code></td></tr>
+                                <tr><td>total</td><td>値</td><td><code class="f">(* price qty)</code></td><td><code>360</code></td></tr>
+                                <tr><td>share</td><td>値</td><td><code class="f">(/ total 7)</code></td><td><code>≈51.42857143</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">Schemeのシート。<code>(/ total 7)</code>は厳密な分数360/7のまま保たれ、表示だけが丸められる。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="shared-code" class="ref-page">
+                    <h2><span class="secnum">3.4</span> 共有コード</h2>
+                    <p>ワークブックは、言語ごとに<strong>共有コード</strong>を1つ持ちます。シートの裏面で開き、その言語で書かれたどのシートのどの式からも使えます。保存され、元に戻せ、変えるとすべてのシェイプが計算し直されます。</p>
+                    <ul class="ref-list">
+                        <li><strong>Ajisai</strong>: ワード(定数を含む)を定義します(<code>[ 2 MUL ] 'TWICE' DEF</code>)。スタックには何も残してはいけません。シェイプは読めません。ワードの中で起きたエラーは、そのワードが定義された行を名指します(<code>Shared code line 3 (TWICE)</code>)。</li>
+                        <li><strong>Lua</strong>: 関数や表を一度だけ定義します。式ごとに新しい環境で走るので、式どうしが影響し合うことはありません。</li>
+                        <li><strong>Scheme</strong>: 定義を書きます。各式は共有コードから新しく始まります。</li>
+                    </ul>
+                    <p>共有コードは大きなエディタで書きます。「Close」か<code>Escape</code>で閉じると、書いたものが適用されます。読めないコード、シェイプやシートと同じ名前を定義するコードは、理由を示して拒否され、式はそれまでの共有コードで計算を続けます。エディタの下の「Try」欄は、適用する前のコードでシートのシェイプと同じように式を計算します。適用すると、言語が知らない語を探して、行と綴りの候補を示します(<code>FLOR — did you mean FLOOR?</code>)。</p>
+                    <div class="sample" data-name="ref-shared-code">
+                        <pre class="shared-code" hidden>
+# Twice a number.
+[ 2 MUL ] 'TWICE' DEF
+# A price with tax, rounded to whole yen.
+[ 108/100 MUL ROUND ] 'WITH-TAX' DEF</pre>
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>price</td><td>値</td><td><code class="f">1250</code></td><td><code>1250</code></td></tr>
+                                <tr><td>doubled</td><td>値</td><td><code class="f">price TWICE</code></td><td><code>2500</code></td></tr>
+                                <tr><td>taxed</td><td>値</td><td><code class="f">price WITH-TAX</code></td><td><code>1350</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">共有コード:</p>
+                        <pre class="ref-code"><code># Twice a number.
+[ 2 MUL ] 'TWICE' DEF
+# A price with tax, rounded to whole yen.
+[ 108/100 MUL ROUND ] 'WITH-TAX' DEF</code></pre>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <p>共有コードの中で一つのワードが消え、一つのワードが新しくできたときは、名前が変わったとみなし、それを呼んでいたその言語のすべての式(値、次の値、表示する条件、規則、入力規則、エフェクト)を新しい名前に書き換えます。</p>
+                    <h3>図表のコード</h3>
+                    <p>シートの裏面の「Charts」(Add chart code)は、既製の図表のコードをそのシートの言語で共有コードの末尾に書き足します。部品としてRikyu Builderに隠さず、読んで書き換えるためのコードです。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>名前</th><th>描くもの</th><th>使い方(Ajisai)</th></tr></thead>
+                        <tbody>
+                            <tr><td>NICE-STEP</td><td>0から上限までを多くともn段で刻む、1・2・5×10のべきの刻み。</td><td></td></tr>
+                            <tr><td>BAR-CHART</td><td>値ごとの棒、ラベル、目盛り。</td><td><code>V L BAR-CHART</code></td></tr>
+                            <tr><td>LINE-CHART</td><td>値を通る折れ線(<code>NIL</code>で途切れる)。</td><td></td></tr>
+                            <tr><td>METER</td><td>下限から上限までの帯を値まで塗り、下に値を書く。</td><td><code>V LO HI P METER</code></td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p>どれも手描きのシェイプに描く図です(<a href="#boards">2.5.3</a>)。共有コードにすでに同じ名前があれば足さずに知らせるので、二重に定義されることはありません。</p>
+                </section>
+
+                <section id="common-functions" class="ref-page">
+                    <h2><span class="secnum">3.5</span> 共通関数</h2>
+                    <p>どの言語の式にも、同じ名前と同じ意味の<strong>共通関数</strong>が与えられます。位置の数え方だけは、それぞれの言語に従います(Ajisaiは0から、Luaは1から、Schemeは<code>list-ref</code>と同じく0から)。シェイプはこれらの名前を取れません。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>関数</th><th>Ajisai</th><th>Lua</th><th>Scheme</th><th>働き</th></tr></thead>
+                        <tbody>
+                            <tr><td>CELL</td><td><code>B R C CELL</code></td><td><code>cell(b, r, c)</code></td><td><code>(cell b r c)</code></td><td>盤の行と列のマスを読む。盤の外なら<code>NIL</code>。</td></tr>
+                            <tr><td>COALESCE</td><td><code>X 0 COALESCE</code></td><td><code>coalesce(x, 0)</code></td><td><code>(coalesce x 0)</code></td><td>1つ目が<code>NIL</code>なら2つ目、そうでなければ1つ目。</td></tr>
+                            <tr><td>PRESSED</td><td><code>K 'ArrowUp' PRESSED</code></td><td><code>pressed(k, "ArrowUp")</code></td><td><code>(pressed k "ArrowUp")</code></td><td>キーの値の<code>pressed</code>にそのキーがあるか。</td></tr>
+                            <tr><td>CHOOSE</td><td><code>T A B CHOOSE</code></td><td><code>choose(t, a, b)</code></td><td><code>(choose t a b)</code></td><td>真偽が<code>TRUE</code>ならA、<code>FALSE</code>ならB、<code>NIL</code>なら<code>NIL</code>。値を丸ごと選ぶ。</td></tr>
+                            <tr><td>LATEST</td><td><code>H 32 LATEST</code></td><td><code>latest(h, 32)</code></td><td><code>(latest h 32)</code></td><td>Listの最後のn個。足りなければ全部、nが0なら空。履歴の最新を取るのに使う。</td></tr>
+                            <tr><td>NUMBER-TEXT</td><td><code>X 2 NUMBER-TEXT</code></td><td><code>number_text(x, 2)</code></td><td><code>(number-text x 2)</code></td><td>数を、小数点以下0〜20桁と3桁ごとのカンマの文字にする(<code>≈</code>は付けない)。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <div class="sample" data-name="ref-common">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>history</td><td>値</td><td><code class="f">[ 3 1 4 1 5 9 2 6 ]</code></td><td><code>[ 3 1 4 1 5 9 2 6 ]</code></td></tr>
+                                <tr><td>recent</td><td>値</td><td><code class="f">history 3 LATEST</code></td><td><code>[ 9 2 6 ]</code></td></tr>
+                                <tr><td>amount</td><td>値</td><td><code class="f">12762419/10</code></td><td><code>1276241.9</code></td></tr>
+                                <tr><td>written</td><td>値</td><td><code class="f">amount 2 NUMBER-TEXT</code></td><td><code>1,276,241.90</code></td></tr>
+                                <tr><td>empty</td><td>値</td><td></td><td></td></tr>
+                                <tr><td>fallback</td><td>値</td><td><code class="f">empty 0 COALESCE</code></td><td><code>0</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <p>状態の次の値では、<code>RANDOM</code>と、Ajisaiの<code>RANDOMS</code>も使えます(<a href="#states">2.5.5</a>)。<code>S N RANDOMS</code>は、種S(0以上1未満)からN個の数のListを作ります。同じSからは同じListが出ます。</p>
+                    <p>JSONの読み込み(<a href="#values">2.4</a>)と数の書き方(<a href="#display">2.4.2</a>)も、Rikyu Builderがどの言語にも行うので、言語ごとにそのための語はいりません。</p>
+                </section>
+
+                <section id="datetime" class="ref-page">
+                    <h2><span class="secnum">3.6</span> 日付と時刻</h2>
+                    <p>Rikyu Builderの日付と時刻は、1つの決まりに従います。値は「時点」か「時点の暦の上の名前」のどちらかで、両方ではありません。時点を名前に変えるタイムゾーンは、値の一部にならず、決して仮定もされません。既定のタイムゾーンはありません。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>種類</th><th>値</th><th>書き方</th></tr></thead>
+                        <tbody>
+                            <tr><td>タイムスタンプ</td><td><code>{ timestamp: s }</code>: 1970-01-01 00:00:00 UTCからの秒(時点)</td><td><code>2023-12-02T03:00:00Z</code></td></tr>
+                            <tr><td>日時</td><td><code>{ datetime: s }</code>: どのゾーンの時計でもない日付と時刻</td><td><code>2023-12-02 12:00:00</code></td></tr>
+                            <tr><td>日付</td><td><code>{ date: n }</code>: 1970-01-01からの日数</td><td><code>2023-12-02</code></td></tr>
+                            <tr><td>時刻</td><td><code>{ time: s }</code>: 0時からの秒</td><td><code>12:00:00</code></td></tr>
+                            <tr><td>タイムゾーン</td><td>1900〜2100年のUTCとの差の表</td><td><code>Asia/Tokyo</code></td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p>どの値も厳密な数を持つので、言語が保てるなら秒の端数(Ajisaiなら1/3秒も)を保ちます。タイムゾーンは名前を書いたシェイプから読む値で、ブラウザの規則から差の表を持つので、どの言語も同じ算術で変換でき、タイムゾーンのデータベースを持たずに済みます。</p>
+                    <h3>関数</h3>
+                    <p>どの言語にも同じ関数が与えられます。名前はAjisaiでは<code>AS-DATE</code>、Luaでは<code>as_date</code>、Schemeでは<code>as-date</code>と書きます。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>関数</th><th>働き</th></tr></thead>
+                        <tbody>
+                            <tr><td>AS-DATE・AS-TIME・AS-DATETIME</td><td>部品(<code>[ 2023 12 2 ]</code>、<code>[ 12 30 ]</code>、<code>[ 2023 12 2 12 30 0 ]</code>)か文字(<code>'2027-01-04'</code>)から値を作る。日時から日付・時刻を取る、<code>[ date time ]</code>を日時にする。</td></tr>
+                            <tr><td>TIME-PARTS</td><td>日付・時刻・日時の部品をListで返す。</td></tr>
+                            <tr><td>TO-DATETIME・TO-TIMESTAMP</td><td>タイムスタンプをタイムゾーンで日時に名付ける(<code>ts tokyo TO-DATETIME</code>)、日時の時点を求める。</td></tr>
+                            <tr><td>ADD-SECONDS・ADD-DAYS・ADD-MONTHS</td><td>秒・日・月を足す。月末を越えた日は新しい月の末日になる。</td></tr>
+                            <tr><td>SECONDS-BETWEEN・DAYS-BETWEEN</td><td>同じ種類の2つの値のあいだの秒数・日数。</td></tr>
+                            <tr><td>DAY-OF-WEEK</td><td>曜日(月曜1〜日曜7)。</td></tr>
+                            <tr><td>EARLIER・SORT-DATES</td><td>前後を比べる、早い順に並べる。</td></tr>
+                            <tr><td>DATE-TEXT</td><td>シェイプと同じ書き方の文字にする。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p>SORT-DATES以外は、1つの値を取る位置にList(表の日付の列など)を渡すと、値ごとに答えたListを返します(<code>dates 7 ADD-DAYS</code>)。タイムスタンプは、タイムゾーンで名付けるまで年も日も時もないので、日付を取る関数はタイムスタンプを拒み、先に<code>TO-DATETIME</code>で日時にするよう告げます。<code>NIL</code>を与えると<code>NIL</code>が返ります。Ajisaiの<code>LT</code>や<code>SORT</code>は変わらず、数と文字列を扱います。</p>
+                    <div class="sample" data-name="ref-dates">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>start</td><td>値</td><td><code class="f">2027-01-29</code></td><td><code>2027-01-29</code></td></tr>
+                                <tr><td>month_on</td><td>値</td><td><code class="f">start 1 ADD-MONTHS</code></td><td><code>2027-02-28</code></td></tr>
+                                <tr><td>weekday</td><td>値</td><td><code class="f">start DAY-OF-WEEK</code></td><td><code>5</code></td></tr>
+                                <tr><td>zone</td><td>値</td><td><code class="f">Asia/Tokyo</code></td><td><code>Asia/Tokyo</code></td></tr>
+                                <tr><td>instant</td><td>値</td><td><code class="f">2027-01-01T00:00Z</code></td><td><code>2027-01-01T00:00Z</code></td></tr>
+                                <tr><td>in_tokyo</td><td>値</td><td><code class="f">instant zone TO-DATETIME</code></td><td><code>2027-01-01 09:00:00</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">1月29日に1か月足すと、2月の末日28日になる。タイムスタンプは<code>zone</code>で名付けて初めて東京の時刻になる。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="patterns" class="ref-page">
+                    <h2><span class="secnum">付録 A</span> よくあるパターン</h2>
+                    <h3>表から引く</h3>
+                    <p>ドロップダウンで品物を選び、数量を入れると単価と金額が出ます。品物の表は別のシートに置き、ドロップダウンの選択肢はその列から作ります。<code>[ item EQ ] MAP</code>で名前の列を1つずつ選んだ品物と比べ、<code>SELECT</code>が真偽値のListに従って要素ごとに選ぶので、選んだ行の値段だけが残り、ほかは0になります。数量には、拒否する入力規則を付けています。</p>
+                    <div class="sample" data-name="ref-lookup">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-sheet="quote" data-kind="dropdown" data-at="4,6"><td>item</td><td>ドロップダウン</td><td><code class="f">menu.items 'name' GET</code></td><td>(空)</td></tr>
+                                <tr data-sheet="quote" data-at="28,6" data-check='{"when":"qty 0 GT","message":"Enter 1 or more.","refuse":true}'><td>qty</td><td>値(入力規則・拒否)</td><td><code class="f">2</code></td><td><code>2</code></td></tr>
+                                <tr data-sheet="quote" data-at="4,16"><td>unit</td><td>値</td><td><code class="f">menu.items 'name' GET [ item EQ ] MAP menu.items 'price' GET 0 SELECT 0 [ ADD ] FOLD</code></td><td><code>NIL</code></td></tr>
+                                <tr data-sheet="quote" data-at="28,16"><td>amount</td><td>値</td><td><code class="f">unit qty MUL</code></td><td><code>NIL</code></td></tr>
+                                <tr data-sheet="menu" data-kind="table" data-size="24,12" data-at="4,6" data-table='[["name","price"],["tea","120"],["cake","350"],["coffee","400"]]'><td>items</td><td>表</td><td>(マスに3行)</td><td>(表)</td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">選ぶ前は<code>item</code>が<code>NIL</code>なので、<code>unit</code>と<code>amount</code>も<code>NIL</code>。<code>cake</code>を選ぶと<code>unit</code>が<code>350</code>、<code>amount</code>が<code>700</code>になる。数量に<code>0</code>を書くと拒否される。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <h3>履歴を残す</h3>
+                    <p>状態に自分自身を読ませると、値を積み重ねられます。ここではボタンを押すたびに、スライダーの値を最新5件まで記録します。スライダーは「Moves on when used」のチェックを外してあるので、動かしただけでは記録しません。</p>
+                    <div class="sample" data-name="ref-history">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-kind="slider" data-size="28,6" data-at="4,6"><td>level</td><td>スライダー</td><td><code class="f">[ 0 10 ]</code></td><td>(つまみと<code>0</code>)</td></tr>
+                                <tr data-kind="button" data-at="36,6"><td>snap</td><td>ボタン</td><td><code class="f">Keep</code></td><td><code>Keep</code></td></tr>
+                                <tr data-kind="state" data-size="36,6" data-at="4,16" data-still="Sheet1.level"><td>log</td><td>状態</td><td>始め: <code class="f">[ ]</code><br>次の値: <code class="next">snap DROP log { level } CONCAT 5 LATEST</code></td><td><code>[ ]</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                    <h3>キーで動かす</h3>
+                    <p>キーのシェイプが押されたキーを伝え、状態が位置を進め、エフェクトがシェイプを動かします。ゲームの骨組みはこの3つです。空のページを一度クリックしてキーのシェイプに聞かせてから、左右の矢印キーを押します。</p>
+                    <div class="sample" data-name="ref-keys">
+                        <div class="ref-table-wrap">
+                        <table class="ref-table">
+                            <thead>
+                                <tr><th>シェイプ</th><th>種類</th><th>入力</th><th>表示</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr data-kind="keys" data-at="4,6"><td>keys</td><td>キー</td><td><code class="f">[ 'ArrowLeft' 'ArrowRight' ]</code></td><td>(キャレット)</td></tr>
+                                <tr data-kind="state" data-at="28,6" data-effects='[{"target":"Sheet1.player","item":"position","when":"{ px 4 MUL 4 ADD 24 }"}]'><td>px</td><td>状態(エフェクト: <code>player</code>の位置)</td><td>始め: <code class="f">0</code><br>次の値: <code class="next">px keys 'ArrowRight' PRESSED 1 0 CHOOSE ADD keys 'ArrowLeft' PRESSED 1 0 CHOOSE SUB 0 MAX 20 MIN</code></td><td><code>0</code></td></tr>
+                                <tr data-corners="1" data-size="8,8" data-at="4,24"><td>player</td><td>値(角1個)</td><td><code class="f">'●'</code></td><td><code>●</code></td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                        <p class="ref-note">矢印キーを押すたびに<code>px</code>が1ずつ増減し(0〜20)、<code>player</code>が4目ずつ動く。</p>
+                        <div class="sample-actions">
+                            <a class="btn js-open-rikyu" href="../../../index.html">Rikyu Builderで開く</a>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="keyboard" class="ref-page">
+                    <h2><span class="secnum">付録 B</span> キー操作</h2>
+                    <p><code>Ctrl</code>はMacでは<code>⌘</code>です。入力欄の中では、入力欄のキー操作が優先します。</p>
+                    <div class="ref-table-wrap">
+                    <table class="ref-table">
+                        <thead><tr><th>キー</th><th>働き</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>Ctrl+Z</code> / <code>Ctrl+Y</code>・<code>Ctrl+Shift+Z</code></td><td>元に戻す / やり直す。</td></tr>
+                            <tr><td><code>Ctrl+E</code></td><td>開発モードと運用モードを切り替える。</td></tr>
+                            <tr><td><code>Ctrl+X</code> / <code>Ctrl+C</code> / <code>Ctrl+V</code></td><td>シェイプの切り取り / コピー / 貼り付け。</td></tr>
+                            <tr><td><code>Delete</code>・<code>Backspace</code></td><td>選んだシェイプや線を削除する(式や文字の入った値のシェイプが1つだけなら中身を空にする)。</td></tr>
+                            <tr><td><code>Ctrl+G</code> / <code>Ctrl+Shift+G</code></td><td>グループ化 / グループ解除。</td></tr>
+                            <tr><td><code>Ctrl+]</code> / <code>Ctrl+[</code>(<code>Shift</code>で最前面・最背面)</td><td>前面へ / 背面へ。</td></tr>
+                            <tr><td>矢印キー</td><td>選んだシェイプを1目動かす。スライダーなどでは値を1刻み動かす。表ではマスを選ぶ。</td></tr>
+                            <tr><td>文字キー・<code>Enter</code>・<code>F2</code></td><td>選んだシェイプに書き始める。</td></tr>
+                            <tr><td><code>Enter</code>・<code>Tab</code> / <code>Escape</code></td><td>書いたものを確定 / 取り消し。</td></tr>
+                            <tr><td><code>Shift+Enter</code>・<code>Alt+Enter</code></td><td>式に改行を入れる。</td></tr>
+                            <tr><td><code>Enter</code>・<code>Space</code></td><td>選んだチェックボックス、ボタン、ドロップダウン、クロックを操作する。</td></tr>
+                            <tr><td><code>Ctrl+PageUp</code> / <code>Ctrl+PageDown</code></td><td>前 / 次のシートへめくる。</td></tr>
+                            <tr><td><code>Escape</code></td><td>メニューを1段ずつ閉じる。シートの裏面を表に戻す。開いたシェイプから1段上へ戻る。</td></tr>
+                            <tr><td><code>Shift</code>+ハンドルのドラッグ</td><td>白銀比の段で大きさを変える。</td></tr>
+                            <tr><td><code>Ctrl</code>・<code>Shift</code>+クリック</td><td>シェイプを選ぶものに足す・外す。</td></tr>
+                            <tr><td><code>Ctrl</code>+仮身のクリック</td><td>仮身が名指すシェイプを選んで見せる。</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                </section>
+
+            </article>
+
+            <nav class="ref-nav" aria-label="Index">
+                <h2>目次</h2>
+                <ul>
+                    <li><a href="#intro">はじめに</a></li>
+                    <li><a href="#workbook">1 ワークブック</a>
+                        <ul>
+                            <li><a href="#projects">1.1 プロジェクト</a></li>
+                            <li><a href="#sheets">1.2 シート</a></li>
+                            <li><a href="#modes">1.3 開発モードと運用モード</a></li>
+                            <li><a href="#undo">1.4 元に戻す</a></li>
+                        </ul>
+                    </li>
+                    <li><a href="#shapes">2 シェイプ</a>
+                        <ul>
+                            <li><a href="#shape-edit">2.1 作る・選ぶ・動かす</a></li>
+                            <li><a href="#shape-style">2.2 外形とスタイル</a></li>
+                            <li><a href="#lines">2.3 線</a></li>
+                            <li><a href="#values">2.4 値と式</a>
+                                <ul>
+                                    <li><a href="#references">2.4.1 参照と計算の順序</a></li>
+                                    <li><a href="#display">2.4.2 値の表示</a></li>
+                                    <li><a href="#formula-bar">2.4.3 書く</a></li>
+                                </ul>
+                            </li>
+                            <li><a href="#kinds">2.5 種類</a>
+                                <ul>
+                                    <li><a href="#inputs">2.5.1 チェックボックス・ドロップダウン・ボタン</a></li>
+                                    <li><a href="#ranges">2.5.2 スライダー・ツマミ・XYパッド</a></li>
+                                    <li><a href="#boards">2.5.3 盤と手描き</a></li>
+                                    <li><a href="#tables">2.5.4 表</a></li>
+                                    <li><a href="#states">2.5.5 状態</a></li>
+                                    <li><a href="#clocks">2.5.6 クロックとキー</a></li>
+                                    <li><a href="#serial">2.5.7 シリアルポート</a></li>
+                                </ul>
+                            </li>
+                            <li><a href="#rules">2.6 条件付き書式・入力規則・表示する条件</a></li>
+                            <li><a href="#effects">2.7 エフェクト</a></li>
+                        </ul>
+                    </li>
+                    <li><a href="#languages">3 言語</a>
+                        <ul>
+                            <li><a href="#lang-ajisai">3.1 Ajisai</a></li>
+                            <li><a href="#lang-lua">3.2 Lua</a></li>
+                            <li><a href="#lang-scheme">3.3 Scheme</a></li>
+                            <li><a href="#shared-code">3.4 共有コード</a></li>
+                            <li><a href="#common-functions">3.5 共通関数</a></li>
+                            <li><a href="#datetime">3.6 日付と時刻</a></li>
+                        </ul>
+                    </li>
+                    <li><a href="#patterns">付録 A よくあるパターン</a></li>
+                    <li><a href="#keyboard">付録 B キー操作</a></li>
+                </ul>
+            </nav>
+        </main>
+
+        <footer class="ref-footer">
+            <span>&copy; <span id="footer-year"></span> <a href="https://github.com/masamoto1982/Ajisai" target="_blank" rel="noopener noreferrer">masamoto yamashiro</a></span>
+    </footer>
+
+</body>
+</html>
