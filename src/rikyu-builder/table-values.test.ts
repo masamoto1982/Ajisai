@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columnNames, parseDelimited, pasteInto, rowsInSight, setSquare, squareValue, TABLE_ROW_PX, tableBox, tableColumnWidths, tableValue, tableView, typedNumber, viewSquareText, widestRow } from './table-values';
+import { columnNames, parseDelimited, pasteInto, rowsInSight, setSquare, squareValue, TABLE_ROW_PX, tableBox, tableColumnWidths, tableFileText, tableValue, tableView, typedNumber, viewSquareText, widestRow } from './table-values';
 import type { GuestValue } from './guest-language';
 
 const num = (n: string, d = '1'): GuestValue => ({ t: 'num', n, d });
@@ -73,8 +73,8 @@ describe('laying a long table out (V-03, V-13)', () => {
     it('sizes each column by its longest text, wide characters counting two', () => {
         const grid = [['date', '店舗'], ['2026-12-24', '東京都港区の本店'], ['2026-12-25', 'x']];
         const widths = tableColumnWidths(grid.length, 2, (r, c) => grid[r]![c]!);
-        expect(widths[0]).toBe(Math.ceil(10 * 7.25 + 14));
-        expect(widths[1]).toBe(Math.ceil(16 * 7.25 + 14));
+        expect(widths[0]).toBe(Math.ceil(10 * 7.25 + 17));
+        expect(widths[1]).toBe(Math.ceil(16 * 7.25 + 17));
         expect(tableColumnWidths(1, 1, () => 'a')).toEqual([64]);
         expect(tableColumnWidths(1, 1, () => 'a'.repeat(200))).toEqual([320]);
     });
@@ -108,5 +108,34 @@ describe("a formula's table writes numbers as the shape says (試験 4 B-1)", ()
         expect(viewSquareText(str('1234567'), null, true)).toBe('1234567');
         expect(viewSquareText({ t: 'nil' }, 2, true)).toBe('');
         expect(viewSquareText({ t: 'bool', v: true }, 2, true)).toBe('TRUE');
+    });
+});
+
+describe('reading a dropped table file in its encoding (R-1)', () => {
+    const text = '回号,曜日,抽せん日\r\n第0709回,金曜日,2026/12/25\r\n';
+    const hex = (h: string): Uint8Array => Uint8Array.from(h.match(/../gu)!.map((b) => parseInt(b, 16)));
+    const utf16 = (bigEndian: boolean): Uint8Array => {
+        const out = new Uint8Array(2 + text.length * 2);
+        out.set(bigEndian ? [0xfe, 0xff] : [0xff, 0xfe]);
+        for (let at = 0; at < text.length; at += 1) {
+            const code = text.charCodeAt(at);
+            out[2 + at * 2] = bigEndian ? code >> 8 : code & 0xff;
+            out[3 + at * 2] = bigEndian ? code & 0xff : code >> 8;
+        }
+        return out;
+    };
+    const utf8 = new TextEncoder().encode(text);
+    const shiftJis = hex('89f18d862c976a93fa2c928a82b982f193fa0d0a91e63037303989f12c8be0976a93fa2c323032362f31322f32350d0a');
+    it('reads UTF-8, UTF-8 with a mark, UTF-16 with a mark and Shift_JIS as the same table', () => {
+        const withMark = new Uint8Array([0xef, 0xbb, 0xbf, ...utf8]);
+        for (const bytes of [utf8, withMark, utf16(false), utf16(true), shiftJis]) {
+            expect(tableFileText(bytes)).toBe(text);
+            expect(parseDelimited(tableFileText(bytes)!)).toEqual(parseDelimited(text));
+        }
+        expect(tableFileText(shiftJis.buffer as ArrayBuffer)).toBe(text);
+        expect(parseDelimited(tableFileText(shiftJis)!)[0]![0]).toBe('回号');
+    });
+    it('reads nothing from bytes no encoding reads whole, rather than a garbled table', () => {
+        expect(tableFileText(new Uint8Array([0x41, 0xfd, 0xfe, 0x2c, 0x42]))).toBeNull();
     });
 });

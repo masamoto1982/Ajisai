@@ -236,6 +236,29 @@ const textWidth = (text: string): number => {
 };
 
 /**
+ * The text of a table file (a CSV or TSV file dropped on the page) from its
+ * bytes: UTF-16 when it begins with a byte order mark, else UTF-8 (with or
+ * without a mark), else Shift_JIS, each tried strictly so that a byte the
+ * encoding cannot read rules it out rather than turning into a replacement
+ * character. Null when none of them reads every byte. A short file in another
+ * encoding (EUC-JP) can read as Shift_JIS and come out garbled: only these
+ * three are promised.
+ */
+export const tableFileText = (bytes: ArrayBuffer | Uint8Array): string | null => {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const read = (encoding: string): string | null => {
+        try {
+            return new TextDecoder(encoding, { fatal: true }).decode(data);
+        } catch {
+            return null;
+        }
+    };
+    if (data[0] === 0xff && data[1] === 0xfe) return read('utf-16le');
+    if (data[0] === 0xfe && data[1] === 0xff) return read('utf-16be');
+    return read('utf-8') ?? read('shift_jis');
+};
+
+/**
  * Each column's width in pixels, from the longest text among the column's
  * name and the rows looked at: every row of a short table, about two
  * thousand spread over a long one, so a hundred thousand rows are measured
@@ -249,7 +272,7 @@ export const tableColumnWidths = (rows: number, columns: number, text: (row: num
     };
     for (let r = 0; r < rows; r += step) measure(r);
     if (rows > 0) measure(rows - 1);
-    return widths.map((width) => Math.min(320, Math.max(64, Math.ceil(width * 7.25 + 14))));
+    return widths.map((width) => Math.min(320, Math.max(64, Math.ceil(width * 7.25 + 17))));
 };
 
 /** The rows of a table of `total` rows to make with `scrollTop` and `viewport` pixels in sight: from `first`, up to but not `last`. */
