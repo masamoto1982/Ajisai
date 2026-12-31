@@ -502,6 +502,7 @@
                     </div>
                     <p>This is an approximation, and that is exactly the point: it is an approximation <strong>you wrote down yourself</strong>. The resolution is a literal in the source, at a place you chose, and every value after it is exactly a multiple of <code>1/d</code>. Nothing is rounded behind your back, and nothing decides on its own how much precision the answer deserves.</p>
                     <p><code>MUL</code>, <code>ADD</code>, <code>FLOOR</code> and <code>DIV</code>, which make up this rounding, all lift over Vectors, so a whole parameter Vector is rounded by the same run of Words.</p>
+                    <p class="ref-note">When you keep computing on a Vector and round as you go, a grid of up to nine decimal places (<code>d</code> up to <code>1000000000</code>) stays fast. With ten or more places the answer is the same but the run is about six times slower: the denominator of a product of two values no longer fits a 64-bit integer, so the work moves to the general path that handles one element at a time.</p>
                     <div class="sample">
                         <div class="ref-table-wrap">
                         <table class="ref-table">
