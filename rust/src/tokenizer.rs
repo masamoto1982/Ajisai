@@ -1,3 +1,7 @@
+use crate::tokenizer_lexeme::{brace_depth, quoted_key};
+pub(crate) use crate::tokenizer_lexeme::{
+    is_number_token_lexeme, is_string_token_content, is_symbol_token_lexeme, validate_code_tokens,
+};
 use crate::tokenizer_scan::{ascii_word_count, Cursor, LexemeMemo};
 use crate::types::Token;
 
@@ -73,7 +77,7 @@ pub(crate) fn tokenize_source(input: &str) -> Result<SourceTokens, String> {
     let mut depth: usize = 0;
     let mut stray_close = false;
     // How many builders (`{`) are open where the text has reached: inside
-    // one, `'a b':` is a quoted key (LANG.VALUES.BUILDER).
+    // one, `'a b':` is a quoted key (LANG.VALUES.VECTOR).
     let mut braces: usize = 0;
     let mut first_numbers = Vec::new();
     let mut firsts: Vec<u32> = Vec::with_capacity(words);
@@ -127,15 +131,12 @@ pub(crate) fn tokenize_source(input: &str) -> Result<SourceTokens, String> {
                 // Inside a builder, a quote closed by `':` before any quote
                 // closes the String is a key, as Ajisai writes a key that is
                 // no bare name: `{ 'a b': 1 }`.
-                if braces > 0 {
-                    if let Some(key) = builder_key_content(&input[cursor.pos..]) {
-                        // The opening quote, the key, the closing quote and the colon.
-                        cursor.advance_to(cursor.pos + key.len() + 3);
-                        tokens.push(Token::Symbol(format!("{key}:").into()));
-                        spans.push(span);
-                        firsts.push(u32::MAX);
-                        continue;
-                    }
+                if let Some((end, token)) = quoted_key(input, cursor.pos, braces) {
+                    cursor.advance_to(end);
+                    tokens.push(token);
+                    spans.push(span);
+                    firsts.push(u32::MAX);
+                    continue;
                 }
                 let Some(content) = string_literal_content(&input[cursor.pos..]) else {
                     return Err("Unclosed literal starting with '".to_string());
@@ -164,11 +165,7 @@ pub(crate) fn tokenize_source(input: &str) -> Result<SourceTokens, String> {
         let span = cursor.here;
         let start = cursor.pos;
         let key = cursor.skip_word();
-        match key {
-            BRACE_OPEN => braces += 1,
-            BRACE_CLOSE => braces = braces.saturating_sub(1),
-            _ => {}
-        }
+        braces = brace_depth(braces, key);
 
         // The two structural words of `spec/grammar.json`'s one delimiter
         // pair: like every other Ajisai word (and like Forth's own `[` and
@@ -257,35 +254,6 @@ pub(crate) fn tokenize_source(input: &str) -> Result<SourceTokens, String> {
     })
 }
 
-/// The keys (`LexemeMemo::key`) of a builder's `{` and `}`.
-const BRACE_OPEN: u64 = LexemeMemo::key(b"{");
-const BRACE_CLOSE: u64 = LexemeMemo::key(b"}");
-
-/// The key a quoted builder key opening `text` names (`'a b':` → `a b`):
-/// some when a quote followed by `:` and then whitespace or the end of the
-/// input comes before the quote that would close a String there.
-fn builder_key_content(text: &str) -> Option<&str> {
-    let body = text.strip_prefix('\'')?;
-    let mut chars = body.char_indices().peekable();
-    while let Some((at, c)) = chars.next() {
-        if c != '\'' {
-            continue;
-        }
-        match chars.peek() {
-            None => return None,
-            Some(&(_, next)) if is_string_close_delimiter(next) => return None,
-            Some(&(_, ':')) => {
-                let after = body[at + 2..].chars().next();
-                if after.is_none_or(is_string_close_delimiter) {
-                    return Some(&body[..at]);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
 /// The delimiter characters: the one pair `spec/grammar.json` declares.
 const DELIMITERS: [char; 2] = ['[', ']'];
 
@@ -300,68 +268,6 @@ fn delimiter_token(key: u64) -> Option<Token> {
         CLOSE => Some(Token::VectorEnd),
         _ => None,
     }
-}
-
-/// Validate the structural grammar of an already-tokenized code value: every
-/// `]` closes an open `[`, and every `[` is closed.
-pub(crate) fn validate_code_tokens(tokens: &[Token]) -> Result<(), String> {
-    let mut depth: usize = 0;
-    for token in tokens {
-        match token {
-            Token::VectorStart => depth += 1,
-            Token::VectorEnd => {
-                depth = depth
-                    .checked_sub(1)
-                    .ok_or_else(|| "Unexpected ']' without matching '['".to_string())?;
-            }
-            _ => {}
-        }
-    }
-    if depth != 0 {
-        return Err("Unclosed '[': expected ']'".into());
-    }
-    Ok(())
-}
-
-/// Whether `lexeme` is exactly one Number token under the canonical lexer.
-/// Shared by source tokenization and the public code-data decoder so the two
-/// entry paths cannot drift into different numeric languages.
-pub(crate) fn is_number_token_lexeme(lexeme: &str) -> bool {
-    matches!(parse_number_from_string(lexeme), Some(Token::Number(literal)) if literal.lexeme() == lexeme)
-}
-
-/// Whether `lexeme` is exactly one Symbol token under the canonical lexer.
-/// A delimiter spelling, a number, a comment start and an unclosed quote all
-/// fail this test: none of them can be written as one name at a word
-/// position, so none of them can name a Word or a binding.
-pub(crate) fn is_symbol_token_lexeme(lexeme: &str) -> bool {
-    // The common case decided without tokenizing: printable ASCII with no
-    // whitespace, quote, bracket or `#` is one lexeme that opens no string,
-    // comment or delimiter, and it is a name unless it is a number. Anything
-    // else is tokenized, which is the definition.
-    let plain = !lexeme.is_empty()
-        && lexeme
-            .bytes()
-            .all(|b| b.is_ascii_graphic() && !matches!(b, b'\'' | b'[' | b']' | b'#'));
-    if plain {
-        return parse_number_from_string(lexeme).is_none();
-    }
-    matches!(tokenize(lexeme).ok().as_deref(), Some([Token::Symbol(value)]) if value.as_ref() == lexeme)
-}
-
-/// Whether `content`, written between quotes as `'content'`, is exactly one
-/// String token holding it under the canonical lexer. A quote closes the
-/// string only when whitespace or the end of input follows it
-/// (`is_string_close_delimiter`), so the one text with no spelling is one
-/// holding a quote right before whitespace: `'a' b'` reads as the String `a`
-/// and the name `b'`. The bridge that writes a value back as source
-/// (`interpreter::value_as_code`) asks this before writing a String literal,
-/// so what it writes is what this lexer reads back.
-pub(crate) fn is_string_token_content(content: &str) -> bool {
-    matches!(
-        tokenize(&format!("'{content}'")).ok().as_deref(),
-        Some([Token::String(value)]) if value.as_ref() == content
-    )
 }
 
 /// `text` cut after every quote that whitespace follows, so that no piece
@@ -431,7 +337,7 @@ fn closing_quote(chars: impl Iterator<Item = (usize, char)>) -> Option<usize> {
 /// spelling; it is also why a string glued to what follows it (`'foo'[1]`,
 /// `'foo'BAR`) never closes there — the closing quote needs a space after it
 /// like every other token boundary.
-fn is_string_close_delimiter(c: char) -> bool {
+pub(crate) fn is_string_close_delimiter(c: char) -> bool {
     c.is_whitespace()
 }
 
@@ -461,7 +367,7 @@ pub(crate) fn denoted_digit_count(lexeme: &str) -> u64 {
     written.saturating_add(scale)
 }
 
-fn parse_number_from_string(s: &str) -> Option<Token> {
+pub(crate) fn parse_number_from_string(s: &str) -> Option<Token> {
     is_number_bytes(s.as_bytes()).then(|| Token::number(s))
 }
 

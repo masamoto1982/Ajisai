@@ -26,6 +26,7 @@ pub mod kernel;
 pub mod semantic;
 pub mod surface_forms;
 mod tokenizer;
+mod tokenizer_lexeme;
 mod tokenizer_scan;
 pub mod types;
 
