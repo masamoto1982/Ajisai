@@ -1,6 +1,6 @@
 # Current GUI Design Memory
 
-This note captures the current Ajisai web-playground GUI behavior for reference. The web deployment at https://masamoto1982.github.io/Ajisai/ is a playground; installable/desktop usage is provided via the Tauri wrapper (`src-tauri/`). The runtime boot is `src/entry/entry-common.ts` and platform-specific behaviors are abstracted in `src/platform/`. The web entrypoint is not a PWA and has no service worker.
+This note captures the current Ajisai web-playground GUI behavior for reference. The web deployment at https://masamoto1982.github.io/Ajisai/ is a playground and the Playground is web only (the Tauri desktop app went to Rikyu Builder's repository on 2026-12-31). The runtime boot is `src/entry/entry-common.ts` and platform-specific behaviors are abstracted in `src/platform/`. The web entrypoint is not a PWA and has no service worker.
 
 ## Overall structure
 - Single-page web GUI (`index.html`) with a two-column main layout.
@@ -63,12 +63,9 @@ This note captures the current Ajisai web-playground GUI behavior for reference.
 
 ## Technical composition
 - GUI implemented as modular TS components under `src/gui/`.
-- The entry module (`src/entry/entry-common.ts`) waits for the DOM through the platform's `runtime.onReady` and starts the splash, labels and WASM/GUI initialization; the web/Tauri difference lives in the `src/platform/` adapter it goes through, not in separate entry files.
+- The entry module (`src/entry/entry-common.ts`) waits for the DOM through the platform's `runtime.onReady` and starts the splash, labels and WASM/GUI initialization; what it asks of the host goes through `src/platform/` (the runtime's readiness and the execution settings).
 - Worker manager used for parallel execution and abort handling.
 - The Playground keeps the User Words between visits in the browser's `localStorage` (`ajisai-user-words`), as the program that defines them (`user_words_source`, read back with `replace_user_words`); the stack is not kept. Rikyu Builder, which takes Ajisai as a guest, lives in its own repository (masamoto1982/RikyuBuilder) since 2026-12-31.
-- File I/O goes through `src/platform/` adapters:
-  - Web: browser file APIs (`src/platform/web.ts`)
-  - Tauri: native dialogs/fs (`src/platform/tauri.ts`); the adapter interfaces and runtime detection are in `src/platform/index.ts`
 - No service worker / offline-mode integration in the web app entrypoint.
 - GUI behaviour is tested with vitest (`src/gui/*.test.ts`) against fake interpreters, and by Playwright runs against the dev server during review; there is no in-app test runner.
 

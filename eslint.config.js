@@ -7,7 +7,6 @@ export default [
       'node_modules/**',
       'dist/**',
       'src/wasm/generated/**',
-      'src-tauri/target/**',
       'rust/target/**',
       'public/**',
       '**/*.js',

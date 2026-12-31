@@ -4,8 +4,8 @@ Ajisai itself is licensed under the MIT License (see [`LICENSE`](LICENSE)).
 
 This document lists the third-party software that Ajisai **redistributes** —
 i.e. components that ship inside a built artifact (the web bundle, the
-self-hosted `public/vendor/` assets, the WebAssembly module, or the Tauri
-desktop binary). Build-time-only tools that are **not** redistributed are
+self-hosted `public/vendor/` assets, the WebAssembly module, or the native
+CLI). Build-time-only tools that are **not** redistributed are
 listed separately at the end.
 
 Almost all redistributed dependencies are under permissive licenses (MIT,
@@ -58,25 +58,7 @@ technique popularised by Guido Zuidhof's
 It is not a copy of the upstream source; the attribution is retained in the
 file's header comment.
 
-## Desktop application (shipped in the Tauri binary)
-
-The desktop build links the following crates. Each is dual-licensed
-**MIT OR Apache-2.0** unless noted; the canonical license texts are those
-published with each crate on <https://crates.io> / its source repository.
-
-| Component | License (SPDX) |
-| --- | --- |
-| `tauri`, `tauri-build` | MIT OR Apache-2.0 |
-| `tauri-plugin-fs` | MIT OR Apache-2.0 |
-| `tauri-plugin-dialog` | MIT OR Apache-2.0 |
-| `tauri-plugin-store` | MIT OR Apache-2.0 |
-| `@tauri-apps/api`, `@tauri-apps/plugin-*` (JS) | MIT OR Apache-2.0 |
-
-
-
----
-
-## Core interpreter (shipped in the WebAssembly module and the desktop binary)
+## Core interpreter (shipped in the WebAssembly module and the native CLI)
 
 Rust crates linked into `ajisai-core` (`rust/Cargo.toml`):
 
@@ -99,7 +81,7 @@ The full text of the two licenses referenced above is available at:
 
 To regenerate an authoritative, transitive attribution list for the Rust
 side, run [`cargo-about`](https://github.com/EmbarkStudios/cargo-about) or
-`cargo-bundle-licenses` against `rust/Cargo.lock` and `src-tauri/Cargo.lock`.
+`cargo-bundle-licenses` against `rust/Cargo.lock`.
 
 ---
 
@@ -116,5 +98,4 @@ distributed output. Listed here for completeness only.
 | TypeScript | Apache-2.0 |
 | ESLint, `@typescript-eslint/*` | MIT |
 | `ts-prune` | MIT |
-| `@tauri-apps/cli` | MIT OR Apache-2.0 |
 | `@types/node` | MIT |

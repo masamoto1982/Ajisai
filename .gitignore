@@ -1,9 +1,6 @@
 # Rust/WASM関連
 rust/target/
 
-# Tauri
-src-tauri/target/
-src-tauri/gen/
 
 # Node.js
 node_modules/

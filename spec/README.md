@@ -57,7 +57,7 @@ it); the other JSON sources are validated by the gates that consume them
 document beside them.
 
 Ajisai carries exactly two version numbers, not three: the implementation's
-(`package.json`, `src-tauri/tauri.conf.json`, `npm run check:version-sync`)
+(`package.json`, `rust/Cargo.toml`, `npm run check:version-sync`)
 and the specification's own, which the Status block of
 `language-semantics.md` states beside the release stage. The two are tracked
 independently — they both began beta at `1.0.0-beta.1` — and the

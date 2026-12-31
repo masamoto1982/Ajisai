@@ -2,7 +2,8 @@
 // The beta ships one version number. `package.json` is the source of truth and
 // every other manifest must repeat it exactly: the npm package, the
 // `ajisai-core` crate (which `ajisai version` prints through
-// `CARGO_PKG_VERSION`), the Tauri crate, and the Tauri application config.
+// `CARGO_PKG_VERSION`). (The Tauri desktop app went to Rikyu Builder's
+// repository on 2026-12-31, and its two manifests with it.)
 //
 // Distribution metadata that drifts is worse than no metadata: a bug report
 // naming a version has to identify one build. This gate keeps them equal
@@ -18,8 +19,6 @@ const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const sources = [
   ['package.json', expected],
   ['rust/Cargo.toml', readVersion('rust/Cargo.toml', /^version = "([^"]+)"/m)],
-  ['src-tauri/Cargo.toml', readVersion('src-tauri/Cargo.toml', /^version = "([^"]+)"/m)],
-  ['src-tauri/tauri.conf.json', readJson('src-tauri/tauri.conf.json').version],
 ];
 
 const report = reporter('version-sync');

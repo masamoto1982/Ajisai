@@ -1,4 +1,4 @@
-![Rust](docs/assets/badges/rust.svg) ![WebAssembly](docs/assets/badges/webassembly.svg) ![TypeScript](docs/assets/badges/typescript.svg) ![Tauri](docs/assets/badges/tauri.svg) [Build and Deploy status](https://github.com/masamoto1982/Ajisai/actions/workflows/build.yml)
+![Rust](docs/assets/badges/rust.svg) ![WebAssembly](docs/assets/badges/webassembly.svg) ![TypeScript](docs/assets/badges/typescript.svg) [Build and Deploy status](https://github.com/masamoto1982/Ajisai/actions/workflows/build.yml)
 
 ![Ajisai QR Code](public/images/Ajisai_QR_Small.png "Ajisai QR Code")
 
@@ -58,7 +58,6 @@ I began the work in June, in Japan's rainy season. Watching the rain, I pictured
 | Dev server | `npm run dev` |
 | Build the WASM core | `npm run build:wasm` |
 | Build for the browser | `npm run build` |
-| Build the desktop app (Tauri) | `npm run tauri:build` |
 | Run the Rust test suite | `cargo test --all-targets` (in `rust/`) |
 | Prove the formal-verification harnesses | `cargo kani` (in `rust/`; setup and scope in [docs/quality/FORMAL_VERIFICATION.md](docs/quality/FORMAL_VERIFICATION.md)) |
 

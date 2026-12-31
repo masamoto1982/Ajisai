@@ -268,7 +268,7 @@ jobs:
         # citation survives reorganization. See scripts/check-spec-citations.mjs.
         run: npm run check:spec-citations
 
-      - name: Package, crate and Tauri versions agree
+      - name: Package and crate versions agree
         run: npm run check:version-sync
 
       - name: The specification version moves with the specification (LANG.AUTHORITY.SOURCES)
