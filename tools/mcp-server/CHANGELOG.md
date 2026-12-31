@@ -11,15 +11,14 @@ During the beta a program's answer can change when that version does, and
 the Ajisai repository's `spec/CHANGELOG.md` names every such change with a
 program and its answer before and after.
 
-## Unreleased
+## 0.10.0
 
 Specification: 1.0.0-beta.40.
 
 ### Changed
 
 - **`FORMAT`, `JSON-DECODE`, `JSON-ENCODE` and `DIGEST` are retired** (engine 1.0.0-beta.37), each an Unknown Word now; the host that runs Ajisai does those jobs. The result's `prelude` names each phrasebook Word with its `definition` (the `[ body ] 'NAME' DEF` line that ran) in place of a content `digest`, and a phrasebook no longer carries `#:digest` lines.
-- **A `#:contract` line declares no types.** Its signature is two counts, `#:contract DOUBLE 1 -> 1 field=closed`; a type, `any` included, makes it malformed, and `error:typeViolation` no longer exists. `infer_contracts` answers `takes` and `leaves` as counts (`1`, was `["any"]`), suggests lines in the same form, and its envelope is `schemaVersion` 7.
-- **A `#:contract` line declares counts with a signature.** `inputs=N` and `outputs=N` are retired; write one `any` per value taken and left (`#:contract DOUBLE any -> any field=closed`). `infer_contracts` suggests lines that way and a count finding reads `declared \`takes 2\` but inferred \`takes 1\``.
+- **A `#:contract` line declares no types.** Its signature is two counts, `#:contract DOUBLE 1 -> 1 field=closed`, and `inputs=N` and `outputs=N` are retired; a type, `any` included, makes it malformed, and `error:typeViolation` no longer exists. `infer_contracts` answers `takes` and `leaves` as counts (`1`, was `["any"]`), suggests lines in the same form, and its envelope is `schemaVersion` 7.
 - **A block built from data cannot run inside another.** `EXEC`, `MAP`, `FILTER`, `FOLD` and `SCAN` refuse, as `error:nestedDataBlock`, a block that is not written in the code running it while another such block runs. A block that copied itself and ran the copy used to be stopped only by `callDepth`; `[ 1 COLLECT [ 0 0 ] GET EXEC EXEC ] 1 COLLECT [ 0 0 ] GET EXEC EXEC` is now refused at its second run. Code that runs a block it is given, handed a block that does the same, is refused too; write it as Words.
 
 - **The call-depth ceiling is `callDepth`.** A run nested past 256 User Word calls and block evaluations fails as `resourceLimitExceeded` with `error.resource: "callDepth"`, like every other ceiling; it used to be the separate category `recursionLimitExceeded`, which no longer exists. `ajisai://limits` lists `callDepth`, and the golden limit cases pin its boundary.
@@ -38,9 +37,13 @@ Specification: 1.0.0-beta.40.
 
 ### Added
 
-- **`words` on `compute`, `check` and `infer_contracts`.** Name phrasebook User Words — a remainder, a mean, a disjunction and others — and their definitions, with those of the phrasebook Words they call and their verified `#:contract` lines, run before `source`. The result's `prelude` names each Word added with its content digest, error lines still count from the caller's first line, and the Words count against `sourceBytes`. A name the phrasebook does not hold is `invalidRequest` with the nearest names. Nothing persists between calls.
-- **`ajisai://phrasebook`.** The phrasebook itself, with each Word's contract, examples and a `#:digest` line the repository's tests hold to the engine. `AJISAI_PHRASEBOOK` serves another file in the same format instead.
+- **`words` on `compute`, `check` and `infer_contracts`.** Name phrasebook User Words — a remainder, a mean, a disjunction and others — and their definitions, with those of the phrasebook Words they call and their verified `#:contract` lines, run before `source`. The result's `prelude` names each Word added with its definition, error lines still count from the caller's first line, and the Words count against `sourceBytes`. A name the phrasebook does not hold is `invalidRequest` with the nearest names. Nothing persists between calls.
+- **`ajisai://phrasebook`.** The phrasebook itself, with each Word's contract and examples, held to the engine by the repository's tests. `AJISAI_PHRASEBOOK` serves another file in the same format instead.
 - **`specificationVersion`.** Every engine result names the specification version the engine implements, at the top level, as the engine's own envelope states it. `result.schema.json` declares it, and `--version` prints it. A stored result now says which rules produced it.
+
+### Dependencies
+
+- `@modelcontextprotocol/sdk` 1.32.3 (the range was `^1.29.0`).
 
 ## 0.9.0
 
