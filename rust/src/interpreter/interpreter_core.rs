@@ -203,6 +203,7 @@ pub struct Interpreter {
     pub(crate) quickening_enabled: bool,
     /// Code operands compiled recently (`higher_order::BlockCache`).
     pub(crate) block_cache: super::higher_order::BlockCache,
+    pub(crate) caches: super::run_caches::RunCaches,
 }
 
 impl Default for Interpreter {
@@ -259,6 +260,7 @@ impl Interpreter {
             dense_kernels_enabled: std::env::var("AJISAI_NO_DENSE_KERNELS").is_err(),
             quickening_enabled: std::env::var("AJISAI_NO_QUICKEN").is_err(),
             block_cache: Default::default(),
+            caches: Default::default(),
         };
         crate::builtins::register_builtins(&mut interpreter.core_vocabulary);
         interpreter

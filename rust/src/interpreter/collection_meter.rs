@@ -124,7 +124,7 @@ pub(crate) fn element_cost_of_slice(items: &[Value]) -> ElementCost {
 /// (`SLICE` a prefix, `GET` a selection): pricing those by the operand's length
 /// would charge for elements they never touch.
 pub(crate) fn charge_copy_of(interp: &mut Interpreter, value: &Value, count: usize) -> Result<()> {
-    let units = element_cost(value).copies(count);
+    let units = interp.caches.element_cost(value).copies(count);
     charge(interp, units)
 }
 
