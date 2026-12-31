@@ -193,6 +193,24 @@ describe('a state in a Lua workbook', () => {
         const { extras } = new SheetEngine(lua).update([board, state], {}, new Set(['g']));
         expect(extras.get('g')!.get('next')!.value).toMatchObject({ t: 'record', entries: [[{ t: 'str', v: 'n' }, { t: 'num', n: '6' }]] });
     });
+
+    it('calls a shared function named random, and reads RANDOM only when spelled so (R-3)', () => {
+        expect(lua.setLibrary!('function random() return "mine" end')).toBeNull();
+        try {
+            const button: EngineShape = { id: 'b', name: 'b', sheet: 'Sheet1', cell: { kind: 'button', text: '', presses: 1 } };
+            const next = (text: string): GuestValue | undefined => {
+                const state: EngineShape = { id: 's', name: 's', sheet: 'Sheet1', cell: { kind: 'state', text: '0' }, extras: [['next', text]] };
+                const result = new SheetEngine(lua).update([button, state], { TRIGGER: num('0') }, new Set(['s'])).extras.get('s')!.get('next')!;
+                expect(result.error).toBeUndefined();
+                return result.value;
+            };
+            expect(next('local _ = b; return random()')).toEqual({ t: 'str', v: 'mine' });
+            expect(next('local _ = b; return RANDOM')).toMatchObject({ t: 'float' });
+            expect(next('local _ = b; return math.random()')).toMatchObject({ t: 'float' });
+        } finally {
+            expect(lua.setLibrary!('')).toBeNull();
+        }
+    });
 });
 
 describe('shared code in a Lua workbook', () => {
@@ -207,6 +225,25 @@ describe('shared code in a Lua workbook', () => {
         expect(lua.setLibrary!('function (')).toMatch(/^Shared code line 1: /u);
         expect(lua.setLibrary!('')).toBeNull();
         expect(shown('twice')).toBe('nil');
+    });
+
+    it('leaves math.random to a state\'s Next value with shared code too, in a formula and in a shared function (R-2)', () => {
+        expect(lua.setLibrary!('function roll(n) return math.random(n) end')).toBeNull();
+        try {
+            const draws = (): (() => number) => {
+                const queue = [0.5, 0.0, 0.999];
+                return () => queue.shift()!;
+            };
+            expect(lua.evaluate('return {math.random(), math.random(6), roll(10)}', {}, draws())).toEqual({
+                t: 'list', items: [{ t: 'float', v: 0.5 }, num('1'), num('10')]
+            });
+            expect(lua.evaluate('local _ = b; return math.random()', { b: num('1') }, draws())).toEqual({ t: 'float', v: 0.5 });
+            // Anywhere else it is still left out, in a formula and in a shared function alike.
+            expect(shown('math.random()')).toMatch(/^error: math\.random is not available in Rikyu Builder: /u);
+            expect(shown('roll(6)')).toMatch(/math\.random is not available in Rikyu Builder/u);
+        } finally {
+            expect(lua.setLibrary!('')).toBeNull();
+        }
     });
 });
 
