@@ -7945,6 +7945,9 @@ export const createWorkspace = (
      * shapes as an item is used, as the shape menu narrows them.
      */
     const tools = (): CanvasTools => {
+        // Before the first workbook is put on the canvas there are no sheets, and so nothing to offer:
+        // the panel kept on its back asks at once, and the first draw paints the tools.
+        if (sheets.length === 0) return { state: 'dev', canvas: [], chosen: null };
         if (flipped) {
             return { state: 'back', canvas: [{ label: tr('Turn back over'), icon: menuIcon(ICONS.flip), run: () => flip(false) }], chosen: null };
         }
