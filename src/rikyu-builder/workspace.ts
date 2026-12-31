@@ -191,7 +191,7 @@ import { clampNotch, fractionOf, notchAt, readPadRange, rangeStep, rangeValue, r
 import { showPopupMenu, type MenuEntry, type SideMenu } from './popup-menu';
 import { getMenuLanguage, MENU_LANGUAGES, MENU_LANGUAGE_NAMES, setMenuLanguage, tr } from './menu-text';
 import { drawingPoint, paintDrawing, readDrawing, type Drawing } from './draw-items';
-import { parseDelimited, pasteInto, rowsInSight, setSquare, TABLE_ROW_PX, tableBox, tableColumnWidths, tableView, viewSquareText, widestRow, type TableGrid, type TableView } from './table-values';
+import { parseDelimited, pasteInto, rowsInSight, setSquare, TABLE_ROW_PX, tableBox, tableColumnWidths, tableFileText, tableView, viewSquareText, widestRow, type TableGrid, type TableView } from './table-values';
 import { notTimeReason } from './time-values';
 import {
     ARROWS, ARROW_NAMES, JOINS, JOIN_NAMES, arrowHead, arrowLength, drawnTextRoom, linkCurve, groupCards, joinOutlines, outerGroup,
@@ -7731,7 +7731,11 @@ export const createWorkspace = (
         const point = { x: (event.clientX - box.left) / zoom, y: (event.clientY - box.top) / zoom };
         const csv = files.find((each) => /\.(csv|tsv)$/iu.test(each.name) || each.type === 'text/csv');
         if (!file && csv) {
-            void csv.text().then((text) => placeTable(parseDelimited(text), point, csv.name));
+            void csv.arrayBuffer().then((bytes) => {
+                const text = tableFileText(bytes);
+                if (text === null) toast(`${csv.name} could not be read: save it as UTF-8 or Shift_JIS and drop it again.`);
+                else placeTable(parseDelimited(text), point, csv.name);
+            });
             return;
         }
         if (!file) {
