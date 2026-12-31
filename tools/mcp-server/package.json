@@ -1,6 +1,6 @@
 {
   "name": "ajisai-mcp-server",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": false,
   "type": "module",
   "description": "Bounded Ajisai computation and contract tools for MCP-compatible AI agents.",
@@ -65,10 +65,10 @@
     "test:backends": "node backend/parity-test.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0"
+    "@modelcontextprotocol/sdk": "^1.32.3"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.116.0",
-    "ajv": "^8.18.0"
+    "ajv": "^8.21.0"
   }
 }
