@@ -50,3 +50,10 @@ describe('the panel\'s back', () => {
         expect(laid.map((section) => [section.name, section.items.map((each) => each.label)])).toEqual([['Sheet', ['Dev mode']], ['Edit', ['Undo']]]);
     });
 });
+
+describe('the panel\'s back before a workbook shows', () => {
+    it('lays out the empty tools the canvas offers before its first workbook, without stopping the start', () => {
+        // The panel kept on its back asks for the tools as the app is put together, before any sheet exists.
+        expect(() => laySections({ state: 'dev', canvas: [], chosen: null } satisfies CanvasTools)).not.toThrow();
+    });
+});

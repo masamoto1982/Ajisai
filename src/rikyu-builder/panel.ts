@@ -94,7 +94,15 @@ export const createPanel = (actions: PanelActions): Panel => {
     let view = readView();
     const keepView = (): void => writeDeviceSetting(VIEW_KEY, JSON.stringify(view));
     const paintBoard = (): void => {
-        if (toolsOf && view.open && view.face === 'back') paintTools(board, toolsOf());
+        if (!toolsOf || !view.open || view.face !== 'back') return;
+        // The tools are a view of the canvas: one that cannot be painted leaves the board empty,
+        // never stopping the app that asked for it (a panel kept on its back once stopped the start).
+        try {
+            paintTools(board, toolsOf());
+        } catch (error) {
+            console.error('[Rikyu Builder] The tools could not be painted:', error);
+            board.replaceChildren();
+        }
     };
     const paintView = (): void => {
         const back = view.face === 'back';
