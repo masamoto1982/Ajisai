@@ -670,6 +670,8 @@ function rikyu_builder_run(code, values_source, sheets)
   local shared = nil
   if library then
     local own = environment()
+    -- The shared code's math is copied into the formula's over its own, so it draws the same random numbers (R-2).
+    own.math.random = env.math.random
     local chunk, problem = load(library, "=shared", "t", own)
     if not chunk then return "!Shared code: " .. problem end
     shared = { chunk = chunk, env = own }

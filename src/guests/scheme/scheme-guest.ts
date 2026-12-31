@@ -316,6 +316,7 @@ export const schemeGuestOf = (engine: SchemeEngine, credit?: GuestLanguage['cred
     };
     return {
         name: 'Scheme',
+        caseSensitive: true,
         notation: SCHEME_NOTATION,
         examples: {
             above: (name, n) => `(> ${name} ${n})`,

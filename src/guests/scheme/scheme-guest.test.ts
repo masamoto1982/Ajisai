@@ -330,6 +330,27 @@ describe('a Scheme workbook', () => {
         expect(extras.get('g')!.get('next')!.value).toMatchObject({ t: 'record', entries: [[str('n'), num('6')]] });
     });
 
+    it('lets a Next value call random and read RANDOM, telling the two apart by case (R-3)', () => {
+        const button: EngineShape = { id: 'b', name: 'b', sheet: 'Sheet1', cell: { kind: 'button', text: '', presses: 1 } };
+        const next = (text: string): GuestValue | undefined => {
+            const state: EngineShape = { id: 's', name: 's', sheet: 'Sheet1', cell: { kind: 'state', text: '0' }, seed: 7, extras: [['next', text]] };
+            const result = new SheetEngine(scheme).update([button, state], { TRIGGER: num('0') }, new Set(['s'])).extras.get('s')!.get('next')!;
+            expect(result.error).toBeUndefined();
+            return result.value;
+        };
+        const drawn = next('(begin b (random))');
+        expect(drawn).toMatchObject({ t: 'float' });
+        expect((drawn as { v: number }).v).toBeGreaterThanOrEqual(0);
+        expect((drawn as { v: number }).v).toBeLessThan(1);
+        const die = next('(begin b (random 6))') as { t: string; n: string; d: string };
+        expect(die).toMatchObject({ t: 'num', d: '1' });
+        expect(Number(die.n)).toBeGreaterThanOrEqual(0);
+        expect(Number(die.n)).toBeLessThanOrEqual(6);
+        expect(next('(begin b RANDOM)')).toMatchObject({ t: 'num' });
+        // random is Scheme's own, and the workbook's RANDOM is only RANDOM spelled so.
+        expect(scheme.evaluate('(begin b (random))', { b: num('1') })).toMatchObject({ error: expect.stringMatching(/^random is available only/u) });
+    });
+
     it('reads a checkbox and a dropdown, and works out a dropdown\'s options as a List', () => {
         const done: EngineShape = { id: 'done', name: 'done', sheet: 'Sheet1', cell: { kind: 'checkbox', text: '', checked: true } };
         const drink: EngineShape = {

@@ -88,6 +88,13 @@ export interface GuestLanguage {
     /** Whether `name` already means something in the language, so no shape may take it. */
     reserved(name: string): boolean;
     /**
+     * Whether the language tells names apart by case (Lua's and Scheme's
+     * do): then a name is the workbook's own value (`RANDOM`, `TRIGGER`)
+     * only when spelled exactly so, and `random` stays the language's own.
+     * Ajisai's names ignore case, as its Words do (R-3).
+     */
+    readonly caseSensitive?: boolean;
+    /**
      * The words a formula may call, as the language spells them, offered
      * while a formula is typed: its own words and functions, the common
      * functions, and what the workbook's shared code defines.
